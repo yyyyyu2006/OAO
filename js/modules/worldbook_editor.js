@@ -155,6 +155,7 @@ function setupWorldBookLongPress(container) {
 }
 
 async function importWorldBookDocument(file) {
+    const parentId = wbPathStack?.at(-1)?.id ?? null;
     let result;
     const folderId = 'wb_f_' + crypto.randomUUID();
     if (/\.json$/i.test(file.name)) {
@@ -167,7 +168,8 @@ async function importWorldBookDocument(file) {
     }
     const note = result.warnings.length ? '\n' + result.warnings.slice(0, 5).join('\n') : '';
     if (!confirm('解析到 ' + result.books.length + ' 条世界书，导入到当前目录的新文件夹？导入后需在聊天设置中绑定。' + note)) return;
-    const folder = { id: folderId, parentId: wbPathStack[wbPathStack.length - 1].id, type: 'folder', name: file.name.replace(/\.[^.]+$/, '') };
+    if (parentId !== null && !db.worldBooks.some(book => book.id === parentId && book.type === 'folder')) throw new Error('原目标文件夹已不存在，请重新选择目录后导入');
+    const folder = { id: folderId, parentId, type: 'folder', name: file.name.replace(/\.[^.]+$/, '') };
     const imported = new Set([folder, ...result.books]);
     db.worldBooks.push(folder, ...result.books);
     try { await saveData(); } catch (error) { db.worldBooks = db.worldBooks.filter(book => !imported.has(book)); throw error; }

@@ -8,7 +8,7 @@ function fixture(books = []) {
     let ids = 0;
     const c = vm.createContext({
         db: { worldBooks: books }, crypto: { randomUUID: () => 'generated-' + ++ids },
-        confirm: () => true, wbPathStack: [{ id: 'root' }],
+        confirm: () => true, wbPathStack: [{ id: null, name: '世界书' }],
         saveData: async () => {}, renderWorldBookList() {}, showToast() {}
     });
     for (const name of ['worldbook_rules', 'worldbook_editor']) {
@@ -40,6 +40,32 @@ test('worldbook keeps valid-entry limits, own-property order and existing wrappe
     assert.equal(c.importWorldBookJson([{ content: 'flat' }], 'root').books[0].content, 'flat');
 });
 
+test('worldbook import keeps the folder where file selection began', async () => {
+    const destination = { id: 'destination', type: 'folder', name: '目标文件夹' };
+    const { c } = fixture([destination]);
+    c.wbPathStack = [{ id: null, name: '世界书' }, { id: destination.id, name: destination.name }];
+    let finish;
+    const pending = c.importWorldBookDocument({ name: 'import.json', size: 32, text: () => new Promise(resolve => { finish = resolve; }) });
+    await new Promise(resolve => setImmediate(resolve));
+    c.db.worldBooks.push({ id: 'other', type: 'folder', name: '另一个文件夹' });
+    c.wbPathStack = [{ id: null, name: '世界书' }, { id: 'other', name: '另一个文件夹' }];
+    finish(JSON.stringify({ entries: [{ content: '新条目' }] }));
+    await pending;
+    const importedFolder = c.db.worldBooks.find(book => book.type === 'folder' && book.name === 'import');
+    assert.equal(importedFolder.parentId, 'destination');
+});
+test('worldbook import stops if its original destination folder was deleted during parsing', async () => {
+    const destination = { id: 'destination', type: 'folder', name: '目标文件夹' };
+    const { c } = fixture([destination]);
+    c.wbPathStack = [{ id: null, name: '世界书' }, { id: destination.id, name: destination.name }];
+    let finish;
+    const pending = c.importWorldBookDocument({ name: 'import.json', size: 32, text: () => new Promise(resolve => { finish = resolve; }) });
+    await new Promise(resolve => setImmediate(resolve));
+    c.db.worldBooks = [];
+    finish(JSON.stringify({ entries: [{ content: '新条目' }] }));
+    await assert.rejects(pending, /目标文件夹已不存在/);
+    assert.deepEqual(Array.from(c.db.worldBooks), []);
+});
 test('failed worldbook import only removes its own records and preserves concurrent additions, deletions and replacements', async () => {
     const original = { id: 'original', content: 'original' }, shared = { id: 'shared', content: 'before' };
     const { c } = fixture([original, shared]);
