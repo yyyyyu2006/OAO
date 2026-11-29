@@ -33,9 +33,18 @@ function getStickerDescriptionPlan(chat, queryText) {
 async function saveImportedStickers(additions) {
     const ids = new Set(additions.map(item => item.id));
     if (ids.size !== additions.length || db.myStickers.some(item => ids.has(item.id))) throw new Error('导入表情编号冲突，请重新导入');
-    db.myStickers.push(...additions);
+    const stickers = db.myStickers;
+    stickers.push(...additions);
     try { await saveData(); }
-    catch (error) { db.myStickers = db.myStickers.filter(item => !ids.has(item.id)); throw error; }
+    catch (error) {
+        if (db.myStickers === stickers) {
+            for (const sticker of additions) {
+                const index = stickers.indexOf(sticker);
+                if (index > -1) stickers.splice(index, 1);
+            }
+        }
+        throw error;
+    }
 }
 async function recognizeStickerIntoInput(image, input, { signal, isCurrent = () => true, onlyIfEmpty = false } = {}) {
     if (onlyIfEmpty && input.value.trim()) return false;
@@ -131,7 +140,7 @@ function openStickerDescriptionEditor() {
             if (name.value === draftName) name.value = editedName;
             renderChoices(false); status.textContent = '已保存';
         }
-        catch (error) { target.name = before.name; target.description = before.description; if (chat.stickerDescriptionSettings === updated) chat.stickerDescriptionSettings = before.settings; if (valid() && selected === target) status.textContent = '保存失败：' + error.message; }
+        catch (error) { if (target.name === draftName.trim()) target.name = before.name; if (target.description === draftDescription.trim()) target.description = before.description; if (chat.stickerDescriptionSettings === updated) chat.stickerDescriptionSettings = before.settings; if (valid() && selected === target) status.textContent = '保存失败：' + error.message; }
         finally { busy = false; save.disabled = !selected; }
     }); save.classList.add('panel-primary'); footer.append(save);
     body.append(search, choices, card, actions, settings, note, budgets, status); d.panel.append(body, footer);

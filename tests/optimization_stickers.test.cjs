@@ -23,6 +23,15 @@ test('failed sticker import removes its IDs and preserves concurrent additions a
     await assert.rejects(c.saveImportedStickers([{ id: 'new', name: 'new' }]), /quota/);
     assert.deepEqual(Array.from(c.db.myStickers, item => item.id), ['old', 'concurrent']); assert.equal(c.db.myStickers[0].name, 'edited');
 });
+test('failed import preserves a concurrent replacement with the same ID and keeps the replacement array', async () => {
+    const c = fixture(), original = c.db.myStickers = [{ id: 'old', name: 'original' }];
+    const replacement = [{ id: 'new', name: 'another page record' }];
+    c.saveData = async () => { c.db.myStickers = replacement; throw new Error('conflict'); };
+    await assert.rejects(c.saveImportedStickers([{ id: 'new', name: 'pending import' }]), /conflict/);
+    assert.equal(c.db.myStickers, replacement);
+    assert.deepEqual(Array.from(c.db.myStickers, item => item.name), ['another page record']);
+    assert.deepEqual(Array.from(original, item => item.id), ['old', 'new']);
+});
 test('pending image recognition does not overwrite a user edit even if reset to original text', async () => {
     const c = fixture(); let finish;
     c.recognizeStickerImage = async () => new Promise(resolve => { finish = resolve; });

@@ -230,8 +230,20 @@ async function setupStickerSystem() {
             }
         }
         if (newStickers.length > 0) {
-            db.myStickers.push(...newStickers);
-            await saveData();
+            const stickers = db.myStickers;
+            stickers.push(...newStickers);
+            try {
+                await saveData();
+            } catch (_) {
+                if (db.myStickers === stickers) {
+                    for (const sticker of newStickers) {
+                        const index = stickers.indexOf(sticker);
+                        if (index > -1) stickers.splice(index, 1);
+                    }
+                }
+                showToast('保存失败，导入内容已恢复，请重试');
+                return;
+            }
             batchAddStickerModal.classList.remove('visible');
             showToast(`导入 ${newStickers.length} 个表情`);
             renderStickerCategories();
@@ -255,14 +267,41 @@ async function setupStickerSystem() {
             keywords: typeof worldBookKeys === 'function' ? worldBookKeys(document.getElementById('sticker-keywords')?.value) : [],
             description: document.getElementById('sticker-description')?.value.trim() || '' };
         
+        const stickers = db.myStickers;
+        let appliedSticker = null;
+        let previousSticker = null;
         if (id) {
-            const index = db.myStickers.findIndex(s => s.id === id);
-            if (index > -1) db.myStickers[index] = { ...db.myStickers[index], ...stickerData };
+            const index = stickers.findIndex(s => s.id === id);
+            if (index > -1) {
+                previousSticker = stickers[index];
+                appliedSticker = { ...previousSticker, ...stickerData };
+                stickers[index] = appliedSticker;
+            }
         } else {
             stickerData.id = `sticker_${Date.now()}`;
-            db.myStickers.push(stickerData);
+            appliedSticker = stickerData;
+            stickers.push(appliedSticker);
         }
-        await saveData();
+        try {
+            await saveData();
+        } catch (_) {
+            if (db.myStickers === stickers && appliedSticker) {
+                const index = stickers.indexOf(appliedSticker);
+                if (index > -1) {
+                    if (previousSticker) {
+                        for (const key of Object.keys(stickerData)) {
+                            if (!Object.is(appliedSticker[key], stickerData[key])) continue;
+                            if (Object.hasOwn(previousSticker, key)) appliedSticker[key] = previousSticker[key];
+                            else delete appliedSticker[key];
+                        }
+                    } else {
+                        stickers.splice(index, 1);
+                    }
+                }
+            }
+            showToast('保存失败，表情已恢复，请重试');
+            return;
+        }
         addStickerModal.classList.remove('visible');
         showToast('保存成功');
         renderStickerCategories();
