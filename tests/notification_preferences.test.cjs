@@ -9,6 +9,13 @@ test('capability report distinguishes missing permission support and page-depend
 
 test('per-chat aggregation is opt-in and does not suppress another chat while service lookup waits',async()=>{const {context:c,shown}=fixture();vm.runInContext('systemNotificationsEnabled=true',c);assert.equal(c.getMessageNotificationPreferences().groupByChat,false);c.saveMessageNotificationPreferences({groupByChat:true,privacy:'private'});const resolvers=[];c.navigator.serviceWorker.getRegistration=()=>new Promise(resolve=>resolvers.push(resolve));const a=c.showSystemMessageNotification('SECRET_A','body','avatar','a','private'),b=c.showSystemMessageNotification('SECRET_B','body','avatar','b','group');for(const resolve of resolvers)resolve({active:{},showNotification:async(...args)=>shown.push(args)});await Promise.all([a,b]);assert.equal(shown.length,2);assert.notEqual(shown[0][1].tag,shown[1][1].tag);assert.doesNotMatch(JSON.stringify(shown.map(x=>x[1].tag)),/SECRET|body|avatar/);assert.equal(c.messageNotificationTag('a','private'),c.messageNotificationTag('a','private'));assert.notEqual(c.messageNotificationTag('same','private'),c.messageNotificationTag('same','group'));});
 
+test('notifications remain independent while service lookup waits when per-chat aggregation is off',async()=>{
+ const {context:c,shown}=fixture();vm.runInContext('systemNotificationsEnabled=true',c);assert.equal(c.getMessageNotificationPreferences().groupByChat,false);
+ const resolvers=[];c.navigator.serviceWorker.getRegistration=()=>new Promise(resolve=>resolvers.push(resolve));
+ const a=c.showSystemMessageNotification('角色A','消息A','','a','private'),b=c.showSystemMessageNotification('角色B','消息B','','b','private');
+ for(const resolve of resolvers)resolve({active:{},showNotification:async(...args)=>shown.push(args)});await Promise.all([a,b]);
+ assert.equal(shown.length,2);assert.deepEqual(shown.map(item=>item[1].tag),[undefined,undefined]);
+});
 test('revoking notification permission during service lookup stops the pending real delivery',async()=>{
  const {context:c,shown}=fixture();vm.runInContext('systemNotificationsEnabled=true',c);let finish;
  c.navigator.serviceWorker.getRegistration=()=>new Promise(resolve=>finish=resolve);
@@ -16,6 +23,13 @@ test('revoking notification permission during service lookup stops the pending r
  finish({active:{},showNotification:async(...args)=>shown.push(args)});await task;assert.equal(shown.length,0);
 });
 
+test('per-chat aggregation replaces older pending notices only within the same chat',async()=>{
+ const {context:c,shown}=fixture();vm.runInContext('systemNotificationsEnabled=true',c);c.saveMessageNotificationPreferences({groupByChat:true});
+ const resolvers=[];c.navigator.serviceWorker.getRegistration=()=>new Promise(resolve=>resolvers.push(resolve));
+ const a=c.showSystemMessageNotification('旧消息','旧内容','','a','private'),b=c.showSystemMessageNotification('新消息','新内容','','a','private');
+ for(const resolve of resolvers)resolve({active:{},showNotification:async(...args)=>shown.push(args)});await Promise.all([a,b]);
+ assert.equal(shown.length,1);assert.equal(shown[0][1].tag,c.messageNotificationTag('a','private'));
+});
 test('shared notification receipts expire and discard future or malformed entries',async()=>{
  const {context:c,values}=fixture();c.crypto=require('node:crypto').webcrypto;c.TextEncoder=TextEncoder;c.navigator.locks={request:async(_,run)=>run()};
  c.saveMessageNotificationPreferences({duplicateProtection:true});let shown=0;const send=()=>c.deliverSharedSystemNotification(['same'],()=>true,async()=>shown++);

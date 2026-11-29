@@ -2,7 +2,6 @@
 let systemNotificationsEnabled = false;
 let notificationNavigationReady = false;
 let pendingNotificationTarget = null;
-let systemNotificationSequence = 0;
 const systemChatNotificationSequences = new Map();
 try { systemNotificationsEnabled = localStorage.getItem('uvu-system-notifications') === 'true'; } catch (_) {}
 if (typeof window !== 'undefined') window.addEventListener?.('storage', event => {
@@ -214,9 +213,9 @@ async function showSystemMessageNotification(title, body, icon, chatId, chatType
     const validId = typeof messageId === 'string' && messageId.length > 0 && messageId.length <= 400 || typeof messageId === 'number' && Number.isFinite(messageId);
     const identity = owner && validId ? [chatType,String(chatId),archive ?? null,message.role ?? null,message.senderId ?? null,messageId,message.timestamp ?? null] : null;
     const key = JSON.stringify([String(chatType),String(chatId)]);
-    const sequence = grouped ? (systemChatNotificationSequences.get(key) || 0) + 1 : ++systemNotificationSequence;
+    const sequence = grouped ? (systemChatNotificationSequences.get(key) || 0) + 1 : null;
     if (grouped) { systemChatNotificationSequences.set(key, sequence); if (systemChatNotificationSequences.size > 1024) systemChatNotificationSequences.delete(systemChatNotificationSequences.keys().next().value); }
-    const current = () => (grouped ? systemChatNotificationSequences.get(key) === sequence : sequence === systemNotificationSequence) &&
+    const current = () => (!grouped || systemChatNotificationSequences.get(key) === sequence) &&
         (!owner || owner.activeArchiveId === archive && owner.history === history && message?.id === messageId && message?.content === content &&
             (typeof db === 'undefined' || (chatType === 'group' ? db.groups : db.characters)?.includes(owner)));
     try {
@@ -224,8 +223,9 @@ async function showSystemMessageNotification(title, body, icon, chatId, chatType
         const eligible = () => current() && systemNotificationsEnabled && Notification.permission === 'granted' && document.visibilityState === 'hidden' && shouldShowMessageNotification(chatId,chatType);
         await deliverSharedSystemNotification(identity, eligible, () => {
             const display=getMessageNotificationPresentation(title,body,icon,chatId,chatType);
-            return registration.showNotification(display.title, { body:display.body, icon:display.icon, tag: grouped ? messageNotificationTag(chatId,chatType) : 'uvu-incoming-message',
-                data: { chatId, chatType }, timestamp: Date.now() });
+            const options = { body:display.body, icon:display.icon, data: { chatId, chatType }, timestamp: Date.now() };
+            if (grouped) options.tag = messageNotificationTag(chatId,chatType);
+            return registration.showNotification(display.title, options);
         });
     } catch (_) {
         const status = document.getElementById('system-notification-status');

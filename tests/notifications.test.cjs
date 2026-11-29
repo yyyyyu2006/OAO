@@ -35,7 +35,7 @@ test('notification test waits five seconds and uses the real system channel with
     assert.equal(f.shown[0][1].data.type, 'uvu-notification-test');
     assert.equal(f.testButton.disabled, false); assert.match(f.testStatus.textContent, /请求已提交/);
     await f.c.showSystemMessageNotification('Actual', 'Message', '', 'c', 'private');
-    assert.equal(f.shown[1][1].tag, 'uvu-incoming-message');
+    assert.equal(f.shown[1][1].tag, undefined);
 });
 
 test('notification test does not send while foregrounded or without opt-in and permission', async () => {
