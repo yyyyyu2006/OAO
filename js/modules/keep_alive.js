@@ -1,18 +1,21 @@
 // 持续运行增强只提供浏览器允许的能力，不保证锁屏后继续执行。
 (function () {
     const HEARTBEAT_MS = 30000, RESUME_GAP_MS = 20000, MAX_CHECKPOINT_AGE_MS = 86400000;
+    const TASK_PERIODS = { autoReply: 60000, backup: 3600000 };
     const CHECKPOINT_KEY = 'uwu_keep_alive_checkpoint', CLAIM_KEY = 'uvu-keepalive-tasks.v1';
     const owner = (typeof crypto !== 'undefined' && crypto.randomUUID) ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`;
     let enabled = false, generation = 0, audio = null, audioUrl = '', audioPending = null, audioRevision = 0;
-    let wakeLock = null, wakePending = null, heartbeatTimer = null, gestureHandler = null, listenersBound = false;
+    let wakeLock = null, wakePending = null, wakeRevision = 0, heartbeatTimer = null, gestureHandler = null, listenersBound = false;
+    let lifecyclePaused = false, onlineCheckPending = false;
     let hiddenAt = 0, lastHeartbeatAt = Date.now(), recoveryPromise = null, recoveryAgain = false;
-    let options = { screenAwake: true, compatibilityAudio: true }, musicBusy = false, voiceHolds = new Set();
+    let options = { screenAwake: true, compatibilityAudio: false }, musicBusy = false, voiceHolds = new Set();
     let audioFailures = 0, nextAudioAt = 0, wakeFailures = 0, nextWakeAt = 0, checkpoint = null, restored = false;
     let channel = null, leaseHeld = false, storageAvailable = true, taskSequence = 0;
     const tasks = new Map(), taskClaims = new Map(), diagnostics = { lastRecoveryAt: 0, lastGapMs: 0, interrupted: false, errors: [] };
     const valid = token => enabled && token === generation;
-    const visible = () => document.visibilityState === 'visible';
+    const visible = () => document.visibilityState === 'visible' && !lifecyclePaused;
     const mediaBusy = () => musicBusy || voiceHolds.size > 0;
+    const retryDelay = (base, failures) => Math.min(300000, base * 2 ** Math.min(failures, 5) + Math.floor(Math.random() * 1000));
     function record(step, error) {
         // 仅保存步骤、时间和错误类型，不保存服务器响应、密钥或对话。
         diagnostics.errors.push({ step, at: Date.now(), type: String(error?.name || 'Error').slice(0, 60) });
@@ -25,13 +28,17 @@
     }
     function updateRunningStatus() {
         if (!enabled) return setStatus('未开启', 'off');
-        if (!visible()) return setStatus('已切到后台，系统可能暂停网页', 'background');
+        if (!visible()) return setStatus('已切到后台，回到页面后补检查', 'background');
+        if (navigator.onLine === false) return setStatus('当前离线，联网后补检查', 'offline');
+        if (!storageAvailable) return setStatus('标签页协调不可用，已暂停额外任务', 'limited');
         if (mediaBusy() && options.compatibilityAudio) return setStatus('播放优先，兼容音频已让行', 'partial');
         const screen = wakeLock && !wakeLock.released, sound = audio && !audio.paused && !audio.error;
         if (screen && sound) return setStatus('屏幕常亮 · 兼容音频已启动', 'running');
         if (screen) return setStatus('屏幕常亮已开启', 'partial');
         if (sound) return setStatus('兼容音频已启动', 'partial');
         if (gestureHandler) return setStatus('点一下页面以启动兼容音频', 'waiting');
+        if (wakePending) return setStatus('正在申请屏幕常亮', 'waiting');
+        if (options.screenAwake && nextWakeAt > Date.now()) return setStatus('屏幕常亮受系统限制，稍后重试', 'retrying');
         setStatus('恢复检查已开启，保活能力受系统限制', 'partial');
     }
     function renderDiagnostics() {
@@ -41,16 +48,20 @@
         if (!text) return;
         const d = getDiagnostics();
         text.textContent = [
-            `屏幕常亮：${d.screenAwake ? '已获取' : d.screenSupported ? '未获取' : '不支持'}`,
-            `兼容音频：${d.audioPlaying ? '已启动' : d.mediaBusy ? '播放让行' : '未启动'}`,
+            `屏幕常亮：${!options.screenAwake ? '已关闭' : d.screenAwake ? '已获取' : !d.screenSupported ? '不支持' : !visible() ? '后台已释放' : d.wakePending ? '申请中' : nextWakeAt > Date.now() ? '等待重试' : '未获取'}`,
+            `兼容音频：${!options.compatibilityAudio ? '已关闭' : !visible() ? '后台已暂停' : d.audioPlaying ? '已启动' : d.mediaBusy ? '播放让行' : '未启动'}`,
+            `标签页协调：${!d.coordinationAvailable ? '不可用，已暂停额外任务' : d.webLocksSupported ? '跨标签页锁' : '使用过期租约，无法保证严格互斥'}`,
             `网络：${d.online ? '在线' : '离线'} · 恢复检查：${d.lastRecoveryAt ? new Date(d.lastRecoveryAt).toLocaleTimeString() : '暂无'}`,
             d.interrupted ? '上次检查被中断；未重发旧请求' : '',
+            d.wasDiscarded ? '页面曾被系统回收，已重建运行状态' : '',
             d.errors.length ? `最近受限：${d.errors.map(e => e.step + '/' + e.type).join('、')}` : ''
         ].filter(Boolean).join('\n');
     }
     function getDiagnostics() {
         return { enabled, screenSupported: Boolean(navigator.wakeLock), screenAwake: Boolean(wakeLock && !wakeLock.released),
             audioPlaying: Boolean(audio && !audio.paused && !audio.error), mediaBusy: mediaBusy(), online: navigator.onLine !== false,
+            pageActive: visible(), wakePending: Boolean(wakePending), wasDiscarded: document.wasDiscarded === true,
+            coordinationAvailable: storageAvailable, webLocksSupported: Boolean(navigator.locks?.request), onlineCheckPending,
             ...diagnostics, errors: diagnostics.errors.map(e => ({ ...e })), tasks: [...tasks.keys()] };
     }
     function createLowImpactWavUrl() {
@@ -116,15 +127,16 @@
         audioUrl = ''; removeGestureFallback();
     }
     function startAudio(fromGesture = false, token = generation) {
-        if (!valid(token) || !options.compatibilityAudio || mediaBusy()) return Promise.resolve(false);
+        if (!valid(token) || !visible() || !options.compatibilityAudio || mediaBusy()) return Promise.resolve(false);
         if (audio && !audio.paused && !audio.error) return Promise.resolve(true);
         if (audioPending) return audioPending;
         if (!fromGesture && Date.now() < nextAudioAt) return Promise.resolve(false);
+        if (audio?.error) disposeAudio();
         if (!audio) {
             audioUrl = createLowImpactWavUrl(); audio = new Audio(audioUrl);
             audio.loop = true; audio.preload = 'auto'; audio.volume = 1;
             audio.setAttribute('playsinline', ''); audio.setAttribute('webkit-playsinline', '');
-            for (const event of ['playing', 'pause', 'stalled']) audio.addEventListener(event, updateRunningStatus);
+            for (const event of ['playing', 'pause', 'stalled']) audio.addEventListener(event, () => { updateRunningStatus(); renderDiagnostics(); });
             const source = audio;
             audio.addEventListener('error', () => {
                 if (!valid(token) || audio !== source) return;
@@ -135,16 +147,16 @@
         const current = audio, revision = ++audioRevision;
         let play; try { play = current.play(); } catch (error) { play = Promise.reject(error); }
         const pending = Promise.resolve(play).then(() => {
-            if (!valid(token) || current !== audio || revision !== audioRevision || mediaBusy() || !options.compatibilityAudio) {
+            if (!valid(token) || current !== audio || revision !== audioRevision || !visible() || mediaBusy() || !options.compatibilityAudio) {
                 // A newer play on this same element owns it; do not pause that newer attempt.
-                if (current !== audio || !enabled || mediaBusy() || !options.compatibilityAudio) current.pause();
+                if (current !== audio || !enabled || !visible() || mediaBusy() || !options.compatibilityAudio) current.pause();
                 return false;
             }
             audioFailures = 0; nextAudioAt = 0; removeGestureFallback(); updateRunningStatus(); return true;
         }, error => {
             if (!valid(token) || current !== audio || revision !== audioRevision) return false;
             record('audio', error); audioFailures++;
-            nextAudioAt = Date.now() + Math.min(300000, 15000 * 2 ** Math.min(audioFailures, 5));
+            nextAudioAt = Date.now() + retryDelay(15000, audioFailures);
             if (error?.name === 'NotAllowedError') { nextAudioAt = Infinity; installGestureFallback(token); }
             updateRunningStatus(); return false;
         }).finally(() => { if (audioPending === pending) audioPending = null; });
@@ -160,20 +172,22 @@
         if (wakeLock && !wakeLock.released) return Promise.resolve(true);
         if (wakePending) return wakePending;
         if (Date.now() < nextWakeAt) return Promise.resolve(false);
+        const revision = wakeRevision;
         let requested; try { requested = navigator.wakeLock.request('screen'); } catch (error) { requested = Promise.reject(error); }
         const pending = Promise.resolve(requested).then(async lock => {
-            if (!valid(token) || !options.screenAwake || !visible()) { await releaseLock(lock); return false; }
+            if (!valid(token) || revision !== wakeRevision || !options.screenAwake || !visible()) { await releaseLock(lock); return false; }
+            if (lock.released) { nextWakeAt = Date.now() + HEARTBEAT_MS; return false; }
             wakeLock = lock; wakeFailures = 0; nextWakeAt = 0;
             lock.addEventListener('release', () => {
                 if (wakeLock !== lock) return;
-                wakeLock = null; nextWakeAt = Date.now() + 30000; updateRunningStatus();
+                wakeLock = null; nextWakeAt = Date.now() + 30000; updateRunningStatus(); renderDiagnostics();
             }, { once: true });
             updateRunningStatus(); return true;
         }, error => {
-            if (valid(token)) { record('wake', error); wakeFailures++; nextWakeAt = Date.now() + Math.min(300000, 30000 * 2 ** Math.min(wakeFailures, 4)); updateRunningStatus(); }
+            if (valid(token) && revision === wakeRevision) { record('wake', error); wakeFailures++; nextWakeAt = Date.now() + retryDelay(30000, wakeFailures); updateRunningStatus(); }
             return false;
-        }).finally(() => { if (wakePending === pending) wakePending = null; });
-        wakePending = pending; return pending;
+        }).finally(() => { if (wakePending === pending) { wakePending = null; updateRunningStatus(); renderDiagnostics(); } });
+        wakePending = pending; updateRunningStatus(); return pending;
     }
     function readJSON(storage, key) {
         try { const raw = storage.getItem(key); return raw ? JSON.parse(raw) : null; } catch (_) { return null; }
@@ -189,7 +203,9 @@
         try { data = readJSON(sessionStorage, CHECKPOINT_KEY); sessionStorage.removeItem(CHECKPOINT_KEY); } catch (_) {}
         // Migrate the old shared timestamp once; the new checkpoint belongs to this tab.
         if (!data) { try { data = readJSON(localStorage, CHECKPOINT_KEY); localStorage.removeItem(CHECKPOINT_KEY); } catch (_) {} }
-        const age = Date.now() - Number(data?.timestamp);
+        if (!data || Array.isArray(data) || typeof data !== 'object' || typeof data.timestamp !== 'number' ||
+            (data.version !== undefined && data.version !== 2) || (data.pending !== undefined && typeof data.pending !== 'boolean')) return;
+        const age = Date.now() - data.timestamp;
         if (!Number.isFinite(age) || age < RESUME_GAP_MS || age > MAX_CHECKPOINT_AGE_MS) return;
         checkpoint = data; hiddenAt = Number(data.timestamp); diagnostics.interrupted = data.pending === true;
     }
@@ -198,24 +214,30 @@
         try { sessionStorage.removeItem(CHECKPOINT_KEY); } catch (_) {}
     }
     function withClaimLock(callback) {
-        if (!navigator.locks?.request) return Promise.resolve().then(callback);
-        return navigator.locks.request(CLAIM_KEY, {}, lock => lock ? callback() : false);
+        return Promise.resolve().then(() => navigator.locks?.request
+            ? navigator.locks.request(CLAIM_KEY, {}, lock => lock ? callback() : false)
+            : callback());
     }
     // A short lock protects only the persistent lease; no Web Lock survives a freeze.
     function claimCoordinator(token) {
         return withClaimLock(() => {
-            if (!valid(token)) return false;
+            if (!valid(token) || !visible()) return false;
             try {
                 const lease = readJSON(localStorage, CLAIM_KEY), now = Date.now();
                 if (lease && lease.owner !== owner && Number(lease.expires) > now && Number(lease.expires) <= now + 120000) return false;
                 localStorage.setItem(CLAIM_KEY, JSON.stringify({ owner, expires: now + 75000 }));
+                storageAvailable = true;
                 leaseHeld = readJSON(localStorage, CLAIM_KEY)?.owner === owner; return leaseHeld;
             } catch (error) {
                 if (storageAvailable) record('coordination', error); storageAvailable = false;
+                updateRunningStatus();
                 // Without shared storage do not start extra catch-up network requests.
                 return false;
             }
-        }).catch(error => { record('coordination', error); return false; });
+        }).catch(error => {
+            if (storageAvailable) record('coordination', error);
+            storageAvailable = false; updateRunningStatus(); return false;
+        });
     }
     function releaseCoordinator() {
         if (!leaseHeld) return; leaseHeld = false;
@@ -228,8 +250,9 @@
             if (!valid(token)) return null;
             try {
                 const old = readJSON(localStorage, key), now = Date.now();
-                if (old && Number(old.expires) > now && Number(old.expires) <= now + 600000) return null;
-                const claim = { key, id, owner, startedAt: now, expires: now + 300000 };
+                const maxAge = Math.max(600000, TASK_PERIODS[name] || 0);
+                if (old && Number(old.startedAt) <= now && Number(old.expires) > now && Number(old.expires) <= now + maxAge) return null;
+                const claim = { key, id, owner, name, startedAt: now, expires: now + 300000 };
                 localStorage.setItem(key, JSON.stringify(claim));
                 return readJSON(localStorage, key)?.id === id ? claim : null;
             } catch (error) { record('task-claim', error); return null; }
@@ -238,7 +261,13 @@
     function releaseTask(claim) {
         if (!claim) return;
         taskClaims.delete(claim.id);
-        try { if (readJSON(localStorage, claim.key)?.id === claim.id) localStorage.removeItem(claim.key); } catch (_) {}
+        try {
+            if (readJSON(localStorage, claim.key)?.id !== claim.id) return;
+            if (claim.checkedAt !== undefined && TASK_PERIODS[claim.name]) {
+                // Only scheduling metadata survives tab handoffs; never the request or result.
+                localStorage.setItem(claim.key, JSON.stringify({ id: claim.id, owner, startedAt: claim.checkedAt, expires: claim.checkedAt + TASK_PERIODS[claim.name], settled: true }));
+            } else localStorage.removeItem(claim.key);
+        } catch (error) { record('task-release', error); }
     }
     function renewTasks() {
         for (const claim of taskClaims.values()) {
@@ -269,7 +298,8 @@
         if (!valid(token) || typeof fn !== 'function' || tasks.has(name)) return tasks.get(name) || Promise.resolve(false);
         let claim;
         const task = Promise.resolve().then(async () => {
-            if (!valid(token) || (name === 'autoReply' && navigator.onLine === false)) return;
+            if (!valid(token) || !visible()) return;
+            if (name === 'autoReply' && navigator.onLine === false) { onlineCheckPending = true; return; }
             // Existing requests keep their role/archive ownership; never replay or cancel them.
             if (name === 'autoReply' && typeof chatGenerationRequests !== 'undefined' && chatGenerationRequests.size) return;
             claim = await claimTask(name, token);
@@ -279,7 +309,12 @@
             if (name === 'autoReply' && !await autoReplyDataIsCurrent(token)) {
                 record('stale-tab', { name: 'ReloadRequired' }); return;
             }
-            if (!valid(token) || readJSON(localStorage, claim.key)?.id !== claim.id) return;
+            if (!valid(token) || !visible() || readJSON(localStorage, claim.key)?.id !== claim.id) return;
+            if (name === 'autoReply') {
+                if (navigator.onLine === false) { onlineCheckPending = true; return; }
+                onlineCheckPending = false;
+            }
+            claim.checkedAt = Date.now();
             return fn();
         }).catch(error => record(name, error)).finally(() => {
             releaseTask(claim);
@@ -306,15 +341,16 @@
             lastHeartbeatAt = now; hiddenAt = 0;
             // Media permissions must not hold up recovery tasks.
             void startAudio(false, token); void requestWakeLock(token);
-            if (elapsedMs >= RESUME_GAP_MS) {
-                const interrupted = checkpoint?.pending === true; clearCheckpoint();
+            if (elapsedMs >= RESUME_GAP_MS || (navigator.onLine !== false && onlineCheckPending) || reason === 'discarded') {
+                const interrupted = checkpoint?.pending === true || (document.wasDiscarded === true && !diagnostics.lastRecoveryAt); clearCheckpoint();
+                diagnostics.interrupted = interrupted;
                 diagnostics.lastRecoveryAt = now; diagnostics.lastGapMs = elapsedMs;
                 try { if (typeof updateClock === 'function') updateClock(); } catch (error) { record('clock', error); }
                 if (await claimCoordinator(token) && valid(token) && visible()) {
                     if (!interrupted && typeof checkAutoReply === 'function') void invokeTask('autoReply', checkAutoReply, token);
                     if (typeof checkBackupReminder === 'function') void invokeTask('backup', checkBackupReminder, token);
                 }
-                if (!valid(token)) return;
+                if (!valid(token) || !visible()) return;
                 window.dispatchEvent(new CustomEvent('uwu:app-resume', { detail: { reason, elapsedMs, resumedAt: now, interrupted } }));
             }
             updateRunningStatus(); renderDiagnostics();
@@ -338,9 +374,12 @@
         updateRunningStatus();
     }
     function hide(reason) {
-        if (!enabled) return; hiddenAt = hiddenAt || Date.now(); writeCheckpoint(reason); releaseCoordinator(); closeChannel();
+        if (!enabled) return;
+        if (reason === 'freeze' || reason === 'pagehide') lifecyclePaused = true;
+        hiddenAt = hiddenAt || Date.now(); writeCheckpoint(reason); releaseCoordinator(); closeChannel();
+        pauseAudio(); removeGestureFallback(); ++wakeRevision; wakePending = null;
         if (wakeLock) { const old = wakeLock; wakeLock = null; void releaseLock(old); }
-        updateRunningStatus();
+        updateRunningStatus(); renderDiagnostics();
     }
     function openChannel() {
         if (channel || typeof BroadcastChannel !== 'function') return;
@@ -353,9 +392,9 @@
         if (listenersBound) return; listenersBound = true;
         document.addEventListener('visibilitychange', () => { if (visible()) void recover('visible'); else hide('hidden'); });
         document.addEventListener('freeze', () => hide('freeze'));
-        document.addEventListener('resume', () => void recover('resume'));
+        document.addEventListener('resume', () => { lifecyclePaused = false; void recover('resume'); });
         window.addEventListener('pagehide', () => hide('pagehide'));
-        window.addEventListener('pageshow', () => void recover('pageshow'));
+        window.addEventListener('pageshow', () => { lifecyclePaused = false; void recover('pageshow'); });
         window.addEventListener('online', () => { if (enabled) { void recover('online'); updateRunningStatus(); } });
         window.addEventListener('offline', () => { if (enabled) { updateRunningStatus(); renderDiagnostics(); } });
         window.addEventListener('music-state', event => syncMusic(event.detail));
@@ -367,11 +406,11 @@
         if (settings.compatibilityAudio !== undefined) options.compatibilityAudio = Boolean(settings.compatibilityAudio);
         removeGestureFallback();
         if (heartbeatTimer) clearInterval(heartbeatTimer); heartbeatTimer = null;
-        const oldLock = wakeLock; wakeLock = null; wakePending = null;
+        const oldLock = wakeLock; wakeLock = null; wakePending = null; ++wakeRevision;
         // Tear down synchronously before waiting for any old browser promise.
         disposeAudio(); void releaseLock(oldLock);
         audioFailures = 0; nextAudioAt = 0; wakeFailures = 0; nextWakeAt = 0;
-        if (!enabled) { hiddenAt = 0; releaseCoordinator(); closeChannel(); clearCheckpoint(); updateRunningStatus(); renderDiagnostics(); return true; }
+        if (!enabled) { hiddenAt = 0; onlineCheckPending = false; releaseCoordinator(); closeChannel(); clearCheckpoint(); updateRunningStatus(); renderDiagnostics(); return true; }
         bindListeners();
         openChannel();
         try { const music = window.UvUMusic?.player?.snapshot(); musicBusy = Boolean(music?.playing || music?.phase === 'loading'); } catch (_) {}
@@ -381,7 +420,14 @@
             const gap = Date.now() - lastHeartbeatAt;
             if (visible() && gap >= RESUME_GAP_MS + HEARTBEAT_MS) void recover('timer-gap');
             else lastHeartbeatAt = Date.now();
-            if (leaseHeld) void claimCoordinator(generation);
+            // The platform may revoke a wake lock while the page remains visible. Retry
+            // through the existing backoff instead of waiting for another lifecycle event.
+            if (visible()) {
+                const token = generation;
+                void requestWakeLock(token);
+                if (options.compatibilityAudio && !mediaBusy()) void startAudio(false, token);
+            }
+            if (leaseHeld && visible()) void claimCoordinator(generation);
             renewTasks();
         }, HEARTBEAT_MS);
         void startAudio(Boolean(settings.userInitiated), token);
@@ -391,7 +437,12 @@
         return valid(token);
     }
     window.KeepAliveManager = {
-        init(value, settings = {}) { if (value) restoreCheckpoint(); return setEnabled(value, settings); },
+        init(value, settings = {}) {
+            if (value) restoreCheckpoint();
+            const result = setEnabled(value, settings);
+            if (value && visible() && document.wasDiscarded === true) void recover('discarded');
+            return result;
+        },
         setEnabled, recover, scheduled, suspendForMedia, getDiagnostics, isEnabled: () => enabled,
         getOptions: () => ({ ...options })
     };

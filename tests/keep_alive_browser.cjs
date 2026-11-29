@@ -49,6 +49,9 @@ const server = http.createServer((req, res) => {
         await page.setViewportSize({ width:390, height:844 });
         await page.locator('label:has(#keep-alive-switch)').click();
         await page.waitForFunction(() => db.apiSettings.keepAliveEnabled === true && !document.getElementById('keep-alive-switch').disabled);
+        assert.equal(await page.locator('#keep-alive-audio-switch').isChecked(), false);
+        assert.equal(await page.evaluate(() => KeepAliveManager.getDiagnostics().audioPlaying), false);
+        await page.locator('#keep-alive-audio-switch').check();
         await page.waitForFunction(() => KeepAliveManager.getDiagnostics().audioPlaying);
         await page.evaluate(() => { navigator.mediaSession.metadata = new MediaMetadata({ title:'Fixture song', artist:'Test' }); navigator.mediaSession.playbackState = 'playing'; });
         await page.evaluate(() => window.dispatchEvent(new CustomEvent('music-state', { detail: { phase:'loading' } })));
@@ -56,6 +59,21 @@ const server = http.createServer((req, res) => {
         await page.evaluate(() => { window.fixtureRelease = KeepAliveManager.suspendForMedia(); window.dispatchEvent(new CustomEvent('music-state', { detail:{ phase:'paused' } })); });
         assert.equal(await page.evaluate(() => KeepAliveManager.getDiagnostics().audioPlaying), false);
         await page.evaluate(() => fixtureRelease());
+        await page.waitForFunction(() => KeepAliveManager.getDiagnostics().audioPlaying);
+        assert.equal(await page.evaluate(() => navigator.mediaSession.metadata.title), 'Fixture song');
+        await page.evaluate(() => {
+            window.fixtureFreeze = null; window.fixtureResumeCount = 0;
+            document.addEventListener('freeze', () => { window.fixtureFreeze = KeepAliveManager.getDiagnostics(); });
+            document.addEventListener('resume', () => { window.fixtureResumeCount++; });
+        });
+        // This headless runtime keeps pages visible and ignores native freeze requests.
+        // Exercise the application's DOM handlers; this is not a system-freeze or phone test.
+        await page.evaluate(() => document.dispatchEvent(new Event('freeze')));
+        assert.equal(await page.evaluate(() => KeepAliveManager.getDiagnostics().pageActive), false);
+        await page.evaluate(() => document.dispatchEvent(new Event('resume')));
+        await page.waitForFunction(() => fixtureFreeze && fixtureResumeCount > 0 && KeepAliveManager.getDiagnostics().pageActive, null, { timeout: 5000 });
+        const frozen = await page.evaluate(() => fixtureFreeze);
+        assert.equal(frozen.audioPlaying, false); assert.equal(frozen.screenAwake, false); assert.equal(frozen.pageActive, false);
         await page.waitForFunction(() => KeepAliveManager.getDiagnostics().audioPlaying);
         assert.equal(await page.evaluate(() => navigator.mediaSession.metadata.title), 'Fixture song');
         await page.locator('#keep-alive-audio-switch').uncheck();
@@ -83,7 +101,7 @@ const server = http.createServer((req, res) => {
         assert.equal(await page.evaluate(() => KeepAliveManager.getDiagnostics().audioPlaying), false);
         assert.equal(await page.evaluate(() => KeepAliveManager.getDiagnostics().screenAwake), false);
         assert.deepEqual(errors, []);
-        fs.writeFileSync(path.join(out,'checks.json'), JSON.stringify({ geometry, checks:['settings controls','WAV playback','music and voice coexistence','reload preferences','save rollback','two pages one coordinator','teardown'], errors }, null, 2));
-        console.log('Keepalive browser checks passed: full app, 320/390/768 and short screens, real WAV playback, media coexistence, persistence, rollback, two tabs, teardown.');
+        fs.writeFileSync(path.join(out,'checks.json'), JSON.stringify({ geometry, frozen, checks:['settings controls','audio defaults off with explicit opt-in','WAV playback','music and voice coexistence','simulated DOM freeze/resume pauses and restores capabilities','reload preferences','save rollback','two pages one coordinator','teardown'], untested:['OS freeze/discard and phone lifecycle','device battery drain and audible output'], errors }, null, 2));
+        console.log('Keepalive browser checks passed: full app, 320/390/768 and short screens, audio opt-in, real WAV playback, simulated lifecycle events, media coexistence, persistence, rollback, two tabs, teardown.');
     } finally { await browser.close(); server.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

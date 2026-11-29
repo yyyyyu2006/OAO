@@ -25,6 +25,7 @@ test('legacy keepalive preference keeps separate capabilities without automatica
     const h = harness();
     assert.equal(h.fields.get('keep-alive-switch').checked, false); assert.equal(h.calls.length, 0);
     assert.equal(h.fields.get('keep-alive-screen-switch').checked, true);
+    assert.equal(h.fields.get('keep-alive-audio-switch').checked, false);
     await h.change('keep-alive-audio-switch', false);
     assert.equal(h.db.apiSettings.keepAliveEnabled, false); assert.equal(h.db.apiSettings.keepAliveOptions.compatibilityAudio, false);
 });

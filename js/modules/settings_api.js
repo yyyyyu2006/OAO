@@ -183,7 +183,7 @@ function setupApiSettingsApp() {
             timePerceptionEnabled: document.getElementById('time-perception-switch').checked,
             streamEnabled: document.getElementById('stream-switch').checked, 
             keepAliveEnabled: document.getElementById('keep-alive-switch') ? document.getElementById('keep-alive-switch').checked : false,
-            keepAliveOptions: db.apiSettings?.keepAliveOptions || { screenAwake: true, compatibilityAudio: true },
+            keepAliveOptions: db.apiSettings?.keepAliveOptions || { screenAwake: true, compatibilityAudio: false },
             temperatureEnabled: document.getElementById('temperature-enabled-switch').checked,
             temperature: parseFloat(document.getElementById('temperature-slider').value),
             secondary
@@ -206,7 +206,7 @@ function setupKeepAliveSettings() {
         const saved = db.apiSettings || {}, options = saved.keepAliveOptions || {};
         toggle.checked = Boolean(saved.keepAliveEnabled);
         if (screen) screen.checked = options.screenAwake !== false;
-        if (sound) sound.checked = options.compatibilityAudio !== false;
+        if (sound) sound.checked = options.compatibilityAudio === true;
     }
     restoreFields();
     const change = async () => {
@@ -214,7 +214,7 @@ function setupKeepAliveSettings() {
         busy = true; controls.forEach(el => { el.disabled = true; });
         const previousEnabled = db.apiSettings?.keepAliveEnabled;
         const previousOptions = db.apiSettings?.keepAliveOptions;
-        const desired = toggle.checked, options = { screenAwake: screen?.checked !== false, compatibilityAudio: sound?.checked !== false };
+        const desired = toggle.checked, options = { screenAwake: screen?.checked !== false, compatibilityAudio: sound?.checked === true };
         try {
             if (!window.KeepAliveManager) throw new Error('KeepAliveUnavailable');
             await window.KeepAliveManager.setEnabled(desired, { ...options, userInitiated: true });
@@ -228,7 +228,7 @@ function setupKeepAliveSettings() {
             if (previousEnabled === undefined) delete db.apiSettings.keepAliveEnabled; else db.apiSettings.keepAliveEnabled = previousEnabled;
             if (previousOptions === undefined) delete db.apiSettings.keepAliveOptions; else db.apiSettings.keepAliveOptions = previousOptions;
             restoreFields();
-            try { await window.KeepAliveManager?.setEnabled(Boolean(previousEnabled), previousOptions || { screenAwake: true, compatibilityAudio: true }); } catch (_) {}
+            try { await window.KeepAliveManager?.setEnabled(Boolean(previousEnabled), previousOptions || { screenAwake: true, compatibilityAudio: false }); } catch (_) {}
             showToast('增强设置保存失败，已恢复原设置');
         } finally { busy = false; controls.forEach(el => { el.disabled = false; }); }
     };
