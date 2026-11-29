@@ -456,13 +456,12 @@ const VideoCallModule = {
         const chat = this.state.incomingChat || this.state.currentChat;
         if (!chat) return;
 
-        this.startCall(this.state.callType, true, chat);
-        
-        if (typeof currentChatId === 'undefined' || currentChatId !== chat.id) {
-            if (typeof loadChat === 'function') {
-                loadChat(chat.id);
-            }
+        const chatType = db.characters.includes(chat) ? 'private' : 'group';
+        if ((currentChatId !== chat.id || currentChatType !== chatType) && typeof openChatRoom === 'function') {
+            openChatRoom(chat.id, chatType);
         }
+
+        this.startCall(this.state.callType, true, chat);
     },
 
     rejectCall: async function() {
@@ -568,16 +567,17 @@ const VideoCallModule = {
             }
         }
 
+        const chatType = db.characters.includes(chat) ? 'private' : 'group';
         const charAvatarUrl = chat.avatar || 'https://i.postimg.cc/1zsGZ85M/Camera_1040g3k831o3b7f1bkq105oaltnigkev8gp3kia8.jpg';
         
-        // 动态获取用户头像 (优先使用当前聊天室的设置)
+        // 动态获取用户头像 (优先使用当前通话对象的设置)
         let userAvatarUrl = 'https://i.postimg.cc/3wCK3KpF/Camera_1040g3k031ltndl58ku105pq1g7e7dme715cc1go.jpg';
         
-        if (currentChatType === 'private') {
+        if (chatType === 'private') {
             if (chat.myAvatar) {
                 userAvatarUrl = chat.myAvatar;
             }
-        } else if (currentChatType === 'group') {
+        } else if (chatType === 'group') {
             if (chat.me && chat.me.avatar) {
                 userAvatarUrl = chat.me.avatar;
             }
@@ -589,11 +589,11 @@ const VideoCallModule = {
         // 更新加载界面名称
         const loadingNameEl = document.getElementById('vc-loading-char-name');
         if (loadingNameEl) {
-            loadingNameEl.textContent = currentChatType === 'private' ? chat.remarkName : chat.name;
+            loadingNameEl.textContent = chatType === 'private' ? chat.remarkName : chat.name;
         }
 
         document.getElementById('vc-call-avatar').style.backgroundImage = `url('${charAvatarUrl}')`;
-        document.getElementById('vc-call-name').textContent = currentChatType === 'private' ? chat.remarkName : chat.name;
+        document.getElementById('vc-call-name').textContent = chatType === 'private' ? chat.remarkName : chat.name;
 
         // 插入缩小按钮 (如果不存在)
         const header = document.querySelector('.vc-call-header');
