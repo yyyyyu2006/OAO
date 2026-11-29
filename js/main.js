@@ -188,7 +188,7 @@ const init = async () => {
     if (window.fetchAndPopulateModels && db.apiSettings && db.apiSettings.url && db.apiSettings.key) {
         // 稍微延迟一点，确保 API 设置 DOM 已加载
         setTimeout(() => {
-            window.fetchAndPopulateModels(true);
+            window.fetchAndPopulateModels(false);
         }, 1000);
     }
 

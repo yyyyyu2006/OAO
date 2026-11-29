@@ -921,18 +921,50 @@ function resolveWorkshopLlmApiConfig() {
 }
 
 function resolveChatCompletionsEndpoint(value) {
-    const url = String(value || '').trim();
-    const suffixAt = url.search(/[?#]/);
-    const path = (suffixAt < 0 ? url : url.slice(0, suffixAt)).replace(/\/+$/, '');
-    const suffix = suffixAt < 0 ? '' : url.slice(suffixAt);
-    if (path.endsWith('/chat/completions')) return path + suffix;
-    return path + (/\/v\d+(?:beta\d*)?$/.test(path) ? '' : '/v1') + '/chat/completions' + suffix;
+    return resolveApiEndpoint(value, 'newapi', 'chat');
+}
+
+function resolveApiEndpoint(value, provider, operation, options = {}) {
+    // Keep the authority and raw query intact for existing gateway routes.
+    const address = String(value || '').trim().split('#', 1)[0];
+    const queryAt = address.indexOf('?');
+    const base = queryAt < 0 ? address : address.slice(0, queryAt);
+    const query = queryAt < 0 ? '' : address.slice(queryAt + 1);
+    const authority = base.match(/^[a-z][a-z\d+.-]*:\/\/[^/]*/i)?.[0] || '';
+    let path = base.slice(authority.length).replace(/\/+$/, '');
+    const gemini = provider === 'gemini';
+    const chatSuffix = gemini ? /\/models\/[^/]+:(?:streamGenerateContent|generateContent)$/ : /\/chat\/completions$/;
+    const fullChat = chatSuffix.test(path);
+    const fullModels = path.endsWith('/models');
+
+    const keepEndpoint = operation === 'models' ? fullModels : fullChat && !gemini;
+    if (!keepEndpoint) {
+        if (fullChat) path = path.replace(chatSuffix, '');
+        if (fullModels) path = path.slice(0, -'/models'.length);
+        // An explicit endpoint already specifies the base, including unversioned gateways.
+        if (!fullChat && !fullModels && !/\/v\d+(?:beta\d*|alpha\d*)?$/.test(path)) path += gemini ? '/v1beta' : '/v1';
+        if (operation === 'models') path += '/models';
+        else if (gemini) {
+            const model = encodeURIComponent(String(options.model || '').replace(/^models\//, ''));
+            path += `/models/${model}:${options.stream ? 'streamGenerateContent' : 'generateContent'}`;
+        }
+        else path += '/chat/completions';
+    }
+
+    let search = query;
+    if (gemini && options.key) {
+        const fields = search ? search.split('&') : [];
+        const preserved = fields.filter(field => !new URLSearchParams(field).has('key'));
+        preserved.push('key=' + encodeURIComponent(options.key));
+        search = preserved.join('&');
+    }
+    return authority + path + (search ? '?' + search : '');
 }
 
 function buildChatApiRequest(apiConfig, messages, options = {}) {
     const { provider, model } = apiConfig;
     const key = apiConfig.key || '';
-    const url = (apiConfig.url || '').replace(/\/$/, '');
+    const url = apiConfig.url;
     const temperature = options.temperature;
 
     if (provider === 'gemini') {
@@ -960,7 +992,7 @@ function buildChatApiRequest(apiConfig, messages, options = {}) {
         }
 
         return {
-            endpoint: `${url}/v1beta/models/${model}:generateContent?key=${getRandomValue(key)}`,
+            endpoint: resolveApiEndpoint(url, provider, 'chat', { model, key: getRandomValue(key) }),
             headers: { 'Content-Type': 'application/json' },
             requestBody
         };

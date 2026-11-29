@@ -57,7 +57,7 @@
     <link rel="stylesheet" href="css/modules/widget_market.css">
     <link rel="stylesheet" href="css/modules/home_image_retry.css?v=20261103-images">
     <link rel="stylesheet" href="css/modules/cot_settings.css?v=20261106-model-picker">
-    <link rel="stylesheet" href="css/modules/model_picker.css?v=20261115-search-focus">
+    <link rel="stylesheet" href="css/modules/model_picker.css?v=20261129-api-compat">
     <link rel="stylesheet" href="css/modules/chat_thinking.css?v=20261115-tall-viewer">
     <link rel="stylesheet" href="css/modules/chat_scene.css?v=20261122-existing-layout">
     <link rel="stylesheet" href="css/modules/video_call.css">
@@ -3126,7 +3126,7 @@ node setup-server-plugin.js</code></pre>
 -->
 
 <!-- [1. 基础层] -->
-<script src="js/utils.js?v=20261121-status-startup"></script>    <!-- 工具函数：图片压缩、Toast提示、随机数等 -->
+<script src="js/utils.js?v=20261129-api-compat"></script>    <!-- 工具函数：图片压缩、Toast提示、随机数等 -->
 <script src="js/db.js?v=20261124-game-hub"></script>       <!-- 数据层：Dexie数据库配置、全局变量定义、数据存取 -->
 
 <!-- [2. 核心交互层] -->
@@ -3171,7 +3171,7 @@ node setup-server-plugin.js</code></pre>
     <script src="js/modules/chat_ai_call.js?v=20261122-worldbook-1900"></script>
     <script src="js/modules/notifications.js?v=20261111-review-notification-guards"></script>
     <script src="js/modules/request_memory_diagnostics.js?v=20261111-rules-request-v1"></script>
-    <script src="js/modules/chat_ai.js?v=20261122-summary-reading"></script>
+    <script src="js/modules/chat_ai.js?v=20261129-api-compat"></script>
 <script src="js/modules/minimax_speech.js?v=20261113-security-local-v1"></script>
 <script src="js/modules/voice_director.js?v=20261109-audit-repairs"></script>
 <script src="js/modules/chat_image_generation.js?v=20261111-media-preview-guards"></script>
@@ -3205,8 +3205,8 @@ node setup-server-plugin.js</code></pre>
 <script src="js/modules/shop_html.js"></script> <!-- 商城HTML注入 -->
 <script src="js/modules/settings_chat.js?v=20261122-worldbook-1900"></script> <!-- 聊天设置与管理 -->
 <script src="js/modules/keep_alive.js?v=20261113-lifecycle-v2"></script> <!-- 跨平台持续运行增强 -->
-<script src="js/modules/model_picker.js?v=20261109-audit-repairs"></script>
-<script src="js/modules/settings_api.js?v=20261119-pet"></script> <!-- API 设置与预设 -->
+<script src="js/modules/model_picker.js?v=20261129-api-compat"></script>
+<script src="js/modules/settings_api.js?v=20261129-api-compat"></script> <!-- API 设置与预设 -->
 <script src="js/modules/settings_presets.js?v=20261118-preset-save"></script> <!-- 预设管理 (气泡、人设等) -->
 <script src="js/modules/settings_customize.js?v=20261123-minesweeper-v1"></script> <!-- 个性化与外观设置 -->
 <script src="js/modules/home_presets.js?v=20261123-minesweeper-v1"></script> <!-- 主页预设导入导出 -->
@@ -3378,7 +3378,7 @@ node setup-server-plugin.js</code></pre>
 <script src="js/modules/feature_dialogs.js?v=20261122-worldbook-1900"></script>
 <script src="js/modules/panel_artwork.js?v=20261113-mixed-artwork-v1"></script>
 <script src="js/modules/lenso_panels.js?v=20261122-existing-layout"></script>
-<script src="js/modules/panel_layout.js?v=20261122-summary-reading"></script>
+<script src="js/modules/panel_layout.js?v=20261129-api-compat"></script>
 <link rel="stylesheet" href="css/modules/music.css?v=20261108-playlist-review-ui">
 <link rel="stylesheet" href="css/modules/music_apple.css?v=20261108-playlist-public">
 <link rel="stylesheet" href="css/modules/music_v2.css?v=20261122-existing-layout">
@@ -3410,6 +3410,6 @@ node setup-server-plugin.js</code></pre>
 <script src="js/modules/wallet_ledger.js?v=20261126-wallet-v1"></script>
 <script src="js/modules/wallet_storage.js?v=20261126-wallet-v1"></script>
 <script src="js/modules/wallet.js?v=20261126-wallet-v4"></script>
-<script src="js/main.js?v=20261124-gomoku-v1"></script>     <!-- 主入口：初始化(init)、全局事件监听 -->
+<script src="js/main.js?v=20261129-api-compat"></script>     <!-- 主入口：初始化(init)、全局事件监听 -->
 </body>
 </html>

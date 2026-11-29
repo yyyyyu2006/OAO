@@ -37,11 +37,30 @@ test('auxiliary API preserves complete paths and explicit versions without alter
     const { c } = fixture(), messages = [{ role: 'user', content: 'unchanged' }];
     for (const [suffix, expected] of [['', '/v1/chat/completions'], ['/v1/', '/v1/chat/completions'],
         ['/chat/completions', '/chat/completions'], ['/api/v2', '/api/v2/chat/completions'],
-        ['/api/chat/completions?route=one', '/api/chat/completions?route=one']]) {
+        ['/api/chat/completions?route=one/', '/api/chat/completions?route=one/']]) {
         const result = c.buildChatApiRequest({ provider: 'newapi', url: 'https://api.invalid' + suffix, model: 'm', key: 'k' }, messages);
         assert.equal(result.endpoint, 'https://api.invalid' + expected);
         assert.equal(result.requestBody.messages, messages);
+        assert.equal(result.headers.Authorization, 'Bearer k');
     }
+});
+test('model lists and chat use the same gateway prefix and preserve query parameters', () => {
+    const { c } = fixture();
+    const cases = [
+        ['', '/v1'], ['/v1/', '/v1'], ['/gateway/v2', '/gateway/v2'],
+        ['/gateway/v2/chat/completions/', '/gateway/v2'], ['/gateway/v2/models', '/gateway/v2'],
+        ['/chat/completions', '']
+    ];
+    for (const [input, base] of cases) {
+        const url = 'https://api.invalid' + input + '?route=one%20two&hint=~#fragment';
+        assert.equal(c.resolveApiEndpoint(url, 'newapi', 'models'), `https://api.invalid${base}/models?route=one%20two&hint=~`);
+        assert.equal(c.resolveApiEndpoint(url, 'newapi', 'chat'), `https://api.invalid${base}/chat/completions?route=one%20two&hint=~`);
+    }
+    const url = 'https://api.invalid/gateway/v1beta/models/old:generateContent?route=one%20two&k%65y=old&hint=~';
+    assert.equal(c.resolveApiEndpoint(url, 'gemini', 'models', { key: 'fixture+key' }),
+        'https://api.invalid/gateway/v1beta/models?route=one%20two&hint=~&key=fixture%2Bkey');
+    assert.equal(c.resolveApiEndpoint(url, 'gemini', 'chat', { model: 'models/new', key: 'fixture+key', stream: true }),
+        'https://api.invalid/gateway/v1beta/models/new:streamGenerateContent?route=one%20two&hint=~&key=fixture%2Bkey');
 });
 test('nonstream HTTP200 business errors expose the provider error instead of choices[0]', async () => {
     const { c } = fixture(); c.fetch = async () => new Response(JSON.stringify({ error: { code: 'LIMIT', message: 'quota exhausted' } }));

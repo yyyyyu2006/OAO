@@ -176,7 +176,7 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
         }
     }
 
-    let {url, key, model, provider, streamEnabled} = apiConfig; 
+    const {url, key, model, provider, streamEnabled} = apiConfig;
     if (!url || !key || !model) {
         if (!isBackground) {
             showToast('请先在“api”应用中完成设置！');
@@ -190,10 +190,6 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
     if (blockedDomains.some(domain => url.includes(domain))) {
         if (!isBackground) showToast('当前 API 站点已被屏蔽，无法发送消息！');
         return;
-    }
-
-    if (url.endsWith('/')) {
-        url = url.slice(0, -1);
     }
 
     const generationController = typeof AbortController === 'function' ? new AbortController() : null;
@@ -675,9 +671,9 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
         console.log('[聊天请求 / MCP 状态]', { provider, stream: streamEnabled,
             messages: (requestBody.messages || requestBody.contents || []).length, MCP: Boolean(mcpContext) });
 
-        const endpoint = (provider === 'gemini')
-            ? `${url}/v1beta/models/${model}:${streamEnabled ? 'streamGenerateContent' : 'generateContent'}?key=${getRandomValue(key)}`
-            : url.endsWith('/chat/completions') ? url : `${url}${url.endsWith('/v1') ? '' : '/v1'}/chat/completions`;
+        const endpoint = resolveApiEndpoint(url, provider, 'chat', {
+            model, stream: streamEnabled, key: provider === 'gemini' ? getRandomValue(key) : undefined
+        });
         const headers = (provider === 'gemini') ? {'Content-Type': 'application/json'} : {
             'Content-Type': 'application/json',
             Authorization: `Bearer ${key}`

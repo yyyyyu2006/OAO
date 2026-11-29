@@ -18,3 +18,14 @@
 .model-picker-overlay .model-picker-card input.model-picker-search:focus {
     outline:none;box-shadow:inset 0 0 0 1px #c9eaf8;
 }
+
+.model-picker-manual { flex-shrink: 0; }
+.model-picker-manual summary { cursor: pointer; padding: 8px 0; }
+.model-picker-manual form { display: grid; gap: 6px; }
+.model-picker-manual-row { display: flex; gap: 8px; align-items: center; }
+.model-picker-manual-row input { min-width: 0; flex: 1; font: inherit; }
+.model-picker-manual-row button { flex-shrink: 0; }
+
+@media (max-height: 450px) {
+    .model-picker-overlay .model-picker-card.uvu-mono-panel.mono-page > .draft-scroll { gap: 12px; }
+}

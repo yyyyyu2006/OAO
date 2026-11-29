@@ -20,9 +20,17 @@ function setupSearchableModelPickers() {
             if (overlay) return;
             overlay = document.createElement('div'); overlay.className = 'feature-dialog model-picker-overlay';
             overlay.innerHTML = '<section class="feature-dialog-card model-picker-card" role="dialog" aria-modal="true" aria-label="选择模型"><header><strong>选择模型</strong><button type="button" data-action="close" aria-label="关闭模型选择">关闭</button></header><input type="search" class="model-picker-search" placeholder="搜索模型名称" aria-label="搜索模型名称" autocomplete="off"><p class="model-picker-count" aria-live="polite"></p><div class="model-picker-list" role="listbox" aria-label="模型列表"></div></section>';
+            const manual = document.createElement('details');
+            manual.className = 'model-picker-manual';
+            // The picker is mounted outside the API settings form.
+            manual.innerHTML = `<summary>手动输入模型 ID</summary>
+                <form><label for="${id}-manual">模型 ID</label>
+                <div class="model-picker-manual-row"><input id="${id}-manual" name="model" type="text" autocomplete="off" spellcheck="false" required>
+                <button type="submit">使用</button></div></form>`;
+            overlay.querySelector('.model-picker-card').append(manual);
             const search = overlay.querySelector('input'), list = overlay.querySelector('.model-picker-list'), count = overlay.querySelector('.model-picker-count');
             let activeValue = null, previousQuery = '';
-            const close = () => { overlay?.remove(); overlay = null; render = null; trigger.setAttribute('aria-expanded', 'false'); trigger.focus({ preventScroll: true }); };
+            const close = () => { overlay?.remove(); overlay = null; render = null; trigger.setAttribute('aria-expanded', 'false'); queueMicrotask(() => trigger.focus({ preventScroll: true })); };
             render = () => {
                 const query = search.value.trim().toLocaleLowerCase();
                 const scroll = query === previousQuery ? list.scrollTop : 0;
@@ -53,6 +61,21 @@ function setupSearchableModelPickers() {
                 const current = buttons.find(button => button.dataset.value === activeValue) || buttons.find(button => button.getAttribute('aria-selected') === 'true') || buttons[0];
                 if (current) { current.tabIndex = 0; if (focused) current.focus({ preventScroll: true }); }
             };
+            manual.querySelector('form').addEventListener('submit', event => {
+                event.preventDefault();
+                const input = manual.querySelector('input');
+                const model = input.value.trim();
+                if (!model || select.disabled) return;
+                let option = [...select.options].find(item => item.value === model);
+                if (!option) {
+                    option = new Option(model, model);
+                    select.add(option);
+                }
+                select.value = model;
+                select.dispatchEvent(new Event('input', { bubbles: true }));
+                select.dispatchEvent(new Event('change', { bubbles: true }));
+                close();
+            });
             overlay.querySelector('[data-action=close]').addEventListener('click', close);
             overlay.addEventListener('click', event => { if (event.target === overlay) close(); });
             overlay.addEventListener('keydown', event => {

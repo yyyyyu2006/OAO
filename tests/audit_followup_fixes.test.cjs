@@ -99,7 +99,7 @@ function settingsFixture() {
  function node(){
   const classes=new Set();
   return {value:'',children:[],handlers:{},style:{},dataset:{},classList:{add:k=>classes.add(k),remove:k=>classes.delete(k),contains:k=>classes.has(k)},
-   set innerHTML(_){this.children=[];this.value='';},appendChild(child){if(!this.children.length)this.value=child.value;this.children.push(child);},
+   set innerHTML(_){this.children=[];this.value='';},appendChild(child){if(!this.children.length)this.value=child.value;this.children.push(child);}, replaceChildren(...children){this.children=children;this.value=children[0]?.value ?? "";},
    addEventListener(event,fn){(this.handlers[event]??=[]).push(fn);}};
  }
  const get=id=>{if(!elements.has(id))elements.set(id,node());return elements.get(id);};
@@ -127,12 +127,16 @@ test('a folder save finishing after another chooser opens leaves the new chooser
  assert.equal(a.folderId,'f');assert.equal(b.folderId,undefined);assert.equal(get('move-to-folder-modal').classList.contains('visible'),true);
 });
 
-test('refreshing secondary models keeps the selected model or asks the user to reselect',async()=>{
- const {c,get,notices}=settingsFixture();let models=['first','chosen'];
+test('refreshing secondary models preserves the selection even when missing, empty, or unavailable',async()=>{
+ const {c,get,notices}=settingsFixture();let models=['first','chosen'], status=200;
  Object.assign(c,{db:{apiSettings:{secondary:{enabled:true,url:'https://example.invalid',key:'fixture',model:'chosen'}}},
-  BLOCKED_API_DOMAINS:[],fetch:async()=>({ok:true,json:async()=>({data:models.map(id=>({id}))})})});
+  BLOCKED_API_DOMAINS:[],Option:function(textContent,value){Object.assign(this,{textContent,value});},
+  fetch:async()=>({ok:status===200,status,json:async()=>({data:models.map(id=>({id}))})})});
+ require('./helpers/api_transport.cjs')(c);
  load(c,'js/modules/settings_api.js');c.setupSecondaryApiSettings();
  const refresh=get('secondary-fetch-models-btn').handlers.click[0];
  await refresh();assert.equal(c.readSecondaryApiSettings().model,'chosen');
- models=['first','another'];await refresh();assert.equal(c.readSecondaryApiSettings().model,'');assert.match(notices.at(-1),/重新选择/);
+ models=['first','another'];await refresh();assert.equal(c.readSecondaryApiSettings().model,'chosen');
+ models=[];await refresh();assert.equal(c.readSecondaryApiSettings().model,'chosen');
+ status=503;await refresh();assert.equal(c.readSecondaryApiSettings().model,'chosen');assert.match(notices.at(-1),/HTTP 503/);
 });

@@ -1244,7 +1244,7 @@
         }
         if(root.classList.contains('model-picker-card')) {
             const search=q(root,'.model-picker-search'),count=q(root,'.model-picker-count'),list=q(root,'.model-picker-list'),body=make('div','draft-scroll');
-            body.append(...[search,count,list].filter(Boolean));root.append(body);
+            body.append(...[search,count,list,q(root,'.model-picker-manual')].filter(Boolean));root.append(body);
         }
         if (root.classList.contains('resource-health')) {
             const list = q(root, '.resource-health-list');

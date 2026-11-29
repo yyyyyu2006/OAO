@@ -1,6 +1,7 @@
 // Load actual shared transport functions into focused VM fixtures, without UI initialization.
 const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
 module.exports = function loadApiTransport(context) {
+    context.URLSearchParams ??= URLSearchParams;
     const source = fs.readFileSync(path.join(__dirname, '../../js/utils.js'), 'utf8');
     const keyStart = source.indexOf('function resolveDestinationKey(');
     const keyEnd = source.indexOf('const statusRegexCache', keyStart);

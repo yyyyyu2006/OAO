@@ -1,5 +1,23 @@
 // --- API 设置与预设管理逻辑 ---
 
+function updateApiModelOptions(select, data, provider, selectFirst = false) {
+    const entries = provider === 'gemini' ? data?.models : data?.data;
+    if (!Array.isArray(entries)) return false;
+    const models = [...new Set(entries.map(item => {
+        if (provider === 'gemini') return typeof item?.name === 'string' ? item.name.replace(/^models\//, '') : '';
+        return typeof item?.id === 'string' ? item.id : '';
+    }).filter(Boolean))];
+    if (!models.length) return false;
+
+    const current = select.value;
+    if (current && !models.includes(current)) models.unshift(current);
+    const options = models.map(model => new Option(model, model));
+    if (!current && !selectFirst) options.unshift(new Option('请选择副 API 模型', ''));
+    select.replaceChildren(...options);
+    select.value = current || (selectFirst ? models[0] : '');
+    return true;
+}
+
 function setupApiSettingsApp() {
     setupMiniMaxTtsSettings();
     const e = document.getElementById('api-form'), t = document.getElementById('fetch-models-btn'),
@@ -10,7 +28,12 @@ function setupApiSettingsApp() {
             claude: 'https://api.anthropic.com',
             gemini: 'https://generativelanguage.googleapis.com'
         };
-    db.apiSettings && (n.value = db.apiSettings.provider || 'newapi', r.value = db.apiSettings.url || '', s.value = db.apiSettings.key || '', db.apiSettings.model && (a.innerHTML = `<option value="${db.apiSettings.model}">${db.apiSettings.model}</option>`));
+    if (db.apiSettings) {
+        n.value = db.apiSettings.provider || 'newapi';
+        r.value = db.apiSettings.url || '';
+        s.value = db.apiSettings.key || '';
+        if (db.apiSettings.model) a.replaceChildren(new Option(db.apiSettings.model, db.apiSettings.model));
+    }
     if (db.apiSettings && typeof db.apiSettings.timePerceptionEnabled !== 'undefined') { document.getElementById('time-perception-switch').checked = db.apiSettings.timePerceptionEnabled; }
     if (db.apiSettings && typeof db.apiSettings.streamEnabled !== 'undefined') { document.getElementById('stream-switch').checked = db.apiSettings.streamEnabled; } else { document.getElementById('stream-switch').checked = true; } 
     
@@ -58,13 +81,13 @@ function setupApiSettingsApp() {
         const revision = ++modelRequestRevision;
         const database = db;
         const provider = n.value;
-        let apiUrl = r.value.trim();
+        const apiUrl = r.value.trim();
         const apiKey = s.value.trim();
         const modelSelect = a;
         const fetchBtn = t;
         const selectedModel = a.value;
         const valid = () => revision === modelRequestRevision && db === database && n.value === provider &&
-            r.value.trim().replace(/\/$/, '') === apiUrl.replace(/\/$/, '') && s.value.trim() === apiKey && a.value === selectedModel;
+            r.value.trim() === apiUrl && s.value.trim() === apiKey && a.value === selectedModel;
 
         if (!apiUrl || !apiKey) {
             if (showToastFlag) showToast('请先填写API地址和密钥！');
@@ -76,11 +99,9 @@ function setupApiSettingsApp() {
             return;
         }
 
-        if (apiUrl.endsWith('/')) apiUrl = apiUrl.slice(0, -1);
-        
-        const endpoint = provider === 'gemini' 
-            ? `${apiUrl}/v1beta/models?key=${getRandomValue(apiKey)}` 
-            : `${apiUrl}/v1/models`;
+        const endpoint = resolveApiEndpoint(apiUrl, provider, 'models', {
+            key: provider === 'gemini' ? getRandomValue(apiKey) : undefined
+        });
 
         if (fetchBtn) {
             fetchBtn.classList.add('loading');
@@ -99,45 +120,12 @@ function setupApiSettingsApp() {
 
             const data = await response.json();
             if (!valid()) return;
-            let models = [];
-            
-            if (provider !== 'gemini' && data.data) {
-                models = data.data.map(e => e.id);
-            } else if (provider === 'gemini' && data.models) {
-                models = data.models.map(e => e.name.replace('models/', ''));
-            }
-
-            // 保留当前选中的值（如果仍在列表中）
-            const currentVal = modelSelect.value;
-            
-            modelSelect.innerHTML = '';
-            if (models.length > 0) {
-                models.forEach(m => {
-                    const opt = document.createElement('option');
-                    opt.value = m;
-                    opt.textContent = m;
-                    modelSelect.appendChild(opt);
-                });
-                
-                // 尝试恢复之前的选择，或者使用设置中的值
-                if (models.includes(currentVal)) {
-                    modelSelect.value = currentVal;
-                } else if (db.apiSettings && db.apiSettings.model && models.includes(db.apiSettings.model)) {
-                    modelSelect.value = db.apiSettings.model;
-                }
-                
-                if (showToastFlag) showToast('模型列表拉取成功！');
-            } else {
-                modelSelect.innerHTML = '<option value="">未找到任何模型</option>';
-                if (showToastFlag) showToast('未找到任何模型');
-            }
+            const updated = updateApiModelOptions(modelSelect, data, provider, true);
+            if (showToastFlag) showToast(updated ? '模型列表拉取成功！' : '没有可用的模型列表，可手动输入模型 ID');
         } catch (err) {
             if (!valid()) return;
-            console.error(err);
-            if (showToastFlag) {
-                showApiError(err);
-                modelSelect.innerHTML = '<option value="">拉取失败</option>';
-            }
+            const status = err.response?.status;
+            if (showToastFlag) showToast(`模型列表拉取失败${status ? `（HTTP ${status}）` : ''}，可手动输入模型 ID`);
         } finally {
             if (fetchBtn && revision === modelRequestRevision) {
                 fetchBtn.classList.remove('loading');
@@ -346,7 +334,7 @@ function readSecondaryApiSettings() {
     return {
         enabled: Boolean(enabledEl && enabledEl.checked),
         provider: providerEl ? providerEl.value : 'newapi',
-        url: urlEl ? urlEl.value.trim().replace(/\/$/, '') : '',
+        url: urlEl ? urlEl.value.trim() : '',
         key: keyEl ? keyEl.value.trim() : '',
         model: modelEl ? modelEl.value : '',
         routes
@@ -405,20 +393,20 @@ function setupSecondaryApiSettings() {
     fetchBtn.addEventListener('click', async () => {
         const revision = ++modelRequestRevision;
         const database = db;
-        let apiUrl = urlEl.value.trim().replace(/\/$/, '');
+        const apiUrl = urlEl.value.trim();
         const apiKey = keyEl.value.trim();
         const provider = providerEl.value;
         const selectedModel = modelEl.value;
         const valid = () => revision === modelRequestRevision && db === database && providerEl.value === provider &&
-            urlEl.value.trim().replace(/\/$/, '') === apiUrl && keyEl.value.trim() === apiKey && modelEl.value === selectedModel;
+            urlEl.value.trim() === apiUrl && keyEl.value.trim() === apiKey && modelEl.value === selectedModel;
         if (!apiUrl || !apiKey) return showToast('请先填写副 API 地址和密钥！');
         if (BLOCKED_API_DOMAINS.some(domain => apiUrl.includes(domain))) {
             return showToast('副 API 站点已被屏蔽，无法使用！');
         }
 
-        const endpoint = provider === 'gemini'
-            ? `${apiUrl}/v1beta/models?key=${getRandomValue(apiKey)}`
-            : `${apiUrl}/v1/models`;
+        const endpoint = resolveApiEndpoint(apiUrl, provider, 'models', {
+            key: provider === 'gemini' ? getRandomValue(apiKey) : undefined
+        });
         fetchBtn.disabled = true;
         fetchBtn.classList.add('loading');
         try {
@@ -431,36 +419,12 @@ function setupSecondaryApiSettings() {
             }
             const data = await response.json();
             if (!valid()) return;
-            const models = provider === 'gemini'
-                ? (data.models || []).map(item => item.name.replace('models/', ''))
-                : (data.data || []).map(item => item.id);
-            const keepSelection = Boolean(selectedModel) && models.includes(selectedModel);
-            modelEl.innerHTML = '';
-            if (!keepSelection && models.length) {
-                const placeholder = document.createElement('option');
-                placeholder.value = '';
-                placeholder.textContent = selectedModel ? '原模型不在列表中，请重新选择' : '请选择副 API 模型';
-                placeholder.disabled = true;
-                modelEl.appendChild(placeholder);
-            }
-            models.forEach(model => {
-                const option = document.createElement('option');
-                option.value = model;
-                option.textContent = model;
-                modelEl.appendChild(option);
-            });
-            if (!models.length) {
-                modelEl.innerHTML = '<option value="">未找到任何模型</option>';
-                showToast('未找到任何模型');
-            } else {
-                modelEl.value = keepSelection ? selectedModel : '';
-                showToast(keepSelection ? '副 API 模型列表拉取成功！' :
-                    selectedModel ? '原副 API 模型不在列表中，请重新选择' : '已拉取副 API 模型，请选择');
-            }
+            const updated = updateApiModelOptions(modelEl, data, provider);
+            showToast(updated ? '副 API 模型列表拉取成功！' : '没有可用的模型列表，可手动输入模型 ID');
         } catch (error) {
             if (!valid()) return;
-            showApiError(error);
-            modelEl.innerHTML = '<option value="">拉取失败</option>';
+            const status = error.response?.status;
+            showToast(`副 API 模型列表拉取失败${status ? `（HTTP ${status}）` : ''}，可手动输入模型 ID`);
         } finally {
             if (revision === modelRequestRevision) {
                 fetchBtn.disabled = false;
