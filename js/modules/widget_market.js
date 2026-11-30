@@ -659,13 +659,12 @@ function renderWidgetList(container, templates, isModal = false, isTemplateLibra
         scaleWrapper.style.width = `${baseWidth}px`;
         scaleWrapper.style.height = `${baseHeight}px`;
         
-        // 计算缩放比例以适应预览框
-        // 在 Bottom Sheet 网格中，预览框宽度约为容器的一半减去间距
-        const isBottomSheet = container.classList.contains('widget-add-grid');
-        const padding = 20;
-        const availableWidth = isBottomSheet ? (window.innerWidth * 0.45 - padding) : (140 - padding);
-        const scale = Math.min(1, availableWidth / baseWidth);
-        scaleWrapper.style.transform = `scale(${scale})`;
+        if (isModal) {
+            scaleWrapper.dataset.baseWidth = String(baseWidth);
+        } else {
+            const availableWidth = 140 - 20;
+            scaleWrapper.style.transform = `scale(${Math.min(1, availableWidth / baseWidth)})`;
+        }
         
         // Importing/browsing is a preview, not permission to run template code.
         // Keep authored markup and CSS in an opaque, script-disabled document.
@@ -865,6 +864,20 @@ function renderWidgetList(container, templates, isModal = false, isTemplateLibra
 
         container.appendChild(card);
     });
+
+    if (isModal) {
+        // Size modal previews from the rendered canvas. Wide cards span both grid
+        // columns, so a viewport-based half-width estimate would shrink them.
+        const previewSizes = [...container.querySelectorAll('.widget-market-card')].map(card => {
+            const canvas = card.querySelector('.widget-preview-canvas');
+            const wrapper = canvas?.querySelector('.widget-true-scale-wrapper');
+            return wrapper ? { wrapper, width: canvas.clientWidth, baseWidth: Number(wrapper.dataset.baseWidth) || 1 } : null;
+        }).filter(Boolean);
+        previewSizes.forEach(({ wrapper, width, baseWidth }) => {
+            const scale = Math.min(1, Math.max(0, width - 8) / baseWidth);
+            wrapper.style.transform = `scale(${scale})`;
+        });
+    }
 }
 
 // 导出小组件
