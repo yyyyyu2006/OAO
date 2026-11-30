@@ -8,7 +8,7 @@
     const APP_IDS = new Set(['app-chat', 'app-api', 'app-wallpaper', 'app-worldbook',
         'app-customize', 'app-tutorial', 'app-console', 'app-widget-market', 'app-reader', 'app-placeholder', 'app-uvu-music', 'app-minesweeper']);
     const HOME_KEYS = ['wallpaper', 'homeScreenMode', 'customIcons', 'homeSignature',
-        'insWidgetSettings', 'homeWidgetSettings', 'homeLayoutPages'];
+        'insWidgetSettings', 'homeWidgetSettings', 'homeLayoutPages', 'homeLayoutSlots'];
     const clone = value => JSON.parse(JSON.stringify(value));
     const fail = message => { throw new Error(message); };
     const record = value => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -128,6 +128,13 @@
             });
         });
         if ([...instanceIds].some(id => !placed.has(id))) fail('小组件缺少主页位置');
+        settings.homeLayoutSlots = null;
+        if (source.homeLayoutSlots != null) {
+            if (!record(source.homeLayoutSlots)) fail('主页格位格式不正确');
+            const entries = Object.entries(source.homeLayoutSlots);
+            if (entries.some(([id, slot]) => !placed.has(id) || !Number.isInteger(slot) || slot < 0 || slot >= 24)) fail('主页格位无效');
+            settings.homeLayoutSlots = Object.fromEntries(entries);
+        }
         settings.homeLayoutOrder = settings.homeLayoutPages.flat();
         // 空白桌面仍需能进入个性化设置；沿用主页现有的自动补齐应用逻辑。
         if (Object.hasOwn(source, 'appearance')) {
@@ -156,7 +163,7 @@
     async function createPreset(name, includeAppearance) {
         const settings = {};
         HOME_KEYS.forEach(key => {
-            const defaults = { customIcons: {}, homeSignature: '', insWidgetSettings: {}, homeWidgetSettings: defaultWidgetSettings };
+            const defaults = { customIcons: {}, homeSignature: '', insWidgetSettings: {}, homeWidgetSettings: defaultWidgetSettings, homeLayoutSlots: null };
             settings[key] = clone(db[key] === undefined ? defaults[key] : db[key]);
         });
         // 仅打包桌面上实际使用的实例及模板，避免分享整个组件库。

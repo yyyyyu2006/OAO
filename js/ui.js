@@ -383,6 +383,44 @@ let homeSortables = [];
 let isHomeEditMode = false;
 let homePressTimer = null;
 
+const HOME_GRID_COLUMNS = 4;
+const HOME_GRID_ROWS = 6;
+function homeGridTracks(grid) {
+    const style = getComputedStyle(grid), rect = grid.getBoundingClientRect();
+    const scaleX = rect.width / (grid.offsetWidth || rect.width), scaleY = rect.height / (grid.offsetHeight || rect.height);
+    const read = (template, count, gap, start, scale) => {
+        const sizes = template.trim().split(/\s+/).slice(0, count).map(parseFloat);
+        if (sizes.length !== count || sizes.some(size => !Number.isFinite(size))) return [];
+        return sizes.map(size => { const result = [start, start + size * scale]; start += (size + (parseFloat(gap) || 0)) * scale; return result; });
+    };
+    return [
+        read(style.gridTemplateColumns, HOME_GRID_COLUMNS, style.columnGap, rect.left + (grid.clientLeft + parseFloat(style.paddingLeft) - grid.scrollLeft) * scaleX, scaleX),
+        read(style.gridTemplateRows, HOME_GRID_ROWS, style.rowGap, rect.top + (grid.clientTop + parseFloat(style.paddingTop) - grid.scrollTop) * scaleY, scaleY)
+    ];
+}
+function homeGridTrackAt(tracks, coordinate) {
+    for (let index = 0; index < tracks.length; index++) {
+        const midpoint = index + 1 < tracks.length ? (tracks[index][1] + tracks[index + 1][0]) / 2 : tracks[index][1] + 2;
+        if (coordinate <= midpoint && coordinate >= tracks[index][0] - 2) return index;
+    }
+    return -1;
+}
+function homeGridSlotAt(grid, clientX, clientY) {
+    const [columns, rows] = homeGridTracks(grid);
+    if (columns.length !== HOME_GRID_COLUMNS || rows.length !== HOME_GRID_ROWS) return -1;
+    const col = homeGridTrackAt(columns, clientX), row = homeGridTrackAt(rows, clientY);
+    return col < 0 || row < 0 ? -1 : row * HOME_GRID_COLUMNS + col;
+}
+function homeItemGridSize(item) {
+    const match = item.className.match(/grid-item-(\d+)x(\d+)/);
+    return match ? [Number(match[2]), Number(match[1])] : [1, 1];
+}
+function homeOccupiedCells(slot, size) {
+    const [rows, columns] = size, startRow = Math.floor(slot / HOME_GRID_COLUMNS), startCol = slot % HOME_GRID_COLUMNS;
+    if (slot < 0 || startCol + columns > HOME_GRID_COLUMNS || startRow + rows > HOME_GRID_ROWS) return [];
+    return Array.from({ length: rows * columns }, (_, index) => slot + Math.floor(index / columns) * HOME_GRID_COLUMNS + index % columns);
+}
+
 /**
  * 初始分页计算算法：仅在迁移旧数据或初始化时使用
  * 将小组件按顺序填充到 4x6 的网格页面中，返回 ID 的二维数组
@@ -590,8 +628,27 @@ function setupHomeScreen() {
             hasNewItems = true;
         }
     });
+    if (db.homeLayoutSlots) {
+        for (let pageIndex = 0; pageIndex < db.homeLayoutPages.length; pageIndex++) {
+            const page = db.homeLayoutPages[pageIndex];
+            for (const id of page) {
+                if (Number.isInteger(db.homeLayoutSlots[id])) continue;
+                const match = allItems[id]?.match(/grid-item-(\d+)x(\d+)/), size = match ? [Number(match[2]), Number(match[1])] : [1, 1];
+                let slot = Array.from({ length: 24 }, (_, index) => index).find(index => {
+                    const cells = homeOccupiedCells(index, size);
+                    return cells.length && page.filter(other => Number.isInteger(db.homeLayoutSlots[other])).every(other => {
+                        const html = allItems[other], dimensions = html?.match(/grid-item-(\d+)x(\d+)/);
+                        return !homeOccupiedCells(db.homeLayoutSlots[other], dimensions ? [Number(dimensions[2]), Number(dimensions[1])] : [1, 1]).some(cell => cells.includes(cell));
+                    });
+                });
+                if (slot === undefined) { page.splice(page.indexOf(id), 1); db.homeLayoutPages.push([id]); pageIndex++; slot = 0; }
+                db.homeLayoutSlots[id] = slot; hasNewItems = true;
+            }
+        }
+    }
 
     let pagesChanged = false;
+    if (!db.homeLayoutSlots) {
     // 先清理空页面
     const originalLength = db.homeLayoutPages.length;
     db.homeLayoutPages = db.homeLayoutPages.filter(page => page.length > 0);
@@ -673,6 +730,8 @@ function setupHomeScreen() {
     }
     
     if (pagesChanged || hasNewItems) saveData();
+    }
+    if (db.homeLayoutSlots && hasNewItems) saveData();
 
     // 生成 HTML
     let swiperHtml = '';
@@ -719,6 +778,17 @@ function setupHomeScreen() {
     
     homeScreen.innerHTML = homeScreenHTML;
     window.UvUDefaultHome?.decorate(homeScreen);
+    if (db.homeLayoutSlots) {
+        homeScreen.querySelectorAll('.home-grid-layout').forEach(layout => {
+            layout.querySelectorAll(':scope > [data-id]').forEach(item => {
+                const slot = db.homeLayoutSlots[item.dataset.id];
+                const size = homeItemGridSize(item);
+                if (!Number.isInteger(slot) || !homeOccupiedCells(slot, size).length) return;
+                item.style.gridColumn = `${slot % HOME_GRID_COLUMNS + 1} / span ${size[1]}`;
+                item.style.gridRow = `${Math.floor(slot / HOME_GRID_COLUMNS) + 1} / span ${size[0]}`;
+            });
+        });
+    }
 
     // 执行收集到的小组件 JS 代码
     // 先清理旧的脚本标签
@@ -902,6 +972,7 @@ function setupHomeScreen() {
                 if (db.homeLayoutPages) {
                     db.homeLayoutPages = db.homeLayoutPages.map(page => page.filter(id => id !== instanceId));
                 }
+                if (db.homeLayoutSlots) delete db.homeLayoutSlots[instanceId];
                 db.homeLayoutOrder = db.homeLayoutOrder.filter(id => id !== instanceId);
                 await saveData();
                 setupHomeScreen();
@@ -1051,6 +1122,7 @@ function initHomeSortables() {
         homeDragCleanup = null;
     };
     homeDragCleanup = cleanupDrag;
+    let dragLayoutSnapshot = null, dragGrabOffset = [0, 0];
 
     gridLayouts.forEach(layout => {
         const sortable = new Sortable(layout, {
@@ -1063,7 +1135,20 @@ function initHomeSortables() {
             forceFallback: true,
             fallbackOnBody: true,
             scroll: false, // 禁用默认滚动
-            onStart: function() {
+            onStart: function(evt) {
+                const layouts = [...document.querySelectorAll('.home-grid-layout')];
+                dragLayoutSnapshot = layouts.map(grid => ({ grid, items: [...grid.querySelectorAll(':scope > [data-id]')].map(item => {
+                    const rect = item.getBoundingClientRect(), tracks = homeGridTracks(grid), size = homeItemGridSize(item);
+                    const col = homeGridTrackAt(tracks[0], rect.left + 1), row = homeGridTrackAt(tracks[1], rect.top + 1);
+                    return { id: item.dataset.id, size, slot: col < 0 || row < 0 ? -1 : row * HOME_GRID_COLUMNS + col };
+                }) }));
+                const start = evt.originalEvent?.touches?.[0] || evt.originalEvent;
+                const source = dragLayoutSnapshot.find(page => page.items.some(item => item.id === evt.item.dataset.id));
+                const moving = source?.items.find(item => item.id === evt.item.dataset.id);
+                const startSlot = start && homeGridSlotAt(layout, start.clientX, start.clientY);
+                dragGrabOffset = moving && startSlot >= moving.slot
+                    ? [Math.floor(startSlot / HOME_GRID_COLUMNS) - Math.floor(moving.slot / HOME_GRID_COLUMNS), startSlot % HOME_GRID_COLUMNS - moving.slot % HOME_GRID_COLUMNS]
+                    : [0, 0];
                 if (swiper) swiper.style.scrollSnapType = 'none';
                 
                 // 动态添加一个空页，以便可以拖拽到新页
@@ -1075,6 +1160,7 @@ function initHomeSortables() {
                 
                 // 为新页初始化 Sortable
                 const newLayout = newPage.querySelector('.home-grid-layout');
+                dragLayoutSnapshot.push({ grid: newLayout, items: [] });
                 const newSortable = new Sortable(newLayout, {
                     group: 'home-grid',
                     animation: 150,
@@ -1139,49 +1225,66 @@ function initHomeSortables() {
                 }
             },
             onEnd: async function (evt) {
-                const database = db;
-                const previousPages = db.homeLayoutPages;
-                const previousOrder = db.homeLayoutOrder;
-                let appliedPages;
+                const database = db, snapshot = dragLayoutSnapshot;
+                dragLayoutSnapshot = null;
+                const event = evt.originalEvent, point = event?.changedTouches?.[0] || event;
+                const target = point && !/cancel$/.test(event.type) ? document.elementFromPoint(point.clientX, point.clientY)?.closest('.home-grid-layout') || evt.to : null;
+                const destination = snapshot?.find(page => page.grid === target);
+                const source = snapshot?.find(page => page.items.some(item => item.id === evt.item.dataset.id));
+                const moving = source?.items.find(item => item.id === evt.item.dataset.id);
+                const slot = target && point ? homeGridSlotAt(target, point.clientX, point.clientY) : -1;
+                const extraPage = snapshot && snapshot.length > (db.homeLayoutPages?.length || 0);
+                const removeExtraPage = () => {
+                    if (!extraPage) return;
+                    homeSortables.pop()?.destroy();
+                    snapshot.at(-1)?.grid.closest('.home-screen-page')?.remove();
+                    document.querySelector('.page-indicator')?.lastElementChild?.remove();
+                };
+                const restore = () => { const wasEditMode = isHomeEditMode; setupHomeScreen(); if (wasEditMode) enterHomeEditMode(); };
+                let previous;
                 try {
-                // 获取所有页面的新顺序，保存为二维数组实现持久化分页
-                let newPages = [];
-                document.querySelectorAll('.home-grid-layout').forEach(grid => {
-                    const gridOrder = Array.from(grid.children).map(el => el.getAttribute('data-id'));
-                    newPages.push(gridOrder);
-                });
-                
-                // 过滤掉空页面
-                newPages = newPages.filter(page => page.length > 0);
-                if (newPages.length === 0) newPages = [[]]; // 至少保留一页
-                
-                db.homeLayoutPages = newPages;
-                appliedPages = newPages;
-                
-                // 同时更新旧的扁平化 order 以保持兼容性
-                db.homeLayoutOrder = newPages.flat();
-
-                if (typeof saveData === 'function') {
-                    await saveData();
-                }
-                
-                // 重新渲染以应用溢出处理逻辑
-                const wasEditMode = isHomeEditMode;
-                setupHomeScreen();
-                if (wasEditMode) {
-                    enterHomeEditMode();
-                }
-                } catch (error) {
-                    if (db === database && db.homeLayoutPages === appliedPages) {
-                        db.homeLayoutPages = previousPages;
-                        db.homeLayoutOrder = previousOrder;
-                        setupHomeScreen();
-                        if (isHomeEditMode) enterHomeEditMode();
+                    if (moving && source && destination && slot >= 0 && moving.slot >= 0) {
+                        const row = Math.floor(slot / HOME_GRID_COLUMNS) - dragGrabOffset[0], column = slot % HOME_GRID_COLUMNS - dragGrabOffset[1];
+                        const origin = row < 0 || column < 0 ? -1 : row * HOME_GRID_COLUMNS + column;
+                        const targetCells = homeOccupiedCells(origin, moving.size);
+                        const occupied = destination.items.filter(item => item.id !== moving.id && homeOccupiedCells(item.slot, item.size).some(cell => targetCells.includes(cell)));
+                        if (targetCells.length && (moving.size.every(value => value === 1)
+                            ? occupied.length <= 1 && occupied.every(item => item.size.every(value => value === 1))
+                            : occupied.length === 0)) {
+                            const sourceIndex = snapshot.indexOf(source), targetIndex = snapshot.indexOf(destination);
+                            const nextPages = snapshot.map(page => page.items.filter(item => item.id !== moving.id).map(item => item.id));
+                            const nextSlots = Object.create(null);
+                            snapshot.forEach(page => page.items.forEach(item => { if (item.id !== moving.id) nextSlots[item.id] = item.slot; }));
+                            if (occupied.length) {
+                                const swapped = occupied[0];
+                                nextPages[targetIndex] = nextPages[targetIndex].filter(id => id !== swapped.id);
+                                nextPages[sourceIndex].push(swapped.id); nextSlots[swapped.id] = moving.slot;
+                            }
+                            nextPages[targetIndex].push(moving.id); nextSlots[moving.id] = origin;
+                            previous = { pages: db.homeLayoutPages, order: db.homeLayoutOrder, slots: db.homeLayoutSlots };
+                            const targetPageIndex = nextPages.slice(0, targetIndex).filter(page => page.length).length;
+                            db.homeLayoutPages = nextPages.filter((page, index) => page.length || index === 0);
+                            db.homeLayoutOrder = db.homeLayoutPages.flat(); db.homeLayoutSlots = nextSlots;
+                            removeExtraPage();
+                            await saveData();
+                            if (db !== database || db.homeLayoutSlots !== nextSlots) return;
+                            restore();
+                            const nextSwiper = document.getElementById('home-screen-swiper');
+                            nextSwiper.scrollLeft = targetPageIndex * nextSwiper.clientWidth;
+                            return;
+                        }
                     }
+                    removeExtraPage();
+                    restore();
+                } catch (error) {
+                    if (db === database && previous) {
+                        db.homeLayoutPages = previous.pages; db.homeLayoutOrder = previous.order; db.homeLayoutSlots = previous.slots;
+                    }
+                    removeExtraPage(); restore();
                     console.error('保存主页排序失败:', error);
                     showToast('排序未保存，请重试');
                 } finally {
-                    if (swiper) swiper.style.scrollSnapType = 'x mandatory';
+                    if (swiper?.isConnected) swiper.style.scrollSnapType = 'x mandatory';
                     cleanupDrag();
                 }
             }
@@ -1192,8 +1295,6 @@ function initHomeSortables() {
 
 function enterHomeEditMode() {
     isHomeEditMode = true;
-    // 排序期间沿用原来的流式拖动；不把默认格位锁在图标上。
-    window.UvUDefaultHome?.releasePositions(homeScreen);
     const gridLayouts = document.querySelectorAll('.home-grid-layout');
     
     gridLayouts.forEach(layout => {

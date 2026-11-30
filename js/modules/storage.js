@@ -16,7 +16,7 @@ const STORAGE_IMPORT_SETTING_KEYS = [
     'customIcons', 'insWidgetSettings', 'homeWidgetSettings', 'chatFolders', 'fontSizeScale', 'savedKeyboardHeight',
     'statusBarPresets', 'globalSendSound', 'globalReceiveSound', 'multiMsgSoundEnabled', 'soundPresets', 'galleryPresets',
     'hasSeenVideoCallDisclaimer', 'hasSeenVideoCallAvatarHint', 'workshopSettings', 'workshopLlmPresets',
-    'workshopPromptPresets', 'homeLayoutOrder', 'homeLayoutPages', 'widgetTemplates', 'addedWidgets',
+    'workshopPromptPresets', 'homeLayoutOrder', 'homeLayoutPages', 'homeLayoutSlots', 'widgetTemplates', 'addedWidgets',
     'backupReminderSettings', 'stUnlocked', 'uvuWallet'
 ];
 const STORAGE_IMPORT_CATEGORY_KEYS = {
@@ -492,6 +492,7 @@ function storagePrepareImport(selection, modules) {
     Object.entries(STORAGE_IMPORT_CATEGORY_KEYS).forEach(([category, keys]) => {
         if (selection[category]) keys.forEach(key => { if (modules[key] !== undefined) pending[key] = modules[key]; });
     });
+    if (Object.hasOwn(pending, 'homeLayoutPages') && !Object.hasOwn(pending, 'homeLayoutSlots')) pending.homeLayoutSlots = null;
     if (pending.mcpSettings !== undefined) {
         if (!window.MCPServices) throw new Error('MCP 模块尚未加载，请刷新页面后导入');
         pending.mcpSettings = window.MCPServices.normalize(pending.mcpSettings, true);
@@ -1036,6 +1037,11 @@ function storageValidateModules(modules) {
     for (const key of ['wallpaper', 'globalCss', 'fontUrl', 'homeSignature', 'moreProfileCardBg', 'homeScreenMode']) optional(modules[key], key, 'string');
     if (modules.homeLayoutOrder !== undefined && (!Array.isArray(modules.homeLayoutOrder) || modules.homeLayoutOrder.some(id => typeof id !== 'string'))) fail('homeLayoutOrder', '文本列表');
     if (modules.homeLayoutPages !== undefined && modules.homeLayoutPages !== null && (!Array.isArray(modules.homeLayoutPages) || modules.homeLayoutPages.some(page => !Array.isArray(page) || page.some(id => typeof id !== 'string')))) fail('homeLayoutPages', '页面列表');
+    if (modules.homeLayoutSlots !== undefined && modules.homeLayoutSlots !== null) {
+        object(modules.homeLayoutSlots, 'homeLayoutSlots');
+        const visible = new Set(modules.homeLayoutPages?.flat() || []);
+        if (Object.entries(modules.homeLayoutSlots).some(([id, slot]) => !visible.has(id) || !Number.isInteger(slot) || slot < 0 || slot >= 24)) fail('homeLayoutSlots', '主页格位');
+    }
 }
 
 function storageMergeChats(targets, incoming, contacts, chats) {

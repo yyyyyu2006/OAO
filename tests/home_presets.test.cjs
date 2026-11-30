@@ -85,6 +85,16 @@ test('home presets round-trip the derivative music entry without allowing unknow
     const invalid = plain(preset); invalid.settings.homeLayoutPages[0].push('app-unregistered');
     assert.throws(() => f.api.validate(invalid), /无法识别/);
 });
+test('home presets preserve fixed icon cells and reject cells outside the page grid', async () => {
+    const f = fixture();
+    f.db.homeLayoutSlots = { 'app-customize': 2, 'custom-widget-1': 3, 'app-chat': 8 };
+    const preset = plain(await f.api.createPreset('fixed cells', false));
+    assert.deepEqual(preset.settings.homeLayoutSlots, f.db.homeLayoutSlots);
+    await f.api.applyPreset(preset);
+    assert.deepEqual(plain(f.db.homeLayoutSlots), preset.settings.homeLayoutSlots);
+    const invalid = plain(preset); invalid.settings.homeLayoutSlots['app-chat'] = 24;
+    assert.throws(() => f.api.validate(invalid), /主页格位无效/);
+});
 test('preset undo persistence failure keeps imported settings available for retry', async () => {
     const f=fixture(),preset=await f.api.createPreset('next',true);preset.settings.homeSignature='new';await f.api.applyPreset(preset);f.setFailing(true);
     await assert.rejects(f.api.undoPreset(),/disk full/);assert.equal(f.db.homeSignature,'new');assert.equal(f.api.canUndo(),true);

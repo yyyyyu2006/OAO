@@ -885,9 +885,12 @@ function exportWidgets(templates) {
 async function deleteWidgets(ids) {
     db.widgetTemplates = db.widgetTemplates.filter(t => !ids.includes(t.id));
     // 清理已添加的实例
+    const removedInstances = new Set((db.addedWidgets || []).filter(widget => ids.includes(widget.templateId)).map(widget => widget.id));
     if (db.addedWidgets) {
         db.addedWidgets = db.addedWidgets.filter(w => !ids.includes(w.templateId));
     }
+    if (db.homeLayoutPages) db.homeLayoutPages = db.homeLayoutPages.map(page => page.filter(id => !removedInstances.has(id)));
+    if (db.homeLayoutSlots) removedInstances.forEach(id => delete db.homeLayoutSlots[id]);
     // 清理布局顺序
     if (db.homeLayoutOrder) {
         const validInstanceIds = db.addedWidgets ? db.addedWidgets.map(w => w.id) : [];

@@ -445,10 +445,10 @@
         }
         if (root.classList.contains('mcp-settings') && root.closest('#mcp-services')) {
             const row = q(root, '.mcp-body > section:not(.panel-mcp-global) > .mcp-row');
-            if (row && row.querySelectorAll(':scope > button').length === 4) {
+            if (row && row.querySelectorAll(':scope > button').length === 3) {
                 row.classList.add('panel-mcp-service-actions');
                 const test = row.lastElementChild;
-                label(test, '测试工具'); test.title = '测试连接并刷新工具';
+                label(test, '测试 / 刷新'); test.setAttribute('aria-label', '测试 / 刷新工具'); test.title = '测试连接并刷新工具';
             }
         }
     }

@@ -321,18 +321,20 @@
             heading.append(node('strong', protocolLabel(health.protocol || svc.protocol) + ' 服务'), node('span', !svc.enabled ? '已停用' : health.connectionReady ? '就绪' : health.checkedAt ? '曾检查' : '待测试', 'mcp-service-state'));
             const metadata = node('p', (health.tools === null ? '工具数待检查' : health.tools + ' 个工具') + ' · ' + health.host, 'mcp-service-detail-meta');
             serviceDetailArea.append(heading, metadata);
-            const row = node('div', undefined, 'mcp-row mcp-service-actions');
+            const row = node('div', undefined, 'mcp-row mcp-service-actions draft-service-actions');
             row.append(button('编辑', () => { if (serviceId) serviceEditor(serviceId, () => { tools = []; renderServices(); renderTools(); renderRoles(); }); }),
                 button('删除', () => d.run(async signal => {
                     if (!serviceId) return; const svc = m().service(serviceId);
                     if (!await confirm('删除 MCP 服务配置', svc.name + '\n' + svc.url + '\n仅删除连接配置，不删除外部服务数据。', signal)) return;
                     const next = m().settings(); next.services = next.services.filter(s => s.id !== svc.id); next.policies.forEach(p => p.grants = p.grants.filter(g => g.serviceId !== svc.id)); await m().save(next); if (svc.auth === 'oauth' && window.MCPOAuth) window.MCPOAuth.disconnect(svc); else m().vault.clear(svc);
                     serviceId = next.services[0]?.id || ''; tools = []; renderServices(); renderTools(); renderRoles();
-                })), button('测试 / 刷新工具', () => d.run(async signal => {
+                })), button('测试 / 刷新', () => d.run(async signal => {
                     if (!serviceId) throw new Error('请先添加一个服务'); d.status.textContent = '正在连接并读取工具…';
                     tools = await m().discover(serviceId, signal, true); page = 0; renderServices(); renderTools(); renderRoles();
                     d.status.textContent = '连接成功：' + tools.length + ' 个工具；请检查用途后保存授权';
                 })));
+            row.lastElementChild.setAttribute('aria-label', '测试 / 刷新工具');
+            row.lastElementChild.title = '测试连接并刷新工具';
             serviceDetailArea.append(row);
             {
                 const extras = node('div', undefined, 'mcp-row mcp-service-extra-actions');
@@ -345,12 +347,11 @@
                 }
                 extras.append(button('资源', () => previewBrowser(serviceId, 'resources')), button('提示模板', () => previewBrowser(serviceId, 'prompts')),
                     button('日历与天气', () => { if (typeof openEnvironmentSettings === 'function') openEnvironmentSettings(false); else d.status.textContent = '请打开日历与环境设置 → 高级 → MCP，选择本服务并填写工具映射'; }));
-                serviceDetailArea.append(node('p', `${health.enabled ? '已开启' : '已关闭'} · ${health.credentialsPresent ? '凭据就绪' : '未授权'} · ${health.tools === null ? '工具数未知' : health.tools + ' 个工具'}`, 'mcp-help'), extras);
+                serviceDetailArea.append(extras);
                 const quickFacts = node('div', undefined, 'mcp-service-facts');
                 quickFacts.append(node('div', undefined, 'mcp-service-fact'), node('div', undefined, 'mcp-service-fact'));
                 quickFacts.children[0].append(node('span', '请求超时'), node('strong', Math.round((svc.timeoutMs || 20000) / 1000) + ' 秒'));
                 quickFacts.children[1].append(node('span', '聊天处理'), node('strong', '调用失败时继续普通聊天'));
-                serviceDetailArea.append(quickFacts);
                 const recentCalls = m().logs().filter(item => item.serviceId === serviceId).slice(-2).reverse();
                 const recent = node('section', undefined, 'mcp-service-recent'); recent.append(node('strong', '最近调用'));
                 if (recentCalls.length) for (const item of recentCalls) recent.append(node('p', (item.toolName || item.kind || '调用') + ' · ' + (item.status || '未知') + ' · ' + new Date(item.at).toLocaleTimeString()));
@@ -369,7 +370,8 @@
                 for (const values of [['异步任务', '按服务声明', '当前仅接收完整结果，不轮询任务'], ['断线恢复', '按服务声明', '不恢复事件游标；写操作不自动重试']]) {
                     const row=node('tr');for(const value of values)row.append(node('td',value));capabilityTable.append(row);
                 }
-                detail.append(capabilityTable, node('p', '外传范围：工具收到本次参数与认证信息；手动资源读取发送所选 URI；模板发送所填参数。启用独立判断时，判断 API 收到设置范围内的近期清洗消息与已授权工具定义；不附加人设与日记。只读自动批准仍须角色授权，定义变化后重新确认。', 'mcp-help')); serviceDetailArea.append(detail);
+                const credentialState = node('p', health.credentialsPresent ? '凭据就绪' : svc.auth === 'none' ? '无需凭据' : '未授权', 'mcp-help');
+                detail.append(quickFacts, credentialState, capabilityTable, node('p', '外传范围：工具收到本次参数与认证信息；手动资源读取发送所选 URI；模板发送所填参数。启用独立判断时，判断 API 收到设置范围内的近期清洗消息与已授权工具定义；不附加人设与日记。只读自动批准仍须角色授权，定义变化后重新确认。', 'mcp-help')); serviceDetailArea.append(detail);
             }
             renderPermissions();
         }

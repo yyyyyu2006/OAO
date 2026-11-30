@@ -166,7 +166,7 @@ const globalSettingKeys = [
     'globalSendSound', 'globalReceiveSound', 'multiMsgSoundEnabled', 'soundPresets', 'galleryPresets',
     'cotSettings', 'cotPresets', 'hasSeenVideoCallDisclaimer', 'hasSeenVideoCallAvatarHint',
     'workshopSettings', 'workshopLlmPresets', 'workshopPromptPresets', 'homeLayoutOrder',
-    'homeLayoutPages', 'widgetTemplates', 'addedWidgets', 'backupReminderSettings',
+    'homeLayoutPages', 'homeLayoutSlots', 'widgetTemplates', 'addedWidgets', 'backupReminderSettings',
     'stUnlocked', 'memoryApiSettings', 'vectorMemoryApiSettings', 'environmentSettings', 'calendarData', 'minimaxTtsSettings', 'uvuStoryBridgeSettings', 'mcpSettings', 'musicSettings', 'musicLibrary', 'uvuWallet'
 ];
 
@@ -844,6 +844,7 @@ const loadData = async () => {
             workshopPromptPresets: [],
             homeLayoutOrder: ['widget-top', 'widget-ins', 'app-chat', 'app-api', 'app-wallpaper', 'app-worldbook', 'app-customize', 'app-tutorial', 'app-reader', 'widget-heart', 'app-placeholder', 'app-minesweeper'],
             homeLayoutPages: null,
+            homeLayoutSlots: null,
             backupReminderSettings: { enabled: true, interval: 3, lastReminderTime: 0 },
             stUnlocked: false,
             uvuWallet: { version: 1, balance: 0, cards: [], family: [], rows: [], pending: [], pin: null }

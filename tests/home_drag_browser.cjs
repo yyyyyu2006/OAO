@@ -37,6 +37,10 @@ const server = http.createServer((req, res) => {
         });
         const cdp = await context.newCDPSession(page);
         const center = async id => { const b = await page.locator('[data-id="' + id + '"] .icon-img').boundingBox(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; };
+        const original = await page.evaluate(() => Object.fromEntries([...document.querySelectorAll('.home-grid-layout > [data-id]')].map(item => {
+            const box=item.getBoundingClientRect(), grid=item.closest('.home-grid-layout');
+            return [item.dataset.id, homeGridSlotAt(grid, box.x + box.width / 2, box.y + box.height / 2)];
+        })));
         const start = await center('app-uvu-music');
         await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [start] });
         await page.waitForTimeout(1000);
@@ -52,12 +56,39 @@ const server = http.createServer((req, res) => {
             await page.waitForTimeout(60);
         }
         await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-        await page.waitForFunction(() => db.homeLayoutPages[0][0] === 'app-uvu-music');
+        await page.waitForFunction(slot => db.homeLayoutSlots?.['app-uvu-music'] === slot, original['app-chat']);
+        assert.equal(await page.evaluate(() => db.homeLayoutSlots['app-chat']), original['app-uvu-music'], 'occupied app cell swaps with the dragged icon');
+        for (const [id, slot] of Object.entries(original)) if (!['app-chat','app-uvu-music'].includes(id) && await page.locator('.home-grid-layout > [data-id="' + id + '"]').evaluate(item => item.matches('.grid-item-1x1'))) assert.equal(await page.evaluate(key => db.homeLayoutSlots[key], id), slot, id + ' keeps its original grid cell');
         assert.equal(await page.evaluate(() => document.querySelector('.screen.active')?.id), 'home-screen', 'drag does not open music');
-        await page.waitForFunction(async () => (await dexieDB.globalSettings.get('homeLayoutPages'))?.value?.[0]?.[0] === 'app-uvu-music');
+        await page.waitForFunction(async slot => (await dexieDB.globalSettings.get('homeLayoutSlots'))?.value?.['app-uvu-music'] === slot, original['app-chat']);
         await page.reload({ waitUntil: 'domcontentloaded' });
-        await page.waitForFunction(() => document.querySelector('.home-grid-layout > div')?.dataset.id === 'app-uvu-music');
+        await page.waitForFunction(slot => {
+            const icon=document.querySelector('[data-id="app-uvu-music"]'), grid=icon?.closest('.home-grid-layout'), box=icon?.getBoundingClientRect();
+            return icon && homeGridSlotAt(grid, box.x + box.width / 2, box.y + box.height / 2) === slot;
+        }, original['app-chat']);
+        const originalApiSlot = await page.evaluate(() => db.homeLayoutSlots['app-api']);
+        const apiStart = await center('app-api');
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [apiStart] });
+        await page.waitForTimeout(1000);
+        const empty = await page.evaluate(() => {
+            const grid=document.querySelector('.home-grid-layout'), tracks=homeGridTracks(grid);
+            const occupied=new Set([...grid.querySelectorAll(':scope > [data-id]')].flatMap(item => {
+                const box=item.getBoundingClientRect(), size=homeItemGridSize(item);
+                const col=homeGridTrackAt(tracks[0],box.left+1),row=homeGridTrackAt(tracks[1],box.top+1);
+                return homeOccupiedCells(row*HOME_GRID_COLUMNS+col,size);
+            }));
+            for(let slot=0;slot<24;slot++) if(!occupied.has(slot)) return {slot,x:(tracks[0][slot%4][0]+tracks[0][slot%4][1])/2,y:(tracks[1][Math.floor(slot/4)][0]+tracks[1][Math.floor(slot/4)][1])/2};
+            return null;
+        });
+        assert.ok(empty,'the first home page has a free icon cell');
+        for (let i = 1; i <= 12; i++) {
+            await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: apiStart.x + (empty.x - apiStart.x) * i / 12, y: apiStart.y + (empty.y - apiStart.y) * i / 12 }] });
+            await page.waitForTimeout(50);
+        }
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+        await page.waitForFunction(slot => db.homeLayoutSlots?.['app-api'] === slot, empty.slot);
+        assert.equal(await page.evaluate(slot => db.homeLayoutPages[0].filter(id => id !== 'app-api').some(id => db.homeLayoutSlots[id] === slot), originalApiSlot), false, 'the icon leaves a persistent empty cell behind');
         assert.deepEqual(errors, []);
-        console.log('Home drag checks passed: real touch preview, music reorder, navigation isolation, IndexedDB persistence and reload.');
+        console.log('Home drag checks passed: occupied-cell swap, fixed neighbors, empty-cell persistence, navigation isolation, IndexedDB persistence and reload.');
     } finally { await browser.close(); server.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

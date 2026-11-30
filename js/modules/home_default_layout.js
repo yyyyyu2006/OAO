@@ -53,7 +53,7 @@ window.uvuDefaultHomeClock = setInterval(tick, 1000); tick();`;
             homeSignature: current.homeSignature || '',
             insWidgetSettings: clone(current.insWidgetSettings || {}),
             homeWidgetSettings: clone(current.homeWidgetSettings || defaultWidgetSettings),
-            homeLayoutPages: clone(PAGES), homeLayoutOrder: PAGES.flat(), widgetTemplates: templates,
+            homeLayoutPages: clone(PAGES), homeLayoutSlots: null, homeLayoutOrder: PAGES.flat(), widgetTemplates: templates,
             addedWidgets: Object.values(IDS).map(id => ({ id, templateId: id, vars: {} }))
         };
     }
