@@ -26,7 +26,7 @@
 .uvu-pet-actions { flex-wrap:wrap; }
 .uvu-pet-panel .uvu-pet-icon { width:32px; height:32px; min-height:32px; padding:6px; display:grid; place-items:center; border-radius:50%; background:transparent; color:#9299a1; flex:none; }
 .uvu-pet-icon svg { width:19px; height:19px; }
-.uvu-pet-panel .uvu-pet-primary { background:#d4e5ef; font-weight:500; border-radius:20px; padding:9px 25px; }
+.uvu-pet-panel .uvu-pet-primary { background:#cee4f1; font-weight:500; border-radius:20px; padding:9px 25px; }
 .uvu-pet-panel .uvu-pet-text { background:transparent; padding:5px; color:#9199a2; font-size:11px; }
 .uvu-pet-panel [data-reset] { background:transparent; color:#9299a1; font-size:11px; padding:9px 0; }
 .uvu-pet-status { margin:0; color:#727c87; font-size:12px; overflow-wrap:anywhere; }
@@ -39,7 +39,7 @@
 .uvu-pet-scopes button[aria-pressed=true] { background:#fff; color:#556d7f; box-shadow:0 1px 4px #33445509; }
 .uvu-pet-panel .uvu-pet-list { display:grid; gap:4px; margin-block:5px; max-height:196px; overflow:auto; font-size:12px; color:#89949f; }
 .uvu-pet-list button { display:flex; align-items:center; gap:8px; text-align:left; min-height:55px; padding:8px 11px; border-radius:11px; background:transparent; }
-.uvu-pet-list button[aria-pressed=true] { background:#edf4f8; }
+.uvu-pet-list button[aria-pressed=true] { background:#e5eded; }
 .uvu-pet-option-text { display:grid; min-width:0; flex:1; gap:2px; }
 .uvu-pet-option-text > span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .uvu-pet-option-text small { display:block; color:#9ba5ae; font-size:10px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
@@ -58,7 +58,7 @@ dialog.uvu-pet-dialog form { display:grid; gap:16px; margin:0; }
 .uvu-pet-switch input { position:absolute; inset:0; width:100%; height:100%; margin:0; opacity:0; z-index:1; cursor:pointer; }
 .uvu-pet-switch > span { display:flex; width:100%; height:100%; border-radius:20px; padding:3px; background:#e5e8eb; pointer-events:none; }
 .uvu-pet-switch > span::after { content:''; display:block; width:19px; height:19px; border-radius:50%; background:#fff; box-shadow:0 1px 3px #56616b16; }
-.uvu-pet-switch input:checked + span { justify-content:flex-end; background:#d4e5ef; }
+.uvu-pet-switch input:checked + span { justify-content:flex-end; background:#cee4f1; }
 .uvu-pet-switch input:focus-visible + span { outline:2px solid #6d98af; outline-offset:2px; }
 .uvu-pet-switch input:disabled + span { opacity:.55; }
 .uvu-pet-image-row { display:flex; align-items:center; gap:19px; background:#f6f8fa; border-radius:16px; padding:11px 17px; min-height:101px; margin:4px 0 7px; }
@@ -66,7 +66,7 @@ dialog.uvu-pet-dialog form { display:grid; gap:16px; margin:0; }
 #uvu-pet-settings .uvu-pet-shape > span { color:#41464e; font-size:13px; }
 #uvu-pet-settings .uvu-pet-shapes { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:5px; margin-top:8px; }
 #uvu-pet-settings .uvu-pet-shapes button { padding:6px 2px; min-height:34px; font-size:11px; }
-#uvu-pet-settings .uvu-pet-shapes button[aria-pressed=true] { background:#d4e5ef; color:#4e6a7e; }
+#uvu-pet-settings .uvu-pet-shapes button[aria-pressed=true] { background:#cee4f1; color:#4e6a7e; }
 #uvu-pet-settings .uvu-pet-size input:disabled { opacity:.45; cursor:default; }
 #uvu-pet-settings .uvu-pet-background { display:grid; gap:10px; }
 #uvu-pet-settings .uvu-pet-color { display:flex; justify-content:space-between; align-items:center; }
@@ -85,7 +85,7 @@ dialog.uvu-pet-dialog form { display:grid; gap:16px; margin:0; }
 .uvu-pet-corners { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:6px; margin:11px 0 7px; }
 .uvu-pet-corners button { display:flex; align-items:center; justify-content:center; gap:3px; font-size:11px; padding:7px 3px; border-radius:10px; white-space:nowrap; }
 .uvu-pet-corners button svg { width:14px; height:14px; }
-.uvu-pet-corners button[aria-pressed=true] { background:#d4e5ef; color:#4e6a7e; }
+.uvu-pet-corners button[aria-pressed=true] { background:#cee4f1; color:#4e6a7e; }
 .uvu-pet-help-body { font-size:var(--uvu-panel-caption,12px); color:#727c87; line-height:1.6; overflow-wrap:anywhere; }
 .uvu-pet-help-body p { margin:15px 0 0; }
 #uvu-pet-api-dialog form { gap:10px; }

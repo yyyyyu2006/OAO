@@ -25,9 +25,9 @@
 #scene-mode-form .scene-switch { display: flex; justify-content: space-between; align-items: center; min-height: 44px; margin-bottom: 12px; font-size: 14px; }
 #scene-mode-form .scene-panel-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 #scene-mode-form .scene-panel-footer button { border: 0; border-radius: 18px; padding: 10px 16px; color: inherit; background: #f1f4f5; cursor: pointer; }
-#scene-mode-form .scene-panel-footer button[type=submit] { background: #d4e5ef; }
+#scene-mode-form .scene-panel-footer button[type=submit] { background: #cee4f1; }
 #scene-mode-modal #scene-help { font-size:var(--uvu-panel-caption,12px); line-height: 1.6; }
-#scene-help-back { border: 0; border-radius: 18px; padding: 10px 16px; background: #d4e5ef; color: inherit; font: inherit; cursor: pointer; }
+#scene-help-back { border: 0; border-radius: 18px; padding: 10px 16px; background: #cee4f1; color: inherit; font: inherit; cursor: pointer; }
 #scene-mode-modal #scene-draft-error { font-size: 12px; overflow-wrap: anywhere; }
 #scene-mode-modal #scene-draft-text { font-size: 12px; }
 #scene-copy-draft { border: 0; border-radius: 12px; padding: 8px 12px; background: #f1f4f5; color: inherit; cursor: pointer; margin-bottom: 14px; }

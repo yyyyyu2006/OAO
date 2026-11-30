@@ -1,6 +1,6 @@
 #uvu-game-hub-screen {
     --game-hub-ink: #263744;
-    --game-hub-blue: #d4e5ef;
+    --game-hub-blue: #cee4f1;
     color: var(--game-hub-ink);
     background: #fff;
     min-block-size: 0;

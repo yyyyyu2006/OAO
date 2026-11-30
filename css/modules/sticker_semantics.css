@@ -31,11 +31,11 @@
 }
 #sticker-semantic-library .sticker-semantic-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 #sticker-semantic-library button {
-    min-height: 40px; padding: 0 12px; border: 1px solid #d4e5ef;
+    min-height: 40px; padding: 0 12px; border: 1px solid #cee4f1;
     border-radius: 8px; background: #fff; color: inherit; font: inherit;
 }
 #sticker-semantic-library [data-close] { min-width: 44px; min-height: 44px; font-size: 20px; }
-#sticker-semantic-library :is([data-run],button[type=submit]) { background: #d4e5ef; }
+#sticker-semantic-library :is([data-run],button[type=submit]) { background: #cee4f1; }
 #sticker-semantic-library button:disabled { color: #63717c; opacity: .7; }
 #sticker-semantic-library p { margin: 0; overflow-wrap: anywhere; }
 #sticker-semantic-library :is([data-provider],[data-record],details) { font-size: 12px; }

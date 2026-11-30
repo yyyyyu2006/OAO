@@ -1,7 +1,7 @@
 #uvu-gomoku-screen {
     --gm-ink: #263744;
     --gm-muted: #61717c;
-    --gm-blue: #d4e5ef;
+    --gm-blue: #cee4f1;
     --gm-line: #d6c7a7;
     min-block-size: 0;
     color: var(--gm-ink);

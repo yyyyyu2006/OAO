@@ -1,7 +1,7 @@
 #uvu-minesweeper-screen {
     --ms-ink: #263744;
     --ms-muted: #526370;
-    --ms-blue: #d4e5ef;
+    --ms-blue: #cee4f1;
     --ms-line: #e4ebef;
     color: var(--ms-ink);
     background: #fff;
@@ -166,7 +166,7 @@
     aspect-ratio: 1;
     border: 1px solid #dfe9ef;
     border-radius: 6px;
-    background: #edf4f8;
+    background: #e5eded;
     padding: 0;
     font-size: 14px;
     font-weight: 700;

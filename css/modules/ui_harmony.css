@@ -5,7 +5,7 @@
     --ui-ink: #1b1d21;
     --ui-muted: #747b85;
     --ui-line: #e8eaee;
-    --ui-blue: #edf5fc;
+    --ui-blue: #e5eded;
     --ui-radius: 24px;
     --ui-card-radius: 20px;
     --ui-pill-radius: 999px;
@@ -74,7 +74,7 @@
 }
 :is(.feature-dialog,.shared-document-dialog,.relationship-dialog,.derived-settings,.mcp-settings,.resource-health,.model-picker-overlay,.minimax-tts-settings,:where(#auto-memory-modal,#uvu-story-bridge-screen)) button:is(.btn-primary,[data-action=save],[data-action=apply],[data-action=send],[data-action=approve],[data-action=reroll],[type=submit]):hover { background: #363b43; }
 :is(.feature-dialog,.shared-document-dialog,.relationship-dialog,.derived-settings,.mcp-settings,.resource-health,.model-picker-overlay,.minimax-tts-settings,:where(#auto-memory-modal,#uvu-story-bridge-screen)) input:is([type=checkbox],[type=radio]) { width: 16px; height: 16px; flex: 0 0 16px; margin: 0; accent-color: #4a789f; }
-:is(.feature-dialog,.shared-document-dialog,.relationship-dialog,.derived-settings,.mcp-settings,.resource-health,.model-picker-overlay,.minimax-tts-settings,:where(#auto-memory-modal,#uvu-story-bridge-screen)) :is(.active,[aria-pressed=true],[aria-selected=true]) { border-color: #c8dced; background-color: #edf5fc; }
+:is(.feature-dialog,.shared-document-dialog,.relationship-dialog,.derived-settings,.mcp-settings,.resource-health,.model-picker-overlay,.minimax-tts-settings,:where(#auto-memory-modal,#uvu-story-bridge-screen)) :is(.active,[aria-pressed=true],[aria-selected=true]) { border-color: #c4e6f0; background-color: #e5eded; }
 :is(.feature-dialog,.shared-document-dialog,.relationship-dialog,.derived-settings,.mcp-settings,.resource-health) :is(.feature-help,.derived-help,.mcp-help) { color: #747b85; font-size: 12px; line-height: 1.65; overflow-wrap: anywhere; }
 :is(.feature-dialog-card,.shared-document-dialog,.relationship-dialog,.derived-settings,.mcp-settings,.resource-health) > header { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
 :is(.feature-dialog-card,.shared-document-dialog,.relationship-dialog,.derived-settings,.mcp-settings,.resource-health) > header strong { font-size: 18px; letter-spacing: -.3px; }
@@ -327,7 +327,7 @@
 .derived-settings .environment-day.is-today { font-weight: 700; color: #126bce; }
 .derived-settings .environment-day.is-offday { background: #fff0ef; color: #b5463b; }
 .derived-settings .environment-day.is-workday { background: #f0f3f8; color: #65758b; }
-.derived-settings .environment-day.is-selected { border-color: #4385d4; background: #edf5fc; }
+.derived-settings .environment-day.is-selected { border-color: #4385d4; background: #e5eded; }
 @media (max-width: 420px) {
     .memory-library .feature-dialog-card > header { top: -16px; }
     .text-editor-card > header strong { flex-basis: 100%; }

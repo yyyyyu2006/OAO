@@ -1,9 +1,9 @@
 /* 自动总结与向量记忆：限定在本二改面板内，颜色沿用已确认的全局浅蓝。 */
 #auto-memory-modal .uvu-am-dialog {
-    --uvu-am-blue: #d4e5ef;
+    --uvu-am-blue: #cee4f1;
     --uvu-am-blue-ink: #334f65;
-    --uvu-am-switch: #c9eaf8;
-    --uvu-am-line: #e2ebf0;
+    --uvu-am-switch: #c4e6f0;
+    --uvu-am-line: #c4e6f0;
     --uvu-am-muted: #657581;
     position: relative;
     display: none;
@@ -28,7 +28,7 @@
 #auto-memory-modal .uvu-am-icon { display:grid; place-items:center; width:44px; height:44px; flex:0 0 44px; padding:0; border:0; border-radius:50%; color:var(--uvu-am-blue-ink); background:#fff; box-shadow:0 2px 10px #293d4d10; cursor:pointer; }
 #auto-memory-modal .uvu-am-icon svg { width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
 #auto-memory-modal .uvu-am-header h1 { margin:0; font-size:32px; line-height:1.2; letter-spacing:-.03em; font-weight:740; }
-#auto-memory-modal .uvu-am-tabs { display:grid; grid-template-columns:1fr 1fr; gap:4px; height:48px; padding:4px; border-radius:26px; background:#e8eff3; }
+#auto-memory-modal .uvu-am-tabs { display:grid; grid-template-columns:1fr 1fr; gap:4px; height:48px; padding:4px; border-radius:26px; background:#e5eded; }
 #auto-memory-modal .uvu-am-tabs button { min-width:0; min-height:40px; padding:0 8px; border:0; border-radius:24px; color:var(--uvu-am-muted); background:transparent; font-size:14px; cursor:pointer; }
 #auto-memory-modal .uvu-am-tabs button[aria-selected=true] { color:#202a31; background:#fff; box-shadow:0 2px 8px #293d4d14; font-weight:700; }
 #auto-memory-modal .uvu-am-help { position:relative; }
@@ -37,13 +37,13 @@
 #auto-memory-modal .uvu-am-help > summary svg { width:21px;height:21px;fill:none;stroke:#33434d;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round; }
 #auto-memory-modal .uvu-am-help-card { position:absolute; top:50px; right:0; z-index:6; width:min(300px,calc(100vw - 64px)); padding:14px 16px; border:1px solid var(--uvu-am-line); border-radius:18px; background:#fff; box-shadow:0 8px 28px #21374622; font-size:13px; line-height:1.6; }
 #auto-memory-modal .uvu-am-help-card p { margin:7px 0 0; color:var(--uvu-am-muted); }
-#auto-memory-modal .uvu-am-help-card #auto-memory-migration-notice:not([hidden]) { padding:8px 10px; border-radius:12px; color:var(--uvu-am-blue-ink); background:#f1f7fa; }
+#auto-memory-modal .uvu-am-help-card #auto-memory-migration-notice:not([hidden]) { padding:8px 10px; border-radius:12px; color:var(--uvu-am-blue-ink); background:#e5eded; }
 #auto-memory-form { display:grid; grid-template-rows:minmax(0,1fr) auto; min-height:0; margin:0; }
 #auto-memory-modal .uvu-am-scroll { min-height:0; overflow-y:auto; overscroll-behavior:contain; padding:14px 24px 12px; scrollbar-width:thin; }
 #auto-memory-modal .uvu-am-view { display:grid; align-content:start; gap:16px; min-width:0; }
 #auto-memory-modal .uvu-am-view[hidden] { display:none !important; }
 #auto-memory-modal .uvu-am-account { display:flex; align-items:center; gap:10px; min-width:0; min-height:40px; padding-inline:4px; }
-#auto-memory-modal .uvu-am-avatar { display:grid; place-items:center; width:36px;height:36px; flex:0 0 36px; border:1px solid #dbe8ef; border-radius:50%; color:#526f83; background:#eaf3f8; }
+#auto-memory-modal .uvu-am-avatar { display:grid; place-items:center; width:36px;height:36px; flex:0 0 36px; border:1px solid #c4e6f0; border-radius:50%; color:#526f83; background:#e5eded; }
 #auto-memory-modal .uvu-am-avatar svg { width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round; }
 #auto-memory-modal .uvu-am-account strong { min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:16px;font-weight:620; }
 #auto-memory-modal .uvu-am-archive { margin-left:auto;max-width:45%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:3px 10px;border:1px solid var(--uvu-am-line);border-radius:18px;color:var(--uvu-am-muted);font-size:12px;background:#fff; }
@@ -102,7 +102,7 @@
 #auto-memory-modal.uvu-am-vector-mode .uvu-am-footer { grid-template-columns:1fr; }
 #auto-memory-modal #auto-memory-run[hidden] { display:none!important; }
 #auto-memory-modal .uvu-am-footer .btn { min-width:0;min-height:46px;height:auto;margin:0;padding:8px 12px;border:0;border-radius:26px;font-size:14px; }
-#auto-memory-modal .uvu-am-footer .btn-secondary { color:#293943;background:#e8eff3; }
+#auto-memory-modal .uvu-am-footer .btn-secondary { color:#293943;background:#e5eded; }
 #auto-memory-modal .uvu-am-footer .btn-primary { color:var(--uvu-am-blue-ink);background:var(--uvu-am-blue);font-weight:700; }
 #auto-memory-modal .uvu-am-footer .btn:disabled,#auto-memory-modal .auto-memory-actions .btn:disabled { opacity:.55; }
 @media(max-width:380px) {

@@ -53,7 +53,7 @@ const server = http.createServer((req, res) => {
             await page.screenshot({path:path.join(out,id+'.png')});checks.push({id,geometry});
         }
         await capture('memos','#character-memos-dialog .uvu-lenso-panel',()=>page.evaluate(()=>openCharacterMemos(db.characters[0])));
-        assert.equal(await page.locator('.memo-footer .panel-primary:visible').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(212, 229, 239)');
+        assert.equal(await page.locator('.memo-footer .panel-primary:visible').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(206, 228, 241)');
         await page.getByRole('button',{name:'更换面板头像',exact:true}).click();
         await page.locator('#uvu-panel-artwork .uvu-lenso-panel').waitFor();
         await page.locator('#uvu-panel-artwork input[type=file]').setInputFiles(path.join(root,'assets/panels/tavern.webp'));
@@ -96,7 +96,7 @@ const server = http.createServer((req, res) => {
         await page.evaluate(async()=>{db.characters=db.characters.filter(c=>c.id!=='artwork-other');await saveData();});
         await page.getByRole('button',{name:'备忘录设置',exact:true}).click();await page.screenshot({path:path.join(out,'memo-settings.png')});
         await page.getByRole('switch',{name:'启用备忘录',exact:true}).check();await page.waitForFunction(()=>db.characters[0].characterMemos.settings.enabled);
-        assert.equal(await page.getByRole('switch',{name:'启用备忘录',exact:true}).evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(201, 234, 248)');
+        assert.equal(await page.getByRole('switch',{name:'启用备忘录',exact:true}).evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(196, 230, 240)');
         await capture('summary','#auto-memory-modal .uvu-lenso-panel',()=>page.evaluate(()=>document.getElementById('auto-memory-settings-btn').click()));
         await capture('vector','#auto-memory-modal .uvu-lenso-panel',()=>page.evaluate(()=>document.getElementById('vector-memory-settings-btn').click()));
         await capture('mcp','#mcp-services .uvu-lenso-panel',()=>page.evaluate(()=>openMcpSettings()));
@@ -132,11 +132,11 @@ const server = http.createServer((req, res) => {
         await page.setViewportSize({width:390,height:844});
         await page.getByRole('button',{name:'编辑副本',exact:true}).click();await page.locator('#expanded-text-editor').waitFor();await page.locator('#expanded-text-editor [data-action=keepDraft]').click();
         await capture('calendar','.uvu-calendar.uvu-lenso-panel',()=>page.evaluate(()=>openEnvironmentCalendar()));
-        assert.equal(await page.locator('.calendar-day.is-selected').first().evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(212, 229, 239)');
+        assert.equal(await page.locator('.calendar-day.is-selected').first().evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(206, 228, 241)');
         await page.locator('.calendar-tabs [data-mode=schedule]').click();
-        assert.equal(await page.locator('.draft-calendar-week [aria-pressed=true]').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(212, 229, 239)');
+        assert.equal(await page.locator('.draft-calendar-week [aria-pressed=true]').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(206, 228, 241)');
         await page.locator('.draft-calendar-owner select').selectOption({label:'沈砚 的日历'});
-        assert.equal(await page.locator('.draft-calendar-generate').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(212, 229, 239)');
+        assert.equal(await page.locator('.draft-calendar-generate').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(206, 228, 241)');
         await page.screenshot({path:path.join(out,'calendar-agenda.png')});
         await capture('environment','#environment-settings .uvu-lenso-panel',()=>page.evaluate(()=>openEnvironmentSettings(true)));
         assert.equal(await page.locator('#environment-settings .draft-form-scroll').evaluate(el=>el.firstElementChild.classList.contains('lenso-title')),true,'environment title precedes its controls after repeated decoration');
@@ -190,7 +190,7 @@ const server = http.createServer((req, res) => {
         await page.setViewportSize({width:390,height:844});
         await capture('notifications','#uvu-notification-preferences .uvu-lenso-panel',()=>page.evaluate(()=>{switchScreen('api-settings-screen');document.getElementById('uvu-notification-preferences').open=true;}));
         const notificationSwitch=page.locator('#uvu-notification-preferences input.panel-switch').first();await notificationSwitch.check();
-        assert.equal(await notificationSwitch.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(201, 234, 248)','notification switch uses pale blue');
+        assert.equal(await notificationSwitch.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(196, 230, 240)','notification switch uses pale blue');
         await page.screenshot({path:path.join(out,'notifications-enabled.png')});
         await capture('home-presets','.draft-preset-workspace.uvu-lenso-panel',()=>page.evaluate(()=>{switchScreen('customize-screen');document.querySelector('.home-preset-card > button').click();}));
         await page.locator('.draft-preset-workspace .sheet-close').click();

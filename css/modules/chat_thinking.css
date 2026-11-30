@@ -7,7 +7,7 @@
 #char-thinking-dialog[open] { display:flex;flex-direction:column; }
 #char-thinking-dialog::backdrop { background:rgba(0,0,0,.28); }
 #char-thinking-dialog > header { display:flex;align-items:center;gap:12px;padding:16px 20px;border-bottom:1px solid #eee;flex-shrink:0; }
-#char-thinking-dialog .char-thinking-avatar { width:32px;height:32px;border-radius:10px;object-fit:cover;flex-shrink:0;background:#d4e5ef; }
+#char-thinking-dialog .char-thinking-avatar { width:32px;height:32px;border-radius:10px;object-fit:cover;flex-shrink:0;background:#cee4f1; }
 #char-thinking-dialog .char-thinking-identity { min-width:0;flex:1; }
 #char-thinking-dialog h3 { margin:0;font-size:15px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
 #char-thinking-dialog .char-thinking-identity > span { display:block;color:#999;font-size:11px;margin-top:2px; }

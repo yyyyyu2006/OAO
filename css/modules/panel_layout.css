@@ -280,7 +280,7 @@
 .storage-backup-extras { border: 0; border-radius: 24px; padding: 20px; }
 .storage-backup-extras label { min-height: 44px; display: flex; align-items: center; gap: 8px; }
 .storage-backup-extras input[type=checkbox] { width: 16px; height: 16px; flex: 0 0 16px; }
-#storage-backup-progress:not(:empty) { padding: 16px; border-radius: 16px; background: #edf5fc; color: #354f6b; line-height: 1.6; overflow-wrap: anywhere; }
+#storage-backup-progress:not(:empty) { padding: 16px; border-radius: 16px; background: #e5eded; color: #354f6b; line-height: 1.6; overflow-wrap: anywhere; }
 .incoming-message-toast { border: 0; border-radius: 24px; background: #fff; box-shadow: 0 6px 24px #1b263316; animation: panel-notification-in 200ms cubic-bezier(.2,.7,.2,1); }
 .incoming-message-avatar { width: 44px; height: 44px; flex-basis: 44px; }
 .regenerate-guidance-card.uvu-panel-layout { width: min(360px,calc(100vw - 32px)); padding: 20px; }

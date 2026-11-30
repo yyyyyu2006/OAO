@@ -1,7 +1,7 @@
 /* Screenshot-led Apple Music layout. Only the added music app owns these rules.
  * Craft guidance: Unslop by Damir Sokolovsky, CC BY 4.0. */
 #uvu-music-screen,.uvu-music-sheet { --um-green:#fa233b;--um-nav-accent:#007aff; }
-.uvu-music-sheet.um-settings-sheet { --um-text:#6a6a72;--um-gray:var(--um-text);--um-green:#435f75;--um-settings-blue:#d4e5ef;--um-settings-ink:#334f65;align-items:center;padding:0;font-size:var(--uvu-panel-body);line-height:1.6; }
+.uvu-music-sheet.um-settings-sheet { --um-text:#6a6a72;--um-gray:var(--um-text);--um-green:#435f75;--um-settings-blue:#cee4f1;--um-settings-ink:#334f65;align-items:center;padding:0;font-size:var(--uvu-panel-body);line-height:1.6; }
 .uvu-music-sheet.um-settings-sheet.um-dark { --um-text:#b9b9c0; }
 .uvu-music-sheet.um-settings-sheet :is(.um-account,.um-gateway-settings,.um-appearance-settings,.um-wide,.um-tutorial) { border-top:0;border-bottom:0; }
 .uvu-music-sheet.um-settings-sheet .um-primary { color:var(--um-text); }
@@ -46,7 +46,7 @@
 .uvu-music-sheet:is(.um-settings-sheet,.um-character-options) .um-sheet-body { min-height:0;overscroll-behavior:contain;scroll-padding-block:16px; }
 .uvu-music-sheet.um-settings-sheet .um-settings-pane label { gap:8px; }
 .uvu-music-sheet.um-character-options .um-sheet-head h2 { font-size:var(--uvu-panel-h2);line-height:1.2; }
-.uvu-music-sheet.um-character-options .um-character-options-footer .um-button { background:#d4e5ef;color:#334f65; }
+.uvu-music-sheet.um-character-options .um-character-options-footer .um-button { background:#cee4f1;color:#334f65; }
 .uvu-music-sheet.um-settings-sheet.um-tools nav [aria-pressed=true] { background:var(--um-settings-blue);color:var(--um-settings-ink);box-shadow:none; }
 .uvu-music-sheet.um-settings-sheet .um-primary { background:var(--um-settings-blue);color:var(--um-settings-ink); }
 @media (max-width:360px) {
