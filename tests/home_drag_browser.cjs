@@ -88,7 +88,58 @@ const server = http.createServer((req, res) => {
         await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
         await page.waitForFunction(slot => db.homeLayoutSlots?.['app-api'] === slot, empty.slot);
         assert.equal(await page.evaluate(slot => db.homeLayoutPages[0].filter(id => id !== 'app-api').some(id => db.homeLayoutSlots[id] === slot), originalApiSlot), false, 'the icon leaves a persistent empty cell behind');
+
+        // Moving the final icon in the built-in layout keeps the page's ID order
+        // unchanged. Finishing edit mode must still honor its saved grid slot.
+        await page.evaluate(async () => {
+            const preset = window.UvUDefaultHome.createSettings(db);
+            db.homeLayoutPages = JSON.parse(JSON.stringify(preset.homeLayoutPages));
+            db.homeLayoutOrder = preset.homeLayoutOrder.slice();
+            db.homeLayoutSlots = null;
+            db.widgetTemplates = preset.widgetTemplates;
+            db.addedWidgets = preset.addedWidgets;
+            db.homeWidgetSettings = preset.homeWidgetSettings;
+            db.homeSignature = preset.homeSignature;
+            setupHomeScreen(); await saveData(); enterHomeEditMode();
+        });
+        const defaultIconSlots = await page.evaluate(() => Object.fromEntries([...document.querySelectorAll('.home-grid-layout:first-of-type > .grid-item-1x1[data-id]')].map(item => {
+            const box=item.getBoundingClientRect(), grid=item.closest('.home-grid-layout');
+            return [item.dataset.id, homeGridSlotAt(grid, box.left + 1, box.top + 1)];
+        })));
+        const lastDefaultIcon = await center('app-placeholder');
+        const defaultEmpty = await page.evaluate(() => {
+            const grid=document.querySelector('.home-grid-layout'), tracks=homeGridTracks(grid);
+            const occupied=new Set([...grid.querySelectorAll(':scope > [data-id]')].flatMap(item => {
+                const box=item.getBoundingClientRect(), size=homeItemGridSize(item);
+                const col=homeGridTrackAt(tracks[0],box.left+1),row=homeGridTrackAt(tracks[1],box.top+1);
+                return homeOccupiedCells(row*HOME_GRID_COLUMNS+col,size);
+            }));
+            const slot=16;
+            return occupied.has(slot) ? null : {slot,x:(tracks[0][slot%4][0]+tracks[0][slot%4][1])/2,y:(tracks[1][Math.floor(slot/4)][0]+tracks[1][Math.floor(slot/4)][1])/2};
+        });
+        assert.ok(defaultEmpty, 'the default home page has an empty cell below its icons');
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [lastDefaultIcon] });
+        await page.waitForTimeout(900);
+        for (let i = 1; i <= 12; i++) {
+            await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: lastDefaultIcon.x + (defaultEmpty.x - lastDefaultIcon.x) * i / 12, y: lastDefaultIcon.y + (defaultEmpty.y - lastDefaultIcon.y) * i / 12 }] });
+            await page.waitForTimeout(50);
+        }
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+        await page.waitForFunction(slot => db.homeLayoutSlots?.['app-placeholder'] === slot, defaultEmpty.slot);
+        await page.locator('#finish-edit-btn').click();
+        await page.waitForFunction(() => !isHomeEditMode);
+        const afterFinish = await page.evaluate(() => Object.fromEntries([...document.querySelectorAll('.home-grid-layout:first-of-type > .grid-item-1x1[data-id]')].map(item => {
+            const box=item.getBoundingClientRect(), grid=item.closest('.home-grid-layout');
+            return [item.dataset.id, homeGridSlotAt(grid, box.left + 1, box.top + 1)];
+        })));
+        assert.equal(afterFinish['app-placeholder'], defaultEmpty.slot, 'finishing edit mode keeps the moved final icon in its selected cell');
+        for (const [id, slot] of Object.entries(defaultIconSlots)) if (id !== 'app-placeholder') assert.equal(afterFinish[id], slot, `${id} remains at its original default cell`);
+        await page.reload({ waitUntil: 'domcontentloaded' });
+        await page.waitForFunction(slot => {
+            const icon=document.querySelector('[data-id="app-placeholder"]'), grid=icon?.closest('.home-grid-layout'), box=icon?.getBoundingClientRect();
+            return icon && homeGridSlotAt(grid, box.left + 1, box.top + 1) === slot;
+        }, defaultEmpty.slot);
         assert.deepEqual(errors, []);
-        console.log('Home drag checks passed: occupied-cell swap, fixed neighbors, empty-cell persistence, navigation isolation, IndexedDB persistence and reload.');
+        console.log('Home drag checks passed: occupied-cell swap, fixed neighbors, empty-cell persistence, default-layout edit exit, reload persistence, and navigation isolation.');
     } finally { await browser.close(); server.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

@@ -70,6 +70,7 @@ window.uvuDefaultHomeClock = setInterval(tick, 1000); tick();`;
 
     function decorate(home) {
         let active = false;
+        const hasUserSlots = typeof db !== 'undefined' && db.homeLayoutSlots && Object.keys(db.homeLayoutSlots).length > 0;
         home.querySelectorAll('.home-grid-layout').forEach(grid => {
             const items = Array.from(grid.children);
             const page = matchedPage(items.map(item => item.dataset.id));
@@ -78,6 +79,9 @@ window.uvuDefaultHomeClock = setInterval(tick, 1000); tick();`;
             grid.parentElement.classList.toggle('uvu-home-default-wrap', styled);
             if (!styled) return;
             active = true;
+            // Explicit slots belong to the user's layout. Do not let finishing
+            // edit mode reapply the template over those saved positions.
+            if (hasUserSlots) return;
             grid.style.minHeight = '';
             if (page === -1) return; // 用户重排后保留组件尺寸，位置交回原来的流式布局。
             items.forEach((item, index) => {
