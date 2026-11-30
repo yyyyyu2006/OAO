@@ -89,6 +89,28 @@ const server = http.createServer((req, res) => {
         await page.waitForFunction(slot => db.homeLayoutSlots?.['app-api'] === slot, empty.slot);
         assert.equal(await page.evaluate(slot => db.homeLayoutPages[0].filter(id => id !== 'app-api').some(id => db.homeLayoutSlots[id] === slot), originalApiSlot), false, 'the icon leaves a persistent empty cell behind');
 
+        // Rebuilding the home screen after a page-two drag must restore that page
+        // immediately instead of animating from the newly rendered page one.
+        await page.evaluate(async () => {
+            db.homeLayoutPages = [['app-chat'], ['app-api', 'app-wallpaper', 'app-tutorial']];
+            db.homeLayoutOrder = db.homeLayoutPages.flat();
+            db.homeLayoutSlots = { 'app-chat': 0, 'app-api': 0, 'app-wallpaper': 1, 'app-tutorial': 2 };
+            setupHomeScreen(); await saveData(); enterHomeEditMode();
+            const swiper = document.getElementById('home-screen-swiper');
+            swiper.style.scrollBehavior = 'auto'; swiper.scrollLeft = swiper.clientWidth; swiper.style.scrollBehavior = '';
+        });
+        const pageRestore = await page.evaluate(async () => {
+            const swiper = document.getElementById('home-screen-swiper'), grid = document.getElementById('home-grid-layout-2');
+            const moving = grid.querySelector('[data-id="app-api"]'), box = moving.getBoundingClientRect(), tracks = homeGridTracks(grid), slot = 4;
+            const point = { x: (tracks[0][slot % 4][0] + tracks[0][slot % 4][1]) / 2, y: (tracks[1][Math.floor(slot / 4)][0] + tracks[1][Math.floor(slot / 4)][1]) / 2 };
+            homeSortables[1].option('onStart')({ item: moving, to: grid, originalEvent: { type: 'mousedown', clientX: box.left + box.width / 2, clientY: box.top + box.height / 2, target: moving } });
+            const hit = document.elementFromPoint(point.x, point.y)?.closest('.home-grid-layout');
+            await homeSortables[1].option('onEnd')({ item: moving, from: grid, to: hit || grid, originalEvent: { type: 'mouseup', clientX: point.x, clientY: point.y, target: moving } });
+            const nextSwiper = document.getElementById('home-screen-swiper');
+            return { page: Math.round(nextSwiper.scrollLeft / nextSwiper.clientWidth), indicator: document.querySelector('.page-indicator .dot.active') === document.querySelectorAll('.page-indicator .dot')[1] };
+        });
+        assert.deepEqual(pageRestore, { page: 1, indicator: true }, 'dragging on page two restores page two immediately with its indicator active');
+
         // Moving the final icon in the built-in layout keeps the page's ID order
         // unchanged. Finishing edit mode must still honor its saved grid slot.
         await page.evaluate(async () => {

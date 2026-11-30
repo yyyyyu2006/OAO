@@ -1252,7 +1252,20 @@ function initHomeSortables() {
                     document.querySelector('.page-indicator')?.lastElementChild?.remove();
                 };
                 let restoreAttempted = false;
-                const restore = () => { restoreAttempted = true; const wasEditMode = isHomeEditMode; setupHomeScreen(); if (wasEditMode) enterHomeEditMode(); };
+                const restore = (pageIndex = Math.round((swiper?.scrollLeft || 0) / (swiper?.clientWidth || 1))) => {
+                    restoreAttempted = true;
+                    const wasEditMode = isHomeEditMode;
+                    setupHomeScreen();
+                    if (wasEditMode) enterHomeEditMode();
+                    const nextSwiper = document.getElementById('home-screen-swiper');
+                    if (!nextSwiper) return;
+                    const safePageIndex = Math.max(0, Math.min(nextSwiper.children.length - 1, pageIndex));
+                    const scrollBehavior = nextSwiper.style.scrollBehavior;
+                    nextSwiper.style.scrollBehavior = 'auto';
+                    nextSwiper.scrollLeft = safePageIndex * nextSwiper.clientWidth;
+                    nextSwiper.style.scrollBehavior = scrollBehavior;
+                    updatePageIndicator(safePageIndex);
+                };
                 let previous, saveCommitted = false;
                 try {
                     if (moving && source && destination && slot >= 0 && moving.slot >= 0) {
@@ -1281,9 +1294,7 @@ function initHomeSortables() {
                             await saveData();
                             if (db !== database || db.homeLayoutSlots !== nextSlots) return;
                             saveCommitted = true;
-                            restore();
-                            const nextSwiper = document.getElementById('home-screen-swiper');
-                            if (nextSwiper) nextSwiper.scrollLeft = targetPageIndex * nextSwiper.clientWidth;
+                            restore(targetPageIndex);
                             return;
                         }
                     }
