@@ -79,10 +79,10 @@ window.uvuDefaultHomeClock = setInterval(tick, 1000); tick();`;
             grid.parentElement.classList.toggle('uvu-home-default-wrap', styled);
             if (!styled) return;
             active = true;
+            grid.style.minHeight = '';
             // Explicit slots belong to the user's layout. Do not let finishing
             // edit mode reapply the template over those saved positions.
             if (hasUserSlots) return;
-            grid.style.minHeight = '';
             if (page === -1) return; // 用户重排后保留组件尺寸，位置交回原来的流式布局。
             items.forEach((item, index) => {
                 const [column, row, columns, rows] = CELLS[page][index];
