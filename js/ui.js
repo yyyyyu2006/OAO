@@ -1138,6 +1138,9 @@ function initHomeSortables() {
             forceFallback: true,
             fallbackOnBody: true,
             scroll: false, // 禁用默认滚动
+            onClone: function (evt) {
+                evt.clone.querySelectorAll('.delete-widget-btn').forEach(button => button.remove());
+            },
             onStart: function(evt) {
                 const layouts = [...document.querySelectorAll('.home-grid-layout')];
                 dragLayoutSnapshot = layouts.map(grid => ({ grid, items: [...grid.querySelectorAll(':scope > [data-id]')].map(item => {
@@ -1173,7 +1176,10 @@ function initHomeSortables() {
                     delayOnTouchOnly: false,
                     forceFallback: true,
                     fallbackOnBody: true,
-                    scroll: false
+                    scroll: false,
+                    onClone: function (evt) {
+                        evt.clone.querySelectorAll('.delete-widget-btn').forEach(button => button.remove());
+                    }
                 });
                 homeSortables.push(newSortable);
 
@@ -1237,14 +1243,17 @@ function initHomeSortables() {
                 const moving = source?.items.find(item => item.id === evt.item.dataset.id);
                 const slot = target && point ? homeGridSlotAt(target, point.clientX, point.clientY) : -1;
                 const extraPage = snapshot && snapshot.length > (db.homeLayoutPages?.length || 0);
+                let extraPageRemoved = false;
                 const removeExtraPage = () => {
-                    if (!extraPage) return;
+                    if (!extraPage || extraPageRemoved) return;
+                    extraPageRemoved = true;
                     homeSortables.pop()?.destroy();
                     snapshot.at(-1)?.grid.closest('.home-screen-page')?.remove();
                     document.querySelector('.page-indicator')?.lastElementChild?.remove();
                 };
-                const restore = () => { const wasEditMode = isHomeEditMode; setupHomeScreen(); if (wasEditMode) enterHomeEditMode(); };
-                let previous;
+                let restoreAttempted = false;
+                const restore = () => { restoreAttempted = true; const wasEditMode = isHomeEditMode; setupHomeScreen(); if (wasEditMode) enterHomeEditMode(); };
+                let previous, saveCommitted = false;
                 try {
                     if (moving && source && destination && slot >= 0 && moving.slot >= 0) {
                         const row = Math.floor(slot / HOME_GRID_COLUMNS) - dragGrabOffset[0], column = slot % HOME_GRID_COLUMNS - dragGrabOffset[1];
@@ -1271,21 +1280,40 @@ function initHomeSortables() {
                             removeExtraPage();
                             await saveData();
                             if (db !== database || db.homeLayoutSlots !== nextSlots) return;
+                            saveCommitted = true;
                             restore();
                             const nextSwiper = document.getElementById('home-screen-swiper');
-                            nextSwiper.scrollLeft = targetPageIndex * nextSwiper.clientWidth;
+                            if (nextSwiper) nextSwiper.scrollLeft = targetPageIndex * nextSwiper.clientWidth;
                             return;
                         }
                     }
                     removeExtraPage();
                     restore();
                 } catch (error) {
-                    if (db === database && previous) {
+                    if (db !== database) return;
+                    if (!saveCommitted && previous) {
                         db.homeLayoutPages = previous.pages; db.homeLayoutOrder = previous.order; db.homeLayoutSlots = previous.slots;
                     }
-                    removeExtraPage(); restore();
-                    console.error('保存主页排序失败:', error);
-                    showToast('排序未保存，请重试');
+                    removeExtraPage();
+                    if (saveCommitted) {
+                        console.error('主页排序已保存，但主页显示更新失败:', error);
+                        showToast('排序已保存，但主页显示更新失败，请重新进入主页');
+                    } else {
+                        if (!restoreAttempted) {
+                            try {
+                                restore();
+                            } catch (renderError) {
+                                console.error('主页排序回滚后界面重建失败:', renderError);
+                            }
+                        }
+                        if (previous) {
+                            console.error('保存主页排序失败:', error);
+                            showToast('排序未保存，请重试');
+                        } else {
+                            console.error('拖动后主页界面重建失败:', error);
+                            showToast('主页显示更新失败，请重新进入主页');
+                        }
+                    }
                 } finally {
                     if (swiper?.isConnected) swiper.style.scrollSnapType = 'x mandatory';
                     cleanupDrag();

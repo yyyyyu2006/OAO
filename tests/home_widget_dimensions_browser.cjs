@@ -90,8 +90,25 @@ const server = http.createServer((req, res) => {
         });
         const migratedSlots = await page.evaluate(() => ({ widget: db.homeLayoutSlots['wide-widget-instance'], chat: db.homeLayoutSlots['app-chat'] }));
         await assertWideWidget(migratedSlots.widget, migratedSlots.chat);
+
+        const previewLayout = await page.evaluate(() => {
+            const row = document.createElement('div');
+            row.style.cssText = 'display:flex;align-items:flex-start;inline-size:144px;gap:0';
+            const canvas = document.createElement('div');
+            canvas.className = 'widget-preview-canvas';
+            canvas.style.cssText = 'inline-size:144px;aspect-ratio:1;flex-basis:144px';
+            const details = document.createElement('div');
+            details.style.cssText = 'flex:1 1 80px;min-inline-size:0';
+            row.append(canvas, details);
+            document.body.append(row);
+            const box = canvas.getBoundingClientRect();
+            return { width: box.width, height: box.height, flexShrink: getComputedStyle(canvas).flexShrink };
+        });
+        assert.equal(previewLayout.flexShrink, '0', 'component previews must not flex-shrink under constrained rows');
+        assert.equal(previewLayout.width, 144, 'square preview keeps its intended width');
+        assert.equal(previewLayout.height, 144, 'square preview keeps the aspect-ratio height');
         assert.deepEqual(errors, []);
-        console.log('Home widget size checks passed: 4x2 remains 4 columns by 2 rows after save/reload and slot migration; saved cells stay correct.');
+        console.log('Home widget checks passed: 4x2 remains 4 columns by 2 rows after save/reload and slot migration; saved cells stay correct; component preview resists flex compression.');
     } finally {
         await browser.close();
         server.close();

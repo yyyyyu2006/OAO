@@ -139,7 +139,50 @@ const server = http.createServer((req, res) => {
             const icon=document.querySelector('[data-id="app-placeholder"]'), grid=icon?.closest('.home-grid-layout'), box=icon?.getBoundingClientRect();
             return icon && homeGridSlotAt(grid, box.left + 1, box.top + 1) === slot;
         }, defaultEmpty.slot);
+
+        await page.evaluate(async () => {
+            const preset = window.UvUDefaultHome.createSettings(db);
+            db.homeLayoutPages = [['custom-drag-widget', 'app-chat']];
+            db.homeLayoutOrder = db.homeLayoutPages.flat();
+            db.homeLayoutSlots = { 'custom-drag-widget': 0, 'app-chat': 2 };
+            db.widgetTemplates = [{ id: 'drag-template', name: 'Drag widget', size: '1x1', html: '<div>widget</div>', css: '', js: '', defaultVars: {} }];
+            db.addedWidgets = [{ id: 'custom-drag-widget', templateId: 'drag-template', vars: {} }];
+            setupHomeScreen(); await saveData(); enterHomeEditMode();
+        });
+        const widgetDragStart = await page.locator('[data-id="custom-drag-widget"] .custom-widget-container').boundingBox();
+        const widgetPoint = { x: widgetDragStart.x + widgetDragStart.width / 2, y: widgetDragStart.y + widgetDragStart.height / 2 };
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [widgetPoint] });
+        await page.waitForTimeout(900);
+        const cloneButtons = await page.locator('.sortable-fallback .delete-widget-btn').count();
+        const sourceButtonDisplay = await page.locator('[data-id="custom-drag-widget"] > .custom-widget-container > .delete-widget-btn').evaluate(button => getComputedStyle(button).display);
+        assert.equal(cloneButtons, 0, 'fallback drag clone must not carry the edit-only delete button');
+        assert.equal(sourceButtonDisplay, 'flex', 'the original widget keeps its edit-only delete button');
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+        await page.waitForTimeout(100);
+
+        // A post-save render failure must never roll back the in-memory layout
+        // or claim that IndexedDB persistence failed.
+        const renderFailureDebug = await page.evaluate(async () => {
+            setupHomeScreen(); enterHomeEditMode();
+            const grid = document.querySelector('.home-grid-layout'), moving = grid.querySelector('[data-id="custom-drag-widget"]');
+            const start = moving.getBoundingClientRect(), tracks = homeGridTracks(grid), slot = 2;
+            const point = { x: (tracks[0][slot % 4][0] + tracks[0][slot % 4][1]) / 2, y: (tracks[1][Math.floor(slot / 4)][0] + tracks[1][Math.floor(slot / 4)][1]) / 2 };
+            homeSortables[0].option('onStart')({ item: moving, to: grid, originalEvent: { clientX: start.left + 1, clientY: start.top + 1, target: moving } });
+            window.__setupThrowCalled = false;
+            window.setupHomeScreen = () => { window.__setupThrowCalled = true; throw new Error('simulated post-save render failure'); };
+            const hit = document.elementFromPoint(point.x, point.y)?.closest('.home-grid-layout');
+            await homeSortables[0].option('onEnd')({ item: moving, from: grid, to: hit || grid, originalEvent: { type: 'mouseup', clientX: point.x, clientY: point.y, target: moving } });
+            return { startSlot: homeGridSlotAt(grid, start.left + 1, start.top + 1), targetSlot: homeGridSlotAt(hit || grid, point.x, point.y), hit: hit?.id || null, setupThrowCalled: window.__setupThrowCalled };
+        });
+        assert.equal(renderFailureDebug.startSlot, 0, 'the simulated drag starts in the widget’s saved cell');
+        assert.equal(renderFailureDebug.targetSlot, 2, 'the simulated drag targets the occupied app cell');
+        assert.ok(renderFailureDebug.hit, 'the target coordinate resolves to a home grid');
+        assert.equal(renderFailureDebug.setupThrowCalled, true, 'the test forces the post-save screen rebuild to fail');
+        const savedSlot = await page.evaluate(async () => ({ memory: db.homeLayoutSlots['custom-drag-widget'], persisted: (await dexieDB.globalSettings.get('homeLayoutSlots'))?.value?.['custom-drag-widget'], toast: document.querySelector('#toast-notification .toast-message')?.textContent }));
+        assert.equal(savedSlot.memory, 2, 'saved layout remains applied when UI reconstruction fails');
+        assert.equal(savedSlot.persisted, 2, 'the layout transaction committed before the simulated render failure');
+        assert.match(savedSlot.toast, /排序已保存.*主页.*更新失败/, 'the message distinguishes committed data from a display refresh failure');
         assert.deepEqual(errors, []);
-        console.log('Home drag checks passed: occupied-cell swap, fixed neighbors, empty-cell persistence, default-layout edit exit, reload persistence, and navigation isolation.');
+        console.log('Home drag checks passed: occupied-cell swap, fixed neighbors, empty-cell persistence, default-layout edit exit, reload persistence, fallback clone controls, post-save render failure messaging, and navigation isolation.');
     } finally { await browser.close(); server.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });
