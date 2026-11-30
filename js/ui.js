@@ -411,9 +411,12 @@ function homeGridSlotAt(grid, clientX, clientY) {
     const col = homeGridTrackAt(columns, clientX), row = homeGridTrackAt(rows, clientY);
     return col < 0 || row < 0 ? -1 : row * HOME_GRID_COLUMNS + col;
 }
+function homeGridSizeFromClassName(className) {
+    const match = className.match(/grid-item-(\d+)x(\d+)/);
+    return match ? [Number(match[1]), Number(match[2])] : [1, 1];
+}
 function homeItemGridSize(item) {
-    const match = item.className.match(/grid-item-(\d+)x(\d+)/);
-    return match ? [Number(match[2]), Number(match[1])] : [1, 1];
+    return homeGridSizeFromClassName(item.className);
 }
 function homeOccupiedCells(slot, size) {
     const [rows, columns] = size, startRow = Math.floor(slot / HOME_GRID_COLUMNS), startCol = slot % HOME_GRID_COLUMNS;
@@ -633,12 +636,12 @@ function setupHomeScreen() {
             const page = db.homeLayoutPages[pageIndex];
             for (const id of page) {
                 if (Number.isInteger(db.homeLayoutSlots[id])) continue;
-                const match = allItems[id]?.match(/grid-item-(\d+)x(\d+)/), size = match ? [Number(match[2]), Number(match[1])] : [1, 1];
+                const match = allItems[id]?.match(/grid-item-(\d+)x(\d+)/), size = homeGridSizeFromClassName(match?.[0] || '');
                 let slot = Array.from({ length: 24 }, (_, index) => index).find(index => {
                     const cells = homeOccupiedCells(index, size);
                     return cells.length && page.filter(other => Number.isInteger(db.homeLayoutSlots[other])).every(other => {
                         const html = allItems[other], dimensions = html?.match(/grid-item-(\d+)x(\d+)/);
-                        return !homeOccupiedCells(db.homeLayoutSlots[other], dimensions ? [Number(dimensions[2]), Number(dimensions[1])] : [1, 1]).some(cell => cells.includes(cell));
+                        return !homeOccupiedCells(db.homeLayoutSlots[other], homeGridSizeFromClassName(dimensions?.[0] || '')).some(cell => cells.includes(cell));
                     });
                 });
                 if (slot === undefined) { page.splice(page.indexOf(id), 1); db.homeLayoutPages.push([id]); pageIndex++; slot = 0; }
