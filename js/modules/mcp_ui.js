@@ -261,24 +261,44 @@
         const target = select(d.body, '接收角色／群聊（使用该对象当前活动存档）', [['仅查看工具结果', ''], ...targets.map((t, i) => [t.label, String(i)])], initial >= 0 ? String(initial) : '');
         const targetLabel = target.parentElement; targetLabel.firstChild.textContent = '角色 / 群聊'; targetLabel.remove();
         const selectedTarget = () => target.value === '' ? null : targets[Number(target.value)];
+        const protocolLabel = value => value === 'auto' ? '自动识别' : 'MCP ' + value;
         const permissionArea = node('details'); permissionArea.append(node('summary', '当前权限总览与撤销'));
-        const serviceArea = node('section', undefined, 'mcp-services-area'), toolsArea = node('section', undefined, 'mcp-tools-area'), roleArea = node('section', undefined, 'mcp-roles-area'), plannerArea = node('details'), logsArea = node('details');
+        const serviceArea = node('section', undefined, 'mcp-services-area'), serviceDetailArea = node('section', undefined, 'mcp-service-detail-area'), toolsArea = node('section', undefined, 'mcp-tools-area'), roleArea = node('section', undefined, 'mcp-roles-area'), plannerArea = node('details'), logsArea = node('details');
         const roleContent = node('div', undefined, 'mcp-role-content'); roleArea.append(node('strong', '角色授权'), targetLabel, roleContent);
-        d.body.append(serviceArea, toolsArea, roleArea, permissionArea, plannerArea, logsArea);
+        d.body.append(serviceArea, serviceDetailArea, toolsArea, roleArea, permissionArea, plannerArea, logsArea);
         let serviceId = m().settings().services[0]?.id || '', tools = [], page = 0;
         if (serviceId) tools = m().cachedTools?.(serviceId) || [];
+        let serviceViewMode = 'list';
+        function openServiceDetail() {
+            d.panel.monoNavigate?.('service');
+            const title = d.panel.querySelector('.mono-page-title');
+            if (title && serviceId) title.textContent = m().service(serviceId)?.name || '服务详情';
+        }
         function renderServices() {
-            serviceArea.replaceChildren(node('strong', '远程服务'));
+            const settings = m().settings(), knownTools = settings.services.reduce((sum, svc) => sum + (m().health(svc.id).tools || 0), 0), enabledServices = settings.services.filter(svc => svc.enabled).length;
+            serviceArea.replaceChildren();
+            const workspace = node('section', undefined, 'mcp-workspace-summary');
+            workspace.append(node('small', 'Workspace'), node('strong', settings.services.length + ' 项服务 · ' + knownTools + ' 个已发现工具'), node('span', enabledServices + ' 项已启用', 'mcp-workspace-state'));
+            serviceArea.append(workspace);
+            const listHeading = node('div', undefined, 'mcp-service-list-heading'); listHeading.append(node('strong', '已接入服务'));
+            const viewToggle = node('div', undefined, 'mcp-service-view-toggle'); viewToggle.setAttribute('role', 'group'); viewToggle.setAttribute('aria-label', '服务显示方式');
+            for (const [mode, label, icon] of [['list', '列表视图', '☷'], ['grid', '网格视图', '▦']]) {
+                const toggle = button(icon, () => { serviceViewMode = mode; renderServices(); }); toggle.setAttribute('aria-label', label); toggle.setAttribute('aria-pressed', String(serviceViewMode === mode)); viewToggle.append(toggle);
+            }
+            const addService = button('＋', () => serviceEditor(null, id => { serviceId = id; tools = []; renderServices(); renderTools(); renderRoles(); openServiceDetail(); }));
+            addService.setAttribute('aria-label', '添加 MCP 服务'); addService.title = '添加服务';
+            const listTools = node('div', undefined, 'mcp-service-list-tools'); listTools.append(viewToggle, addService);
+            listHeading.append(listTools); serviceArea.append(listHeading);
             const picker = select(serviceArea, '当前服务', m().settings().services.length ? m().settings().services.map(s => [s.name + (s.enabled ? ' · 开启' : ' · 关闭'), s.id]) : [['暂无服务', '']], serviceId);
             picker.parentElement.hidden = true;
-            picker.onchange = () => { serviceId = picker.value; tools = m().cachedTools?.(serviceId) || []; page = 0; renderServices(); renderTools(); };
+            picker.onchange = () => { serviceId = picker.value; tools = m().cachedTools?.(serviceId) || []; page = 0; renderServices(); renderTools(); renderRoles(); };
             const search = node('input', undefined, 'mcp-service-search'), serviceList = node('div', undefined, 'mcp-service-list');
             search.type = 'search'; search.placeholder = '搜索服务'; search.setAttribute('aria-label', '搜索 MCP 服务');
             for (const svc of m().settings().services) {
-                const health = m().health(svc.id), entry = button('', () => { picker.value = svc.id; picker.dispatchEvent(new Event('change', { bubbles: true })); });
+                const health = m().health(svc.id), entry = button('', () => { picker.value = svc.id; picker.dispatchEvent(new Event('change', { bubbles: true })); openServiceDetail(); });
                 entry.classList.add('mcp-service-item'); entry.setAttribute('aria-pressed', String(serviceId === svc.id)); entry.setAttribute('aria-label', '选择服务 ' + svc.name);
-                const copy = node('span'), state = node('span'); state.dataset.serviceState = '';
-                copy.append(node('strong', svc.name), node('small', (health.tools === null ? '工具数未知' : health.tools + ' 个工具') + ' · ' + health.host));
+                const copy = node('span', undefined, 'mcp-service-copy'), state = node('span', undefined, 'mcp-service-state'); state.dataset.serviceState = '';
+                copy.append(node('strong', svc.name), node('small', protocolLabel(health.protocol || svc.protocol) + ' · ' + (health.tools === null ? '工具数待检查' : health.tools + ' 个工具')));
                 state.textContent = !svc.enabled ? '已停用' : health.checkedAt ? '曾检查' : '未检查';
                 state.title = health.checkedAt ? '上次检查 ' + new Date(health.checkedAt).toLocaleString() + '；不代表此刻在线' : '尚未测试连接';
                 entry.append(copy, state); entry.dataset.serviceSearch = svc.name.toLocaleLowerCase(); serviceList.append(entry);
@@ -286,9 +306,23 @@
             const noMatch = node('p', '没有匹配的服务'); noMatch.hidden = true; serviceList.append(noMatch);
             search.oninput = () => { let visible = 0; for (const entry of serviceList.querySelectorAll('.mcp-service-item')) { entry.hidden = !entry.dataset.serviceSearch.includes(search.value.trim().toLocaleLowerCase()); if (!entry.hidden) visible++; } noMatch.hidden = visible > 0; };
             if (!m().settings().services.length) { noMatch.textContent = '暂无服务'; noMatch.hidden = false; search.hidden = true; }
+            serviceList.dataset.view = serviceViewMode;
             serviceArea.append(search, serviceList);
+            renderServiceDetail();
+        }
+        function renderServiceDetail() {
+            serviceDetailArea.replaceChildren();
+            if (!serviceId || !m().settings().services.some(svc => svc.id === serviceId)) {
+                serviceDetailArea.append(node('p', '先添加或选择一个服务。', 'mcp-help'));
+                return;
+            }
+            const health = m().health(serviceId), svc = m().service(serviceId);
+            const heading = node('div', undefined, 'mcp-service-detail-heading');
+            heading.append(node('strong', protocolLabel(health.protocol || svc.protocol) + ' 服务'), node('span', !svc.enabled ? '已停用' : health.connectionReady ? '就绪' : health.checkedAt ? '曾检查' : '待测试', 'mcp-service-state'));
+            const metadata = node('p', (health.tools === null ? '工具数待检查' : health.tools + ' 个工具') + ' · ' + health.host, 'mcp-service-detail-meta');
+            serviceDetailArea.append(heading, metadata);
             const row = node('div', undefined, 'mcp-row mcp-service-actions');
-            row.append(button('添加', () => serviceEditor(null, id => { serviceId = id; tools = []; renderServices(); renderTools(); })), button('编辑', () => { if (serviceId) serviceEditor(serviceId, () => { tools = []; renderServices(); renderTools(); renderRoles(); }); }),
+            row.append(button('编辑', () => { if (serviceId) serviceEditor(serviceId, () => { tools = []; renderServices(); renderTools(); renderRoles(); }); }),
                 button('删除', () => d.run(async signal => {
                     if (!serviceId) return; const svc = m().service(serviceId);
                     if (!await confirm('删除 MCP 服务配置', svc.name + '\n' + svc.url + '\n仅删除连接配置，不删除外部服务数据。', signal)) return;
@@ -299,11 +333,11 @@
                     tools = await m().discover(serviceId, signal, true); page = 0; renderServices(); renderTools(); renderRoles();
                     d.status.textContent = '连接成功：' + tools.length + ' 个工具；请检查用途后保存授权';
                 })));
-            serviceArea.append(row);
-            if (serviceId) {
-                const health = m().health(serviceId), svc = m().service(serviceId), extras = node('div', undefined, 'mcp-row');
+            serviceDetailArea.append(row);
+            {
+                const extras = node('div', undefined, 'mcp-row mcp-service-extra-actions');
                 if (svc.auth === 'oauth') {
-                    const rememberOAuth = check(serviceArea, '记住 OAuth 授权', m().vault.remembered(svc));
+                    const rememberOAuth = check(serviceDetailArea, '记住 OAuth 授权', m().vault.remembered(svc));
                     extras.append(button('连接 OAuth', () => d.run(async signal => {
                         if (!window.MCPOAuth) throw new Error('OAuth 模块未加载，请刷新页面');
                         await window.MCPOAuth.connect(svc, { signal, remember: rememberOAuth.checked }); renderServices(); d.status.textContent = '授权成功，请刷新工具并核对授权';
@@ -311,7 +345,20 @@
                 }
                 extras.append(button('资源', () => previewBrowser(serviceId, 'resources')), button('提示模板', () => previewBrowser(serviceId, 'prompts')),
                     button('日历与天气', () => { if (typeof openEnvironmentSettings === 'function') openEnvironmentSettings(false); else d.status.textContent = '请打开日历与环境设置 → 高级 → MCP，选择本服务并填写工具映射'; }));
-                serviceArea.append(node('p', `${health.enabled ? '已开启' : '已关闭'} · ${health.credentialsPresent ? '凭据就绪' : '未授权'} · ${health.tools === null ? '工具数未知' : health.tools + ' 个工具'}`, 'mcp-help'), extras);
+                serviceDetailArea.append(node('p', `${health.enabled ? '已开启' : '已关闭'} · ${health.credentialsPresent ? '凭据就绪' : '未授权'} · ${health.tools === null ? '工具数未知' : health.tools + ' 个工具'}`, 'mcp-help'), extras);
+                const quickFacts = node('div', undefined, 'mcp-service-facts');
+                quickFacts.append(node('div', undefined, 'mcp-service-fact'), node('div', undefined, 'mcp-service-fact'));
+                quickFacts.children[0].append(node('span', '请求超时'), node('strong', Math.round((svc.timeoutMs || 20000) / 1000) + ' 秒'));
+                quickFacts.children[1].append(node('span', '聊天处理'), node('strong', '调用失败时继续普通聊天'));
+                serviceDetailArea.append(quickFacts);
+                const recentCalls = m().logs().filter(item => item.serviceId === serviceId).slice(-2).reverse();
+                const recent = node('section', undefined, 'mcp-service-recent'); recent.append(node('strong', '最近调用'));
+                if (recentCalls.length) for (const item of recentCalls) recent.append(node('p', (item.toolName || item.kind || '调用') + ' · ' + (item.status || '未知') + ' · ' + new Date(item.at).toLocaleTimeString()));
+                else recent.append(node('p', '暂无调用记录'));
+                serviceDetailArea.append(recent);
+                const links = node('div', undefined, 'mcp-service-detail-links');
+                links.append(button('管理工具授权', () => d.panel.monoNavigate?.('tools')), button('设置角色权限', () => d.panel.monoNavigate?.('roles')));
+                serviceDetailArea.append(links);
                 const detail = node('details'); detail.append(node('summary', '连接详情 / 能力与数据范围'), node('p', health.host + '\n协议 ' + health.protocol + '\n' + (health.checkedAt ? '上次检查 ' + new Date(health.checkedAt).toLocaleString() : '尚未检查') + '\n已授权对象 ' + health.roles + '\n列表为上次检查结果，不代表此刻在线。', 'mcp-help'));
                 const capabilityTable = node('table'); capabilityTable.setAttribute('aria-label', 'MCP 支持能力');
                 const header = node('tr'); for (const value of ['能力', '服务声明', '当前行为']) header.append(node('th', value)); capabilityTable.append(header);
@@ -322,7 +369,7 @@
                 for (const values of [['异步任务', '按服务声明', '当前仅接收完整结果，不轮询任务'], ['断线恢复', '按服务声明', '不恢复事件游标；写操作不自动重试']]) {
                     const row=node('tr');for(const value of values)row.append(node('td',value));capabilityTable.append(row);
                 }
-                detail.append(capabilityTable, node('p', '外传范围：工具收到本次参数与认证信息；手动资源读取发送所选 URI；模板发送所填参数。启用独立判断时，判断 API 收到设置范围内的近期清洗消息与已授权工具定义；不附加人设与日记。只读自动批准仍须角色授权，定义变化后重新确认。', 'mcp-help')); serviceArea.append(detail);
+                detail.append(capabilityTable, node('p', '外传范围：工具收到本次参数与认证信息；手动资源读取发送所选 URI；模板发送所填参数。启用独立判断时，判断 API 收到设置范围内的近期清洗消息与已授权工具定义；不附加人设与日记。只读自动批准仍须角色授权，定义变化后重新确认。', 'mcp-help')); serviceDetailArea.append(detail);
             }
             renderPermissions();
         }

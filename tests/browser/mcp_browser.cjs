@@ -23,11 +23,11 @@ const toolServer = http.createServer(async (req, res) => {
     else { calls++; if(q.params.name==='write_note'){writes++;if(holdWrites)return;} result = { resultType: 'complete', structuredContent: { city: q.params.arguments.city, temperature: 18, note: '<img src=x onerror="window.injected=true">' } }; }
     res.setHeader('Content-Type', 'text/event-stream'); res.end('data: ' + JSON.stringify({ jsonrpc: '2.0', id: q.id, result }) + '\n\n');
 });
-const scripts = ['modules/message_forward.js', 'vendor/lucide/uvu-icons.js', 'modules/derived_icons.js', '../vendor/mcp_schema.js', 'modules/mcp_transport.js', 'modules/mcp_oauth.js', 'modules/mcp_forms.js', 'modules/mcp_services.js', 'modules/mcp_chat.js', 'modules/mcp_ui.js', 'modules/panel_layout.js'];
+const scripts = ['modules/message_forward.js', 'vendor/lucide/uvu-icons.js', 'modules/derived_icons.js', '../vendor/mcp_schema.js', 'modules/mcp_transport.js', 'modules/mcp_oauth.js', 'modules/mcp_forms.js', 'modules/mcp_services.js', 'modules/mcp_chat.js', 'modules/mcp_ui.js', 'modules/lenso_panels.js', 'modules/panel_layout.js'];
 const server = http.createServer(async (req, res) => {
     if (req.url === '/') {
         res.setHeader('Content-Type', 'text/html; charset=utf-8');
-        return res.end('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/css/chat.css"><link rel="stylesheet" href="/css/modules/mcp.css"><link rel="stylesheet" href="/css/modules/ui_harmony.css"><link rel="stylesheet" href="/css/modules/panel_layout.css"><link rel="stylesheet" href="/css/modules/monochrome_panels.css"><link rel="stylesheet" href="/css/modules/panel_sheets.css"><style>body{margin:0;background:#eee}*{box-sizing:border-box}</style><script>window.db={characters:[{id:"a",realName:"测试角色",activeArchiveId:"a1",history:[{role:"user",content:"上海天气怎么样"}]}],groups:[]};window.currentChatId="a";window.currentChatType="private";window.saveData=async()=>{};window.buildChatApiRequest=(cfg,messages)=>({endpoint:cfg.url+"/v1/chat/completions",headers:{"Content-Type":"application/json"},requestBody:{messages}});</script>' + scripts.map(s => '<script src="/js/' + s.replace('../vendor', 'vendor') + '"></script>').join('') + '<button onclick="openMcpSettings()">打开 MCP</button>');
+        return res.end('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/css/chat.css"><link rel="stylesheet" href="/css/modules/mcp.css"><link rel="stylesheet" href="/css/modules/ui_harmony.css"><link rel="stylesheet" href="/css/modules/panel_layout.css"><link rel="stylesheet" href="/css/modules/monochrome_panels.css"><link rel="stylesheet" href="/css/modules/panel_sheets.css"><link rel="stylesheet" href="/css/modules/lenso_panels.css"><style>body{margin:0;background:#eee}*{box-sizing:border-box}</style><script>window.db={characters:[{id:"a",realName:"测试角色",activeArchiveId:"a1",history:[{role:"user",content:"上海天气怎么样"}]}],groups:[]};window.currentChatId="a";window.currentChatType="private";window.saveData=async()=>{};window.buildChatApiRequest=(cfg,messages)=>({endpoint:cfg.url+"/v1/chat/completions",headers:{"Content-Type":"application/json"},requestBody:{messages}});</script>' + scripts.map(s => '<script src="/js/' + s.replace('../vendor', 'vendor') + '"></script>').join('') + '<button onclick="openMcpSettings()">打开 MCP</button>');
     }
     if (req.url === '/v1/chat/completions') {
         let raw='';for await(const chunk of req)raw+=chunk;const sent=JSON.parse(raw);assert.ok(!JSON.stringify(sent).includes('SECRET PERSONA'));
@@ -51,7 +51,7 @@ const server = http.createServer(async (req, res) => {
         const recipient=panel.getByLabel('接收角色／群聊（使用该对象当前活动存档）');await recipient.focus();await recipient.press('ArrowUp');assert.equal(await recipient.evaluate(el=>document.activeElement===el),true);await recipient.press('ArrowDown');assert.equal(await recipient.evaluate(el=>document.activeElement===el),true);
         await back();
         assert.equal(calls,0);await panel.getByLabel('启用 MCP 服务（默认关闭）',{exact:true}).check();
-        await panel.getByRole('button',{name:'添加',exact:true}).click();const editor=page.locator('#mcp-service-editor');
+        await panel.getByRole('button',{name:'添加 MCP 服务',exact:true}).click();const editor=page.locator('#mcp-service-editor');
         await editor.getByLabel('服务模板').selectOption('exa-search');
         assert.equal(await editor.getByLabel('名称',{exact:true}).inputValue(),'Exa 网页搜索');
         assert.equal(await editor.getByLabel('服务接口地址',{exact:true}).inputValue(),'https://mcp.exa.ai/mcp');
@@ -59,7 +59,7 @@ const server = http.createServer(async (req, res) => {
         assert.equal(await editor.getByLabel('启用此服务',{exact:true}).isChecked(),false,'search preset does not enable remote requests');
         assert.equal(calls,0,'selecting a search preset does not contact the remote service');
         await editor.getByRole('button',{name:'关闭',exact:true}).click();
-        await panel.getByRole('button',{name:'添加',exact:true}).click();
+        await panel.getByRole('button',{name:'添加 MCP 服务',exact:true}).click();
         await editor.getByLabel('名称',{exact:true}).fill('测试服务');await editor.getByLabel('服务接口地址',{exact:true}).fill(toolUrl);
         await editor.getByRole('group',{name:'认证',exact:true}).getByRole('button',{name:'Bearer',exact:true}).click();await editor.getByLabel('令牌（独立存储，不进入 MCP 导出或整机备份）',{exact:true}).fill('fixture-only');await editor.getByLabel('启用此服务',{exact:true}).check();
         await editor.getByRole('button',{name:'保存',exact:true}).click();await editor.waitFor({state:'detached'});
@@ -74,8 +74,26 @@ const server = http.createServer(async (req, res) => {
         assert.equal(await panel.getByRole('button',{name:'选择服务 测试服务',exact:true}).isVisible(),true);
         assert.equal(await panel.getByRole('button',{name:'选择服务 辅助检索',exact:true}).isVisible(),false);
         await panel.getByRole('searchbox',{name:'搜索 MCP 服务',exact:true}).fill('');
+        const listView=panel.getByRole('button',{name:'列表视图',exact:true}),gridView=panel.getByRole('button',{name:'网格视图',exact:true});
+        assert.equal(await listView.getAttribute('aria-pressed'),'true');await gridView.click();assert.equal(await gridView.getAttribute('aria-pressed'),'true');
+        assert.equal(await panel.locator('.mcp-service-list').getAttribute('data-view'),'grid');
+        assert.equal(await panel.locator('.mcp-service-list').evaluate(el=>getComputedStyle(el).display),'grid');
+        assert.equal(await panel.locator('.mcp-service-item .lenso-icon').count(),4,'each service uses the icon-library glyph and arrow exactly once');
+        assert.doesNotMatch(await panel.locator('.mcp-service-list').innerText(),/\bauto\b/,'the auto protocol value is shown in Chinese');
+        assert.equal(calls,0,'switching service views does not contact MCP servers');
+        for(const width of [320,390]){await page.setViewportSize({width,height:844});assert.equal(await panel.locator('.mcp-service-list').evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);}
+        await page.setViewportSize({width:390,height:844});
+        await capture('mcp-workspace-grid','#mcp-services .mcp-settings');
+        await listView.click();assert.equal(await panel.locator('.mcp-service-list').getAttribute('data-view'),'list');
+        await panel.getByRole('button',{name:'选择服务 测试服务',exact:true}).click();
+        assert.equal(await panel.locator('.mcp-settings').getAttribute('data-mono-view'),'service');
+        assert.match(await panel.locator('.mcp-service-detail-area').textContent(),/请求超时[\s\S]*调用失败时继续普通聊天/);
+        assert.equal(await panel.getByRole('button',{name:'测试 / 刷新工具',exact:true}).count(),1);
+        await capture('mcp-service-detail','#mcp-services .mcp-settings');
+        for(const width of [320,390]){await page.setViewportSize({width,height:844});assert.equal(await panel.locator('.mcp-body').evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);}
+        await page.setViewportSize({width:390,height:844});
         await page.evaluate(async()=>{const next=MCPServices.settings();next.services=next.services.filter(s=>s.id!=='search-fixture');await MCPServices.save(next);document.getElementById('mcp-services').dismissForward();openMcpSettings();});
-        await panel.locator('.mono-service-management > summary').click();
+        await panel.getByRole('button',{name:'选择服务 测试服务',exact:true}).click();
         await panel.getByRole('button',{name:'编辑',exact:true}).click();await editor.getByLabel('服务接口地址',{exact:true}).fill(toolUrl.replace('/mcp','/other'));
         assert.equal(await editor.getByLabel('令牌（独立存储，不进入 MCP 导出或整机备份）',{exact:true}).inputValue(),'','endpoint edits do not carry previous secret');
         await editor.getByRole('button',{name:'关闭',exact:true}).click();
@@ -98,7 +116,7 @@ const server = http.createServer(async (req, res) => {
         assert.ok(await caller.locator('.mcp-result').evaluate(el=>el.getBoundingClientRect().height)>=60,'tool result remains readable inside scroll body');
         for(const width of [320,390]) {await page.setViewportSize({width,height:844});assert.equal(await caller.locator('.mcp-body').evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);await page.screenshot({path:path.join(out,'mcp-call-'+width+'.png')});}
         await caller.getByRole('button',{name:'关闭',exact:true}).click();
-        await back();await panel.locator('.mono-service-management').evaluate(el=>el.open=true);
+        await back();await panel.getByRole('button',{name:'选择服务 测试服务',exact:true}).click();
         await panel.getByRole('button',{name:'资源',exact:true}).click();const preview=page.locator('#mcp-preview');await preview.getByRole('button',{name:'预览',exact:true}).click();await preview.locator('.mcp-result').filter({hasText:'preview only'}).waitFor();assert.equal(await preview.locator('script').count(),0);await preview.getByRole('button',{name:'关闭',exact:true}).click();
         await panel.getByRole('button',{name:'提示模板',exact:true}).click();await preview.getByLabel('topic *',{exact:true}).fill('example');await preview.getByRole('button',{name:'预览',exact:true}).click();await preview.locator('.mcp-result').filter({hasText:'UNTRUSTED TEMPLATE example'}).waitFor();await preview.getByRole('button',{name:'关闭',exact:true}).click();
         await route('工具授权');

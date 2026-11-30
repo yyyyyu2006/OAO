@@ -415,6 +415,7 @@
                 const routes = make('section', 'draft-mcp-scope'); services.after(routes);
                 root.monoNavigate = subviews(root, body, [
                     { id: 'main', title: 'MCP', nodes: [q(body, '.panel-mcp-global'), services, routes] },
+                    { id: 'service', title: '服务详情', nodes: [q(body, '.mcp-service-detail-area')] },
                     { id: 'tools', title: '工具授权', nodes: [tools] },
                     { id: 'roles', title: '角色可用服务', nodes: [roles] },
                     { id: 'options', title: '服务设置', nodes: [settings] },
@@ -548,7 +549,6 @@
         libraryRows(root); extra(root); actions(root);
         inlineSettings(root);
         pageLayout(root);
-        mcpServiceRows(root);
         mcpToolRows(root);
         draftDetails(root);
         if(root.id==='auto-memory-modal'){const more=q(root,'.draft-vector-more'),refine=q(root,'.vector-refinements');if(more&&refine&&!more.contains(refine))more.append(refine);}
@@ -756,35 +756,6 @@
         }, true);
         navigate.add = view => { if (pages.some(page => page.id === view.id)) return; const page = make('section', 'mono-subview'); page.dataset.monoView = view.id; page.hidden = true; body.append(page); page.append(...view.nodes.filter(Boolean)); pages.push({ ...view, page }); };
         navigate(views[0].id, false); return navigate;
-    }
-    function mcpServiceRows(root) {
-        if (!root.closest('#mcp-services')) return;
-        const services = q(root, '.mcp-services-area'); if (!services) return;
-        const row = q(services, ':scope > .mcp-service-actions');
-        if (!row || row.dataset.monoServiceActions) return;
-        row.dataset.monoServiceActions = 'true';
-        const title = q(services, ':scope > strong'), add = q(row, 'button');
-        const head = make('div', 'mono-service-heading'); title.before(head); title.textContent = '我的服务'; head.append(title, add);
-        label(add, '添加服务');
-        const actions = make('div', 'draft-service-actions'); row.before(actions);
-        const edit = q(row, 'button'), remove = edit?.nextElementSibling, connect = remove?.nextElementSibling;
-        if (connect) { label(connect, '连接'); connect.classList.add('panel-primary'); actions.append(connect); }
-        if (edit) actions.append(edit);
-        const management = disclose([row], '服务详情与更多操作', 'mono-service-management');
-        management.append(...[...services.children].filter(el => el !== head && el !== management && el !== actions && !el.matches('label,.mcp-service-search,.mcp-service-list')));
-        const list=q(services,'.mcp-service-list'),selected=q(list,'.mcp-service-item[aria-pressed=true]');
-        if(list)list.before(head);
-        if(management)services.append(management);
-        if(selected&&actions){const card=make('section','draft-card draft-selected-service');selected.before(card);card.append(selected,actions);}
-        if (!selected) for (const button of [connect, edit, remove]) if (button) button.disabled = true;
-        const search = q(services, '.mcp-service-search');
-        if (search) {
-            search.hidden = services.querySelectorAll('.mcp-service-item').length < 2;
-            search.addEventListener('input', () => {
-                const card = q(services, '.draft-selected-service');
-                if (card) card.hidden = Boolean(q(card, '.mcp-service-item')?.hidden);
-            });
-        }
     }
     function mcpToolRows(root){
         if(!root.closest('#mcp-services'))return;
