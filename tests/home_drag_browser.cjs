@@ -55,8 +55,21 @@ const server = http.createServer((req, res) => {
             await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 160 + (target.x - 160) * i / 12, y: 470 + (target.y - 470) * i / 12 }] });
             await page.waitForTimeout(60);
         }
+        const motionPreview = await page.evaluate(() => ({
+            active: document.body.classList.contains('uvu-home-drag-active'),
+            marker: !!document.querySelector('.uvu-home-drop-marker.is-visible'),
+            rippleCount: document.querySelectorAll('.uvu-home-ripple-item').length,
+            markerPointerEvents: document.querySelector('.uvu-home-drop-marker') && getComputedStyle(document.querySelector('.uvu-home-drop-marker')).pointerEvents
+        }));
+        assert.equal(motionPreview.active, true, 'drag state is active while the pointer is down');
+        assert.equal(motionPreview.marker, true, 'valid destinations show a placement hint');
+        assert.ok(motionPreview.rippleCount > 0, 'nearby items respond to the drop target');
+        assert.equal(motionPreview.markerPointerEvents, 'none', 'the visual hint never intercepts touch input');
         await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
         await page.waitForFunction(slot => db.homeLayoutSlots?.['app-uvu-music'] === slot, original['app-chat']);
+        await page.waitForFunction(() => !document.body.classList.contains('uvu-home-drag-active'));
+        const motionCleanup = await page.evaluate(() => ({ active: document.body.classList.contains('uvu-home-drag-active'), marker: !!document.querySelector('.uvu-home-drop-marker'), rippleCount: document.querySelectorAll('.uvu-home-ripple-item').length }));
+        assert.deepEqual(motionCleanup, { active: false, marker: false, rippleCount: 0 }, 'drop removes transient motion state');
         assert.equal(await page.evaluate(() => db.homeLayoutSlots['app-chat']), original['app-uvu-music'], 'occupied app cell swaps with the dragged icon');
         for (const [id, slot] of Object.entries(original)) if (!['app-chat','app-uvu-music'].includes(id) && await page.locator('.home-grid-layout > [data-id="' + id + '"]').evaluate(item => item.matches('.grid-item-1x1'))) assert.equal(await page.evaluate(key => db.homeLayoutSlots[key], id), slot, id + ' keeps its original grid cell');
         assert.equal(await page.evaluate(() => document.querySelector('.screen.active')?.id), 'home-screen', 'drag does not open music');

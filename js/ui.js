@@ -1137,8 +1137,124 @@ function setupHomeScreen() {
 
 let edgeFlipInterval = null;
 let currentDragX = null;
+let currentDragY = null;
+let homeDragPreviewFrame = null;
+let homeDragDropMarker = null;
+let homeDragPreviewSignature = null;
 let edgeDirection = 0;
 let edgeSince = 0;
+
+function clearHomeDragPreview() {
+    if (homeDragPreviewFrame !== null) cancelAnimationFrame(homeDragPreviewFrame);
+    homeDragPreviewFrame = null;
+    homeDragDropMarker?.remove();
+    homeDragDropMarker = null;
+    homeDragPreviewSignature = null;
+    document.body.classList.remove('uvu-home-drag-active');
+    document.querySelectorAll('.uvu-home-ripple-item').forEach(item => {
+        item.classList.remove('uvu-home-ripple-item');
+        item.style.removeProperty('--uvu-ripple-x');
+        item.style.removeProperty('--uvu-ripple-y');
+        item.style.removeProperty('--uvu-ripple-delay');
+    });
+}
+
+function updateHomeDragPreview(point, snapshot, movingId, grabOffset) {
+    if (!point || !snapshot?.length) return;
+    const targetPage = snapshot.find(page => homeGridSlotAt(page.grid, point.clientX, point.clientY) >= 0);
+    const sourcePage = snapshot.find(page => page.items.some(item => item.id === movingId));
+    const moving = sourcePage?.items.find(item => item.id === movingId);
+    const pointerSlot = targetPage && homeGridSlotAt(targetPage.grid, point.clientX, point.clientY);
+    if (!targetPage || !sourcePage || !moving || pointerSlot < 0) {
+        homeDragDropMarker?.classList.remove('is-visible');
+        if (homeDragPreviewSignature !== 'invalid') clearHomeDragRipple();
+        homeDragPreviewSignature = 'invalid';
+        return;
+    }
+
+    const row = Math.max(0, Math.min(HOME_GRID_ROWS - moving.size[0], Math.floor(pointerSlot / HOME_GRID_COLUMNS) - grabOffset[0]));
+    const column = Math.max(0, Math.min(HOME_GRID_COLUMNS - moving.size[1], pointerSlot % HOME_GRID_COLUMNS - grabOffset[1]));
+    const origin = row * HOME_GRID_COLUMNS + column;
+    const moves = planHomeDrop(sourcePage, targetPage, moving, origin, pointerSlot);
+    if (!moves?.length) {
+        homeDragDropMarker?.classList.remove('is-visible');
+        if (homeDragPreviewSignature !== 'invalid') clearHomeDragRipple();
+        homeDragPreviewSignature = 'invalid';
+        return;
+    }
+
+    const placement = moves[0], [columns, rows] = homeGridTracks(placement.to.grid);
+    const [height, width] = moving.size, targetRow = Math.floor(placement.slot / HOME_GRID_COLUMNS), targetColumn = placement.slot % HOME_GRID_COLUMNS;
+    const left = columns[targetColumn]?.[0], right = columns[targetColumn + width - 1]?.[1];
+    const top = rows[targetRow]?.[0], bottom = rows[targetRow + height - 1]?.[1];
+    if (![left, right, top, bottom].every(Number.isFinite)) return;
+
+    if (!homeDragDropMarker) {
+        homeDragDropMarker = document.createElement('div');
+        homeDragDropMarker.className = 'uvu-home-drop-marker';
+        homeDragDropMarker.setAttribute('aria-hidden', 'true');
+        document.body.appendChild(homeDragDropMarker);
+    }
+    homeDragDropMarker.style.left = `${left}px`;
+    homeDragDropMarker.style.top = `${top}px`;
+    homeDragDropMarker.style.width = `${right - left}px`;
+    homeDragDropMarker.style.height = `${bottom - top}px`;
+    homeDragDropMarker.classList.add('is-visible');
+    const signature = [placement.to.grid.id, placement.slot, Math.round(left), Math.round(top), ...moves.map(move => `${move.item.id}:${move.slot}`)].join('|');
+    if (signature === homeDragPreviewSignature) return;
+    homeDragPreviewSignature = signature;
+
+    clearHomeDragRipple();
+    const centerX = (left + right) / 2, centerY = (top + bottom) / 2;
+    const movedItems = new Set(moves.map(move => move.item));
+    const affected = new Map();
+    for (const move of moves) {
+        const targetCells = homeOccupiedCells(move.slot, move.item.size);
+        const [targetHeight, targetWidth] = move.item.size;
+        const dropRow = Math.floor(move.slot / HOME_GRID_COLUMNS), dropColumn = move.slot % HOME_GRID_COLUMNS;
+        const dropCenterRow = dropRow + (targetHeight - 1) / 2, dropCenterColumn = dropColumn + (targetWidth - 1) / 2;
+        for (const item of move.to.items) {
+            if (item === move.item || movedItems.has(item) || !item.element) continue;
+            const [itemHeight, itemWidth] = item.size, itemRow = Math.floor(item.slot / HOME_GRID_COLUMNS), itemColumn = item.slot % HOME_GRID_COLUMNS;
+            const cells = homeOccupiedCells(item.slot, item.size);
+            if (cells.some(cell => targetCells.includes(cell))) continue;
+            const itemCenterRow = itemRow + (itemHeight - 1) / 2, itemCenterColumn = itemColumn + (itemWidth - 1) / 2;
+            const distance = Math.abs(itemCenterRow - dropCenterRow) + Math.abs(itemCenterColumn - dropCenterColumn);
+            if (!Number.isFinite(distance)) continue;
+            const rect = item.element.getBoundingClientRect();
+            let dx = rect.left + rect.width / 2 - centerX, dy = rect.top + rect.height / 2 - centerY;
+            const length = Math.hypot(dx, dy) || 1;
+            dx = dx / length * (item.isIcon ? 10 : 8) * Math.pow(0.7, Math.max(0, Math.round(distance) - 1));
+            dy = dy / length * (item.isIcon ? 10 : 8) * Math.pow(0.7, Math.max(0, Math.round(distance) - 1));
+            const previous = affected.get(item);
+            if (!previous || distance < previous.distance) affected.set(item, { dx, dy, delay: Math.max(0, Math.round(distance) - 1) * 24, distance });
+        }
+    }
+    affected.forEach(({ dx, dy, delay }, item) => {
+        item.element.style.setProperty('--uvu-ripple-x', `${dx.toFixed(2)}px`);
+        item.element.style.setProperty('--uvu-ripple-y', `${dy.toFixed(2)}px`);
+        item.element.style.setProperty('--uvu-ripple-delay', `${delay}ms`);
+        item.element.classList.add('uvu-home-ripple-item');
+    });
+}
+
+function clearHomeDragRipple() {
+    document.querySelectorAll('.uvu-home-ripple-item').forEach(item => {
+        item.classList.remove('uvu-home-ripple-item');
+        item.style.removeProperty('--uvu-ripple-x');
+        item.style.removeProperty('--uvu-ripple-y');
+        item.style.removeProperty('--uvu-ripple-delay');
+    });
+}
+
+function scheduleHomeDragPreview(point, snapshot, movingId, grabOffset) {
+    if (!point || !snapshot) return;
+    if (homeDragPreviewFrame !== null) cancelAnimationFrame(homeDragPreviewFrame);
+    homeDragPreviewFrame = requestAnimationFrame(() => {
+        homeDragPreviewFrame = null;
+        updateHomeDragPreview(point, snapshot, movingId, grabOffset);
+    });
+}
 
 function initHomeSortables() {
     homeDragCleanup?.();
@@ -1155,7 +1271,10 @@ function initHomeSortables() {
     }
 
     const handleGlobalDrag = (e) => {
-        currentDragX = e.touches?.[0]?.clientX ?? e.clientX ?? null;
+        const point = e.touches?.[0] || e.changedTouches?.[0] || e;
+        currentDragX = point.clientX ?? null;
+        currentDragY = point.clientY ?? null;
+        scheduleHomeDragPreview(point, dragLayoutSnapshot, activeDragItemId, dragGrabOffset);
     };
     const cleanupDrag = () => {
         window.removeEventListener('mousemove', handleGlobalDrag);
@@ -1163,11 +1282,15 @@ function initHomeSortables() {
         if (edgeFlipInterval) clearInterval(edgeFlipInterval);
         edgeFlipInterval = null;
         currentDragX = null;
+        currentDragY = null;
+        activeDragItemId = null;
+        clearHomeDragPreview();
         edgeDirection = 0;
         if (homeDragCleanup === cleanupDrag) homeDragCleanup = null;
     };
     homeDragCleanup = cleanupDrag;
     let dragLayoutSnapshot = null, dragGrabOffset = [0, 0];
+    let activeDragItemId = null;
 
     gridLayouts.forEach(layout => {
         const sortable = new Sortable(layout, {
@@ -1188,9 +1311,15 @@ function initHomeSortables() {
                 dragLayoutSnapshot = layouts.map(grid => ({ grid, items: [...grid.querySelectorAll(':scope > [data-id]')].map(item => {
                     const rect = item.getBoundingClientRect(), tracks = homeGridTracks(grid), size = homeItemGridSize(item);
                     const col = homeGridTrackAt(tracks[0], rect.left + Math.min(12,rect.width/2)), row = homeGridTrackAt(tracks[1], rect.top + Math.min(12,rect.height/2));
-                    return { id: item.dataset.id, isIcon: !!item.querySelector(':scope > .app-icon'), size, slot: col < 0 || row < 0 ? -1 : row * HOME_GRID_COLUMNS + col };
+                    return { id: item.dataset.id, element: item, isIcon: !!item.querySelector(':scope > .app-icon'), size, slot: col < 0 || row < 0 ? -1 : row * HOME_GRID_COLUMNS + col };
                 }) }));
-                const start = evt.originalEvent?.touches?.[0] || evt.originalEvent;
+                activeDragItemId = evt.item.dataset.id;
+                document.body.classList.add('uvu-home-drag-active');
+                homeDragDropMarker = document.createElement('div');
+                homeDragDropMarker.className = 'uvu-home-drop-marker';
+                homeDragDropMarker.setAttribute('aria-hidden', 'true');
+                document.body.appendChild(homeDragDropMarker);
+                const start = evt.originalEvent?.touches?.[0] || evt.originalEvent?.changedTouches?.[0] || evt.originalEvent;
                 const source = dragLayoutSnapshot.find(page => page.items.some(item => item.id === evt.item.dataset.id));
                 const moving = source?.items.find(item => item.id === evt.item.dataset.id);
                 const startSlot = start && homeGridSlotAt(layout, start.clientX, start.clientY);
@@ -1230,6 +1359,7 @@ function initHomeSortables() {
                     const next = Math.max(0, Math.min(swiper.children.length - 1, page + direction));
                     if (next === page) return;
                     swiper.scrollTo({ left: next * swiper.clientWidth, behavior: 'auto' });
+                    scheduleHomeDragPreview({ clientX: currentDragX, clientY: currentDragY }, dragLayoutSnapshot, activeDragItemId, dragGrabOffset);
                     edgeSince = now + 350;
                     if (typeof triggerHapticFeedback === 'function') triggerHapticFeedback('light');
                 }, 75);
@@ -1250,7 +1380,7 @@ function initHomeSortables() {
             onEnd: async function (evt) {
                 const database = db, snapshot = dragLayoutSnapshot;
                 dragLayoutSnapshot = null;
-                const event = evt.originalEvent, point = event?.changedTouches?.[0] || event;
+                const event = evt.originalEvent, point = event?.changedTouches?.[0] || event?.touches?.[0] || event;
                 const target = point && !/cancel$/.test(event.type) ? snapshot?.find(page => homeGridSlotAt(page.grid,point.clientX,point.clientY)>=0)?.grid : null;
                 const destination = snapshot?.find(page => page.grid === target);
                 const source = snapshot?.find(page => page.items.some(item => item.id === evt.item.dataset.id));

@@ -1,8 +1,68 @@
-/* Keep the original desktop theme; Sortable owns the preview's transform. */
+/* Home-screen drag motion: preserve SortableJS placement and only animate paint transforms. */
 .uvu-home-sortable-drag {
-    opacity: 0.9 !important;
-    scale: 1.05;
+    opacity: 0.96 !important;
+    scale: 1.035;
+    filter: drop-shadow(0 12px 18px rgba(37, 61, 70, 0.22));
     animation: none !important;
     cursor: grabbing !important;
     z-index: 9999 !important;
+    transition: scale 140ms cubic-bezier(0.2, 0.9, 0.25, 1.25), filter 140ms ease, opacity 120ms ease !important;
+}
+
+body.uvu-home-drag-active .home-grid-layout.edit-mode > [data-id] {
+    animation: none !important;
+}
+
+.uvu-home-drop-marker {
+    position: fixed;
+    z-index: 9998;
+    box-sizing: border-box;
+    border: 1px solid rgba(94, 144, 165, 0.34);
+    border-radius: 16px;
+    background: rgba(206, 228, 241, 0.08);
+    opacity: 0;
+    transform: scale(0.96);
+    transform-origin: center;
+    transition: opacity 130ms ease, transform 190ms cubic-bezier(0.22, 0.8, 0.24, 1);
+    pointer-events: none;
+}
+
+.uvu-home-drop-marker::before {
+    content: "";
+    position: absolute;
+    left: -2px;
+    top: 14%;
+    bottom: 14%;
+    width: 2px;
+    border-radius: 99px;
+    background: rgba(94, 144, 165, 0.42);
+    transform: scaleY(0.18);
+    transform-origin: center;
+    transition: transform 190ms cubic-bezier(0.22, 0.8, 0.24, 1);
+}
+
+.uvu-home-drop-marker.is-visible {
+    opacity: 1;
+    transform: scale(1);
+}
+
+.uvu-home-drop-marker.is-visible::before { transform: scaleY(1); }
+
+.uvu-home-ripple-item {
+    transform: translate3d(var(--uvu-ripple-x, 0), var(--uvu-ripple-y, 0), 0) !important;
+    transition: transform 250ms cubic-bezier(0.2, 0.9, 0.3, 1.12) !important;
+    transition-delay: var(--uvu-ripple-delay, 0ms) !important;
+    will-change: transform;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .uvu-home-sortable-drag {
+        scale: 1 !important;
+        filter: none !important;
+        transition: none !important;
+    }
+
+    .uvu-home-drop-marker { transition: none; transform: none; }
+    .uvu-home-drop-marker::before { transition: none; }
+    .uvu-home-ripple-item { transform: none !important; transition: none !important; }
 }
