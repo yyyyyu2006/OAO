@@ -182,6 +182,15 @@ const server = http.createServer((req, res) => {
         await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
         await page.waitForTimeout(100);
 
+        const placementRules = await page.evaluate(() => {
+            const pg=items=>({items}), icon=(id,slot)=>({id,slot,size:[1,1],isIcon:true});
+            const w={id:'widget',slot:8,size:[1,1],isIcon:false}, other={id:'other-widget',slot:12,size:[2,2],isIcon:false};
+            const swap=planHomeDrop(pg([w]),pg([other]),w,12,12);
+            const big={id:'big',slot:8,size:[2,2],isIcon:false}; const refill=planHomeDrop(pg([]),pg([big,icon('i1',8),icon('i2',9)]),big,8,9);
+            return {swap:swap?.map(x=>[x.item.id,x.slot]),refill:refill?.slice(1).map(x=>[x.item.id,x.slot])};
+        });
+        assert.deepEqual(placementRules.swap,[['widget',12],['other-widget',8]],'widgets exchange anchor slots');
+        assert.deepEqual(placementRules.refill,[['i1',4],['i2',5]],'icons displaced by a widget move into open cells above');
         // A post-save render failure must never roll back the in-memory layout
         // or claim that IndexedDB persistence failed.
         const renderFailureDebug = await page.evaluate(async () => {
@@ -205,6 +214,6 @@ const server = http.createServer((req, res) => {
         assert.equal(savedSlot.persisted, 2, 'the layout transaction committed before the simulated render failure');
         assert.match(savedSlot.toast, /排序已保存.*主页.*更新失败/, 'the message distinguishes committed data from a display refresh failure');
         assert.deepEqual(errors, []);
-        console.log('Home drag checks passed: occupied-cell swap, fixed neighbors, empty-cell persistence, default-layout edit exit, reload persistence, fallback clone controls, post-save render failure messaging, and navigation isolation.');
+        console.log('Home drag checks passed: occupied-cell swap, widget swap and icon refill, fixed neighbors, empty-cell persistence, default-layout edit exit, reload persistence, fallback clone controls, post-save render failure messaging, and navigation isolation.');
     } finally { await browser.close(); server.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

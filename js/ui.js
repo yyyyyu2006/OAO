@@ -399,9 +399,10 @@ function homeGridTracks(grid) {
     ];
 }
 function homeGridTrackAt(tracks, coordinate) {
+    if (!tracks.length || coordinate < tracks[0][0] - 2 || coordinate > tracks.at(-1)[1] + 2) return -1;
     for (let index = 0; index < tracks.length; index++) {
         const midpoint = index + 1 < tracks.length ? (tracks[index][1] + tracks[index + 1][0]) / 2 : tracks[index][1] + 2;
-        if (coordinate <= midpoint && coordinate >= tracks[index][0] - 2) return index;
+        if (coordinate <= midpoint) return index;
     }
     return -1;
 }
@@ -422,6 +423,47 @@ function homeOccupiedCells(slot, size) {
     const [rows, columns] = size, startRow = Math.floor(slot / HOME_GRID_COLUMNS), startCol = slot % HOME_GRID_COLUMNS;
     if (slot < 0 || startCol + columns > HOME_GRID_COLUMNS || startRow + rows > HOME_GRID_ROWS) return [];
     return Array.from({ length: rows * columns }, (_, index) => slot + Math.floor(index / columns) * HOME_GRID_COLUMNS + index % columns);
+}
+function planHomeDrop(source, destination, moving, origin, pointerSlot) {
+    if (source === destination && origin === moving.slot) return null;
+    const cells = item => homeOccupiedCells(item.slot, item.size);
+    const overlaps = (left, right) => left.some(cell => right.includes(cell));
+    const others = destination.items.filter(item => item !== moving);
+    const widget = !moving.isIcon && others.find(item => !item.isIcon && cells(item).includes(pointerSlot));
+    const targetSlot = widget ? widget.slot : origin;
+    const targetCells = homeOccupiedCells(targetSlot, moving.size);
+    if (!targetCells.length) return null;
+
+    const blocked = others.filter(item => overlaps(cells(item), targetCells));
+    const moves = [{ item: moving, to: destination, slot: targetSlot }];
+    if (!blocked.length) return moves;
+
+    // Dropping onto a widget swaps both anchors only when the reverse placement fits.
+    const swap = widget || (moving.size.every(size => size === 1) && blocked[0].size.every(size => size === 1) ? blocked[0] : null);
+    if (swap) {
+        if (blocked.length !== 1 || blocked[0] !== swap) return null;
+        const returnCells = homeOccupiedCells(moving.slot, swap.size);
+        const returnBlocked = source.items.some(item => item !== moving && item !== swap && overlaps(cells(item), returnCells));
+        if (!returnCells.length || returnBlocked || (source === destination && overlaps(returnCells, targetCells))) return null;
+        moves.push({ item: swap, to: source, slot: moving.slot });
+        return moves;
+    }
+
+    // A widget moves only icons it covers; those icons fill open cells above it.
+    if (moving.isIcon || blocked.some(item => !item.isIcon)) return null;
+    const occupied = new Set([...targetCells, ...others.filter(item => !blocked.includes(item)).flatMap(cells)]);
+    const freeAbove = [];
+    for (let row = Math.floor(targetSlot / HOME_GRID_COLUMNS) - 1; row >= 0; row--) {
+        for (let column = 0; column < HOME_GRID_COLUMNS; column++) {
+            const cell = row * HOME_GRID_COLUMNS + column;
+            if (!occupied.has(cell)) freeAbove.push(cell);
+        }
+    }
+    if (freeAbove.length < blocked.length) return null;
+    blocked.sort((a, b) => a.slot - b.slot).forEach((item, index) => {
+        moves.push({ item, to: destination, slot: freeAbove[index] });
+    });
+    return moves;
 }
 
 /**
@@ -1093,10 +1135,10 @@ function setupHomeScreen() {
     initHomeSortables();
 }
 
-let lastPageFlipTime = 0;
-const flipCooldown = 800; // 翻页冷却时间 800ms
 let edgeFlipInterval = null;
-let currentDragX = 0;
+let currentDragX = null;
+let edgeDirection = 0;
+let edgeSince = 0;
 
 function initHomeSortables() {
     homeDragCleanup?.();
@@ -1113,16 +1155,16 @@ function initHomeSortables() {
     }
 
     const handleGlobalDrag = (e) => {
-        currentDragX = e.clientX || (e.touches && e.touches[0].clientX) || 0;
+        currentDragX = e.touches?.[0]?.clientX ?? e.clientX ?? null;
     };
     const cleanupDrag = () => {
         window.removeEventListener('mousemove', handleGlobalDrag);
         window.removeEventListener('touchmove', handleGlobalDrag);
-        if (homeDragCleanup !== cleanupDrag) return;
         if (edgeFlipInterval) clearInterval(edgeFlipInterval);
         edgeFlipInterval = null;
-        currentDragX = 0;
-        homeDragCleanup = null;
+        currentDragX = null;
+        edgeDirection = 0;
+        if (homeDragCleanup === cleanupDrag) homeDragCleanup = null;
     };
     homeDragCleanup = cleanupDrag;
     let dragLayoutSnapshot = null, dragGrabOffset = [0, 0];
@@ -1130,7 +1172,7 @@ function initHomeSortables() {
     gridLayouts.forEach(layout => {
         const sortable = new Sortable(layout, {
             group: 'home-grid',
-            animation: 150,
+            sort: false,
             ghostClass: 'sortable-ghost',
             dragClass: 'uvu-home-sortable-drag',
             delay: 800, // 初始长按 800ms
@@ -1145,8 +1187,8 @@ function initHomeSortables() {
                 const layouts = [...document.querySelectorAll('.home-grid-layout')];
                 dragLayoutSnapshot = layouts.map(grid => ({ grid, items: [...grid.querySelectorAll(':scope > [data-id]')].map(item => {
                     const rect = item.getBoundingClientRect(), tracks = homeGridTracks(grid), size = homeItemGridSize(item);
-                    const col = homeGridTrackAt(tracks[0], rect.left + 1), row = homeGridTrackAt(tracks[1], rect.top + 1);
-                    return { id: item.dataset.id, size, slot: col < 0 || row < 0 ? -1 : row * HOME_GRID_COLUMNS + col };
+                    const col = homeGridTrackAt(tracks[0], rect.left + Math.min(12,rect.width/2)), row = homeGridTrackAt(tracks[1], rect.top + Math.min(12,rect.height/2));
+                    return { id: item.dataset.id, isIcon: !!item.querySelector(':scope > .app-icon'), size, slot: col < 0 || row < 0 ? -1 : row * HOME_GRID_COLUMNS + col };
                 }) }));
                 const start = evt.originalEvent?.touches?.[0] || evt.originalEvent;
                 const source = dragLayoutSnapshot.find(page => page.items.some(item => item.id === evt.item.dataset.id));
@@ -1164,25 +1206,7 @@ function initHomeSortables() {
                 newPage.innerHTML = `<div class="home-grid-layout edit-mode" id="home-grid-layout-${newPageIdx}" style="min-height: 500px;"></div>`;
                 swiper.appendChild(newPage);
                 
-                // 为新页初始化 Sortable
-                const newLayout = newPage.querySelector('.home-grid-layout');
-                dragLayoutSnapshot.push({ grid: newLayout, items: [] });
-                const newSortable = new Sortable(newLayout, {
-                    group: 'home-grid',
-                    animation: 150,
-                    ghostClass: 'sortable-ghost',
-                    dragClass: 'uvu-home-sortable-drag',
-                    delay: 0,
-                    delayOnTouchOnly: false,
-                    forceFallback: true,
-                    fallbackOnBody: true,
-                    scroll: false,
-                    onClone: function (evt) {
-                        evt.clone.querySelectorAll('.delete-widget-btn').forEach(button => button.remove());
-                    }
-                });
-                homeSortables.push(newSortable);
-
+                // This page is only a measured drop target; the source sortable keeps item DOM in place.
                 // 更新指示器
                 const indicator = document.querySelector('.page-indicator');
                 if (indicator) {
@@ -1195,30 +1219,20 @@ function initHomeSortables() {
                 window.addEventListener('mousemove', handleGlobalDrag);
                 window.addEventListener('touchmove', handleGlobalDrag);
 
-                // 启动边缘检测定时器
                 if (edgeFlipInterval) clearInterval(edgeFlipInterval);
                 edgeFlipInterval = setInterval(() => {
-                    if (!swiper) return;
-                    const now = Date.now();
-                    if (now - lastPageFlipTime < flipCooldown) return;
-
-                    const edgeThreshold = 60;
-                    const screenWidth = window.innerWidth;
-                    const pageWidth = swiper.clientWidth;
-                    const maxScroll = swiper.scrollWidth - pageWidth;
-
-                    if (currentDragX > 0 && currentDragX < edgeThreshold && swiper.scrollLeft > 0) {
-                        const targetScroll = Math.max(0, swiper.scrollLeft - pageWidth);
-                        swiper.scrollTo({ left: targetScroll, behavior: 'smooth' });
-                        lastPageFlipTime = now;
-                        if (typeof triggerHapticFeedback === 'function') triggerHapticFeedback('light');
-                    } else if (currentDragX > screenWidth - edgeThreshold && swiper.scrollLeft < maxScroll) {
-                        const targetScroll = Math.min(maxScroll, swiper.scrollLeft + pageWidth);
-                        swiper.scrollTo({ left: targetScroll, behavior: 'smooth' });
-                        lastPageFlipTime = now;
-                        if (typeof triggerHapticFeedback === 'function') triggerHapticFeedback('light');
-                    }
-                }, 100);
+                    if (currentDragX === null || !swiper?.clientWidth) return;
+                    const { left, right } = swiper.getBoundingClientRect(), now = Date.now(), edge = 28;
+                    const direction = currentDragX < left + edge ? -1 : currentDragX > right - edge ? 1 : 0;
+                    if (direction !== edgeDirection) { edgeDirection = direction; edgeSince = now; }
+                    if (!direction || now - edgeSince < 450) return;
+                    const page = Math.round(swiper.scrollLeft / swiper.clientWidth);
+                    const next = Math.max(0, Math.min(swiper.children.length - 1, page + direction));
+                    if (next === page) return;
+                    swiper.scrollTo({ left: next * swiper.clientWidth, behavior: 'auto' });
+                    edgeSince = now + 350;
+                    if (typeof triggerHapticFeedback === 'function') triggerHapticFeedback('light');
+                }, 75);
             },
             onChoose: function (evt) {
                 if (!isHomeEditMode) {
@@ -1237,7 +1251,7 @@ function initHomeSortables() {
                 const database = db, snapshot = dragLayoutSnapshot;
                 dragLayoutSnapshot = null;
                 const event = evt.originalEvent, point = event?.changedTouches?.[0] || event;
-                const target = point && !/cancel$/.test(event.type) ? document.elementFromPoint(point.clientX, point.clientY)?.closest('.home-grid-layout') || evt.to : null;
+                const target = point && !/cancel$/.test(event.type) ? snapshot?.find(page => homeGridSlotAt(page.grid,point.clientX,point.clientY)>=0)?.grid : null;
                 const destination = snapshot?.find(page => page.grid === target);
                 const source = snapshot?.find(page => page.items.some(item => item.id === evt.item.dataset.id));
                 const moving = source?.items.find(item => item.id === evt.item.dataset.id);
@@ -1247,7 +1261,6 @@ function initHomeSortables() {
                 const removeExtraPage = () => {
                     if (!extraPage || extraPageRemoved) return;
                     extraPageRemoved = true;
-                    homeSortables.pop()?.destroy();
                     snapshot.at(-1)?.grid.closest('.home-screen-page')?.remove();
                     document.querySelector('.page-indicator')?.lastElementChild?.remove();
                 };
@@ -1269,23 +1282,14 @@ function initHomeSortables() {
                 let previous, saveCommitted = false;
                 try {
                     if (moving && source && destination && slot >= 0 && moving.slot >= 0) {
-                        const row = Math.floor(slot / HOME_GRID_COLUMNS) - dragGrabOffset[0], column = slot % HOME_GRID_COLUMNS - dragGrabOffset[1];
-                        const origin = row < 0 || column < 0 ? -1 : row * HOME_GRID_COLUMNS + column;
-                        const targetCells = homeOccupiedCells(origin, moving.size);
-                        const occupied = destination.items.filter(item => item.id !== moving.id && homeOccupiedCells(item.slot, item.size).some(cell => targetCells.includes(cell)));
-                        if (targetCells.length && (moving.size.every(value => value === 1)
-                            ? occupied.length <= 1 && occupied.every(item => item.size.every(value => value === 1))
-                            : occupied.length === 0)) {
-                            const sourceIndex = snapshot.indexOf(source), targetIndex = snapshot.indexOf(destination);
-                            const nextPages = snapshot.map(page => page.items.filter(item => item.id !== moving.id).map(item => item.id));
-                            const nextSlots = Object.create(null);
-                            snapshot.forEach(page => page.items.forEach(item => { if (item.id !== moving.id) nextSlots[item.id] = item.slot; }));
-                            if (occupied.length) {
-                                const swapped = occupied[0];
-                                nextPages[targetIndex] = nextPages[targetIndex].filter(id => id !== swapped.id);
-                                nextPages[sourceIndex].push(swapped.id); nextSlots[swapped.id] = moving.slot;
-                            }
-                            nextPages[targetIndex].push(moving.id); nextSlots[moving.id] = origin;
+                        const row=Math.max(0,Math.min(HOME_GRID_ROWS-moving.size[0],Math.floor(slot/HOME_GRID_COLUMNS)-dragGrabOffset[0]));
+                        const column=Math.max(0,Math.min(HOME_GRID_COLUMNS-moving.size[1],slot%HOME_GRID_COLUMNS-dragGrabOffset[1]));
+                        const origin=row*HOME_GRID_COLUMNS+column,moves=planHomeDrop(source,destination,moving,origin,slot);
+                        if(moves){
+                            const targetIndex = snapshot.indexOf(destination);
+                            const changed=new Set(moves.map(move=>move.item)),nextPages=snapshot.map(page=>page.items.filter(item=>!changed.has(item)).map(item=>item.id)),nextSlots=Object.create(null);
+                            snapshot.forEach(page=>page.items.forEach(item=>{nextSlots[item.id]=item.slot;}));
+                            moves.forEach(({item,to,slot})=>{nextPages[snapshot.indexOf(to)].push(item.id);nextSlots[item.id]=slot;});
                             previous = { pages: db.homeLayoutPages, order: db.homeLayoutOrder, slots: db.homeLayoutSlots };
                             const targetPageIndex = nextPages.slice(0, targetIndex).filter(page => page.length).length;
                             db.homeLayoutPages = nextPages.filter((page, index) => page.length || index === 0);
