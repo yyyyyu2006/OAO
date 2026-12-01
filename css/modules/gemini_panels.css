@@ -157,6 +157,9 @@ dialog.gp-panel:not([open]){display:none!important}dialog.gp-panel::backdrop{bac
 .gp-panel.gp-panel[data-gemini-panel=stickers]{inset:0!important;margin:auto!important}
 .gp-panel.gp-panel[data-gemini-panel=files]{height:auto!important;aspect-ratio:3/4;max-height:min(704px,83dvh)!important}
 .gp-panel[data-gemini-panel=files] .gp-upload{min-height:160px!important;padding:20px!important;margin-bottom:16px!important}
+.gp-panel.gp-panel[data-gemini-panel=files]{aspect-ratio:auto!important;height:min(376px,calc(100dvh - 32px))!important;max-height:min(376px,calc(100dvh - 32px))!important}
+.gp-panel.gp-panel[data-gemini-panel=files]:has(.gp-file-queue:not([hidden])),.gp-panel.gp-panel[data-gemini-panel=files].gp-page-open{height:auto!important;max-height:min(704px,83dvh)!important}
+.gp-panel.gp-panel[data-gemini-panel=files] .gp-upload-mark{width:61px!important;height:61px!important;border-radius:20px!important}
 .gp-panel.gp-panel :is(h2,h3,h4){font-size:18px!important;font-weight:600!important}
 .gp-panel[data-gemini-panel=memo] .gp-foot{display:flex!important;flex-wrap:nowrap!important;justify-content:flex-end!important;gap:12px!important}
 .gp-panel.gp-panel[data-gemini-panel=memo] .gp-foot>button{width:auto!important;max-width:none!important;flex:none!important;margin:0!important}
@@ -170,7 +173,9 @@ dialog.gp-panel:not([open]){display:none!important}dialog.gp-panel::backdrop{bac
 .gp-panel.gp-panel .gp-cache-row>.gp-icon-button{margin:0!important;order:0!important;width:38px!important;min-width:38px!important;max-width:38px!important;height:38px!important;min-height:38px!important;padding:4px!important}
 .gp-panel.gp-panel .gp-cache-row>input{margin:0!important;order:0!important}
 .gp-panel .gp-mcp-routes{display:grid;gap:12px;margin-top:24px}
-.gp-panel .gp-mcp-routes>button{display:flex;justify-content:space-between;align-items:center;width:100%!important}
+.gp-panel.gp-panel .gp-mcp-routes>button{display:flex!important;justify-content:flex-start!important;align-items:center!important;width:100%!important;max-width:none!important;min-height:48px!important;margin:0!important;padding:12px 16px!important;border-radius:16px!important;background:var(--gp-soft)!important;color:#181818!important;font-size:16px!important;font-weight:400!important;text-align:left!important}
+.gp-panel.gp-panel .gp-role-actions{display:flex!important;flex-wrap:nowrap!important;align-items:center!important;gap:8px!important;margin-top:8px!important}
+.gp-panel.gp-panel .gp-role-actions>button{flex:none!important;margin:0!important;height:40px!important;min-height:40px!important}
 .gp-panel .gp-role-tools>label{overflow-wrap:anywhere}
 .gp-panel .gp-playback-actions{display:flex;flex-wrap:wrap;gap:4px;margin-top:16px}
 .gp-panel .gp-playback-actions>button{margin:0!important;padding:8px 12px!important}

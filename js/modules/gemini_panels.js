@@ -236,7 +236,7 @@
         const roles=()=>s.open('角色与调用设置',[roleArea]);
         const roleRoutes=node('nav','gp-mcp-routes');roleArea.append(roleRoutes);
         for(const [label,content]of [['判断接口',[plannerArea]],['权限总览',[permissionArea]],['配置管理',[configRow]]]){
-            const b=node('button','gp-row');b.type='button';b.append(node('span','',label),icon('ChevronRight'));b.onclick=()=>s.open(label,content);roleRoutes.append(b);
+            const b=node('button','gp-route',label);b.type='button';b.onclick=()=>s.open(label,content);roleRoutes.append(b);
         }
         const logs=()=>{logsArea.open=true;s.open('最近调用',[logsArea]);};
         recentCopy.append(node('strong','','最近调用'),node('span','gp-muted'));

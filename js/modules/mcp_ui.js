@@ -428,24 +428,27 @@
             roleContent.append(scopeSummary, scopeDetails);
             const enabled = check(roleContent, '允许此角色使用 MCP 外部资料', p?.enabled), auto = check(roleContent, '允许独立 API 自动判断（会增加模型调用）', p?.auto), grants = [];
             const grantPage = window.UvUGeminiPanels ? node('section', undefined, 'gp-role-tools') : roleContent;
+            let grantEntry = null;
             if (grantPage !== roleContent) {
                 grantPage.hidden = true;
-                const grantEntry = button('调用工具', () => d.panel.geminiShell.open('调用工具', [grantPage]));
-                roleContent.append(grantEntry, grantPage);
+                grantEntry = button('调用工具', () => d.panel.geminiShell.open('调用工具', [grantPage]));
+                roleContent.append(grantPage);
             }
             for (const svc of m().settings().services) for (const [name, rule] of Object.entries(svc.tools)) if (rule.enabled) {
                 const input = check(grantPage, svc.name + ' / ' + name + (rule.readOnly ? ' · 只读' : ' · 仅手动结果'), p?.grants.some(g => g.serviceId === svc.id && g.toolName === name)); grants.push({ input, serviceId: svc.id, toolName: name });
             }
             if (!grants.length) grantPage.append(node('p', '暂无已启用工具', 'mcp-help'));
-            const row = node('div', undefined, 'mcp-row'); row.append(button('保存角色授权', () => d.run(async () => {
+            const row = node('div', undefined, 'mcp-row'); const saveRole = button('保存角色授权', () => d.run(async () => {
                 if (!m().valid(scope)) throw new Error('角色或存档已切换，请重新选择');
                 const next = m().settings(); next.policies = next.policies.filter(p => p.chatId !== t.chat.id || p.type !== t.type);
                 next.policies.push({ chatId: t.chat.id, type: t.type, enabled: enabled.checked, auto: auto.checked, grants: grants.filter(g => g.input.checked).map(g => ({ serviceId: g.serviceId, toolName: g.toolName })) });
                 await m().save(next);
                 if (!grantPage.hidden && grantPage.parentElement?.classList.contains('gp-page-body')) d.panel.geminiShell.back();
                 renderRoles(); d.status.textContent = '角色授权已保存；未开启自动判断时只使用你手动指定的结果';
-            })), button('清空待用结果', () => { m().take(scope); renderRoles(); d.status.textContent = '该角色待用资料已清除'; })); roleContent.append(row);
-            if (grantPage !== roleContent) grantPage.append(button('保存角色授权', () => row.firstChild.click()));
+            })); row.append(saveRole, button('清空待用结果', () => { m().take(scope); renderRoles(); d.status.textContent = '该角色待用资料已清除'; }));
+            if (grantEntry) { row.classList.add('gp-role-actions'); row.prepend(grantEntry); }
+            roleContent.append(row);
+            if (grantPage !== roleContent) grantPage.append(button('保存角色授权', () => saveRole.click()));
             refreshPresentation();
         }
         target.onchange = renderRoles;
