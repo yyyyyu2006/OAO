@@ -114,6 +114,8 @@ function openCharacterMemos(target) {
     settingsButton.onclick=()=>{try{showSettings(settingsPage.hidden);}catch(error){feedback.textContent=error.message;}};
     done.onclick=()=>{try{showSettings(false);}catch(error){feedback.textContent=error.message;}};
     head?.append(settingsButton);body.append(feedback,main,settingsPage);d.panel.append(body,footer);
+    window.UvUGeminiPanels?.memo({panel:d.panel,body,chat,main,settingsPage,tools,tabs,filter,search,add,run,done,showSettings,edit,
+        quickSave:async fact=>{let saved=false;await execute(async()=>{if(characterMemoSecret(fact))throw new Error('请勿记录密钥、密码或验证码');await addManualCharacterMemo(chat,{fact,content:'',userEdited:true,locked:true});saved=true;});return saved;}});
     function render(){
         renderTools();
         const s=characterMemoSettings(chat);enabled.checked=s.enabled;auto.checked=s.automatic;context.checked=s.useContext;semanticToggle.checked=s.semanticHints;mode.value=s.mode;api.value=s.apiSource;run.disabled=!s.enabled;auto.disabled=s.mode==='manual';
@@ -130,7 +132,7 @@ function openCharacterMemos(target) {
         const visible=notes.filter(n=>(!term||(n.fact+' '+n.content).toLowerCase().includes(term))&&(value==='active'?!['done','superseded'].includes(n.status):value==='pinned'?n.pinned&&n.status==='approved':value==='expired'?n.expiresAt&&n.expiresAt<=Date.now():['pending','approved','done','superseded'].includes(value)?n.status===value:n.category===value));
         if(!visible.length)list.append(node('p','memo-empty',notes.length?'没有匹配的记录':'还没有记下的事情'));
         for(const note of visible.slice().reverse()){
-            const card=node('article','memo-card'),top=node('div','memo-card-head'),pick=node('input');pick.type='checkbox';pick.checked=selection.has(note.id);pick.setAttribute('aria-label','选择 '+note.fact);pick.onchange=()=>pick.checked?selection.add(note.id):selection.delete(note.id);
+            const card=node('article','memo-card'),top=node('div','memo-card-head'),pick=node('input');card.dataset.memoId=note.id;pick.type='checkbox';pick.checked=selection.has(note.id);pick.setAttribute('aria-label','选择 '+note.fact);pick.onchange=()=>pick.checked?selection.add(note.id):selection.delete(note.id);
             const sourceStatus=characterMemoSourceStatus(chat,note),expired=note.expiresAt&&note.expiresAt<=Date.now();
             const status=!sourceStatus.valid?sourceStatus.message:note.status==='pending'?'待审核':note.status==='done'?'已完成':note.status==='superseded'?'已更正':expired?'已到期':'已确认';
             top.append(pick,node('span','memo-category',note.subject==='char'?'角色计划':note.category));
@@ -143,6 +145,7 @@ function openCharacterMemos(target) {
             menu.append(button('删除',()=>remove(false)),button('不再记这件事',()=>remove(true)));card.append(buttons);
             const sources=node('details','memo-sources');sources.append(node('summary','','来源'));for(const source of note.sources||[]){const m=chat.history.find(m=>m.id===source.id);sources.append(node('p','',`${m?.role==='user'?'你':'角色'} · ${source.timestamp?new Date(source.timestamp).toLocaleString():'原消息'}\n${source.quote}`));}if(note.manual)sources.append(node('p','','手动记录'));menu.append(sources);list.append(card);
         }
+        window.UvUGeminiPanels?.memoRows(list,chat);
         const report=inspectCharacterMemos(chat);capacity.textContent=`当前身份 ${report.current} 条 · 本存档 ${report.total}/${report.limit} 条`+(report.invalid?` · 已隔离 ${report.invalid} 条异常记录，请先导出完整备份后修复`:report.remaining<=50?' · 可导出后整理已完成或到期记录':'');
         const vector=typeof getVectorMemoryDiagnostics==='function'?getVectorMemoryDiagnostics(chat):{};
         const vectorChars=(vector.selected||[]).reduce((count,item)=>count+String(item.content||'').length,0);
@@ -225,7 +228,7 @@ function openCharacterMemos(target) {
             if(note.replacesId){approve('替换旧记录','replace');approve('两条都保留','keep-both');const ignore=node('button','','忽略');ignore.type='button';controls.push([ignore,false]);ignore.onclick=()=>review(()=>remove(true));footer.append(ignore);}
             else approve('确认记忆');
         }
-        v.panel.append(content,footer);
+        v.panel.append(content,footer);window.UvUGeminiPanels?.shell(v.panel,content,'记住的事情',{footer,kind:'memo-detail'});
     }
     function edit(note,seed){
         guard();const e=createMessageForwardDialog(note?'编辑备忘录':'添加备忘录','character-memo-editor');e.panel.classList.add('derived-settings');const content=node('div','derived-body'),footer=node('footer'),error=node('p','memo-feedback');error.setAttribute('aria-live','polite');
@@ -242,7 +245,7 @@ function openCharacterMemos(target) {
             if(note)await changeCharacterMemo(chat,note.id,fields);
             else await addManualCharacterMemo(chat,{...fields,subject:seed?.subject,category:seed?.category});
             e.setBusy(false);e.dismiss();if(characterMemoCurrent(owner))render();
-        }catch(reason){error.textContent=reason.message;}finally{save.disabled=false;e.setBusy(false);}};content.append(error);footer.append(save);e.panel.append(content,footer);
+        }catch(reason){error.textContent=reason.message;}finally{save.disabled=false;e.setBusy(false);}};content.append(error);footer.append(save);e.panel.append(content,footer);window.UvUGeminiPanels?.shell(e.panel,content,note?'编辑备忘录':'添加备忘录',{footer,kind:'memo-editor'});
     }
     search.oninput=filter.onchange=render;render();
 }

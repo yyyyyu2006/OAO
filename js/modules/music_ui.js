@@ -454,6 +454,7 @@
         const footer=el('footer',undefined,'um-character-options-footer');footer.append(button('保存设置',async()=>{if(source.value==='custom')A.customApi({url:fields.url.value,key:fields.key.value,model:fields.model.value});await A.setOptions(chat,{apiSource:source.value,recent:checks.recent.checked,preferences:checks.preferences.checked,currentChatOnly:checks.currentChatOnly.checked,preferenceText:preference.value,cooldown:Number(cooldown.value),inviteKeys:[...inviteKeys]});characterPlaylistPanel(chat.id);},undefined,'um-primary'));overlay.querySelector('.um-sheet-card').append(footer);
         const manage=el('div',undefined,'um-character-manage');A.profile(chat).tracks.forEach((track,index)=>{const row=el('div',undefined,'um-track'),id=M.key(track);row.append(el('span',track.title,'um-track-info'),button(prefs.locked.includes(id)?'解锁':'锁定',async()=>{await A.editTracks(chat,{lock:id});characterOptions(chat);}),button('上移',async()=>{await A.editTracks(chat,{from:index,to:index-1});characterOptions(chat);}),button('删除',async()=>{await A.editTracks(chat,{remove:id});characterOptions(chat);}),button('不再推荐',async()=>{await A.editTracks(chat,{remove:id,exclude:A.excludeKey(track.title)});characterOptions(chat);}));manage.append(row);});body.append(manage);
         if(prefs.excluded.length)body.append(button('清空不再推荐清单',async()=>{await A.setOptions(chat,{excluded:[]});characterOptions(chat);}));
+        root.UvUGeminiPanels?.musicCharacter({body,overlay,chat,playlist:()=>characterPlaylistPanel(chat.id)});
     });}
     function render(scroll) {
         if (!screen) return; renderedLibrary = librarySource(); applyAppearance();
@@ -706,6 +707,7 @@
                 catch (e) { if (alive) { checkbox.checked = M.settings().remember; output.textContent = e.message; } }
                 finally { checkbox.disabled = false; }
             };
+            let refreshAccountPresentation = () => {};
             function drawAccounts(data = { accounts: [] }) {
                 accounts.replaceChildren();
                 for (const p of ['netease', 'qq']) {
@@ -717,6 +719,7 @@
                     }
                     accounts.append(row);
                 }
+                refreshAccountPresentation();
             }
             async function refresh() {
                 const health = await M.connect(controller.signal); if (!alive) return;
@@ -736,6 +739,7 @@
                 catch (e) { if (alive) output.textContent = e.message; }
                 finally { connecting = false; }
             }
+            root.UvUGeminiPanels?.accounts({body,overlay,help,helpButton,accounts,accountBox,onAccounts:fn=>{refreshAccountPresentation=fn;}});
             drawAccounts();
             if (M.settings().endpoint) {
                 output.textContent = '正在连接音乐服务…';

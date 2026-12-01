@@ -502,7 +502,7 @@
         }
     }
     function decorate(root) {
-        if (!root.isConnected) return;
+        if (!root.isConnected || root.dataset.geminiPanel) return;
         // The automatic-memory panel owns its approved layout and interaction model.
         if (root.id === 'auto-memory-modal' && q(root, '.uvu-am-dialog')) return;
         // Comments keep their existing presentation; only the settings dialog is redesigned.

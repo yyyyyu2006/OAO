@@ -15,11 +15,12 @@
         const body = node('div', undefined, 'mcp-body'), status = node('p', '', 'mcp-status'); status.setAttribute('aria-live', 'polite');
         const cancel = button('停止请求', () => active?.abort()); cancel.disabled = true;
         const footer = node('div', undefined, 'mcp-actions'); footer.append(status, cancel); d.panel.append(body, footer);
+        if(id!=='mcp-services')queueMicrotask(()=>{if(d.panel.isConnected)window.UvUGeminiPanels?.shell(d.panel,body,title,{footer,kind:'mcp-detail'});});
         let active;
         async function run(action) {
             if (active || controller.signal.aborted) return;
             active = new AbortController(); const current = active, stop = () => current.abort(); controller.signal.addEventListener('abort', stop, { once: true });
-            const controls = [...body.querySelectorAll('button,input,select,textarea')].map(el => [el, el.disabled]); controls.forEach(([el]) => el.disabled = true); cancel.disabled = false;
+            const controls = [...d.panel.querySelectorAll('.mcp-body button,.mcp-body input,.mcp-body select,.mcp-body textarea,.gp-page button,.gp-page input,.gp-page select,.gp-page textarea')].map(el => [el, el.disabled]); controls.forEach(([el]) => el.disabled = true); cancel.disabled = false;
             d.panel.setAttribute('aria-busy', 'true');
             try { await action(current.signal); }
             catch (error) { if (!controller.signal.aborted) status.textContent = error.executionState ? error.message : current.signal.aborted ? '已停止等待' : error.message; }
@@ -254,6 +255,7 @@
     }
     function open(forChat = false) {
         const d = dialog('MCP 服务中心', 'mcp-services');
+        let refreshPresentation = () => {};
         const global = check(d.body, '启用 MCP 服务（默认关闭）', m().settings().enabled);
         global.onchange = () => d.run(async () => { const next = m().settings(); next.enabled = global.checked; await m().save(next); d.status.textContent = next.enabled ? 'MCP 已开启；仅为授权角色添加工具资料' : '已关闭；不调用工具或判断 API'; }).then(() => { global.checked = m().settings().enabled; });
         const targets = [...(db.characters || []).map(chat => ({ chat, type: 'private', label: '角色 · ' + (chat.remarkName || chat.realName || chat.id) })), ...(db.groups || []).map(chat => ({ chat, type: 'group', label: '群聊 · ' + (chat.name || chat.id) }))];
@@ -309,6 +311,7 @@
             serviceList.dataset.view = serviceViewMode;
             serviceArea.append(search, serviceList);
             renderServiceDetail();
+            refreshPresentation();
         }
         function renderServiceDetail() {
             serviceDetailArea.replaceChildren();
@@ -471,7 +474,8 @@
             if (d.controller.signal.aborted || signal.aborted) return;
             d.dismiss(); open(forChat);
         });
-        d.body.append(configRow, tutorial()); renderServices(); renderTools(); renderRoles(); renderLogs();
+        const usage=tutorial();d.body.append(configRow, usage); renderServices(); renderTools(); renderRoles(); renderLogs();
+        window.UvUGeminiPanels?.mcp({panel:d.panel,body:d.body,serviceArea,serviceDetailArea,toolsArea,roleArea,permissionArea,plannerArea,logsArea,configRow,tutorial:usage,forChat,onRender:fn=>{refreshPresentation=fn;fn();}});
         if (forChat) roleArea.scrollIntoView({ block: 'nearest' });
     }
     window.MCPUI = Object.freeze({ open });

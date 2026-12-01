@@ -57,7 +57,7 @@ const server = http.createServer((req,res) => {
         assert.match(await page.locator('.um-sheet-body').innerText(),/音乐登录服务尚未部署/);
         assert.equal(await page.getByRole('button',{name:'扫码登录',exact:true}).count(),2);
         assert.equal(await page.getByRole('button',{name:'扫码登录',exact:true}).first().isDisabled(),true);
-        await page.getByRole('button',{name:'关闭',exact:true}).click();
+        await page.locator('.uvu-music-sheet:visible').last().locator('.um-sheet-head').getByRole('button',{name:/^(关闭|返回)$/}).first().click();
         await page.evaluate(async base=>{
             db.characters=[{id:'music-char',realName:'林间',remarkName:'林间',myName:'我',myAvatar:'',avatar:'',persona:'温柔的朋友',myPersona:'我',history:[],maxMemory:20,worldBookIds:[]}]; db.groups=[];db.backupReminderSettings={enabled:false};ensureAllChatArchives();await saveData();await UvUMusic.saveSettings({endpoint:base});setupHomeScreen();
         },base);
@@ -117,8 +117,8 @@ const server = http.createServer((req,res) => {
         assert.equal(await page.locator('.um-lyrics-line').first().evaluate(n=>getComputedStyle(n).fontSize),'14px');
         await page.locator('.um-lyrics-sheet').getByRole('button',{name:'上一首',exact:true}).click();
         await page.waitForFunction(()=>UvUMusic.player.snapshot().track?.id==='1'&&document.querySelector('.um-lyrics-heading strong')?.textContent===UvUMusic.player.snapshot().track?.title);
-        await page.getByRole('button',{name:'关闭',exact:true}).click();
-        await page.getByRole('button',{name:'展开播放器',exact:true}).click();await page.getByRole('button',{name:'播放队列',exact:true}).click();assert.equal(await page.locator('.um-queue-title').count(),2);await page.getByRole('button',{name:'关闭',exact:true}).click();
+        await page.locator('.uvu-music-sheet:visible').last().locator('.um-sheet-head').getByRole('button',{name:/^(关闭|返回)$/}).first().click();
+        await page.getByRole('button',{name:'展开播放器',exact:true}).click();await page.getByRole('button',{name:'播放队列',exact:true}).click();assert.equal(await page.locator('.um-queue-title').count(),2);await page.locator('.uvu-music-sheet:visible').last().locator('.um-sheet-head').getByRole('button',{name:/^(关闭|返回)$/}).first().click();
         // Captured private-chat destination, music card and explicit invitation acceptance.
         await page.evaluate(()=>{openChatRoom('music-char','private'); document.getElementById('share-music-btn').click();});
         await page.getByRole('button',{name:'展开播放器',exact:true}).click();await page.getByRole('button',{name:'一起听',exact:true}).click();
@@ -174,7 +174,7 @@ const server = http.createServer((req,res) => {
         assert.equal(await page.evaluate(()=>UvUMusicChat.session().id),togetherId);
         await page.locator('.um-player-sheet [aria-label="播放队列"]').click();await page.waitForSelector('[role="dialog"][aria-label="播放队列"]');
         await togetherHidden('replacing a music sheet keeps the indicator hidden');
-        await page.getByRole('button',{name:'关闭',exact:true}).click();await togetherVisible('closing a sheet restores the indicator in chat');
+        await page.locator('.uvu-music-sheet:visible').last().locator('.um-sheet-head').getByRole('button',{name:/^(关闭|返回)$/}).first().click();await togetherVisible('closing a sheet restores the indicator in chat');
         assert.match(await page.locator('.um-together-float').innerText(),/已暂停/,'single-song room does not attribute unrelated playback to char');
         assert.equal(await page.locator('.um-together-float').evaluate(n=>n.parentElement.classList.contains('phone-screen')),true);
         assert.equal(await page.locator('.um-together-open').evaluate(n=>document.activeElement===n),true,'closing the music sheet restores focus to the together opener');
@@ -201,7 +201,7 @@ const server = http.createServer((req,res) => {
         await page.waitForFunction(()=>!UvUMusic.player.snapshot().playing);
         assert.match(await page.locator('.um-together-float').innerText(),/已暂停/);
         await page.locator('.um-together-float [aria-label="继续一起听"]').click();await page.waitForFunction(()=>UvUMusic.player.snapshot().playing);
-        await page.locator('.um-together-float [aria-label="打开一起听播放器"]').click();await page.waitForSelector('.um-artwork');await page.getByRole('button',{name:'关闭',exact:true}).click();
+        await page.locator('.um-together-float [aria-label="打开一起听播放器"]').click();await page.waitForSelector('.um-artwork');await page.locator('.uvu-music-sheet:visible').last().locator('.um-sheet-head').getByRole('button',{name:/^(关闭|返回)$/}).first().click();
         await page.evaluate(()=>{currentChatId='different-char';document.getElementById('chat-room-title').textContent='别的角色';});
         await page.waitForSelector('.um-together-float:not([hidden])');
         for(const screen of ['home-screen','api-settings-screen','chat-list-screen']) {
@@ -227,7 +227,7 @@ const server = http.createServer((req,res) => {
         await page.locator('.um-artwork-shelf [aria-label="更多 · 秋日来信 1"]').click();
         await page.getByRole('button',{name:'播放下一首',exact:true}).waitFor();
         assert.equal(await page.evaluate(()=>UvUMusic.player.snapshot().track.id),beforeMenu,'opening a recent-song menu does not replace playback');
-        await page.getByRole('button',{name:'关闭',exact:true}).click();
+        await page.locator('.uvu-music-sheet:visible').last().locator('.um-sheet-head').getByRole('button',{name:/^(关闭|返回)$/}).first().click();
         await page.waitForTimeout(350);await page.screenshot({path:path.join(out,'home-white-390.png')});
         await page.evaluate(()=>openChatRoom('music-char','private'));await page.waitForSelector('.um-together-float:not([hidden])');
         await page.locator('.um-together-float [aria-label="结束一起听"]').click();await page.waitForFunction(()=>document.querySelector('.um-together-float').hidden);
@@ -238,14 +238,14 @@ const server = http.createServer((req,res) => {
         await page.evaluate(()=>openChatRoom('music-char','private'));await page.waitForSelector('.uvu-music-card');await page.waitForTimeout(350);await page.screenshot({path:path.join(out,'card-390.png')});
         await page.evaluate(()=>UvUMusicUI.open());
         await page.getByRole('button',{name:'音乐账号与设置',exact:true}).click();await page.waitForSelector('.um-account');
-        await page.getByRole('button',{name:'扫码登录',exact:true}).first().click();await page.waitForSelector('.um-qr svg');await page.screenshot({path:path.join(out,'qr-390.png')});
-        await page.waitForFunction(()=>document.querySelector('.um-account small')?.textContent==='本地测试账号',{},{timeout:15000});await page.getByRole('button',{name:'关闭',exact:true}).click();
+        if(await page.locator('.gp-page:visible').count())await page.locator('.gp-head>button').first().click();await page.getByRole('button',{name:'扫码登录',exact:true}).first().click();await page.waitForSelector('.um-qr svg');await page.screenshot({path:path.join(out,'qr-390.png')});
+        await page.waitForFunction(()=>document.querySelector('.um-account small')?.textContent==='本地测试账号',{},{timeout:15000});await page.locator('.uvu-music-sheet:visible').last().locator('.um-sheet-head').getByRole('button',{name:/^(关闭|返回)$/}).first().click();
         await page.getByRole('button',{name:'音乐账号与设置',exact:true}).click();
         await page.getByRole('button',{name:'扫码登录',exact:true}).last().click();
         await page.waitForSelector('.um-qr svg');
         assert.match(await page.locator('.um-sheet-body').innerText(),/QQ App/,'QQ Music account QR must be scanned with QQ');
         assert.doesNotMatch(await page.locator('.um-sheet-body').innerText(),/请用QQ 音乐官方 App/);
-        await page.getByRole('button',{name:'关闭',exact:true}).click();
+        await page.locator('.uvu-music-sheet:visible').last().locator('.um-sheet-head').getByRole('button',{name:/^(关闭|返回)$/}).first().click();
         // Paste, preview and commit a platform playlist without touching playback or chat history.
         await page.locator('#uvu-music-screen [data-um-tab="library"]').click();await page.getByRole('button',{name:'播放列表',exact:true}).click();
         await page.getByRole('button',{name:'导入歌单',exact:true}).click();
@@ -270,9 +270,9 @@ const server = http.createServer((req,res) => {
         assert.equal(await page.evaluate(()=>UvUMusic.player.snapshot().track.id),'1');
         assert.match(await page.evaluate(async()=> (await UvUMusic.lyrics(UvUMusic.player.snapshot().track)).lyric),/公共歌词/);
         await page.getByRole('checkbox',{name:'公共源播放',exact:true}).uncheck();await page.waitForFunction(()=>!UvUMusic.player.snapshot().playing);
-        await page.getByRole('button',{name:'关闭',exact:true}).click();
+        await page.locator('.uvu-music-sheet:visible').last().locator('.um-sheet-head').getByRole('button',{name:/^(关闭|返回)$/}).first().click();
         await page.getByRole('button',{name:'导入歌单',exact:true}).click();await page.getByRole('combobox',{name:'音乐平台',exact:true}).selectOption('qq');await page.getByRole('textbox',{name:'歌单链接',exact:true}).fill('456');
-        await page.getByRole('button',{name:'预览歌单',exact:true}).click();await page.waitForSelector('.um-import-preview .um-track');await page.getByRole('button',{name:'关闭',exact:true}).click();assert.equal(await page.evaluate(()=>UvUMusic.library().playlists.length),1,'closing a QQ preview saves nothing');
+        await page.getByRole('button',{name:'预览歌单',exact:true}).click();await page.waitForSelector('.um-import-preview .um-track');await page.locator('.uvu-music-sheet:visible').last().locator('.um-sheet-head').getByRole('button',{name:/^(关闭|返回)$/}).first().click();assert.equal(await page.evaluate(()=>UvUMusic.library().playlists.length),1,'closing a QQ preview saves nothing');
         // Existing account playlists use the same preview and atomic import flow.
         await page.getByRole('button',{name:'音乐账号与设置',exact:true}).click();await page.getByRole('button',{name:'歌单',exact:true}).click();await page.getByRole('button',{name:'秋日歌单',exact:true}).click();
         await page.getByRole('button',{name:'导入到资料库',exact:true}).click();await page.waitForSelector('.um-import-preview .um-track');assert.equal(await page.getByRole('textbox',{name:'歌单名称',exact:true}).inputValue(),'秋日歌单');await page.getByRole('button',{name:'保存歌单',exact:true}).click();
@@ -290,7 +290,7 @@ const server = http.createServer((req,res) => {
         await page.evaluate(()=>UvUMusicUI.accounts());await page.getByRole('tab',{name:'公共音乐',exact:true}).click();assert.equal(await page.getByRole('checkbox',{name:'公共源播放',exact:true}).isChecked(),true);
         await page.getByRole('checkbox',{name:'启用 GD 音乐台公共源'}).uncheck();await page.waitForFunction(()=>UvUMusic.settings().playbackSource!=='public');
         assert.equal(await page.getByRole('checkbox',{name:'公共源播放',exact:true}).isChecked(),false);
-        await page.getByRole('button',{name:'关闭',exact:true}).click();await page.evaluate(()=>UvUMusicUI.open());
+        await page.locator('.uvu-music-sheet:visible').last().locator('.um-sheet-head').getByRole('button',{name:/^(关闭|返回)$/}).first().click();await page.evaluate(()=>UvUMusicUI.open());
         // Actual IndexedDB local import + HTMLAudio decode/play, not an Audio stub.
         await page.locator('#um-local-files').setInputFiles({name:'本地测试.wav',mimeType:'audio/wav',buffer:wav});await page.waitForFunction(()=>UvUMusic.library().favorites.length===1);
         await page.getByRole('dialog',{name:'导入音乐',exact:true}).getByRole('status').filter({hasText:'导入完成'}).waitFor();
@@ -343,12 +343,12 @@ const server = http.createServer((req,res) => {
         await page.waitForFunction(()=>UvUMusic.library().playlists.find(p=>p.id===window.managedMusicList).tracks.length===0);await page.getByRole('button',{name:'重命名',exact:true}).click();await page.getByRole('textbox',{name:'歌单名称',exact:true}).fill('新的歌单名称');await page.getByRole('button',{name:'保存',exact:true}).click();
         await page.waitForFunction(()=>UvUMusic.library().playlists.some(p=>p.name==='新的歌单名称'));
         await page.waitForFunction(()=>document.querySelector('.um-collection-name h1')?.textContent==='新的歌单名称');
-        await page.getByRole('button',{name:'关闭',exact:true}).click();
+        await page.locator('.uvu-music-sheet:visible').last().locator('.um-sheet-head').getByRole('button',{name:/^(关闭|返回)$/}).first().click();
         for(const width of [320,390,768]){
             await page.setViewportSize({width,height:844});await page.evaluate(()=>UvUMusicUI.open());await page.locator('#uvu-music-screen [data-um-tab="library"]').click();
             const issues=await page.evaluate(()=>{const screen=document.getElementById('uvu-music-screen'),box=screen.getBoundingClientRect();return[...screen.querySelectorAll('button,input,.um-section')].filter(n=>n.getClientRects().length&& !n.hidden).filter(n=>{const r=n.getBoundingClientRect();return r.left<box.left-1||r.right>box.right+1;}).map(n=>n.outerHTML.slice(0,180));});assert.deepEqual(issues,[],'music controls fit '+width);
             await page.screenshot({path:path.join(out,'library-'+width+'.png')});
-            await page.getByRole('button',{name:'展开播放器',exact:true}).click();assert.ok(await page.locator('.um-sheet-card').evaluate(n=>n.scrollWidth<=n.clientWidth+1));await page.getByRole('button',{name:'关闭',exact:true}).click();
+            await page.getByRole('button',{name:'展开播放器',exact:true}).click();assert.ok(await page.locator('.um-sheet-card').evaluate(n=>n.scrollWidth<=n.clientWidth+1));await page.locator('.uvu-music-sheet:visible').last().locator('.um-sheet-head').getByRole('button',{name:/^(关闭|返回)$/}).first().click();
         }
         await page.reload({waitUntil:'domcontentloaded'});await page.waitForFunction(()=>document.getElementById('message-area')?.dataset.replyGesturesBound==='true');
         assert.equal(await page.evaluate(()=>UvUMusic.player.snapshot().playing),false,'refresh does not autoplay');assert.equal(await page.evaluate(()=>UvUMusic.library().favorites.length),1,'library survives reload');
@@ -362,21 +362,21 @@ const server = http.createServer((req,res) => {
         assert.equal(publicCalls,beforeDisabledPublic,'disabled source sends no public requests');
         await page.getByRole('button',{name:'开启公共源',exact:true}).click();
         await page.getByRole('checkbox',{name:'启用 GD 音乐台公共源'}).check();await page.waitForFunction(()=>UvUMusic.settings().publicSources.includes('gd-netease'));
-        await page.getByRole('button',{name:'关闭',exact:true}).click();
+        await page.locator('.uvu-music-sheet:visible').last().locator('.um-sheet-head').getByRole('button',{name:/^(关闭|返回)$/}).first().click();
         await page.getByRole('searchbox',{name:'搜索音乐'}).press('Enter');await page.getByRole('button',{name:'播放 公共测试曲',exact:true}).waitFor();
         for(const width of [320,390]) {
             await page.setViewportSize({width,height:844});assert.ok(await page.locator('.um-sources').evaluate(n=>n.scrollWidth<=n.clientWidth+1),'public source controls fit '+width);
         }
         await page.getByRole('button',{name:'播放 公共测试曲',exact:true}).click();await page.waitForFunction(()=>UvUMusic.player.snapshot().playing&&UvUMusic.player.snapshot().track.provider==='gd-netease');
         await page.getByRole('button',{name:'展开播放器',exact:true}).click();await page.getByRole('button',{name:'歌词',exact:true}).click();
-        await page.waitForFunction(()=>document.querySelector('.um-lyrics')?.textContent.includes('第二句'));await page.getByRole('button',{name:'关闭',exact:true}).click();
+        await page.waitForFunction(()=>document.querySelector('.um-lyrics')?.textContent.includes('第二句'));await page.locator('.uvu-music-sheet:visible').last().locator('.um-sheet-head').getByRole('button',{name:/^(关闭|返回)$/}).first().click();
         await page.getByRole('button',{name:'展开播放器',exact:true}).click();await page.getByRole('button',{name:'更多播放选项',exact:true}).click();await page.getByRole('button',{name:'分享',exact:true}).click();await page.getByRole('button',{name:'发送',exact:true}).click();await page.locator('.uvu-music-target').first().click();
         await page.waitForFunction(()=>db.characters[0].history.some(m=>m.music?.track.provider==='gd-netease'));
         await page.evaluate(()=>openChatRoom('music-char','private'));
         assert.equal(await page.locator('.uvu-music-card').last().locator('.uvu-music-continuous').evaluate(n=>n.hidden),true,'ordinary shares never display a continuous invitation control');
         await page.evaluate(()=>UvUMusicUI.open());await page.locator('#uvu-music-screen [data-um-tab="search"]').click();await page.screenshot({path:path.join(out,'public-search-390.png')});
         await page.getByRole('button',{name:'音乐账号与设置',exact:true}).click();await page.getByRole('tab',{name:'公共音乐',exact:true}).click();await page.getByRole('checkbox',{name:'启用 GD 音乐台公共源'}).uncheck();
-        await page.waitForFunction(()=>!UvUMusic.player.snapshot().playing);await page.getByRole('button',{name:'关闭',exact:true}).click();
+        await page.waitForFunction(()=>!UvUMusic.player.snapshot().playing);await page.locator('.uvu-music-sheet:visible').last().locator('.um-sheet-head').getByRole('button',{name:/^(关闭|返回)$/}).first().click();
         // Approved page geometry and real collection actions, with fixture artwork only.
         await page.setViewportSize({width:390,height:844});
         await page.evaluate(async base=>{
@@ -396,7 +396,7 @@ const server = http.createServer((req,res) => {
         await page.locator('[data-um-tab="library"]').click();
         assert.deepEqual(await page.locator('.um-library-link').allTextContents(),['播放列表','角色歌单','艺人','专辑','歌曲','本地音乐'],'category labels appear once');
         await page.getByRole('button',{name:'艺人',exact:true}).click();await page.getByRole('button',{name:'林间',exact:true}).click();
-        assert.ok(await page.locator('.um-playlist-songs .um-track').count()>=2,'artist drilldown contains actual tracks');await page.getByRole('button',{name:'关闭',exact:true}).click();
+        assert.ok(await page.locator('.um-playlist-songs .um-track').count()>=2,'artist drilldown contains actual tracks');await page.locator('.uvu-music-sheet:visible').last().locator('.um-sheet-head').getByRole('button',{name:/^(关闭|返回)$/}).first().click();
         await page.locator('[data-um-tab="library"]').click();await page.getByRole('button',{name:'播放列表',exact:true}).click();await page.getByRole('button',{name:'喜爱歌曲',exact:true}).click();
         await page.waitForTimeout(250);await page.screenshot({path:path.join(out,'approved-playlist-390.png')});
         assert.equal(await page.locator('.um-collection-name h1').evaluate(el=>getComputedStyle(el).color),'rgb(16, 16, 19)','playlist title remains visible on its white surface');
@@ -404,12 +404,12 @@ const server = http.createServer((req,res) => {
         await page.locator('.um-collection-sheet [aria-label="播放全部"]').click();await page.locator('.um-collection-sheet [aria-label="展开播放器"]').click();
         await page.evaluate(()=>UvUMusic.player.play(window.visualMusic[0],window.visualMusic));
         await page.getByRole('slider',{name:'音量',exact:true}).fill('0.35');assert.equal(await page.evaluate(()=>UvUMusic.player.snapshot().volume),.35);
-        await page.waitForTimeout(250);await page.screenshot({path:path.join(out,'approved-player-390.png')});await page.getByRole('button',{name:'关闭',exact:true}).click();
+        await page.waitForTimeout(250);await page.screenshot({path:path.join(out,'approved-player-390.png')});await page.locator('.uvu-music-sheet:visible').last().locator('.um-sheet-head').getByRole('button',{name:/^(关闭|返回)$/}).first().click();
         // Remove the intentionally disabled public-source playback fixture from station history.
         await page.evaluate(()=>UvUMusic.clearRecent());
         await page.locator('[data-um-tab="radio"]').click();await page.locator('.um-feature').first().click();await page.waitForFunction(()=>UvUMusic.player.snapshot().playing&&UvUMusic.player.snapshot().mode==='shuffle');assert.equal(await page.evaluate(()=>UvUMusic.player.snapshot().queueLabel),'你的音乐电台');
         await page.getByRole('button',{name:'音乐账号与设置',exact:true}).click();await page.locator('.um-appearance-settings > summary').click();await page.getByRole('button',{name:'深色',exact:true}).click();
-        assert.equal(await page.locator('.uvu-music-sheet').evaluate(n=>n.classList.contains('um-dark')),true);await page.getByRole('button',{name:'关闭',exact:true}).click();
+        assert.equal(await page.locator('.uvu-music-sheet').evaluate(n=>n.classList.contains('um-dark')),true);await page.locator('.uvu-music-sheet:visible').last().locator('.um-sheet-head').getByRole('button',{name:/^(关闭|返回)$/}).first().click();
         await page.locator('[data-um-tab="discover"]').click();await page.waitForTimeout(250);await page.screenshot({path:path.join(out,'approved-discover-dark-390.png')});
         for(const width of [320,390,768]){await page.setViewportSize({width,height:844});for(const id of ['discover','radio','library','search']){await page.locator('[data-um-tab="'+id+'"]').click();assert.ok(await page.locator('.um-main').evaluate(n=>n.scrollWidth<=n.clientWidth+1),'page fits '+id+' '+width);}}
         await page.reload({waitUntil:'domcontentloaded'});await page.waitForFunction(()=>window.UvUMusicUI);await page.evaluate(()=>UvUMusicUI.open());assert.equal(await page.locator('#uvu-music-screen').evaluate(n=>n.classList.contains('um-dark')),true,'appearance survives reload');
@@ -419,20 +419,20 @@ const server = http.createServer((req,res) => {
         await page.reload({waitUntil:'domcontentloaded'});await page.waitForFunction(()=>window.UvUMusicUI);
         await page.evaluate(()=>UvUMusicUI.accounts());
         await page.waitForFunction(()=>document.querySelector('.um-hosting-note')?.hidden===false);
-        assert.match(await page.locator('.um-hosting-note').innerText(),/重启后需重新扫码/);
-        assert.equal(await page.locator('.um-gateway-settings').evaluate(n=>n.open),false);
+        await page.locator('.gp-help-button').click();assert.match(await page.locator('.um-hosting-note').innerText(),/重启后需重新扫码/);
+        assert.equal(await page.locator('.um-gateway-settings').evaluate(n=>n.open),true,'gateway input is directly available in the approved layout');
         assert.equal(await page.getByLabel('音乐服务地址',{exact:true}).inputValue(),'');
         for(const width of [320,390,768]){await page.setViewportSize({width,height:844});assert.ok(await page.locator('.um-sheet-card').evaluate(n=>n.scrollWidth<=n.clientWidth+1),'account sheet fits '+width);}
         await page.setViewportSize({width:390,height:844});await page.screenshot({path:path.join(out,'built-in-gateway-390.png')});
-        await page.getByRole('button',{name:'扫码登录',exact:true}).first().click();await page.waitForSelector('.um-qr svg');
+        if(await page.locator('.gp-page:visible').count())await page.locator('.gp-head>button').first().click();await page.getByRole('button',{name:'扫码登录',exact:true}).first().click();await page.waitForSelector('.um-qr svg');
         await page.waitForFunction(()=>document.querySelector('.um-account small')?.textContent==='本地测试账号',{},{timeout:15000});
         assert.equal(await page.evaluate(()=>db.musicSettings.endpoint),'','login preferences never pin the shipped endpoint in backup');
-        await page.getByRole('button',{name:'关闭',exact:true}).click();
+        await page.locator('.uvu-music-sheet:visible').last().locator('.um-sheet-head').getByRole('button',{name:/^(关闭|返回)$/}).first().click();
         gatewayOffline=true;await page.evaluate(()=>UvUMusicUI.accounts());
         await page.waitForFunction(()=>document.querySelector('.um-sheet-body')?.textContent.includes('正在连接音乐服务'));
         await page.getByRole('button',{name:'扫码登录',exact:true}).last().click();
         await page.waitForFunction(()=>document.querySelector('.um-qr')?.nextElementSibling.textContent.includes('正在连接音乐服务'));
-        await page.getByRole('button',{name:'关闭',exact:true}).click(); gatewayOffline=false;
+        await page.locator('.uvu-music-sheet:visible').last().locator('.um-sheet-head').getByRole('button',{name:/^(关闭|返回)$/}).first().click(); gatewayOffline=false;
         await page.waitForFunction(()=>!document.querySelector('.um-sheet-card'));
         await page.evaluate(async()=>{
             await UvUMusicChat.end();UvUMusicUI.open();
@@ -457,7 +457,7 @@ const server = http.createServer((req,res) => {
         await page.waitForFunction(()=>db.characters[0].musicProfile?.autonomous===true);
         for(const width of [320,390,768]){await page.setViewportSize({width,height:844});assert.ok(await page.locator('.um-sheet-card').evaluate(n=>n.scrollWidth<=n.clientWidth+1),'character playlist fits '+width);}
         await page.setViewportSize({width:390,height:844});await page.screenshot({path:path.join(out,'character-playlist-390.png')});
-        await page.getByRole('button',{name:'关闭',exact:true}).click();await page.evaluate(()=>UvUMusicUI.characterPlaylist());assert.equal(await page.getByLabel('选择歌单角色',{exact:true}).inputValue(),'music-char');await page.getByRole('button',{name:'关闭',exact:true}).click();
+        await page.locator('.uvu-music-sheet:visible').last().locator('.um-sheet-head').getByRole('button',{name:/^(关闭|返回)$/}).first().click();await page.evaluate(()=>UvUMusicUI.characterPlaylist());assert.equal(await page.getByLabel('选择歌单角色',{exact:true}).inputValue(),'music-char');await page.locator('.uvu-music-sheet:visible').last().locator('.um-sheet-head').getByRole('button',{name:/^(关闭|返回)$/}).first().click();
         await page.evaluate(async()=>{
             fetchAiResponse=savedMusicFetch;db.apiSettings=savedMusicAPI;const chat=db.characters[0];chat.history.length=0;
             UvUMusic.player.stop();await openChatRoom(chat.id,'private');

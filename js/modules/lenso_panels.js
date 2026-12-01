@@ -170,6 +170,7 @@
         if (!panel.dataset.lensoServices) { panel.dataset.lensoServices = 'true'; q(panel,'.draft-mcp-scope')?.querySelectorAll(':scope > h3').forEach(el => el.remove()); }
     }
     function decorate(root) {
+        if (root.dataset.geminiPanel) return;
         if (!root?.isConnected || root.matches('.regenerate-guidance-card,.pv-send-modes,#pv-generated-preview') || root.closest('#uvu-music-screen,.uvu-music-sheet,[id^=music-],.music-app,.music-dialog,.together-listening-dialog,#char-status-overlay')) return;
         if (root.id === 'minimax-tts-settings') root.classList.add('uvu-fusion-inline');
         const panel = root.id === 'auto-memory-modal' ? q(root,'.auto-memory-dialog') : root; if (!panel?.matches('.mono-page')) return;

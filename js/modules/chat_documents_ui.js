@@ -131,6 +131,7 @@ function openSharedDocumentDialog(message, chat) {
     const actions = documentNode('footer', undefined, 'shared-document-actions');
     const cancel = documentNode('button', '取消'); cancel.type = 'button'; cancel.dataset.action = 'cancel'; cancel.onclick = () => dialog.dismiss();
     const send = documentNode('button', message ? '发送修改副本' : '发送文件'); send.type = 'button'; send.dataset.icon = 'send'; send.dataset.action = 'send'; actions.append(cancel, send); dialog.panel.append(actions);
+    let refreshPresentation = () => {};
     function refresh(resetContent = true) {
         if (resetContent) { name.value = file?.name || ''; text.value = file?.text || ''; previewPage = findOffset = 0; paintPage(); }
         editor.hidden = downloads.hidden = actions.hidden = !file;
@@ -149,6 +150,7 @@ function openSharedDocumentDialog(message, chat) {
         for (const line of file?.extractionReport || []) extraction.append(documentNode('p', line, 'shared-document-help'));
         [original, txt, docx, send].forEach(button => button.disabled = !file || reading);
         upload.disabled = input.disabled = encoding.disabled = reading;
+        refreshPresentation();
     }
     edit.onclick = () => { if (text.readOnly) text.value = file.text; text.readOnly = false; pages.hidden = true; text.focus({ preventScroll: true }); status.textContent = '正在编辑副本'; };
     text.addEventListener('input', () => { if (!reading) refresh(false); });
@@ -165,7 +167,7 @@ function openSharedDocumentDialog(message, chat) {
             text.scrollKey = editorKey(crypto.randomUUID());
             refresh();
         } catch (error) { if (!controller.signal.aborted) { file = null; refresh(); status.textContent = error.message; } }
-        finally { reading = false; if (!controller.signal.aborted) { upload.disabled = input.disabled = encoding.disabled = false; [original, txt, docx, send].forEach(button => button.disabled = !file); } }
+        finally { reading = false; if (!controller.signal.aborted) { upload.disabled = input.disabled = encoding.disabled = false; [original, txt, docx, send].forEach(button => button.disabled = !file); refreshPresentation(); } }
     };
     input.onchange = () => { if (reading) return; pickedFile = input.files?.[0]; encoding.value = ''; return readPickedFile(pickedFile); };
     encoding.onchange = () => readPickedFile(pickedFile);
@@ -187,10 +189,11 @@ function openSharedDocumentDialog(message, chat) {
             if (await sendSharedDocument(target, draft())) { dialog.setBusy(false); dialog.dismiss(); showToast('文件已发送'); }
             else status.textContent = '文件未发送或未保存，请检查后重试';
         } catch (error) { status.textContent = error.message; }
-        finally { reading = false; dialog.setBusy(false); upload.disabled = input.disabled = false; [send, txt, docx, original].forEach(button => button.disabled = !file); }
+        finally { reading = false; dialog.setBusy(false); upload.disabled = input.disabled = encoding.disabled = false; [send, txt, docx, original].forEach(button => button.disabled = !file); refreshPresentation(); }
     };
     refresh();
-    window.UvUPanelLayout?.decorate(dialog.panel);
+    window.UvUGeminiPanels?.documents({panel:dialog.panel,body,context,upload,uploadText,choose,editor,fileHeader,name,fileMeta,previewHeading,edit,text,pages,encoding,downloads,tutorial,help,actions,send,paintPage,
+        bindRefresh:callback=>{refreshPresentation=callback;},removeFile:()=>{if(reading)return false;file=null;pickedFile=null;input.value='';refresh();return true;}});
 }
 function createSharedDocumentElement(message, chat, type, isContinuous) {
     const sent = message.role === 'user';

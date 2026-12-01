@@ -47,6 +47,7 @@
         const close = button('x', '关闭', () => overlay.remove()); close.dataset.action = 'close';
         head.append(node('strong', '', title), close); const body = node('div', 'ms-dialog-body'), foot = node('footer', 'ms-dialog-foot');
         card.append(head, body, foot); overlay.append(card); (document.querySelector('.phone-screen') || document.body).append(overlay);
+        if(['编辑人物','添加人物','人物草稿'].includes(title))queueMicrotask(()=>{if(card.isConnected)root.UvUGeminiPanels?.shell(card,body,title,{footer:foot,kind:'social-detail'});});
         const stop = new AbortController(); controllers.add(stop);
         const observer = new MutationObserver(() => { if (!overlay.isConnected) { observer.disconnect(); stop.abort(); controllers.delete(stop); } });
         observer.observe(overlay.parentElement, { childList: true });
@@ -104,9 +105,11 @@
         const refreshTask=()=>{if(!valid(d.t))return;const r=AI().inspect(chat);taskText.textContent=r?`${({running:'进行中',completed:'已完成',cancelled:'已取消',failed:'未完成'})[r.phase]} · ${r.speakers.map(s=>s.name).join('、')}\n请求 ${r.requests}/${r.speakers.length} 次 · 返回 ${r.completed} 次 · ${(r.elapsedMs/1000).toFixed(1)} 秒\n接口未提供 Token 用量，请以服务方记录为准。`:'尚无本次互动记录';stopTask.hidden=!AI().isBusy(chat);};refreshTask();
         document.addEventListener('uvu-moments-status',event=>{if(event.detail.chatId===chat.id&&event.detail.archiveId===d.t.archive){refreshTask();stopTask.hidden=!event.detail.busy;}},{signal:d.signal});
         const list = node('section', 'ms-npcs'), listHead = node('div', 'ms-section-head');
+        let refreshPresentation = () => {};
         const redrawList = () => {
             list.querySelectorAll('.ms-npc-row,.ms-empty').forEach(el => el.remove());
             const npcs = M().settings(chat).npcs;
+            queueMicrotask(()=>refreshPresentation());
             if (!npcs.length) list.append(node('p', 'ms-empty', '还没有人物'));
             for (const npc of npcs) {
                 const row = node('div', 'ms-npc-row'), info = node('span', 'ms-npc-info'); info.append(node('strong', '', npc.name), node('span', '', npc.relationship || (npc.enabled ? '' : '已停用')));
@@ -129,6 +132,7 @@
             for (const key of Object.keys(inputs)) patch[key] = inputs[key].checked;
             await M().configure(chat, patch); if (!patch.enabled) AI().cancel(chat); d.close(); if (current() === chat) renderMomentsScreen();
         }), 'ms-button ms-primary'));
+        root.UvUGeminiPanels?.social({d,chat,config,inputs,count:count.input,cooldown:cooldown.input,list,help,npcs:()=>M().settings(chat).npcs,editNpc:npc=>openNpc(chat,npc,redrawList),onRedraw:fn=>{refreshPresentation=fn;}});
     }
     function composer(chat, postId, parentId = null) {
         const state = draft(chat); state.postId = postId; state.parentId = parentId;

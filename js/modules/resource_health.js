@@ -61,6 +61,7 @@
         const render = () => { body.replaceChildren(); for (const item of inspect()) { const row = document.createElement('p'); row.textContent = `${item.type} · ${item.resource}\n${item.state}`; body.append(row); } };
         const refresh = document.createElement('button'); refresh.type = 'button'; refresh.textContent = '重新检查'; refresh.onclick = render;
         d.panel.append(help, refresh, body); render();
+        window.UvUGeminiPanels?.resource({panel:d.panel,body,help,refresh,inspect});
     }
     document.addEventListener('click', event => { if (event.target.closest?.('[data-resource-health]')) open(); });
     function showDependencyWarning() {

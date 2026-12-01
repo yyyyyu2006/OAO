@@ -34,7 +34,7 @@ function openStickerSemanticLibrary() {
     confidence.innerHTML = '<span>识别把握</span><select name="confidence"><option value="high">较高</option><option value="medium">一般</option><option value="low">较低</option></select>';
     find('[data-fields]').append(confidence);
     let running = null, current = null, renderedProfile = null, dirty = false, saving = false;
-    let choices = [];
+    let choices = [], refreshPresentation = () => {};
     const state = sticker => getStickerSemanticProfile(sticker)?.status ||
         (getStickerSemanticFailure(sticker)?.issue && getStickerSemanticFailure(sticker).issue !== '已暂停' ? 'failed' : 'pending');
     const stateNames = { review: '待核对', confirmed: '已确认', failed: '失败', pending: '未识图' };
@@ -77,6 +77,7 @@ function openStickerSemanticLibrary() {
         picker.disabled = !choices.length;
         if (selected) picker.value = String(choices.indexOf(selected));
         if (!(dirty || saving) && (selected !== current || getStickerSemanticProfile(selected) !== renderedProfile || !renderedProfile)) load(selected);
+        refreshPresentation();
     }
     const canLeave = () => !dirty || confirm('放弃这张表情尚未保存的修改？');
     find('[data-search]').oninput = refresh;
@@ -138,6 +139,7 @@ function openStickerSemanticLibrary() {
     dialog.addEventListener('cancel', event => { event.preventDefault(); close(event); });
     dialog.addEventListener('close', () => { running?.abort(); dialog.remove(); });
     document.body.append(dialog);
+    window.UvUGeminiPanels?.stickers({dialog,body:find('.sticker-semantic-body'),picker,editor,choices:()=>choices,onRefresh:fn=>{refreshPresentation=fn;}});
     refresh();
     dialog.showModal();
 }

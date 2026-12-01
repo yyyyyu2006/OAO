@@ -539,7 +539,7 @@ function openCharacterAvatarSettings() {
         }));
     };
     const getSources = () => ({ user: fields.sourceUser.checked, character: fields.sourceCharacter.checked, generated: fields.sourceGenerated.checked });
-    let listVersion = 0;
+    let listVersion = 0, refreshCandidatePresentation = () => {};
     const refreshCandidates = async () => {
         const version = ++listVersion;
         try {
@@ -561,6 +561,7 @@ function openCharacterAvatarSettings() {
             omit.querySelector('input').onchange = event => { if (event.target.checked) { excluded.add(candidate.id); if (preferred === candidate.id) { preferred = ''; any.querySelector('input').checked = true; } } else excluded.delete(candidate.id); };
             const actions = document.createElement('div'); actions.className = 'avatar-candidate-actions'; actions.append(choose, omit); row.appendChild(actions); list.appendChild(row);
         });
+        refreshCandidatePresentation();
         } catch (_) {
             if (valid() && version === listVersion) body.querySelector('.avatar-candidate-list').textContent = '候选读取失败，请重新打开后重试。';
         }
@@ -620,4 +621,5 @@ function openCharacterAvatarSettings() {
         status.textContent = undone ? '已撤销上一次头像更换' : '头像已变化，没有可撤销的记录';
         if (undone) body.querySelector('[type=submit]').focus();
     });
+    window.UvUGeminiPanels?.avatar({panel:dialog.panel,body,chat,fields,onCandidates:fn=>{refreshCandidatePresentation=fn;}});
 }
