@@ -11,7 +11,7 @@ dialog.gp-panel:not([open]){display:none!important}dialog.gp-panel::backdrop{bac
 .gp-panel small{font-size:14px!important;color:var(--gp-muted)}
 .gp-panel [hidden]{display:none!important}
 .gp-panel .gp-head{display:flex!important;align-items:center!important;gap:12px!important;flex:none!important;padding:16px 20px!important;margin:0!important;border:0!important;background:#FFFFFF!important;min-height:72px!important}
-.gp-panel .gp-heading{flex:1!important;min-width:0;font-size:16px!important;font-weight:700!important;margin:0!important;padding:0!important;line-height:1.4!important;order:0!important}
+.gp-panel .gp-heading{flex:1!important;min-width:0;font-size:18px!important;font-weight:700!important;margin:0!important;padding:0!important;line-height:1.4!important;order:0!important}
 .gp-panel .gp-head>button{position:static!important;flex:none!important;order:0!important}
 .gp-panel .gp-head .gp-help-button{margin-left:auto!important}
 .gp-panel .gp-body,.gp-panel .gp-page{flex:1!important;min-height:0!important;overflow:auto!important;padding:4px 20px 20px!important;margin:0!important;background:#FFFFFF!important;border:0!important;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#d6dfe1 transparent}
@@ -151,3 +151,51 @@ dialog.gp-panel:not([open]){display:none!important}dialog.gp-panel::backdrop{bac
 .gp-panel.gp-panel .gp-foot>button.panel-primary{max-width:none!important;width:100%!important;background:var(--gp-accent)!important}
 .gp-panel[data-gemini-panel=accounts]:has(.um-settings-tabs>button:last-child[aria-selected=true])>.gp-foot{display:none!important}
 .gp-panel .mcp-services-area{padding:0!important;margin:0!important;background:transparent!important}
+
+/* User-reported panel regressions: compact surfaces, strict hidden state and linear navigation. */
+.gp-panel.gp-panel,.gp-panel.gp-panel[data-gemini-panel=stickers]{height:min(704px,83dvh)!important;max-height:calc(100dvh - 32px)!important;inset:auto!important;outline:none!important}
+.gp-panel.gp-panel[data-gemini-panel=stickers]{inset:0!important;margin:auto!important}
+.gp-panel.gp-panel[data-gemini-panel=files]{height:auto!important;aspect-ratio:3/4;max-height:min(704px,83dvh)!important}
+.gp-panel[data-gemini-panel=files] .gp-upload{min-height:160px!important;padding:20px!important;margin-bottom:16px!important}
+.gp-panel.gp-panel :is(h2,h3,h4){font-size:18px!important;font-weight:600!important}
+.gp-panel[data-gemini-panel=memo] .gp-foot{display:flex!important;flex-wrap:nowrap!important;justify-content:flex-end!important;gap:12px!important}
+.gp-panel.gp-panel[data-gemini-panel=memo] .gp-foot>button{width:auto!important;max-width:none!important;flex:none!important;margin:0!important}
+.gp-panel[data-gemini-panel=memo] .gp-foot-spacer{display:none!important}
+.gp-panel[data-gemini-panel=memo] summary,.gp-panel[data-gemini-panel=memo] summary::marker{color:#6A6A6A!important;font-size:14px!important;font-weight:400!important}
+.gp-panel[data-gemini-panel=memo] .memo-card-head>input.gp-selection{display:inline-block!important}
+.gp-panel[data-gemini-panel=memo] .memo-card-head>.memo-more{display:block!important}
+.gp-panel.gp-panel[data-gemini-panel=memo] .gp-memo-fact>h3{font-size:16px!important;font-weight:400!important}
+.gp-panel.gp-panel .gp-cache-row{display:flex!important;align-items:center!important;gap:12px!important;padding-block:12px!important}
+.gp-panel.gp-panel .gp-cache-row>label{flex:1!important;min-width:0!important;margin:0!important;padding:0!important;font-size:14px!important}
+.gp-panel.gp-panel .gp-cache-row>.gp-icon-button{margin:0!important;order:0!important;width:38px!important;min-width:38px!important;max-width:38px!important;height:38px!important;min-height:38px!important;padding:4px!important}
+.gp-panel.gp-panel .gp-cache-row>input{margin:0!important;order:0!important}
+.gp-panel .gp-mcp-routes{display:grid;gap:12px;margin-top:24px}
+.gp-panel .gp-mcp-routes>button{display:flex;justify-content:space-between;align-items:center;width:100%!important}
+.gp-panel .gp-role-tools>label{overflow-wrap:anywhere}
+.gp-panel .gp-playback-actions{display:flex;flex-wrap:wrap;gap:4px;margin-top:16px}
+.gp-panel .gp-playback-actions>button{margin:0!important;padding:8px 12px!important}
+/* Hidden must win over every feature's display:flex!important, including child screens. */
+.gp-panel.gp-panel.gp-panel [hidden]{display:none!important}
+.uvu-lenso-panel.uvu-sheet-v2.uvu-mono-panel.mono-page:not(.screen):not(.panel-artwork-dialog){height:min(704px,83dvh)!important;max-height:calc(100dvh - 32px)!important;outline:none!important;border:0!important;box-shadow:none!important}
+.uvu-lenso-panel.uvu-mono-panel:not(.screen) :is(.panel-card,.draft-card,.draft-section){border:0!important;box-shadow:none!important}
+.uvu-lenso-panel.uvu-mono-panel:not(.screen):not(.panel-artwork-dialog) .lenso-title{font-family:UvUGeist,'Microsoft YaHei',sans-serif!important;font-size:18px!important;font-weight:600!important;color:#181818!important}
+.uvu-lenso-panel.chat-archive-panel .chat-archive-list{gap:7px!important}
+.uvu-lenso-panel.chat-archive-panel .chat-archive-card{background:#F4F7F8!important;border:0!important;border-radius:20px!important;padding:20px!important;margin:0!important;box-shadow:none!important}
+.uvu-lenso-panel.chat-archive-panel .chat-archive-card.active{background:#CEE4F1!important}
+#auto-memory-modal .uvu-am-dialog,#auto-memory-modal .uvu-am-dialog.uvu-lenso-panel.uvu-sheet-v2.mono-page{height:min(704px,83dvh)!important;box-shadow:none!important;outline:none!important}
+#auto-memory-modal :is(.uvu-am-coverage,.uvu-am-number-card,.uvu-am-range-details,.uvu-am-detail,.uvu-am-settings,.uvu-am-enable,.uvu-am-switch-row,.uvu-am-number-card input,.uvu-am-archive,.uvu-am-avatar,.uvu-am-help-card,.uvu-am-detail-body input:not([type=checkbox]),.uvu-am-detail-body select,.uvu-am-detail-body textarea,.auto-memory-range){border:0!important;box-shadow:none!important}
+.uvu-music-sheet.um-tools .um-sheet-card{height:min(704px,83dvh)!important;max-height:calc(100dvh - 32px)!important;border:0!important;box-shadow:none!important;background:white!important;font-family:UvUGeist,'Microsoft YaHei',sans-serif!important}
+.uvu-music-sheet.um-tools .um-sheet-head h2{font-size:18px!important;font-weight:600!important;color:#181818!important}
+.uvu-music-sheet.um-tools .um-button{font-size:14px!important;min-height:36px!important;border-radius:8px!important}
+.uvu-music-sheet.um-tools section>button{display:inline-flex!important;margin-block:8px!important;margin-inline-end:8px!important;padding:8px 12px!important}
+.uvu-music-sheet.um-tools .umt-actions{gap:8px!important;margin-block:8px!important}
+.uvu-music-sheet.um-tools .umt-field{gap:8px!important;margin-bottom:12px!important}
+
+#auto-memory-modal .uvu-am-dialog,#auto-memory-modal .uvu-am-dialog *{font-family:UvUGeist,'Microsoft YaHei',sans-serif!important}
+#auto-memory-modal .uvu-am-header h1{font-size:18px!important;font-weight:700!important;color:#181818!important;letter-spacing:normal}
+#auto-memory-modal .uvu-am-number-card{background:#F4F7F8!important;gap:8px!important}
+#auto-memory-modal .uvu-am-footer{gap:12px!important;box-shadow:none!important}
+#auto-memory-modal .uvu-am-settings{border-radius:0!important}
+#auto-memory-modal .uvu-am-detail>summary{padding-block:12px!important}
+.gp-panel.gp-panel .gp-cache-row>label{color:#181818!important}
+.uvu-music-sheet.um-tools :is(.umt-audio-batch,.umt-audio-migration)>input[type=file],.uvu-music-sheet.um-tools :is(.umt-audio-batch,.umt-audio-migration)>input[type=file]+.um-button{margin-top:8px!important}

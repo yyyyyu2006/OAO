@@ -55,7 +55,6 @@
         head.classList.add('gp-head'); heading.textContent = title; heading.classList.add('gp-heading');
         const close = q(head, '.message-forward-close,[data-close],[data-action=close],button:last-child');
         glyph(close, 'ArrowLeft', '返回'); head.prepend(close);
-        const homeTitle = title, page = node('section', 'gp-page'), pageBody = node('div', 'gp-page-body'); page.hidden = true; page.append(pageBody); panel.append(page);
         // A detail screen replaces the visible workspace and returns to its exact state.
         const previousPanel = all(document, '.gp-panel').filter(n => n !== panel && n.getClientRects().length && !n.closest('.gp-suspended')).at(-1);
         const previousSurface = previousPanel?.closest('.gp-overlay') || previousPanel;
@@ -71,23 +70,34 @@
             observer.observe(surface.parentElement, {childList:true});
         }
         const footer = opts.footer || q(panel, ':scope > footer,:scope > .mcp-actions'); footer?.classList.add('gp-foot');
-        let leave = null;
+        const frames = [];
         // Existing close listeners are retained. Subpages consume the click before them.
-        close.addEventListener('click', event => { if (!leave) return; event.preventDefault(); event.stopImmediatePropagation(); back(); }, true);
-        function back() { if (!leave) return; const done = leave; leave = null; done(); page.hidden = true; pageBody.replaceChildren(); panel.classList.remove('gp-page-open'); }
+        close.addEventListener('click', event => { if (!frames.length) return; event.preventDefault(); event.stopImmediatePropagation(); back(); }, true);
+        function back() {
+            const frame = frames.pop(); if (!frame) return;
+            for (const {n, anchor, hidden, expanded} of frame.slots) { anchor.replaceWith(n); n.hidden = hidden; if (expanded !== undefined) n.open = expanded; }
+            frame.page.remove(); body.hidden = frame.state.bodyHidden;
+            if (footer) footer.hidden = frame.state.footerHidden;
+            heading.textContent = frame.state.title;
+            const parent = frames.at(-1); if (parent) parent.page.hidden = false;
+            panel.classList.toggle('gp-page-open', frames.length > 0);
+            frame.onBack?.(); if (frame.previous?.isConnected) frame.previous.focus({preventScroll:true});
+        }
         function open(title, nodes, onBack) {
-            back();
-            const previous = document.activeElement, state={title:heading.textContent,bodyHidden:body.hidden,footerHidden:footer?.hidden}, slots = nodes.filter(Boolean).map(n => { const anchor = document.createComment('panel-return'); n.before(anchor); return { n, anchor, hidden:n.hidden }; });
+            const parent = frames.at(-1), page = node('section', 'gp-page'), pageBody = node('div', 'gp-page-body');
+            page.append(pageBody); panel.append(page);
+            const previous = document.activeElement, state={title:heading.textContent,bodyHidden:body.hidden,footerHidden:footer?.hidden}, slots = nodes.filter(Boolean).map(n => { const anchor = document.createComment('panel-return'); n.before(anchor); return { n, anchor, hidden:n.hidden, expanded:n.tagName === 'DETAILS' ? n.open : undefined }; });
+            if (parent) parent.page.hidden = true;
             for (const { n } of slots) { n.hidden = false; if (n.tagName === 'DETAILS') n.open = true; pageBody.append(n); }
             body.hidden = true; if (footer) footer.hidden = true; panel.classList.add('gp-page-open'); page.hidden = false; heading.textContent = title; pageBody.scrollTop = 0;
-            leave = () => { for (const {n, anchor, hidden} of slots) { anchor.replaceWith(n); n.hidden = hidden; } body.hidden=state.bodyHidden;if(footer)footer.hidden=state.footerHidden;heading.textContent=state.title;onBack?.(); if (previous?.isConnected) previous.focus({preventScroll:true}); };
+            frames.push({page,slots,state,previous,onBack});
             close.focus({preventScroll:true}); compact(pageBody);
         }
         const helpContent = node('section', 'gp-help-source'); helpContent.hidden = true; panel.append(helpContent);
         const help = button('使用说明', 'HelpCircle', () => open('使用说明', [...helpContent.children])); help.classList.add('gp-help-button'); head.append(help);
         function notes(nodes) { for (const n of nodes.filter(Boolean)) { if (n.tagName === 'DETAILS') { n.open = true; q(n, ':scope > summary')?.classList.add('gp-help-summary'); } helpContent.append(n); } }
         notes(opts.notes || []);
-        panel.addEventListener('keydown', event => { if (event.key === 'Escape' && leave) { event.preventDefault(); event.stopPropagation(); back(); } }, true);
+        panel.addEventListener('keydown', event => { if (event.key === 'Escape' && frames.length) { event.preventDefault(); event.stopPropagation(); back(); } }, true);
         compact(panel);
         const api = { panel, body, head, heading, footer, help, notes, open, back };
         panel.geminiShell = api; return api;
@@ -110,7 +120,7 @@
         const batch=q(main,'.memo-batch');if(batch)settingsPage.append(batch);
         const quick=node('form','gp-memo-quick'),input=node('input');input.placeholder='记一件事…';input.setAttribute('aria-label','记一件事');input.maxLength=400;const plus=button('添加备忘','Add');plus.type='submit';quick.append(input,plus);main.append(quick);
         quick.onsubmit=async e=>{e.preventDefault();const value=input.value.trim();if(!value)return;plus.disabled=true;try{if(await quickSave(value))input.value='';}finally{plus.disabled=false;}};
-        run.before(node('span','gp-foot-spacer'));glyph(done,'Check','返回列表');done.onclick=()=>nav.select(0);
+        glyph(done,'Check','返回列表');done.onclick=()=>nav.select(0);
         const syncFooter=()=>{s.footer.hidden=main.hidden===false;};nav.nav.addEventListener('click',syncFooter);s.footer.hidden=true;
         const extras=all(settingsPage,'p:not([aria-live]):not(.memo-feedback)');s.notes(extras.filter(n=>!n.closest('.memo-diagnostics,.memo-ignored,.memo-trash')));
         compact(panel);
@@ -209,7 +219,11 @@
         const sound=panels[1],surface=node('section','gp-eq-surface'),eq=node('div','gp-eq-bands');surface.append(node('h3','','均衡器'),eq);sound.prepend(surface);
         bands.forEach((input,i)=>{const label=input.closest('label'),band=node('div','gp-eq-band'),value=node('b'),track=node('div','gp-eq-track'),fill=node('i'),hz=[60,230,910,3600,14000][i];value.textContent=input.value;track.append(fill,input);band.append(value,track,node('span','',hz>=1000?(hz/1000)+'k':String(hz)));eq.append(band);label.remove();input.setAttribute('aria-label',hz+' Hz 均衡增益');const paint=()=>{value.textContent=input.value;fill.style.height=((Number(input.value)+12)/24*100)+'%';};input.addEventListener('input',paint);paint();});
         const reset=node('button','','归零');reset.type='button';reset.onclick=()=>bands.forEach(input=>{input.value=0;input.dispatchEvent(new Event('input'));});const tools=node('div','gp-row');tools.append(reset,saveSound);surface.append(tools);
-        const first=q(off,'label:has(input[type=checkbox])');if(first){first.append(clear);first.insertBefore(clear,q(first,'input'));first.classList.add('gp-cache-row');}
+        const first=q(off,'label:has(input[type=checkbox])');if(first){
+            const row=node('div','gp-cache-row'),input=q(first,'input'),label=node('label');
+            input.id='gp-offline-cache-enabled';label.htmlFor=input.id;
+            label.append(...[...first.childNodes].filter(n=>n!==input));first.replaceWith(row);row.append(label,clear,input);
+        }
         compact(panel);
         // Save buttons paired with the preceding field; controls remain in their original form.
         for(const pane of panels)for(const b of all(pane,':scope > button.gp-icon-button')){const prior=b.previousElementSibling;if(prior?.tagName==='LABEL'&&q(prior,'input:not([type=checkbox])')){prior.classList.add('gp-input-action');prior.append(b);}}
@@ -219,7 +233,11 @@
         const s=shell(panel,body,'MCP 服务',{notes:[tutorial],kind:'mcp'});
         const global=q(body,':scope > label'),recent=node('div','gp-mcp-recent'),recentCopy=node('div');
         if(global){const label=q(global,'span');if(label){q(global,'input').setAttribute('aria-label',label.textContent);label.textContent='启用 MCP 服务';}}
-        const roles=()=>s.open('角色与调用设置',[roleArea,permissionArea,plannerArea,configRow]);
+        const roles=()=>s.open('角色与调用设置',[roleArea]);
+        const roleRoutes=node('nav','gp-mcp-routes');roleArea.append(roleRoutes);
+        for(const [label,content]of [['判断接口',[plannerArea]],['权限总览',[permissionArea]],['配置管理',[configRow]]]){
+            const b=node('button','gp-row');b.type='button';b.append(node('span','',label),icon('ChevronRight'));b.onclick=()=>s.open(label,content);roleRoutes.append(b);
+        }
         const logs=()=>{logsArea.open=true;s.open('最近调用',[logsArea]);};
         recentCopy.append(node('strong','','最近调用'),node('span','gp-muted'));
         recent.append(recentCopy,button('查看调用','Layers',logs));body.append(recent);
@@ -228,7 +246,7 @@
         plannerArea.open=true;
         serviceDetailArea.hidden=toolsArea.hidden=true;
         panel.monoNavigate=view=>{
-            if(view==='service')s.open('服务详情',[serviceDetailArea,toolsArea]);
+            if(view==='service')s.open('服务详情',[serviceDetailArea]);
             else if(view==='tools')s.open('工具授权',[toolsArea]);
             else if(view==='roles')roles();
             else s.back();
