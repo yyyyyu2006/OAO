@@ -59,12 +59,16 @@ const server = http.createServer((req, res) => {
             active: document.body.classList.contains('uvu-home-drag-active'),
             marker: !!document.querySelector('.uvu-home-drop-marker.is-visible'),
             rippleCount: document.querySelectorAll('.uvu-home-ripple-item').length,
-            markerPointerEvents: document.querySelector('.uvu-home-drop-marker') && getComputedStyle(document.querySelector('.uvu-home-drop-marker')).pointerEvents
+            markerPointerEvents: document.querySelector('.uvu-home-drop-marker') && getComputedStyle(document.querySelector('.uvu-home-drop-marker')).pointerEvents,
+            markerBorderWidth: document.querySelector('.uvu-home-drop-marker') && getComputedStyle(document.querySelector('.uvu-home-drop-marker')).borderTopWidth,
+            markerBackground: document.querySelector('.uvu-home-drop-marker') && getComputedStyle(document.querySelector('.uvu-home-drop-marker')).backgroundColor
         }));
         assert.equal(motionPreview.active, true, 'drag state is active while the pointer is down');
         assert.equal(motionPreview.marker, true, 'valid destinations show a placement hint');
         assert.ok(motionPreview.rippleCount > 0, 'nearby items respond to the drop target');
         assert.equal(motionPreview.markerPointerEvents, 'none', 'the visual hint never intercepts touch input');
+        assert.equal(motionPreview.markerBorderWidth, '0px', 'the drop hint has no nested rounded frame');
+        assert.equal(motionPreview.markerBackground, 'rgba(0, 0, 0, 0)', 'the drop hint has no filled card behind it');
         await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
         await page.waitForFunction(slot => db.homeLayoutSlots?.['app-uvu-music'] === slot, original['app-chat']);
         await page.waitForFunction(() => !document.body.classList.contains('uvu-home-drag-active'));

@@ -17,9 +17,9 @@ body.uvu-home-drag-active .home-grid-layout.edit-mode > [data-id] {
     position: fixed;
     z-index: 9998;
     box-sizing: border-box;
-    border: 1px solid rgba(94, 144, 165, 0.34);
-    border-radius: 16px;
-    background: rgba(206, 228, 241, 0.08);
+    border: 0;
+    border-radius: 0;
+    background: transparent;
     opacity: 0;
     transform: scale(0.96);
     transform-origin: center;
