@@ -1630,13 +1630,13 @@ function renderAutoMemoryStatus() {
     const archiveName = chat.activeArchiveId ? (archive?.name || archive?.title || '当前存档') : '默认存档';
     for (const id of ['auto-memory-account-name', 'auto-memory-vector-account-name']) { const target = document.getElementById(id); if (target) target.textContent = accountName; }
     for (const id of ['auto-memory-archive-name', 'auto-memory-vector-archive-name']) { const target = document.getElementById(id); if (target) target.textContent = archiveName; }
-    const apiLabels = { follow: '沿用 API 路由', primary: '主 API', secondary: '副 API', memory: '独立总结 API' };
+    const apiLabels = { follow: '沿用路由', primary: '主 API', secondary: '副 API', memory: '独立 API' };
     const apiValue = document.getElementById('auto-memory-api-value');
     if (apiValue) apiValue.textContent = apiLabels[settings.apiSource] || apiLabels.follow;
     const thresholdValue = document.getElementById('auto-memory-threshold-value');
-    if (thresholdValue) thresholdValue.textContent = `${settings.threshold} 楼触发`;
+    if (thresholdValue) thresholdValue.textContent = `${settings.threshold} 楼`;
     const mergeValue = document.getElementById('auto-memory-merge-value');
-    if (mergeValue) mergeValue.textContent = settings.mergeEnabled ? `${settings.mergeThreshold} 篇合并` : '已关闭';
+    if (mergeValue) mergeValue.textContent = settings.mergeEnabled ? `${settings.mergeThreshold} 篇` : '已关闭';
     const requirementsValue = document.getElementById('auto-memory-requirements-value');
     if (requirementsValue) requirementsValue.textContent = settings.requirements ? '已填写' : '未设置';
     const busy = autoMemoryJobs.has(autoMemoryKey(chat, currentChatType));
@@ -1644,6 +1644,9 @@ function renderAutoMemoryStatus() {
     if (run) run.disabled = busy;
     const rangeRun = document.getElementById('auto-memory-range-run');
     if (rangeRun) rangeRun.disabled = busy;
+    const stateValue = document.getElementById('auto-memory-state-value');
+    if (stateValue) stateValue.textContent = busy ? '整理中' : '空闲';
+    for (const box of document.querySelectorAll('#auto-memory-modal .uvu-am-avatar')) { if (chat.avatar) { const img = document.createElement('img'); img.src = chat.avatar; img.alt = ''; box.replaceChildren(img); } }
     const stop = document.getElementById('auto-memory-stop');
     if (stop) stop.disabled = !busy;
 }
@@ -1747,11 +1750,11 @@ function setupAutoMemory() {
     const badgeFields = [
         ['enabled', 'auto-memory-enabled-state', input => input.checked ? '已开启' : '已关闭'],
         ['vectorSearchEnabled', 'auto-memory-vector-state', input => input.checked ? '已开启' : '已关闭'],
-        ['threshold', 'auto-memory-threshold-value', input => `${input.value || 0} 楼触发`],
-        ['mergeEnabled', 'auto-memory-merge-value', input => input.checked ? `${form.elements.namedItem('mergeThreshold').value || 6} 篇合并` : '已关闭'],
-        ['mergeThreshold', 'auto-memory-merge-value', input => form.elements.namedItem('mergeEnabled').checked ? `${input.value || 6} 篇合并` : '已关闭'],
+        ['threshold', 'auto-memory-threshold-value', input => `${input.value || 0} 楼`],
+        ['mergeEnabled', 'auto-memory-merge-value', input => input.checked ? `${form.elements.namedItem('mergeThreshold').value || 6} 篇` : '已关闭'],
+        ['mergeThreshold', 'auto-memory-merge-value', input => form.elements.namedItem('mergeEnabled').checked ? `${input.value || 6} 篇` : '已关闭'],
         ['requirements', 'auto-memory-requirements-value', input => input.value.trim() ? '已填写' : '未设置'],
-        ['apiSource', 'auto-memory-api-value', input => ({ follow: '沿用 API 路由', primary: '主 API', secondary: '副 API', memory: '独立总结 API' }[input.value] || '沿用 API 路由')]
+        ['apiSource', 'auto-memory-api-value', input => ({ follow: '沿用路由', primary: '主 API', secondary: '副 API', memory: '独立 API' }[input.value] || '沿用路由')]
     ];
     for (const [name, id, textFor] of badgeFields) {
         const input = form.elements.namedItem(name);

@@ -422,12 +422,15 @@
                 catch (error) { if (alive) status.textContent = error.message; }
                 finally { if (alive) check.disabled = false; }
             }, 'refresh-cw');
-            choice.append(select, refresh,button('推荐与邀请设置',()=>characterOptions(chat),'list-filter'));
+            const optsBtn = button('推荐与邀请设置',()=>characterOptions(chat),'list-filter');
+            body.parentElement?.querySelector('.um-sheet-head')?.append(optsBtn);
+            choice.append(select, refresh);
             const actions = el('div', undefined, 'um-character-actions'), play = button('播放全部', () => { const list = root.UvUMusicCharacter.profile(chat).tracks; if (list.length) return M.player.play(list[0], list, { label: name }); }, 'play');
             play.append(el('span', '播放全部')); actions.append(play);
-            const label = el('label', undefined, 'um-check um-character-autonomy'), check = el('input'); check.type = 'checkbox'; check.checked = root.UvUMusicCharacter.profile(chat).autonomous; check.setAttribute('aria-label', '允许角色主动邀请一起听'); check.setAttribute('role','switch'); label.append(check, document.createTextNode('允许主动邀请一起听'));
+            const label = el('label', undefined, 'um-check um-character-autonomy'), check = el('input'); check.type = 'checkbox'; check.className = 'pa-sw'; check.checked = root.UvUMusicCharacter.profile(chat).autonomous; check.setAttribute('aria-label', '允许角色主动邀请一起听'); check.setAttribute('role','switch'); label.append(document.createTextNode('主动邀请'), check);
             check.onchange = async () => { const wanted = check.checked; check.disabled = true; try { await root.UvUMusicCharacter.setAutonomous(chat, wanted); } catch (error) { if (alive) status.textContent = error.message; } finally { if (alive) { check.checked = root.UvUMusicCharacter.profile(chat).autonomous; check.disabled = false; } } };
-            body.append(choice, actions, label, status, songs); draw();
+            const foot = el('footer', undefined, 'um-sheet-foot'); foot.append(actions);
+            body.append(choice, label, status, songs); body.after(foot); draw();
         }, () => { alive = false; controller.abort(); });
     }
     function renderLibrary(lib) {

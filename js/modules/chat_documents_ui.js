@@ -136,7 +136,7 @@ function openSharedDocumentDialog(message, chat) {
         if (resetContent) { name.value = file?.name || ''; text.value = file?.text || ''; previewPage = findOffset = 0; paintPage(); }
         editor.hidden = downloads.hidden = actions.hidden = !file;
         choose.textContent = file ? '更换' : '选择文件';
-        upload.setAttribute('aria-label', file ? '更换文件' : '选择文件');
+        upload.setAttribute('aria-label', file ? '更换文件' : '上传文件');
         const extension = (file?.name.split('.').pop() || 'TEXT').toUpperCase();
         const size = file?.bytes;
         fileMeta.textContent = file ? extension + (Number.isFinite(size) ? ' · ' + (size < 1024 ? size + ' B' : size < 1048576 ? Math.ceil(size / 1024) + ' KB' : (size / 1048576).toFixed(1) + ' MB') : '') : '';

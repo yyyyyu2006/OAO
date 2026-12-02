@@ -34,7 +34,8 @@
             title.setAttribute('role', 'heading');
             title.setAttribute('aria-level', '2');
         }
-        (q(body,':scope > .draft-form-scroll') || body).prepend(title);
+        const auditInlineTitle = panel.matches('.memory-library > .feature-dialog-card,#environment-settings .derived-settings,.uvu-calendar,.relationship-dialog,.shared-link-dialog,#sticker-description-settings .sticker-description-card,.cc-export-dialog');
+        if (!auditInlineTitle && !panel.classList.contains('chat-archive-panel')) (q(body,':scope > .draft-form-scroll') || body).prepend(title);
         for (const button of panel.querySelectorAll('footer button[type=submit],.draft-fixed-actions button[type=submit]')) button.classList.add('panel-primary');
         head.prepend(make('span', 'lenso-nav-space'));
         const sync = () => panel.classList.toggle('lenso-has-back', [...head.querySelectorAll('.sheet-back')].some(el => !el.hidden));
@@ -205,7 +206,22 @@
         const nodes = [...root.children].filter(el => el !== head); root.append(body,footer); body.append(...nodes);
         const action = archive ? q(head,'#create-chat-archive') : q(body,css?'[data-confirm]':'.message-forward-send');
         if (action) { action.classList.add('panel-primary'); footer.append(action); }
-        if (archive) { title.textContent = '聊天存档'; const help = q(body,'.archive-help'); if (help) {const details = make('details','draft-notice');details.append(make('summary','','存档说明'),help);body.append(details);} }
+        if (archive) {
+            title.textContent = '聊天存档'; title.classList.add('archive-title');
+            const help = q(body, '.archive-help');
+            const spacer = make('span', 'pa-head-spacer');
+            const helpBtn = make('button', 'pa-ib'); helpBtn.type = 'button'; helpBtn.setAttribute('aria-label', '使用说明'); helpBtn.append(icon('circle-help'));
+            const helpOverlay = make('section', 'pa-help-overlay'), helpHead = make('header', 'pa-help-head'), helpBack = make('button', 'pa-ib'), helpBody = make('div', 'pa-help-body');
+            helpBack.type = 'button'; helpBack.setAttribute('aria-label', '返回'); helpBack.append(icon('chevron-left'));
+            helpBack.onclick = () => helpOverlay.classList.remove('open');
+            helpHead.append(helpBack, make('h3', '', '使用说明'));
+            if (help) helpBody.append(help);
+            helpOverlay.append(helpHead, helpBody);
+            helpBtn.onclick = () => helpOverlay.classList.add('open');
+            head.append(spacer, helpBtn);
+            head.after(title);
+            root.append(helpOverlay);
+        }
         if (forward) root.classList.add('lenso-compact');
         shell(root);
     }

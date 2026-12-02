@@ -143,7 +143,7 @@
     function documents(c) {
         const {panel,body,context,upload,uploadText,choose,editor,fileHeader,name,fileMeta,previewHeading,edit,text,pages,encoding,downloads,tutorial,help,actions,send,removeFile} = c;
         help.remove();const s=shell(panel,body,'文件分享',{notes:[tutorial],footer:actions,kind:'files'});context.hidden=true;
-        const uploadMark=node('span','gp-upload-mark');uploadMark.append(icon('Upload'));const title=node('strong','','上传或点选本地文件');uploadText.replaceChildren(title,choose);upload.prepend(uploadMark);upload.classList.add('gp-upload');
+        const uploadMark=node('span','gp-upload-mark');uploadMark.append(icon('Upload'));const title=node('strong','','上传或点选本地文件');uploadText.replaceChildren(title,choose);upload.prepend(uploadMark);upload.classList.add('gp-upload');upload.setAttribute('aria-label','上传文件');
         const queue=node('section','gp-file-queue'),heading=node('h3','','已选文件'),row=node('div','gp-file-row'),identity=node('div','gp-file-copy'),label=node('strong'),meta=node('span');
         identity.append(label,meta);row.append(icon('Document'),identity);const fileActions=node('div','gp-file-actions');
         const read=button('查看正文','Eye',()=>{s.open('正文预览',[editor,downloads]);c.paintPage();}),editCopy=button('编辑副本','Edit',()=>{s.open('编辑副本',[editor,downloads]);edit.click();});

@@ -493,7 +493,8 @@ function openMemoryLibrary() {
     };
     migration.append(button('刷新各存档预览', loadMigration), migrationText);
     migration.addEventListener('toggle', () => { if (migration.open) loadMigration(); });
-    const pagination = element('div', undefined, 'memory-library-toolbar'); list.after(pagination);
+    const pagination = element('div', undefined, 'memory-library-toolbar memory-library-pager'); list.after(pagination);
+    const pagerButton = (label, dir, action) => { const b = button('', action); b.setAttribute('aria-label', label); b.title = label; b.innerHTML = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${dir === 'prev' ? 'm15 18-6-6 6-6' : 'm9 18 6-6-6-6'}"/></svg>`; return b; };
     overlay.querySelector('.feature-dialog-card').append(tuning, diagnostics, migration);
     let maintenanceCaches, refreshMaintenanceCaches;
     if (typeof VectorIndexStore !== 'undefined' && typeof VectorMemoryTools !== 'undefined') {
@@ -606,7 +607,7 @@ function openMemoryLibrary() {
         const options={category:filter.value,query:search.value,from:from.value,to:to.value,status:stateFilter.value,page,pageSize:20};
         if(memoSource){
             const result=queryMemoryLibraryMemos(chat,options);page=result.page;
-            pagination.replaceChildren(button('上一页',()=>{page--;refresh();}),element('span',`第 ${page+1}/${result.pages} 页 · 匹配 ${result.total} 条`),button('下一页',()=>{page++;refresh();}));
+            pagination.replaceChildren(pagerButton('上一页','prev',()=>{page--;refresh();}),element('span',`${page+1} / ${result.pages}`),pagerButton('下一页','next',()=>{page++;refresh();}));
             pagination.firstChild.disabled=page===0;pagination.lastChild.disabled=page+1>=result.pages;
             for(const note of result.items){
                 const card=element('section',undefined,'memory-library-card'),heading=element('div',undefined,'memory-library-pick');
@@ -628,7 +629,7 @@ function openMemoryLibrary() {
             source: sourceFilter.value, status: stateFilter.value, states, page, pageSize: 20 });
         page = result.page;
         const visible = result.items;
-        pagination.replaceChildren(button('上一页', () => { page--; refresh(); }), element('span', `第 ${page + 1}/${result.pages} 页 · 匹配 ${result.total} 篇`), button('下一页', () => { page++; refresh(); }));
+        pagination.replaceChildren(pagerButton('上一页', 'prev', () => { page--; refresh(); }), element('span', `${page + 1} / ${result.pages}`), pagerButton('下一页', 'next', () => { page++; refresh(); }));
         pagination.firstChild.disabled = page === 0; pagination.lastChild.disabled = page + 1 >= result.pages;
         const diag = getVectorMemoryDiagnostics(chat);
         diagnosticLinks.replaceChildren();

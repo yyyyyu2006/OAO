@@ -3224,11 +3224,11 @@ node setup-server-plugin.js</code></pre>
         <header class="uvu-am-header">
             <div class="uvu-am-topbar">
                 <button type="button" id="auto-memory-close" class="uvu-am-icon" aria-label="返回"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button>
+                <h1 id="auto-memory-heading">自动总结</h1>
                 <details class="uvu-am-help"><summary aria-label="自动总结与向量记忆使用说明"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.6 2.6 0 1 1 4.5 1.8c-1.1 1-2 1.2-2 2.7m0 3h.01"/></svg></summary>
-                    <div class="uvu-am-help-card"><strong>记忆设置说明</strong><p>自动总结只整理保存，不改变聊天原文和历史条数；总结不会自动收藏。通过审核且来源有效的总结可手动收藏，向量检索单独控制读取。</p><p>“总结一批”会保留最近楼层；指定楼层整理可包含最近楼层。页面关闭后自动整理不会运行。</p><p id="auto-memory-migration-notice" role="status" hidden></p></div>
+                    <div class="uvu-am-help-card"><strong>使用说明</strong><p>自动总结只整理保存，不改变聊天原文和历史条数；总结不会自动收藏。</p><p>“总结一批”会保留最近楼层；指定楼层整理可包含最近楼层。页面关闭后自动整理不会运行。</p><p>独立总结 API 仅影响总结请求，与聊天主 API 分开。</p><p id="auto-memory-migration-notice" role="status" hidden></p></div>
                 </details>
             </div>
-            <h1 id="auto-memory-heading">自动总结</h1>
             <div class="uvu-am-tabs" role="tablist" aria-label="记忆设置分类">
                 <button type="button" id="auto-memory-summary-tab" role="tab" aria-selected="true" aria-controls="auto-memory-summary-view">自动总结</button>
                 <button type="button" id="auto-memory-vector-tab" role="tab" aria-selected="false" aria-controls="auto-memory-vector-view" tabindex="-1">向量记忆</button>
@@ -3243,16 +3243,16 @@ node setup-server-plugin.js</code></pre>
                         <div class="uvu-am-coverage-heading"><h2 id="auto-memory-coverage-heading">覆盖进度</h2><div class="uvu-am-coverage-actions"><button type="button" id="auto-memory-refresh" class="uvu-am-icon" aria-label="刷新覆盖统计"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5m11 0a8 8 0 0 0-14-4L4 7m0 5a8 8 0 0 0 14 4l2-2"/></svg></button><button type="button" id="auto-memory-range-toggle" class="uvu-am-icon" aria-label="指定楼层范围总结" aria-expanded="false" aria-controls="auto-memory-range-details"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9"/></svg></button></div></div>
                         <dl class="uvu-am-stats"><div><dt>有效楼层</dt><dd id="auto-memory-stat-total">0</dd></div><div><dt>已总结</dt><dd id="auto-memory-stat-covered">0</dd></div><div><dt>未总结</dt><dd id="auto-memory-stat-uncovered">0</dd></div></dl>
                     </section>
-                    <details class="uvu-am-state-details"><summary>整理状态与来源</summary><p id="auto-memory-status" role="status" aria-live="polite"></p></details>
+                    <details class="uvu-am-state-details"><summary><span>整理状态</span><span id="auto-memory-state-value">空闲</span></summary><p id="auto-memory-status" role="status" aria-live="polite"></p></details>
                     <div class="uvu-am-switch-row"><label for="auto-memory-enabled">自动总结</label><span id="auto-memory-enabled-state" class="uvu-am-state-label">已关闭</span><input id="auto-memory-enabled" name="enabled" type="checkbox" role="switch" aria-label="自动总结" class="uvu-am-switch"></div>
                     <div class="uvu-am-numbers">
-                        <label class="uvu-am-number-card">每批最多楼层<input name="batchSize" type="number" min="1" max="500" required inputmode="numeric"></label>
-                        <label class="uvu-am-number-card">保留最近楼层<input name="keepRecent" type="number" min="0" max="10000" required inputmode="numeric"></label>
+                        <label class="uvu-am-number-card">每批楼层<input name="batchSize" type="number" min="1" max="500" required inputmode="numeric"></label>
+                        <label class="uvu-am-number-card">保留楼层<input name="keepRecent" type="number" min="0" max="10000" required inputmode="numeric"></label>
                     </div>
                     <div class="uvu-am-settings">
-                        <details class="uvu-am-detail"><summary><span>总结 API</span><span id="auto-memory-api-value" class="uvu-am-detail-value">沿用 API 路由</span></summary><div class="uvu-am-detail-body">
+                        <details class="uvu-am-detail"><summary><span>总结 API</span><span id="auto-memory-api-value" class="uvu-am-detail-value">沿用路由</span></summary><div class="uvu-am-detail-body">
                             <label>总结使用的 API<select name="apiSource"><option value="follow">沿用 API 应用的“日记 / 记忆总结”路由</option><option value="primary">主 API</option><option value="secondary">API 应用中的副 API</option><option value="memory">独立总结 API</option></select></label>
-                            <details id="memory-api-panel"><summary>独立总结 API 配置</summary><p class="auto-memory-help">仅影响总结请求，与聊天主 API 分开。</p>
+                            <details id="memory-api-panel"><summary>独立总结 API 配置</summary>
                                 <label>接口类型<select id="memory-api-provider"><option value="newapi">OpenAI 兼容</option><option value="gemini">Gemini</option></select></label>
                                 <label>接口地址<input id="memory-api-url" type="text" autocomplete="off" placeholder="https://example.com/v1"></label>
                                 <label>API 密钥<input id="memory-api-key" type="password" autocomplete="new-password" placeholder="仅保存在本机应用数据"></label>
@@ -3260,20 +3260,20 @@ node setup-server-plugin.js</code></pre>
                                 <button type="button" class="btn btn-secondary" id="memory-api-fetch-models">拉取模型列表</button>
                             </details>
                         </div></details>
-                        <details class="uvu-am-detail"><summary><span>楼层总结</span><span id="auto-memory-threshold-value" class="uvu-am-detail-value">30 楼触发</span></summary><div class="uvu-am-detail-body">
+                        <details class="uvu-am-detail"><summary><span>楼层总结</span><span id="auto-memory-threshold-value" class="uvu-am-detail-value">30 楼</span></summary><div class="uvu-am-detail-body">
                             <label>旧楼层触发阈值<input name="threshold" type="number" min="1" max="10000" required></label>
                             <label class="auto-memory-check"><input name="summarySmartBatchEnabled" type="checkbox">按完整问答与输入预算分批</label>
                             <label>每批输入 Token 估算上限<input name="summaryInputMaxTokens" type="number" min="500" max="64000" required></label>
                             <label class="auto-memory-check"><input name="useTargetLength" type="checkbox">为总结追加目标字数</label>
                             <label>总结目标字数<input name="targetLength" type="number" min="50" max="20000" required></label>
                         </div></details>
-                        <details class="uvu-am-detail"><summary><span>合并与压缩</span><span id="auto-memory-merge-value" class="uvu-am-detail-value">6 篇合并</span></summary><div class="uvu-am-detail-body">
+                        <details class="uvu-am-detail"><summary><span>合并压缩</span><span id="auto-memory-merge-value" class="uvu-am-detail-value">6 篇</span></summary><div class="uvu-am-detail-body">
                             <label class="auto-memory-check"><input name="mergeEnabled" type="checkbox">自动合并同一层级的总结</label>
                             <label>同层总结达到几篇<input name="mergeThreshold" type="number" min="2" max="100" required></label>
                             <label>每次最多合并几篇<input name="mergeBatchSize" type="number" min="2" max="100" required></label>
                             <label>大总结目标字数<input name="mergeTargetLength" type="number" min="50" max="30000" required></label>
                         </div></details>
-                        <details class="uvu-am-detail"><summary><span>补充要求与提示词</span><span id="auto-memory-requirements-value" class="uvu-am-detail-value">未设置</span></summary><div class="uvu-am-detail-body">
+                        <details class="uvu-am-detail"><summary><span>补充要求</span><span id="auto-memory-requirements-value" class="uvu-am-detail-value">未设置</span></summary><div class="uvu-am-detail-body">
                             <label>补充总结要求<textarea name="requirements" rows="3" placeholder="例如：保留承诺、关系变化与未完成事项。"></textarea></label>
                             <details><summary>自定义提示词（留空沿用默认）</summary>
                                 <label>楼层总结提示词<textarea name="summaryPrompt" rows="6" placeholder="留空沿用现有日记风格、角色设定和世界书。"></textarea></label>
@@ -3411,6 +3411,7 @@ node setup-server-plugin.js</code></pre>
 <script src="js/modules/wallet_storage.js?v=20261126-wallet-v1"></script>
 <script src="js/modules/wallet.js?v=20261126-wallet-v4"></script>
 <link rel="stylesheet" href="css/modules/gemini_panels.css?v=20261201-panel-fixes-v3">
+<link rel="stylesheet" href="css/modules/panel_audit_v1.css?v=20261202-audit-v1">
 <script src="js/modules/gemini_icons.js?v=20261201-approved-v1"></script>
 <script src="js/modules/gemini_panels.js?v=20261201-panel-fixes-v3"></script>
 <script src="js/main.js?v=20261129-api-compat"></script>     <!-- 主入口：初始化(init)、全局事件监听 -->

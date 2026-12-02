@@ -387,6 +387,7 @@ function renderArchiveManager() {
             const card = document.createElement('article');
             card.className = 'chat-archive-card' + (active ? ' active' : '');
             card.dataset.archiveId = String(archive.id);
+            card.tabIndex = 0;
             const main = document.createElement('div'); main.className = 'archive-card-main';
             const nameRow = document.createElement('div'); nameRow.className = 'archive-name-row';
             const name = document.createElement('strong'); name.textContent = String(archive.name || '未命名存档');
@@ -457,7 +458,8 @@ function setupChatArchiveSystem() {
     document.getElementById('chat-archive-list')?.addEventListener('click', event => {
         const button = event.target.closest('button[data-action]');
         const card = event.target.closest('.chat-archive-card');
-        if (!button || !card) return;
+        if (!card) return;
+        if (!button) { const reveal = !card.classList.contains('reveal'); document.querySelectorAll('#chat-archive-list .chat-archive-card').forEach(el => el.classList.toggle('reveal', el === card && reveal)); return; }
         const archiveId = card.dataset.archiveId;
         if (button.dataset.action === 'switch') switchChatArchive(archiveId);
         if (button.dataset.action === 'rename') renameChatArchive(archiveId);

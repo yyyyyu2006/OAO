@@ -460,12 +460,38 @@
         }
         if (root.classList.contains('sticker-description-card')) {
             const labels = [...root.querySelectorAll('.sticker-description-toggle')];
-            ['读取表情','相关表情','选表情','读懂表情'].forEach((text,index)=>{ if(labels[index]) label(labels[index],text); });
-            const help = [...root.querySelectorAll('.feature-help')]; if(help.length&&!root.dataset.stickerHelp){root.dataset.stickerHelp='true';helpOnly(root,help);}
+            ['读取说明','相关表情','语义推荐','理解来图'].forEach((text,index)=>{ if(labels[index]) label(labels[index],text); });
+            const status = q(root, '[data-status]');
+            if (status && !status.dataset.paCompact) {
+                status.dataset.paCompact = 'true';
+                const formatStatus = () => {
+                    const m = status.textContent.match(/(\d+)\s*条\s*\/\s*(\d+)\s*字/);
+                    if (m) status.textContent = `${m[1]} 条 · ${m[2]} 字`;
+                };
+                new MutationObserver(formatStatus).observe(status, { childList: true, characterData: true, subtree: true });
+                formatStatus();
+            }
+            if (!root.dataset.stickerHelp) {
+                root.dataset.stickerHelp = 'true';
+                const note = make('p', 'feature-help', '开启读取后，只有已识图的表情说明会提供给角色，并受条数和字数上限限制。');
+                helpOnly(root, [note]);
+            }
         }
         if (root.matches('.uvu-calendar')) {
-            const range = [...root.querySelectorAll('button')].find(button=>/选择范围/.test(button.textContent));
-            if(range) label(range,'范围');
+            const head = q(root, '.mono-page-nav'), prefs = q(root, 'button[aria-label="日历设置"]');
+            if (head && prefs && !prefs.dataset.paHeader) {
+                prefs.dataset.paHeader = 'true';
+                prefs.classList.add('pa-ib');
+                prefs.setAttribute('aria-label', '日历设置');
+                navIcon(prefs, 'settings');
+                head.append(prefs);
+            }
+            const addBtn = q(root, '.draft-calendar-primary.is-inline .calendar-primary');
+            if (addBtn && !addBtn.dataset.paIcon) {
+                addBtn.dataset.paIcon = 'true';
+                addBtn.setAttribute('aria-label', '添加日程');
+                addBtn.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
+            }
         }
         if (root.classList.contains('relationship-dialog')) {
             helpOnly(root, [...root.querySelectorAll('.relationship-help')].filter(p => !p.closest('.panel-help-source')));
@@ -489,11 +515,52 @@
                 const second = recovery.closest('.draft-relationship-rule') || recovery;
                 if (first !== second && first.nextElementSibling !== second) second.before(first);
             }
+            const statusEl = q(body, '.relationship-status'), idDetail = q(body, '.draft-identity small');
+            if (statusEl && idDetail) {
+                const shortStatus = /互为好友|正常/.test(statusEl.textContent) ? '正常好友' : statusEl.textContent.split(/[；。]/)[0].trim();
+                idDetail.textContent = shortStatus || '正常好友';
+            }
+            for (const btn of root.querySelectorAll('.draft-relationship-actions button')) {
+                if (/删除好友/.test(btn.textContent)) btn.classList.add('pa-danger');
+            }
+            const peerSection = [...root.querySelectorAll('.relationship-quick-actions')][1];
+            const peerBtn = peerSection && [...peerSection.querySelectorAll('button')].find(b => /对方删除我|对方通过朋友验证/.test(b.textContent));
+            if (peerSection && peerBtn && !peerSection.dataset.paSwitch) {
+                peerSection.dataset.paSwitch = 'true';
+                const row = make('label', 'pa-rel-row'), sw = make('input', 'pa-sw');
+                sw.type = 'checkbox'; sw.setAttribute('aria-label', '对方删除我');
+                sw.checked = /通过朋友验证/.test(peerBtn.textContent);
+                sw.onchange = () => peerBtn.click();
+                row.append(make('span', '', '被对方删除'), sw);
+                peerBtn.hidden = true;
+                peerSection.append(row);
+            }
             for (const section of [autonomy, recovery].filter(Boolean)) {
                 if (section.closest('details')) continue;
                 const title = q(section, ':scope > strong');
-                disclose([section], title?.textContent || '关系规则', 'draft-relationship-rule');
+                const isAutonomy = section === autonomy;
+                const d = disclose([section], isAutonomy ? '自主判断' : '恢复规则', 'draft-relationship-rule');
                 if (title) title.hidden = true;
+                const sum = q(d, ':scope > summary');
+                if (isAutonomy) {
+                    const toggle = q(section, '#relationship-autonomy-enabled');
+                    if (toggle && sum) {
+                        asSwitch(toggle);
+                        toggle.classList.add('pa-sw');
+                        const wrap = toggle.closest('label');
+                        sum.replaceChildren(make('span', '', '自主判断'), toggle);
+                        toggle.addEventListener('click', e => e.stopPropagation());
+                        if (wrap) wrap.hidden = true;
+                    }
+                } else {
+                    const mode = q(section, '#relationship-recovery-mode');
+                    if (mode && sum) {
+                        const val = make('span', 'pa-val');
+                        const syncVal = () => { val.textContent = mode.value === 'timer' ? '定时' : mode.value === 'condition' ? '条件' : '默认'; };
+                        mode.addEventListener('change', syncVal); syncVal();
+                        sum.replaceChildren(make('span', '', '恢复规则'), val);
+                    }
+                }
             }
         }
         if (root.id === 'uvu-notification-preferences' && !root.dataset.panelPreferences) {
@@ -953,6 +1020,23 @@
         q(root, '[data-action=send]')?.classList.add('panel-primary');
     }
     function exportLayout(root) {
+        const choose = q(root, '.cc-cover-button'); if (choose) label(choose, '换头像');
+        const help = q(root, '.cc-help');
+        if (help && !root.dataset.ccHelpWired) {
+            root.dataset.ccHelpWired = 'true';
+            const note = make('p', 'feature-help', '导出 PNG 为 3:4 透明圆角，保持原有卡面样式和元数据；本面板只调整导出前的设置。');
+            helpOnly(root, [note, ...help.querySelectorAll('p')]);
+            help.hidden = true;
+        }
+        const coverSum = q(root, '.cc-cover-fields > summary');
+        if (coverSum && !coverSum.dataset.paVal) {
+            coverSum.dataset.paVal = 'true';
+            const val = make('span', 'pa-val', '未填');
+            const inputs = [...root.querySelectorAll('.cc-cover-fields input')];
+            const sync = () => { val.textContent = inputs.some(i => i.value.trim()) ? '已填' : '未填'; };
+            inputs.forEach(i => i.addEventListener('input', sync)); sync();
+            coverSum.replaceChildren(make('span', '', '卡面资料'), val);
+        }
         // Only settings move. The canvas and PNG renderer retain all original inputs.
         const body = q(root, '.cc-body'), person = q(root, '.cc-person');
         if (!body || !person) return;
@@ -1244,9 +1328,10 @@
         if (root.matches('.memory-library > .feature-dialog-card')) {
             const body = q(root, '.mono-memory-body');
             if(q(body,'.memory-library-list')){
-                const selection=make('button','mono-nav-help','选择');selection.type='button';selection.setAttribute('aria-label','选择记忆');selection.setAttribute('aria-pressed','false');
-                selection.onclick=()=>{const active=root.classList.toggle('draft-memory-selecting');selection.textContent=active?'完成':'选择';selection.setAttribute('aria-pressed',String(active));};
-                q(root,'.mono-page-nav .mono-nav-spacer')?.replaceWith(selection);
+                helpOnly(root, [make('p', 'feature-help', '收藏的记忆才会进入对话；手动、总结、酒馆和备忘录来源分别筛选。')]);
+                const helpBtn = make('button', 'mono-nav-help pa-ib'); helpBtn.type = 'button'; helpBtn.setAttribute('aria-label', '使用说明'); navIcon(helpBtn, 'circle-help');
+                helpBtn.onclick = () => root.monoHelp?.();
+                q(root, '.mono-page-nav .mono-nav-spacer')?.replaceWith(helpBtn);
             }
             const filter = [...root.querySelectorAll('.memory-library-filters select')].find(el => [...el.options].some(o => o.value === 'sillytavern'));
             if (filter) { filter.setAttribute('aria-label', '记忆来源'); segment(filter, { '': '全部', sillytavern: '酒馆', summary: '总结', manual: '手动', 'character-memo':'备忘录' }); const choices = filter.closest('label').nextElementSibling; const search = q(body, '.panel-library-search'); if (search && choices) search.after(choices); }
@@ -1260,7 +1345,14 @@
                 root.monoNavigate = subviews(root, body, [{id:'main',title:'记忆',nodes:main},{id:'retrieval',title:'检索诊断',nodes:[diagnostics]},{id:'options',title:'记忆设置',nodes:[settingsGroup]}]);
                 const footer=q(root,'.mono-page-footer'), tabs=make('nav','draft-bottom-nav draft-memory-nav');tabs.setAttribute('aria-label','记忆导航');
                 for(const [id,text] of [['main','记忆'],['retrieval','检索'],['options','设置']]) {const button=make('button','',text);button.type='button';button.onclick=()=>root.monoNavigate(id);button.dataset.view=id;tabs.append(button);}
-                footer?.append(tabs);root.addEventListener('mono-view-change',()=>{for(const tab of tabs.children) tab.setAttribute('aria-current',String(tab.dataset.view===root.dataset.monoView?'page':'false'));});root.monoNavigate('main',false);
+                footer?.append(tabs);
+                const addMem = q(root, '[data-action=add]');
+                if (addMem && footer) {
+                    addMem.setAttribute('aria-label', '添加记忆');
+                    addMem.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
+                    footer.append(addMem);
+                }
+                root.addEventListener('mono-view-change',()=>{for(const tab of tabs.children) tab.setAttribute('aria-current',String(tab.dataset.view===root.dataset.monoView?'page':'false'));});root.monoNavigate('main',false);
             }
         }
         if (root.matches('.derived-settings:not(.uvu-calendar)')) {
@@ -1304,7 +1396,9 @@
     }
     function compactEnvironment(root,body) {
         const enabled=q(body,'[name=enabled]')?.closest('label'),time=q(body,'[name=timeAiEnabled]')?.closest('label'),weather=q(body,'[name=weatherAiEnabled]')?.closest('label');
-        if(enabled){label(enabled,'启用环境信息');if(time)label(time,'同步当地时间');if(weather)label(weather,'同步天气与节日');group([enabled,time,weather],'','draft-card draft-environment-switches');}
+        if(enabled){label(enabled,'环境信息');if(time)label(time,'当地时间');if(weather)label(weather,'天气节日');group([enabled,time,weather],'','draft-card draft-environment-switches');}
+        const langLabel = q(body, '[name=locationLanguage]')?.closest('label'); if (langLabel) label(langLabel, '地名语言');
+        const userInput = q(body, '[data-place=user] .derived-search input'); if (userInput) userInput.placeholder = '城市或地区';
         const mine=q(body,'[data-place=user]'),remote=q(body,'[data-chat]');
         if(mine){
             mine.classList.add('draft-environment-location');const heading=q(mine,':scope > strong'),current=q(mine,'[data-current]'),search=q(mine,'.derived-search'),locate=q(mine,'[data-locate]'),admin=q(mine,'label:has([data-subdivision])');
@@ -1317,7 +1411,7 @@
         const privacy=q(body,'[data-privacy]'),summary=q(privacy,':scope > summary');
         if(summary&&!summary.dataset.inlinePermission){
             summary.dataset.inlinePermission='true';
-            const caption=make('span','','位置权限与数据来源');
+            const caption=make('span','','位置来源');
             const state=make('span','draft-environment-permission','未授权');
             summary.replaceChildren(caption,state);
             const applyPermission=value=>{state.textContent=value==='granted'?'已授权':value==='denied'?'已拒绝':value==='prompt'?'未授权':'未知';};

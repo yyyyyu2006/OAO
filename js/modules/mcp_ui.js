@@ -261,7 +261,7 @@
         const targets = [...(db.characters || []).map(chat => ({ chat, type: 'private', label: '角色 · ' + (chat.remarkName || chat.realName || chat.id) })), ...(db.groups || []).map(chat => ({ chat, type: 'group', label: '群聊 · ' + (chat.name || chat.id) }))];
         const initial = targets.findIndex(t => t.chat.id === currentChatId && t.type === currentChatType);
         const target = select(d.body, '接收角色／群聊（使用该对象当前活动存档）', [['仅查看工具结果', ''], ...targets.map((t, i) => [t.label, String(i)])], initial >= 0 ? String(initial) : '');
-        const targetLabel = target.parentElement; targetLabel.firstChild.textContent = '角色 / 群聊'; targetLabel.remove();
+        const targetLabel = target.parentElement; target.setAttribute('aria-label', '角色或群聊'); targetLabel.firstChild.textContent = ''; targetLabel.remove();
         const selectedTarget = () => target.value === '' ? null : targets[Number(target.value)];
         const protocolLabel = value => value === 'auto' ? '自动识别' : 'MCP ' + value;
         const permissionArea = node('details'); permissionArea.append(node('summary', '当前权限总览与撤销'));
@@ -421,12 +421,12 @@
             const scope = m().scope(t.chat, t.type), p = m().policy(scope);
             const archive = t.chat.archives?.find(item => item.id === scope.archive);
             const pendingCount = m().pending(scope);
-            const scopeSummary = node('p', `${t.label.replace(/^(角色|群聊) · /, '')} · 待用 ${pendingCount} 条`, 'mcp-help');
-            const scopeDetails = node('details', undefined, 'mcp-scope-details');
-            scopeDetails.append(node('summary', '存档信息'));
-            scopeDetails.append(node('p', `${archive?.name || '当前存档'} · ID ${String(scope.archive || 'default')}`, 'mcp-help'));
-            roleContent.append(scopeSummary, scopeDetails);
-            const enabled = check(roleContent, '允许此角色使用 MCP 外部资料', p?.enabled), auto = check(roleContent, '允许独立 API 自动判断（会增加模型调用）', p?.auto), grants = [];
+            const scopeRow = node('div', undefined, 'gp-mcp-scope-row');
+            scopeRow.append(node('span', `待用 ${pendingCount} 条`), node('span', archive?.name || '主存档'));
+            roleContent.append(scopeRow);
+            const enabled = check(roleContent, '外部资料', p?.enabled), auto = check(roleContent, '自动判断', p?.auto), grants = [];
+            enabled.setAttribute('aria-label', '允许此角色使用 MCP 外部资料');
+            auto.setAttribute('aria-label', '允许独立 API 自动判断');
             const grantPage = window.UvUGeminiPanels ? node('section', undefined, 'gp-role-tools') : roleContent;
             let grantEntry = null;
             if (grantPage !== roleContent) {
