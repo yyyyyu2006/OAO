@@ -1,0 +1,57 @@
+.pat-pat-dialog.message-forward-dialog {
+    box-sizing: border-box; width: min(440px, calc(100vw - 24px)); max-width: 440px;
+    max-height: min(84dvh, 780px); padding: 0; gap: 0; overflow: hidden;
+    display: flex; flex-direction: column; border: 0; border-radius: 32px;
+    background: #fff; color: #181818; box-shadow: none;
+    font-family: "Geist", "UvUGeist", "Microsoft YaHei", sans-serif;
+}
+.pat-pat-dialog *, .pat-pat-dialog *::before, .pat-pat-dialog *::after { box-sizing: border-box; }
+.pat-pat-toolbar { flex: 0 0 auto; display: flex; justify-content: space-between; align-items: center; min-height: 56px; padding: 16px 20px 0; }
+.pat-pat-toolgroup { display: flex; align-items: center; gap: 8px; }
+.pat-pat-icon-button {
+    display: grid; place-items: center; width: 40px; height: 40px; padding: 0;
+    border: 0; border-radius: 50%; background: #F4F7F8; color: #181818;
+    font: 400 20px/1 "Geist", "UvUGeist", "Microsoft YaHei", sans-serif; cursor: pointer;
+}
+.pat-pat-scroll { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 16px 24px 8px; scrollbar-width: thin; scrollbar-color: #d5dfe2 transparent; }
+.pat-pat-title { margin: 0 0 24px; color: #181818; font-size: 18px; font-weight: 650; line-height: 1.4; }
+.pat-pat-dialog .pat-pat-section { margin: 0 0 24px; padding: 0; border: 0; border-radius: 0; background: transparent; }
+.pat-pat-dialog .pat-pat-section > * { margin-bottom: 0; }
+.pat-pat-dialog .pat-pat-section .pat-pat-section-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: 0 0 16px; }
+.pat-pat-section-head h3 { margin: 0; color: #181818; font-size: 16px; font-weight: 600; line-height: 1.4; }
+.pat-pat-dialog button.pat-pat-generate { flex: 0 0 auto; width: auto; min-height: 36px; padding: 0 16px; border: 0; border-radius: 20px; background: #CEE4F1; color: #181818; font: 500 14px/1.4 "Geist", "UvUGeist", "Microsoft YaHei", sans-serif; cursor: pointer; white-space: nowrap; }
+.pat-pat-generate:disabled { opacity: .55; cursor: wait; }
+.pat-pat-candidates { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 36px; }
+.pat-pat-candidate { display: flex; align-items: center; gap: 4px; min-height: 36px; max-width: 100%; padding: 0 4px 0 12px; border-radius: 20px; background: #F4F7F8; }
+.pat-pat-candidate.selected { background: #CEE4F1; }
+.pat-pat-dialog button.pat-pat-chip { flex: 0 1 auto; width: auto; min-width: 0; min-height: 32px; padding: 4px 2px; overflow-wrap: anywhere; border: 0; border-radius: 16px; background: transparent; color: #181818; font: 400 14px/1.4 "Geist", "UvUGeist", "Microsoft YaHei", sans-serif; cursor: pointer; }
+.pat-pat-dialog button.pat-pat-remove { flex: 0 0 24px; display: grid; place-items: center; width: 24px; min-width: 24px; min-height: 24px; height: 24px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: #6A6A6A; font: 400 18px/1 "Geist", "UvUGeist", "Microsoft YaHei", sans-serif; cursor: pointer; }
+.pat-pat-empty { padding: 4px 0; color: #6A6A6A; font-size: 14px; line-height: 1.6; }
+.pat-pat-status { min-height: 0; margin-top: 8px; color: #6A6A6A; font-size: 14px; line-height: 1.5; }
+.pat-pat-field-row { display: flex; align-items: center; gap: 8px; margin-top: 16px; }
+#pat-pat-dialog input.pat-pat-field:not([type="checkbox"]) { flex: 1; min-width: 0; width: auto; max-width: none; height: 44px; padding: 0 12px; border: 0; border-radius: 12px; outline: 0; background: #F4F7F8; color: #181818; font: 400 14px/1.4 "Geist", "UvUGeist", "Microsoft YaHei", sans-serif; }
+.pat-pat-field::placeholder { color: #6A6A6A; }
+.pat-pat-dialog button.pat-pat-add { flex: 0 0 44px; display: grid; place-items: center; width: 44px; min-width: 44px; min-height: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: #CEE4F1; color: #181818; font: 400 22px/1 "Geist", "UvUGeist", "Microsoft YaHei", sans-serif; cursor: pointer; }
+.pat-pat-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 52px; padding: 8px 0; }
+#pat-pat-dialog .pat-pat-row-title { color: #181818; font-size: 16px; font-weight: 500; line-height: 1.4; cursor: pointer; }
+#pat-pat-dialog input.pat-pat-switch { appearance: none; display: block; position: relative; flex: 0 0 48px; width: 48px; min-width: 48px; height: 28px; min-height: 28px; margin: 0; padding: 0; border: 0; border-radius: 16px; background: #D6DFE1; cursor: pointer; transition: background .16s ease; }
+.pat-pat-switch:checked { background: #A6C6E3; }
+.pat-pat-switch::before { position: absolute; top: 4px; left: 4px; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px #1f31351f; content: ""; transition: transform .16s ease; }
+.pat-pat-switch:checked::before { transform: translateX(20px); }
+.pat-pat-segmented { display: flex; gap: 4px; padding: 4px; border-radius: 20px; background: #F4F7F8; }
+.pat-pat-segmented button { flex: 1; min-width: 0; min-height: 40px; padding: 4px 8px; border: 0; border-radius: 16px; background: transparent; color: #6A6A6A; font: 500 14px/1.4 "Geist", "UvUGeist", "Microsoft YaHei", sans-serif; cursor: pointer; }
+.pat-pat-segmented button[aria-pressed="true"] { background: #CEE4F1; color: #181818; }
+.pat-pat-dialog .pat-pat-footer { display: block; flex: 0 0 auto; position: sticky; bottom: 0; width: 100%; padding: 12px 24px 20px; background: #fff; }
+.pat-pat-dialog .pat-pat-footer .pat-pat-save { display: block; flex: none; width: 100%; height: 48px; margin: 0; padding: 0 16px; border: 0; border-radius: 16px; background: #A6C6E3; color: #181818; font: 600 16px/1.4 "Geist", "UvUGeist", "Microsoft YaHei", sans-serif; cursor: pointer; }
+#pat-pat-dialog .pat-pat-save > .derived-icon { display: none; }
+.pat-pat-save:disabled { opacity: .6; cursor: wait; }
+.pat-pat-help { position: sticky; top: 0; z-index: 2; margin: -4px 0 16px; padding: 16px; border-radius: 16px; background: #F4F7F8; color: #6A6A6A; font-size: 14px; line-height: 1.6; }
+.pat-pat-help p { margin: 0 0 8px; }
+.pat-pat-help p:last-child { margin: 0; }
+.pat-pat-dialog button:focus-visible, .pat-pat-dialog input:focus-visible { outline: 2px solid #567F9E; outline-offset: 2px; }
+@media (max-height: 700px) {
+    .pat-pat-scroll { padding-top: 12px; }
+    .pat-pat-title { margin-bottom: 16px; }
+    .pat-pat-section { margin-bottom: 16px; }
+    .pat-pat-footer { padding-bottom: 12px; }
+}

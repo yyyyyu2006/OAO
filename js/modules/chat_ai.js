@@ -59,7 +59,7 @@ function showIncomingMessageNotifications(chat, messages, chatId, chatType) {
         host = document.createElement('div'); host.id = 'incoming-message-notifications'; host.setAttribute('aria-live', 'polite');
         document.body.appendChild(host);
     }
-    messages.filter(message => message.role === 'assistant' && !message.isStatusUpdate && !message.isThinking && !message.isContextDisabled).forEach(message => {
+    messages.filter(message => message.role === 'assistant' && !message.isStatusUpdate && !message.isThinking && !message.isContextDisabled && !message.isPatPatEvent).forEach(message => {
         if (typeof claimIncomingNotificationDelivery === 'function' && !claimIncomingNotificationDelivery(chat, message)) return;
         if (typeof claimIncomingMessageNotification === 'function' && !claimIncomingMessageNotification(chat, message, chatId, chatType)) return;
         const card = document.createElement('button'); card.type = 'button'; card.className = 'incoming-message-toast';
@@ -110,6 +110,8 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
     const chat = (chatType === 'private') ? db.characters.find(c => c.id === chatId) : db.groups.find(g => g.id === chatId);
     if (!chat) return;
     const initialSceneToken = globalThis.UvUScene?.capture(chat, chatType) || null;
+    const patPatRequestSettings = chatType === 'private' && chat.patPatSettings?.characterEnabled === true
+        ? window.UvUPatPat?.normalizeSettings?.(chat.patPatSettings) : null;
     const initialSceneMode = chatType === 'private' ? JSON.stringify(chat.sceneMode) : undefined;
     if (globalThis.UvUScene?.enabled(chat, chatType)) {
         if (isBackground) return;
@@ -277,6 +279,8 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
         };
         systemPrompt = typeof buildPromptWithVectorMemory === 'function'
             ? buildPromptWithVectorMemory(chat, buildBasePrompt, vectorContext) : buildBasePrompt() + vectorContext;
+
+        if (!sceneToken && patPatRequestSettings?.characterEnabled) systemPrompt += window.UvUPatPat.rolePrompt(patPatRequestSettings);
 
         if (generationGuidance.trim()) {
             systemPrompt += `\n\n【本次重新生成的修改方向】\n${generationGuidance.trim()}\n请仅针对本次回复遵循以上修改方向；保留原有角色设定和既有规则。`;
@@ -700,7 +704,7 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
         
         let reportedUsage = null;
         if (streamEnabled) {
-            replyDelivered = await processStream(response, chat, provider, chatId, chatType, isBackground, requestIsCurrent, generationController?.signal, usage => { reportedUsage = usage; }, documentPlan.sources, musicPlan, sceneToken) === true;
+            replyDelivered = await processStream(response, chat, provider, chatId, chatType, isBackground, requestIsCurrent, generationController?.signal, usage => { reportedUsage = usage; }, documentPlan.sources, musicPlan, sceneToken, patPatRequestSettings) === true;
         } else {
             let result;
             try {
@@ -731,7 +735,7 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
             }
             if (!fullResponse.trim()) throw new Error('API未返回有效的回复文本，请检查模型响应。');
             replyDelivered = sceneToken ? await globalThis.UvUScene.deliver(fullResponse, sceneToken, generationController?.signal) :
-                await handleAiReplyContent(fullResponse, chat, chatId, chatType, isBackground, generationController?.signal, documentPlan.sources, musicPlan) !== false;
+                await handleAiReplyContent(fullResponse, chat, chatId, chatType, isBackground, generationController?.signal, documentPlan.sources, musicPlan, patPatRequestSettings) !== false;
         }
         if (replyDelivered && requestIsCurrent()) mcpLease?.commit();
         if (!sceneToken && replyDelivered && requestIsCurrent() && storyBridgeMode?.sceneId && storyBridgeMode.mode === 'phone' && globalThis.UvUStoryBridge) {
@@ -764,7 +768,7 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
     }
 }
 
-async function processStream(response, chat, apiType, targetChatId, targetChatType, isBackground = false, requestIsCurrent = () => true, signal, onUsage, documentSources = [], musicPlan = null, sceneToken = null) {
+async function processStream(response, chat, apiType, targetChatId, targetChatType, isBackground = false, requestIsCurrent = () => true, signal, onUsage, documentSources = [], musicPlan = null, sceneToken = null, patPatRequestSettings = null) {
     let fullResponse;
     if (sceneToken) {
         let received = '';
@@ -789,10 +793,10 @@ async function processStream(response, chat, apiType, targetChatId, targetChatTy
     }
 
     // ===================
-    return await handleAiReplyContent(fullResponse, chat, targetChatId, targetChatType, isBackground, signal, documentSources, musicPlan) !== false;
+    return await handleAiReplyContent(fullResponse, chat, targetChatId, targetChatType, isBackground, signal, documentSources, musicPlan, patPatRequestSettings) !== false;
 }
 
-async function handleAiReplyContent(fullResponse, chat, targetChatId, targetChatType, isBackground = false, signal, documentSources = [], musicPlan = null) {
+async function handleAiReplyContent(fullResponse, chat, targetChatId, targetChatType, isBackground = false, signal, documentSources = [], musicPlan = null, patPatRequestSettings = null) {
     const socialPostIds = new Set((chat.moments || []).map(post => post.id));
     const replyArchiveId = chat.activeArchiveId;
     let replyHistory = chat.history;
@@ -846,7 +850,18 @@ async function handleAiReplyContent(fullResponse, chat, targetChatId, targetChat
         return saved;
     };
     const rawResponse = fullResponse;
-    if (fullResponse || documentReply.files.length) {
+    const hasPatPatRequestSnapshot = arguments.length >= 9;
+    const patPatSettings = targetChatType === 'private'
+        ? (hasPatPatRequestSnapshot ? patPatRequestSettings : chat.patPatSettings?.characterEnabled === true
+            ? window.UvUPatPat?.normalizeSettings?.(chat.patPatSettings) : null) : null;
+    let rolePatPatSuffix = '';
+    if (patPatSettings?.characterEnabled) {
+        const parsedPatPat = window.UvUPatPat.extractRoleAction(fullResponse, true);
+        fullResponse = parsedPatPat.content;
+        rolePatPatSuffix = parsedPatPat.suffix;
+    }
+    let patPatSourceReplyId = null;
+    if (fullResponse || documentReply.files.length || rolePatPatSuffix) {
         // 1. 移除 [incipere] 标签
         fullResponse = fullResponse.replace(/\[incipere\]/g, "");
 
@@ -1403,6 +1418,7 @@ async function handleAiReplyContent(fullResponse, chat, targetChatId, targetChat
                     appendReplyMessage(message);
                     scheduleAutoAirDrop(message);
                     addMessageBubble(message, targetChatId, targetChatType);
+                    patPatSourceReplyId = message.id;
                 }
 
             } else if (targetChatType === 'group') {
@@ -1494,6 +1510,22 @@ async function handleAiReplyContent(fullResponse, chat, targetChatId, targetChat
                 notifyNewMessages();
             }
             return;
+        }
+        if (rolePatPatSuffix && patPatSourceReplyId && replyIsCurrent()) {
+            const displayText = window.UvUPatPat.eventText({
+                direction: 'char-to-user', mode: patPatSettings.addressMode,
+                userName: chat.myRemarkName || chat.myName, charName: chat.remarkName || chat.realName,
+                suffix: rolePatPatSuffix
+            });
+            const patMessage = {
+                id: `pat_${Date.now()}_${Math.random().toString(36).slice(2)}`,
+                role: 'assistant', content: `[system-display:${displayText}]`, timestamp: Date.now(),
+                isPatPatEvent: true,
+                patPat: { direction: 'char-to-user', initiatorId: chat.id, targetId: 'user_me',
+                    suffix: rolePatPatSuffix, addressMode: patPatSettings.addressMode, sourceReplyId: patPatSourceReplyId }
+            };
+            appendReplyMessage(patMessage);
+            addMessageBubble(patMessage, targetChatId, targetChatType);
         }
         for (const file of documentReply.files) {
             const message = documentMessage(file, 'assistant');

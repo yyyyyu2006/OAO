@@ -1194,7 +1194,7 @@
 .relationship-dialog .draft-identity {
     display: flex !important;
     align-items: center !important;
-    gap: 12px !important;
+    gap: 8px !important;
     margin: 0 0 24px !important;
     padding: 0 !important;
 }
@@ -1207,18 +1207,21 @@
 }
 .relationship-dialog .draft-identity > div {
     display: flex !important;
-    align-items: center !important;
-    flex: 1 !important;
-    gap: 12px !important;
+    flex-direction: column !important;
+    align-items: flex-start !important;
+    flex: 0 1 auto !important;
+    min-width: 0 !important;
+    gap: 4px !important;
 }
 .relationship-dialog .draft-identity strong {
     font-size: 16px !important;
     font-weight: 600 !important;
-    flex: 1 !important;
+    flex: 0 1 auto !important;
+    min-width: 0 !important;
     color: #181818 !important;
 }
 .relationship-dialog .draft-identity small {
-    font-size: 14px !important;
+    font-size: 12px !important;
     color: #6A6A6A !important;
 }
 .relationship-dialog .relationship-quick-actions {

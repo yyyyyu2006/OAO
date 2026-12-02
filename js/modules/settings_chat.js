@@ -6,6 +6,7 @@ function setupChatSettings() {
         injectChatSettingsHtml();
     }
     if (typeof setupRelationshipSettings === 'function') setupRelationshipSettings();
+    window.UvUPatPat?.setupSettings?.();
 
     const themeSelect = document.getElementById('setting-theme-color');
     themeSelect.innerHTML = '';

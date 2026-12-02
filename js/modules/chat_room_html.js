@@ -196,6 +196,7 @@ const chatRoomHtml = `
                     <div class="expansion-item" id="share-music-btn"><div class="expansion-item-icon"><img src="assets/music/icons/headphones.svg" alt="" width="24" height="24"></div><span class="expansion-item-name">音乐</span></div>
                     <button class="expansion-item" id="scene-mode-btn" type="button" hidden><span class="expansion-item-icon">✦</span><span class="expansion-item-name">旁白</span></button>
                     <button class="expansion-item" id="scene-failed-entry" type="button" hidden><span class="expansion-item-icon">↺</span><span class="expansion-item-name">回复草稿</span></button>
+                    <button class="expansion-item" id="pat-pat-action" type="button" hidden aria-label="拍一拍角色"><span class="expansion-item-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 12V6a2 2 0 0 1 4 0v5-7a2 2 0 0 1 4 0v8-5a2 2 0 0 1 4 0v7a8 8 0 0 1-8 8h-1a8 8 0 0 1-6-3l-2-3a2 2 0 0 1 3-3l2 2"/></svg></span><span class="expansion-item-name">拍一拍</span></button>
                 </div>
             </div>
 

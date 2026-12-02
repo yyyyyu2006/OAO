@@ -128,6 +128,22 @@ const { fullApp, stableUI, root } = require('./helpers/full_app_browser.cjs');
         await page.evaluate(() => openRelationshipDialog());
         const relationship = '.relationship-dialog';
         await stableUI(page, relationship);
+        const identity = page.locator(`${relationship} .draft-identity`);
+        const identityMetrics = await identity.evaluate(element => {
+            const avatar = element.querySelector('.draft-avatar'), name = element.querySelector('strong'), status = element.querySelector('small');
+            const a = avatar.getBoundingClientRect(), n = name.getBoundingClientRect(), s = status.getBoundingClientRect();
+            return { rowGap: getComputedStyle(element).gap, textGap: getComputedStyle(name.parentElement).gap,
+                avatarToName: n.left - a.right, nameStatusX: Math.abs(s.left - n.left), statusBelowName: s.top >= n.bottom,
+                avatarWidth: a.width, avatarMarginRight: getComputedStyle(avatar).marginRight,
+                nameMarginLeft: getComputedStyle(name).marginLeft,
+                nameFont: getComputedStyle(name).fontSize, statusFont: getComputedStyle(status).fontSize };
+        });
+        assert.equal(identityMetrics.rowGap, '8px', 'relationship avatar and identity use compact spacing');
+        assert.equal(identityMetrics.textGap, '4px', 'name and relationship status stay together');
+        assert.equal(identityMetrics.nameFont, '16px', 'relationship name uses 16px');
+        assert.equal(identityMetrics.statusFont, '12px', 'normal friend status uses 12px');
+        assert(identityMetrics.avatarToName <= 8.5 && identityMetrics.nameStatusX <= 1 && identityMetrics.statusBelowName,
+            `relationship identity has no stretched gap: ${JSON.stringify(identityMetrics)}`);
         const peer = page.locator(`${relationship} .pa-rel-row`).filter({ hasText: '被对方删除' });
         const peerTextX = await peer.locator('span').evaluate(e => e.getBoundingClientRect().x);
         const ruleSummaries = page.locator(`${relationship} .draft-relationship-rule > summary`);
@@ -140,6 +156,6 @@ const { fullApp, stableUI, root } = require('./helpers/full_app_browser.cjs');
         await page.locator(`${relationship} .mono-page-nav .sheet-close`).click();
 
         assert.deepEqual(errors, [], 'browser has no page errors');
-        console.log('PASS 13 scoped UI corrections: summary fields/buttons, memory filter states/header/icon/focus, archive actions, account squares, scene-sized panel shell.');
+        console.log('PASS scoped UI corrections: relationship identity spacing/type, summary fields/buttons, memory filters/header/icon/focus, archive actions, account squares, scene-sized panel shell.');
     } finally { await app.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

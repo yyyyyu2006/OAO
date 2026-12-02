@@ -432,7 +432,7 @@ const contentMatch = content.match(/^\[.*?(?:消息|回复)[：:]([\s\S]+)\]$/);
 
     let isDebugHiddenMsg = false;
     // 在这里增加 || isThinking，只要标记为思考中，就强制走隐形消息逻辑
-    if (invisibleRegex.test(content) || privateRegex.test(content) || privateEndRegex.test(content) || isThinking) {
+    if ((!message.isPatPatEvent && invisibleRegex.test(content)) || privateRegex.test(content) || privateEndRegex.test(content) || isThinking) {
         if (!isDebugMode) return null; 
         isDebugHiddenMsg = true;       
     }

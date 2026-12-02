@@ -1,0 +1,75 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const source = fs.readFileSync(path.join(__dirname, '../js/modules/chat_pat_pat.js'), 'utf8');
+const context = { window: {}, Date, Math, JSON, String, Number, Set, URLSearchParams, AbortController };
+vm.runInNewContext(source, context);
+const pat = context.window.UvUPatPat;
+
+test('legacy chats default to disabled without adding settings to the source object', () => {
+    const legacy = { id: 'char-1' };
+    assert.deepEqual(JSON.parse(JSON.stringify(pat.normalizeSettings(legacy.patPatSettings))), {
+        characterEnabled: false, addressMode: 'pronoun', userSuffixes: [], selectedUserSuffix: ''
+    });
+    assert.equal(legacy.patPatSettings, undefined);
+});
+
+test('suffixes are bounded, trimmed, and reject controls or markup', () => {
+    assert.equal(pat.sanitizeSuffix('  的头  '), '的头');
+    assert.equal(pat.sanitizeSuffix('的头\n下一条'), '');
+    assert.equal(pat.sanitizeSuffix('<img src=x>'), '');
+    assert.equal(pat.sanitizeSuffix('的'.repeat(100)).length, 32);
+});
+
+test('role action marker is extracted once, stripped from body, and cannot act when disabled', () => {
+    const raw = '你好。<uvu_pat_pat>{"suffix":"的头"}</uvu_pat_pat>继续说';
+    assert.deepEqual(JSON.parse(JSON.stringify(pat.extractRoleAction(raw, true))), {
+        content: '你好。继续说', suffix: '的头'
+    });
+    assert.deepEqual(JSON.parse(JSON.stringify(pat.extractRoleAction(raw, false))), {
+        content: raw, suffix: ''
+    });
+});
+
+test('invalid marker is stripped without emitting a pat event', () => {
+    const parsed = pat.extractRoleAction('回复<uvu_pat_pat>not-json</uvu_pat_pat>结束', true);
+    assert.equal(parsed.content, '回复结束');
+    assert.equal(parsed.suffix, '');
+    const unclosed = pat.extractRoleAction('正常回复<uvu_pat_pat>{broken', true);
+    assert.equal(unclosed.content, '正常回复');
+});
+
+test('event templates only substitute the designated user name slot', () => {
+    assert.equal(pat.eventText({ direction: 'char-to-user', mode: 'nickname', userName: '小鱼', charName: '阿青', suffix: '的帽子' }), '阿青拍了拍小鱼的帽子');
+    assert.equal(pat.eventText({ direction: 'char-to-user', mode: 'pronoun', userName: '小鱼', charName: '阿青', suffix: '的帽子' }), '阿青拍了拍你的帽子');
+    assert.equal(pat.eventText({ direction: 'user-to-char', mode: 'nickname', userName: '小鱼', charName: '阿青', suffix: '的帽子' }), '小鱼拍了拍阿青的帽子');
+});
+
+test('manual pat events are persisted as user-context messages with frozen display metadata', () => {
+    const chat = {
+        id: 'char-1', realName: '阿青', myName: '小鱼', myRemarkName: '小鱼同学',
+        patPatSettings: { addressMode: 'nickname', selectedUserSuffix: '的肩膀', userSuffixes: ['的肩膀'] }
+    };
+    const message = pat.createUserEventMessage(chat, 'pat-test');
+    assert.equal(message.id, 'pat-test');
+    assert.equal(message.role, 'user');
+    assert.equal(message.content, '[system-display:小鱼同学拍了拍阿青的肩膀]');
+    assert.equal(message.isPatPatEvent, true);
+    assert.deepEqual(JSON.parse(JSON.stringify(message.patPat)), {
+        direction: 'user-to-char', initiatorId: 'user_me', targetId: 'char-1', suffix: '的肩膀',
+        addressMode: 'nickname', sourceReplyId: null
+    });
+});
+
+test('character prompt is absent unless enabled and never includes user suffix choices', () => {
+    const settings = { characterEnabled: false, userSuffixes: ['的后缀秘密'] };
+    assert.equal(pat.rolePrompt(settings), '');
+    settings.characterEnabled = true;
+    assert.match(pat.rolePrompt(settings), /现场即兴生成/);
+    assert.doesNotMatch(pat.rolePrompt(settings), /的头/);
+    assert.match(pat.rolePrompt(settings), /不得沿用固定后缀/);
+    assert.doesNotMatch(pat.rolePrompt(settings), /的后缀秘密/);
+});

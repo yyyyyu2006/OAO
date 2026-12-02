@@ -1,0 +1,173 @@
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const fs = require('node:fs');
+const { fullApp, root, stableUI } = require('./helpers/full_app_browser.cjs');
+
+(async () => {
+    const app = await fullApp();
+    const output = path.join(root, 'outputs/pat-pat-browser');
+    fs.mkdirSync(output, { recursive: true });
+    try {
+        const { page, context, errors } = await app.page();
+        page.setDefaultTimeout(9000);
+        await page.evaluate(async () => {
+            document.addEventListener('pointerdown', () => { globalRescueClickCount = 0; globalRescueLastClickTime = 0; }, true);
+            const chat = {
+                id: 'pat-browser-char', realName: '阿青', remarkName: '阿青', myName: '小鱼', myRemarkName: '小鱼同学',
+                avatar: '', myAvatar: '', maxMemory: 20, history: [], worldBookIds: [], memoryJournals: [],
+                patPatSettings: { characterEnabled: false, addressMode: 'pronoun', userSuffixes: [], selectedUserSuffix: '' }
+            };
+            db.characters = [chat]; db.groups = []; currentChatId = chat.id; currentChatType = 'private';
+            await saveData();
+            window.UvUPatPat.setupSettings();
+            window.UvUPatPat.setupAction();
+            loadSettingsToSidebar();
+            switchScreen('chat-settings-screen');
+        });
+        await page.locator('.settings-tab-item[data-tab="setting-tab-func"]').click();
+        await stableUI(page, '#setting-tab-func');
+        await page.locator('[data-open-pat-pat]').click();
+        await stableUI(page, '#pat-pat-dialog');
+        assert.equal(await page.locator('[data-pat-pat-enabled]').getAttribute('role'), 'switch');
+        assert.equal(await page.locator('[data-pat-pat-enabled]').getAttribute('aria-label'), null,
+            'visible label supplies the switch accessible name');
+        assert.equal(await page.locator('[data-pat-pat-input]').getAttribute('aria-label'), '自定义后缀');
+        await page.locator('[data-pat-pat-enabled]').check();
+        await page.locator('[data-pat-pat-address="nickname"]').click();
+
+        // Mock the existing API adapter and fetch so candidate generation cannot make a paid or external call.
+        await page.evaluate(() => {
+            db.apiSettings = { url: 'https://mock.invalid/v1', key: 'test-only', model: 'fixture', provider: 'openai' };
+            window.buildChatApiRequest = () => ({ endpoint: 'https://mock.invalid/v1/chat/completions', headers: {}, requestBody: { stream: true } });
+            window.extractAiResponseText = () => '["的头发","的肩膀","的手背"]';
+            window.fetch = async () => ({ ok: true, status: 200, json: async () => ({ fixture: true }) });
+        });
+        await page.locator('[data-pat-pat-generate]').click();
+        await page.waitForFunction(() => document.querySelectorAll('#pat-pat-dialog [data-pat-pat-select]').length === 3);
+        assert.equal(await page.locator('#pat-pat-dialog [aria-pressed="true"]').count(), 1, 'generated choices do not select themselves');
+        await page.locator('#pat-pat-dialog [data-pat-pat-select]').nth(1).click();
+        await page.locator('[data-pat-pat-input]').fill('的袖口');
+        await page.locator('[data-pat-pat-add]').click();
+        assert.equal(await page.locator('#pat-pat-dialog [data-pat-pat-select]').count(), 4);
+        assert.equal(await page.locator('#pat-pat-dialog [data-pat-pat-select][aria-pressed="true"]').textContent(), '的袖口');
+
+        await page.locator('[data-pat-pat-save]').click();
+        await page.waitForFunction(() => db.characters[0].patPatSettings.selectedUserSuffix === '的袖口' && db.characters[0].patPatSettings.characterEnabled === true);
+        const settings = await page.evaluate(() => structuredClone(db.characters[0].patPatSettings));
+        await page.reload({ waitUntil: 'domcontentloaded' });
+        await page.waitForFunction(() => db.characters.some(character => character.id === 'pat-browser-char'));
+        assert.deepEqual(await page.evaluate(() => db.characters.find(character => character.id === 'pat-browser-char').patPatSettings), settings,
+            'settings and candidates survive a page reload');
+
+        await page.evaluate(async () => {
+            await openChatRoom('pat-browser-char', 'private');
+            currentChatId = 'pat-browser-char'; currentChatType = 'private';
+            window.UvUPatPat.setActionVisibility();
+        });
+        assert.equal(await page.locator('#pat-pat-action').isHidden(), false, 'manual action is available in private chat');
+        await page.evaluate(() => { currentChatType = 'group'; window.UvUPatPat.setActionVisibility(); });
+        const groupActionState = await page.evaluate(() => ({ type: currentChatType, buttons: [...document.querySelectorAll('#pat-pat-action')].map(button => ({ hidden: button.hidden, display: getComputedStyle(button).display })) }));
+        assert.equal(groupActionState.type, 'group');
+        assert(groupActionState.buttons.length > 0 && groupActionState.buttons.every(button => button.hidden), 'manual action is hidden in group chat');
+        await page.evaluate(() => { currentChatType = 'private'; window.UvUPatPat.setActionVisibility(); window.GuideSystem?.cleanup(); });
+
+        await page.locator('#toggle-expansion-btn').click();
+        await page.locator('#chat-expansion-panel.visible').waitFor({ state: 'visible' });
+        await page.locator('#pat-pat-action').click();
+        await page.waitForFunction(() => db.characters[0].history.some(message => message.isPatPatEvent && message.patPat?.direction === 'user-to-char'));
+        const sentEvent = await page.evaluate(() => {
+            const message = db.characters[0].history.findLast(item => item.isPatPatEvent && item.patPat?.direction === 'user-to-char');
+            return { role: message?.role, content: message?.content, suffix: message?.patPat?.suffix, sourceReplyId: message?.patPat?.sourceReplyId };
+        });
+        assert.equal(sentEvent.role, 'user');
+        assert.equal(sentEvent.content, '[system-display:小鱼同学拍了拍阿青的袖口]');
+        assert.equal(sentEvent.suffix, '的袖口');
+        assert.equal(sentEvent.sourceReplyId, null);
+        await page.locator('#chat-expansion-panel.visible').waitFor({ state: 'detached' }).catch(() => {});
+
+        await page.evaluate(() => { loadSettingsToSidebar(); switchScreen('chat-settings-screen'); });
+        await page.locator('.settings-tab-item[data-tab="setting-tab-func"]').click();
+        await page.locator('[data-open-pat-pat]').click();
+        await stableUI(page, '#pat-pat-dialog');
+        await page.locator('[data-pat-pat-enabled]').uncheck();
+        await page.locator('[data-pat-pat-save]').click();
+        await page.waitForFunction(() => db.characters[0].patPatSettings.characterEnabled === false);
+        assert.equal(await page.evaluate(() => window.UvUPatPat.rolePrompt(db.characters[0].patPatSettings)), '', 'disabled setting produces no role instruction');
+        await page.locator('[data-open-pat-pat]').click();
+        await stableUI(page, '#pat-pat-dialog');
+        await page.locator('#pat-pat-dialog .pat-pat-scroll').evaluate(element => { element.scrollTop = 0; });
+        const visualState = await page.evaluate(() => {
+            const toggle = document.querySelector('#pat-pat-dialog .pat-pat-switch');
+            const label = document.querySelector('#pat-pat-dialog .pat-pat-row-title');
+            const field = document.querySelector('#pat-pat-dialog .pat-pat-field');
+            const save = document.querySelector('#pat-pat-dialog .pat-pat-save');
+            return {
+                toggle: { width: getComputedStyle(toggle).width, height: getComputedStyle(toggle).height },
+                labelSize: getComputedStyle(label).fontSize,
+                fieldBorder: getComputedStyle(field).borderWidth,
+                saveText: save.textContent.trim(),
+                saveIconDisplay: getComputedStyle(save.querySelector('svg')).display,
+                nestedCardBorders: [...document.querySelectorAll('#pat-pat-dialog .pat-pat-section')]
+                    .map(section => getComputedStyle(section).borderWidth)
+            };
+        });
+        assert.deepEqual(visualState.toggle, { width: '48px', height: '28px' });
+        assert.equal(visualState.labelSize, '16px');
+        assert.equal(visualState.fieldBorder, '0px');
+        assert.equal(visualState.saveText, '保存');
+        assert.equal(visualState.saveIconDisplay, 'none');
+        assert(visualState.nestedCardBorders.every(border => border === '0px'), 'panel sections stay flat without card borders');
+        await page.screenshot({ path: path.join(output, 'settings-390x844.png'), animations: 'disabled' });
+        await page.setViewportSize({ width: 320, height: 600 });
+        const compactViewport = await page.evaluate(() => {
+            const dialog = document.querySelector('#pat-pat-dialog');
+            const scroll = dialog.querySelector('.pat-pat-scroll');
+            const footer = dialog.querySelector('.pat-pat-footer').getBoundingClientRect();
+            return {
+                dialog: dialog.getBoundingClientRect().toJSON(),
+                footerBottom: footer.bottom,
+                scrollHeight: scroll.scrollHeight,
+                clientHeight: scroll.clientHeight
+            };
+        });
+        assert(compactViewport.dialog.left >= 0 && compactViewport.dialog.right <= 320, 'dialog fits a narrow viewport');
+        assert(compactViewport.footerBottom <= 600, 'save action stays inside the short viewport');
+        assert(compactViewport.scrollHeight > compactViewport.clientHeight, 'long settings content scrolls inside the dialog');
+        await page.locator('#pat-pat-dialog .pat-pat-scroll').evaluate(element => { element.scrollTop = element.scrollHeight; });
+        await page.screenshot({ path: path.join(output, 'settings-320x600-bottom.png'), animations: 'disabled' });
+
+        // A late candidate response from a dismissed character must never leak into the next character's panel.
+        await page.evaluate(async () => {
+            db.characters.push({
+                id: 'pat-browser-char-2', realName: '小青', remarkName: '小青', myName: '小鱼', myRemarkName: '小鱼同学',
+                history: [], worldBookIds: [], memoryJournals: [], patPatSettings: { characterEnabled: false, addressMode: 'pronoun', userSuffixes: [], selectedUserSuffix: '' }
+            });
+            await saveData();
+        });
+        await page.locator('[data-pat-pat-close]').click();
+        await page.evaluate(() => { currentChatId = 'pat-browser-char-2'; currentChatType = 'private'; loadSettingsToSidebar(); switchScreen('chat-settings-screen'); });
+        await page.locator('.settings-tab-item[data-tab="setting-tab-func"]').click();
+        await page.locator('[data-open-pat-pat]').click();
+        await stableUI(page, '#pat-pat-dialog');
+        await page.evaluate(() => {
+            db.apiSettings = { url: 'https://mock.invalid/v1', key: 'test-only', model: 'fixture', provider: 'openai' };
+            window.buildChatApiRequest = () => ({ endpoint: 'https://mock.invalid/v1/chat/completions', headers: {}, requestBody: { stream: true } });
+            window.extractAiResponseText = () => '["的迟到候选"]';
+            window.fetch = () => new Promise(resolve => { window.__resolvePatPatFetch = resolve; });
+        });
+        await page.locator('[data-pat-pat-generate]').click();
+        await page.waitForFunction(() => typeof window.__resolvePatPatFetch === 'function');
+        await page.locator('[data-pat-pat-close]').click();
+        await page.evaluate(() => { currentChatId = 'pat-browser-char'; currentChatType = 'private'; loadSettingsToSidebar(); switchScreen('chat-settings-screen'); });
+        await page.locator('.settings-tab-item[data-tab="setting-tab-func"]').click();
+        await page.locator('[data-open-pat-pat]').click();
+        await stableUI(page, '#pat-pat-dialog');
+        await page.evaluate(() => window.__resolvePatPatFetch({ ok: true, status: 200, json: async () => ({ fixture: true }) }));
+        await page.waitForTimeout(100);
+        assert.equal(await page.locator('#pat-pat-dialog [data-pat-pat-select="的迟到候选"]').count(), 0,
+            'late AI candidates stay with their original chat after switching');
+        assert.deepEqual(errors, [], 'no uncaught browser errors');
+        console.log('PASS pat-pat settings, mocked candidates, persistence, private-only entry, and disabled prompt');
+        await context.close();
+    } finally { await app.close(); }
+})().catch(error => { console.error(error.stack || error); process.exitCode = 1; });

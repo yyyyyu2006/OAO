@@ -244,6 +244,7 @@ function setupChatRoom() {
     messageInput = document.getElementById('message-input');
     getReplyBtn = document.getElementById('get-reply-btn');
     regenerateBtn = document.getElementById('regenerate-btn');
+    window.UvUPatPat?.setupAction?.();
 
     const memoryJournalBtn = document.getElementById('memory-journal-btn');
     const deleteHistoryBtn = document.getElementById('delete-history-btn');
@@ -742,6 +743,7 @@ function openChatRoom(chatId, type) {
     }
     currentChatId = chatId;
     currentChatType = type;
+    window.UvUPatPat?.setActionVisibility?.();
     globalThis.UvUScene?.refresh();
     cancelQuoteReply();
 
