@@ -1,7 +1,7 @@
 /* Presentation only for second-edition panels. Existing controls own their data and actions. */
 (function () {
     'use strict';
-    const roots = '.shared-document-dialog,.memory-library > .feature-dialog-card,.mcp-settings,.derived-settings,.relationship-dialog,.text-editor-card,.model-picker-card,.sticker-description-card,.regenerate-guidance-card,.resource-health,#auto-memory-modal,#uvu-story-bridge-screen,#uvu-notification-preferences';
+    const roots = '.shared-link-dialog,.shared-document-dialog,.memory-library > .feature-dialog-card,.mcp-settings,.derived-settings,.relationship-dialog,.text-editor-card,.model-picker-card,.sticker-description-card,.regenerate-guidance-card,.resource-health,#auto-memory-modal,#uvu-story-bridge-screen,#uvu-notification-preferences';
     const monochromeRoots = '.cc-export-dialog,.ms-dialog,.uvu-calendar,.calendar-editor,.relationship-settings,.pv-send-modes,#pv-generated-preview,#home-preset-preview > .feature-dialog-card,.kkt-item:has(> .kkt-item-control > #setting-char-tts-voice-id)';
     const allRoots = roots + ',' + monochromeRoots;
     const initialized = new WeakSet();
@@ -453,6 +453,20 @@
         }
     }
     function extra(root) {
+        if (root.classList.contains('shared-link-dialog')) {
+            const help = q(root, '.shared-link-help');
+            if (help && !root.dataset.sharedLinkHelp) { root.dataset.sharedLinkHelp = 'true'; helpOnly(root, [help]); }
+            const send = q(root, '[data-action=send]'); if (send) label(send, '发送');
+        }
+        if (root.classList.contains('sticker-description-card')) {
+            const labels = [...root.querySelectorAll('.sticker-description-toggle')];
+            ['读取表情','相关表情','选表情','读懂表情'].forEach((text,index)=>{ if(labels[index]) label(labels[index],text); });
+            const help = [...root.querySelectorAll('.feature-help')]; if(help.length&&!root.dataset.stickerHelp){root.dataset.stickerHelp='true';helpOnly(root,help);}
+        }
+        if (root.matches('.uvu-calendar')) {
+            const range = [...root.querySelectorAll('button')].find(button=>/选择范围/.test(button.textContent));
+            if(range) label(range,'范围');
+        }
         if (root.classList.contains('relationship-dialog')) {
             helpOnly(root, [...root.querySelectorAll('.relationship-help')].filter(p => !p.closest('.panel-help-source')));
             const body = q(root, '.relationship-dialog-body');
@@ -581,7 +595,7 @@
             help.classList.remove('mono-nav-help'); help.classList.add('sheet-aux','fusion-file-help');
             help.setAttribute('aria-label','使用说明'); navIcon(help,'circle-help');
         } else if (help) {
-            const body = q(panel, ':scope > .shared-document-body,:scope > .derived-body,:scope > .mcp-body,:scope > .relationship-dialog-body,:scope > .draft-scroll');
+            const body = q(panel, ':scope > .shared-link-body,:scope > .shared-document-body,:scope > .derived-body,:scope > .mcp-body,:scope > .relationship-dialog-body,:scope > .draft-scroll');
             if (body) { help.classList.remove('mono-nav-help'); help.classList.add('sheet-aux','sheet-guide'); help.setAttribute('aria-label','使用说明'); navIcon(help,'circle-help'); head.append(help); }
         }
         if (close) {
@@ -959,7 +973,7 @@
     function pageLayout(root) {
         // Reroll keeps its original compact textarea/cancel/confirm dialog.
         if (root.classList.contains('regenerate-guidance-card')) return;
-        if (root.dataset.monoPage || !root.matches('.shared-document-dialog,.mcp-settings,.derived-settings,.calendar-editor,.ms-dialog,.cc-export-dialog,.memory-library > .feature-dialog-card,.text-editor-card,.model-picker-card,.relationship-dialog,.sticker-description-card,.regenerate-guidance-card,.resource-health,#auto-memory-modal')) return;
+        if (root.dataset.monoPage || !root.matches('.shared-link-dialog,.shared-document-dialog,.mcp-settings,.derived-settings,.calendar-editor,.ms-dialog,.cc-export-dialog,.memory-library > .feature-dialog-card,.text-editor-card,.model-picker-card,.relationship-dialog,.sticker-description-card,.regenerate-guidance-card,.resource-health,#auto-memory-modal')) return;
         const panel = root.id === 'auto-memory-modal' ? q(root, '.auto-memory-dialog') : root;
         let head = q(panel, ':scope > .message-forward-header,:scope > .ms-dialog-head,:scope > .cc-head,:scope > .auto-memory-heading,:scope > header');
         let title = head && q(head, 'strong,h2');
@@ -1300,6 +1314,22 @@
             if(locate&&search)search.after(locate);
         }
         if(remote){const toggle=q(remote,'[name=remoteEnabled]')?.closest('label');if(toggle)label(toggle,'异地模式');disclose([remote],'角色地点与异地','draft-environment-remote');}
+        const privacy=q(body,'[data-privacy]'),summary=q(privacy,':scope > summary');
+        if(summary&&!summary.dataset.inlinePermission){
+            summary.dataset.inlinePermission='true';
+            const caption=make('span','','位置权限与数据来源');
+            const state=make('span','draft-environment-permission','未授权');
+            summary.replaceChildren(caption,state);
+            const applyPermission=value=>{state.textContent=value==='granted'?'已授权':value==='denied'?'已拒绝':value==='prompt'?'未授权':'未知';};
+            if(navigator.permissions?.query){navigator.permissions.query({name:'geolocation'}).then(permission=>{applyPermission(permission.state);permission.addEventListener('change',()=>applyPermission(permission.state));}).catch(()=>applyPermission('unknown'));}
+            else applyPermission('unknown');
+        }
+        const notes=[...body.querySelectorAll('.derived-help')];if(notes.length)helpOnly(root,notes);
+        const head=q(root,'.mono-page-nav');
+        if(root.monoHelp&&head&&!q(head,'.mono-nav-help')){
+            const help=make('button','mono-nav-help');help.type='button';help.setAttribute('aria-label','使用说明');navIcon(help,'circle-help');help.onclick=()=>root.monoHelp();
+            const spacer=q(head,'.mono-nav-spacer');if(spacer)spacer.replaceWith(help);else head.append(help);
+        }
         const title=q(root,'.mono-page-title');if(title)title.textContent='环境信息';
     }
     function inlineSettings(root) {

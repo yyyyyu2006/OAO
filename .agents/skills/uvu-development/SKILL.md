@@ -26,7 +26,7 @@ description: Develop, debug, review, and verify UvU derivative features while pr
 
 | 任务 | 必读参考 | 使用方式 |
 |---|---|---|
-| 网页布局、样式、前端交互 | [UI 规范](references/ui-guidelines.md)、[插件与资料](references/tooling.md) | 先查 Modern Web Guidance；草稿和真实页面分别验收 |
+| 网页布局、样式、前端交互 | [UI 规范与 AI 设计要点](references/ui-guidelines.md)、[插件与资料](references/tooling.md) | 按规范设计；以真实浏览器画面验收 |
 | 提示词、记忆、世界书、桥接、异步保存 | [兼容边界](references/compatibility.md) | 固定角色／存档／请求身份，核对开关关闭的原版路径 |
 | 逐行检查、全仓问题清单、安全审查 | [审查要求](references/audit.md)、[插件与资料](references/tooling.md) | 区分功能检查与安全扫描，记录实际覆盖和未审部分 |
 | 测试、提交、Pages 或 Render | [验证与交付](references/verification.md) | 按变更验证；默认核对 main 线上版本，只有本次指定 test 时核对测试站 |

@@ -37,14 +37,14 @@ function openSharedLinkDialog(message = null, chat = null) {
     metadataRow.append(analyze, sourceStatus);
     const thumbnail = sharedLinkNode('img', undefined, 'shared-link-thumbnail'); thumbnail.alt = ''; thumbnail.hidden = true; thumbnail.referrerPolicy = 'no-referrer';
     const status = sharedLinkNode('p', '', 'shared-link-status'); status.setAttribute('role', 'status'); status.setAttribute('aria-live', 'polite');
-    const note = sharedLinkNode('p', 'TikTok 可尝试读取官方嵌入预览；抖音、小红书和普通网页暂不自动读取正文。角色只会收到卡片信息和你补充的文字，不会因此自动看见视频画面。读取时会把网址发给对应平台。', 'shared-link-note');
+    const note = sharedLinkNode('p', 'TikTok 可尝试读取官方嵌入预览；抖音、小红书和普通网页暂不自动读取正文。角色只会收到卡片信息和你补充的文字，不会因此自动看见视频画面。读取时会把网址发给对应平台。', 'shared-link-help');
     const fields = [sharedLinkLabel('网址', url), metadataRow, thumbnail, sharedLinkLabel('标题', title), sharedLinkLabel('作者', author),
         sharedLinkLabel('简介', description), sharedLinkLabel('正文／字幕（可选）', readableText), note, status];
     body.append(...fields);
 
     const actions = sharedLinkNode('footer', undefined, 'shared-link-actions');
     const cancel = sharedLinkNode('button', '取消'); cancel.type = 'button'; cancel.onclick = () => dialog.dismiss();
-    const send = sharedLinkNode('button', message ? '保存资料' : '发送给角色'); send.type = 'button'; send.dataset.action = 'send';
+    const send = sharedLinkNode('button', message ? '保存资料' : '发送给角色'); send.type = 'button'; send.dataset.action = 'send'; send.setAttribute('aria-label', send.textContent);
     actions.append(cancel, send);
     dialog.panel.append(body, actions);
 

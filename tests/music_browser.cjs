@@ -440,6 +440,12 @@ const server = http.createServer((req,res) => {
             window.savedMusicFetch=fetchAiResponse;fetchAiResponse=async()=>JSON.stringify({songs:[{title:'秋日来信 1',artists:['林间']}]});
             UvUMusicUI.characterPlaylist('music-char');
         });
+        const rolePlaylist=page.locator('.uvu-music-sheet:visible').last();
+        const rolePlaylistCard=rolePlaylist.locator('.um-sheet-card');
+        assert.equal(await rolePlaylistCard.evaluate(el=>Math.round(el.getBoundingClientRect().height)),704,'role playlist uses the fixed draft height');
+        assert.equal(await rolePlaylist.getByRole('button',{name:'推荐与邀请设置',exact:true}).evaluate(el=>el.querySelector('span')===null&&el.querySelector('img[aria-hidden="true"]')!==null),true,'recommendation settings uses an icon-only button with an accessible name');
+        assert.equal(await rolePlaylist.getByRole('switch',{name:'允许角色主动邀请一起听',exact:true}).count(),1,'autonomous invitations use a switch');
+        assert.equal(await rolePlaylist.locator('.um-sheet-head h2').evaluate(el=>getComputedStyle(el).fontSize),'18px','role playlist title uses the draft heading scale');
         const originalCharacterProfile = await page.evaluate(()=>JSON.stringify(db.characters[0].musicProfile));
         await page.getByRole('button',{name:'刷新角色歌单',exact:true}).click();
         await page.getByRole('button',{name:'保存所选版本',exact:true}).waitFor();
@@ -453,7 +459,7 @@ const server = http.createServer((req,res) => {
         assert.ok(await page.getByRole('button',{name:'播放全部',exact:true}).evaluate(n=>n.getBoundingClientRect().height<50),'character play-all label stays on one line');
         assert.equal(await page.evaluate(()=>{const chat=db.characters[0];storageValidateModules({characters:[{id:chat.id,musicProfile:chat.musicProfile}]});try{storageValidateModules({characters:[{id:chat.id,musicProfile:{...chat.musicProfile,autonomous:'yes'}}]});return false;}catch(_){return true;}}),true,'backup validates nested character playlist fields');
         await page.getByRole('button',{name:'播放全部',exact:true}).click();await page.waitForFunction(()=>UvUMusic.player.snapshot().playing&&UvUMusic.player.snapshot().queueLabel==='林间的歌单');
-        await page.getByRole('checkbox',{name:'允许角色主动邀请一起听',exact:true}).check();
+        await page.getByRole('switch',{name:'允许角色主动邀请一起听',exact:true}).check();
         await page.waitForFunction(()=>db.characters[0].musicProfile?.autonomous===true);
         for(const width of [320,390,768]){await page.setViewportSize({width,height:844});assert.ok(await page.locator('.um-sheet-card').evaluate(n=>n.scrollWidth<=n.clientWidth+1),'character playlist fits '+width);}
         await page.setViewportSize({width:390,height:844});await page.screenshot({path:path.join(out,'character-playlist-390.png')});

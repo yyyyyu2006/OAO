@@ -732,3 +732,123 @@
 .uvu-music-sheet:has(.um-character-playlist) { align-items:center!important; justify-content:center!important; padding:16px!important; }
 .uvu-music-sheet:has(.um-character-playlist) .um-sheet-card { width:min(398px,calc(100% - 24px))!important; height:min(704px,calc(100dvh - 32px))!important; max-height:calc(100dvh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom))!important; border-radius:32px!important; box-shadow:none!important; background:#fff!important; }
 .message-forward-overlay:has(.shared-document-dialog) { align-items:center!important; justify-content:center!important; }
+/* 2026-12-02: apply the approved panel-audit tokens to the named second-edition surfaces only. */
+.uvu-lenso-panel.uvu-mono-panel,
+.uvu-calendar.uvu-lenso-panel,
+.shared-link-dialog.uvu-lenso-panel {
+    --draft-ink:#181818;
+    --draft-muted:#6a6a6a;
+    --draft-line:rgba(24,24,24,.07);
+    --draft-canvas:#fff;
+    --draft-paper:#fff;
+    --draft-soft:#f4f7f8;
+    --lenso-blue:#cee4f1;
+    --lenso-switch:#a6c6e3;
+    color:var(--draft-ink);
+    font-family:UvUGeist,"Microsoft YaHei",sans-serif;
+}
+.uvu-lenso-panel.uvu-mono-panel :is(button,input,select,textarea) { font-family:inherit; }
+.uvu-lenso-panel.uvu-mono-panel :is(.lenso-title,.mono-page-title) { color:#181818;font-size:18px;font-weight:600;line-height:1.4; }
+.uvu-lenso-panel.uvu-mono-panel :is(.draft-notice,.feature-help,.shared-link-help,.shared-link-note,.shared-link-status,.archive-help,.relationship-help,.environment-help) { color:#6a6a6a;font-size:14px;line-height:1.6; }
+.uvu-lenso-panel.uvu-mono-panel :is(.draft-card,.panel-card,.relationship-section,.draft-relationship-rule,.sticker-description-options,.draft-export-includes,.memo-settings) { box-shadow:none; }
+.uvu-lenso-panel.uvu-mono-panel :is(.panel-card,.draft-card,.memo-settings) > :is(label,.mono-route,.draft-setting-row) + :is(label,.mono-route,.draft-setting-row) { border-top:0; }
+.uvu-lenso-panel.uvu-mono-panel :is(.derived-body,.relationship-dialog-body,.shared-link-body,.cc-body,.mono-memory-body,.calendar-body) { color:#181818; }
+
+/* Summary: remove decorative lines/shadows and keep all controls on the shared scale. */
+#auto-memory-modal .uvu-am-dialog { border:0;box-shadow:none;color:#181818;border-radius:32px; }
+#auto-memory-modal .uvu-am-header,#auto-memory-modal .uvu-am-help-card { font-family:UvUGeist,"Microsoft YaHei",sans-serif; }
+#auto-memory-modal .uvu-am-header h1 { font-size:24px;font-weight:600;letter-spacing:normal; }
+#auto-memory-modal .uvu-am-icon,#auto-memory-modal .uvu-am-help>summary { box-shadow:none;border:0; }
+#auto-memory-modal .uvu-am-icon svg,#auto-memory-modal .uvu-am-help>summary svg { width:18px;height:18px; }
+#auto-memory-modal .uvu-am-tabs button[aria-selected=true] { box-shadow:none; }
+#auto-memory-modal .uvu-am-help-card { border:0;box-shadow:none;font-size:14px; }
+#auto-memory-modal .uvu-am-account strong { font-size:16px;font-weight:600; }
+#auto-memory-modal .uvu-am-archive { border:0;background:#f4f7f8;border-radius:12px;font-size:12px; }
+#auto-memory-modal .uvu-am-coverage-shape { filter:none; }
+#auto-memory-modal .uvu-am-number-card { border:0;box-shadow:none; }
+#auto-memory-modal .uvu-am-number-card :is(label,span,small) { font-size:14px; }
+#auto-memory-modal .uvu-am-number-card input { font-size:20px;font-weight:600; }
+#auto-memory-modal .uvu-am-detail,
+#auto-memory-modal .uvu-am-range-details { border:0;border-radius:16px;background:#f4f7f8; }
+#auto-memory-modal .uvu-am-detail-body,
+#auto-memory-modal .uvu-am-view { gap:16px; }
+#auto-memory-modal .uvu-am-detail-body > label:not(.auto-memory-check),
+#auto-memory-modal .uvu-am-detail-body label:not(.auto-memory-check),
+#auto-memory-modal .uvu-am-detail-body .auto-memory-check,
+#auto-memory-modal .auto-memory-range label { font-size:14px; }
+#auto-memory-modal .uvu-am-detail-body input:not([type=checkbox]),
+#auto-memory-modal .uvu-am-detail-body select,
+#auto-memory-modal .uvu-am-detail-body textarea,
+#auto-memory-modal .auto-memory-range input { border:0;background:#f4f7f8;font-size:16px; }
+#auto-memory-modal .uvu-am-detail-body .auto-memory-help { font-size:12px; }
+#auto-memory-modal .uvu-am-range-details > summary { border:0;font-size:14px; }
+#auto-memory-modal .uvu-am-range-details .auto-memory-range { border:0; }
+#auto-memory-modal .uvu-am-footer { box-shadow:none;border:0;gap:8px;padding:12px 24px max(12px,env(safe-area-inset-bottom)); }
+#auto-memory-modal .uvu-am-footer .btn { border-radius:16px;font-size:14px; }
+
+/* Memory: keep the four-photo artwork; soften cards and separate the action row. */
+.memory-library > .uvu-lenso-panel.uvu-mono-panel .panel-composition-gallery { gap:12px; }
+.memory-library > .uvu-lenso-panel.uvu-mono-panel .panel-composition-photo { outline:0;box-shadow:none; }
+.memory-library > .uvu-lenso-panel.uvu-mono-panel .memory-library-card { gap:8px 16px; }
+.memory-library > .uvu-lenso-panel.uvu-mono-panel .memory-library-card > pre { font-size:14px; }
+.memory-library > .uvu-lenso-panel.uvu-mono-panel .memory-library-toolbar { gap:8px;margin:8px 0; }
+.memory-library > .uvu-lenso-panel.uvu-mono-panel .mono-page-footer:has(> .draft-memory-nav) { gap:8px; }
+.memory-library > .uvu-lenso-panel.uvu-mono-panel .draft-memory-nav { max-width:216px; }
+
+/* Calendar: retain the avatar/title header, remove the white photo frame and button shadows. */
+.uvu-calendar.uvu-lenso-panel .calendar-body { gap:16px; }
+.uvu-calendar.uvu-lenso-panel .calendar-day { box-shadow:none; }
+.uvu-calendar.uvu-lenso-panel .panel-composition-calendar .panel-photo-calendarDetail { border:0 !important; }
+.uvu-calendar.uvu-lenso-panel .calendar-weekdays > span { font-size:12px; }
+.uvu-calendar.uvu-lenso-panel .calendar-day-number { font-size:14px; }
+
+/* Relationships, sticker settings and export: reduce duplicate explanation and visual weight. */
+.uvu-lenso-panel.uvu-mono-panel .relationship-dialog-body { gap:16px; }
+.uvu-lenso-panel.uvu-mono-panel .relationship-dialog-body :is(.relationship-section,.draft-relationship-rule) { border:0;box-shadow:none; }
+#sticker-description-settings .uvu-lenso-panel .sticker-description-options { gap:8px;padding:0 !important;border:0; }
+#sticker-description-settings .uvu-lenso-panel .sticker-description-toggle { gap:12px;min-height:48px;font-size:14px; }
+#sticker-description-settings .uvu-lenso-panel .sticker-description-limit { gap:8px;font-size:14px; }
+#sticker-description-settings .uvu-lenso-panel :is(input,textarea,select) { border:0; }
+.cc-export-dialog.uvu-lenso-panel .cc-body :is(input[readonly],textarea[readonly]) { border:0;background:#f4f7f8; }
+.cc-export-dialog.uvu-lenso-panel .cc-body .cc-cover-button { box-shadow:none; }
+
+/* Chat archives: reveal row actions only on intent; keep touch controls visible. */
+.uvu-lenso-panel.chat-archive-panel .chat-archive-list { gap:8px; }
+.uvu-lenso-panel.chat-archive-panel .archive-actions { opacity:0;max-height:0;overflow:hidden;pointer-events:none;transition:opacity 160ms ease,max-height 160ms ease; }
+.uvu-lenso-panel.chat-archive-panel .chat-archive-card:is(:hover,:focus-within,.is-active) .archive-actions { opacity:1;max-height:48px;pointer-events:auto; }
+@media(hover:none) { .uvu-lenso-panel.chat-archive-panel .archive-actions { opacity:1;max-height:48px;pointer-events:auto; } }
+
+/* Shared-link composer: compact, scrollable content with no decorative dividers. */
+.message-forward-overlay:has(.shared-link-dialog) { align-items:center !important;justify-content:center !important; }
+.shared-link-dialog.uvu-lenso-panel.uvu-sheet-v2 { width:min(398px,calc(100% - 24px)) !important;max-width:398px !important;height:min(704px,calc(100dvh - 32px)) !important;max-height:calc(100dvh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) !important;border:0 !important;border-radius:32px !important;box-shadow:none !important;background:#fff !important; }
+.shared-link-dialog.uvu-lenso-panel .shared-link-body { min-height:0;overflow:auto;overscroll-behavior:contain;padding:16px 24px 24px; }
+.shared-link-dialog.uvu-lenso-panel .shared-link-help { display:none; }
+.shared-link-dialog.uvu-lenso-panel .shared-link-actions { border:0;box-shadow:none;gap:8px; }
+.shared-link-dialog.uvu-lenso-panel [data-action=send] { font-size:14px; }
+@media(max-width:360px) {
+    #auto-memory-modal .uvu-am-header h1 { font-size:24px; }
+    .shared-link-dialog.uvu-lenso-panel .shared-link-body { padding-inline:16px; }
+}
+
+/* Role playlist only: match the approved fixed-panel draft without changing the music home or lyrics. */
+.uvu-music-sheet:has(.um-character-playlist) .um-sheet-head h2 { font-size:18px;font-weight:700;line-height:1.2; }
+.uvu-music-sheet:has(.um-character-playlist) .um-character-choice { gap:8px;margin:0 0 16px; }
+.uvu-music-sheet:has(.um-character-playlist) .um-character-select { border:0;background:#f4f7f8;font-size:16px; }
+.uvu-music-sheet:has(.um-character-playlist) .um-character-choice > .um-icon { flex:0 0 40px;width:40px;height:40px;min-height:40px;padding:8px;border-radius:12px;background:#cee4f1;color:#181818; }
+.uvu-music-sheet:has(.um-character-playlist) .um-character-choice > .um-icon img { width:18px;height:18px; }
+.uvu-music-sheet:has(.um-character-playlist) .um-character-actions { gap:8px;margin-bottom:16px; }
+.uvu-music-sheet:has(.um-character-playlist) .um-character-autonomy { gap:8px;font-size:14px;line-height:1.6;color:#181818; }
+.uvu-music-sheet:has(.um-character-playlist) .um-character-autonomy input[type=checkbox] { appearance:none;width:44px;height:24px;flex:0 0 44px;margin:0;border:0;border-radius:16px;background:#d6dfe1;position:relative;cursor:pointer;transition:background .16s ease; }
+.uvu-music-sheet:has(.um-character-playlist) .um-character-autonomy input[type=checkbox]::before { content:"";position:absolute;left:4px;top:4px;width:16px;height:16px;border-radius:50%;background:#fff;transition:transform .16s ease; }
+.uvu-music-sheet:has(.um-character-playlist) .um-character-autonomy input[type=checkbox]:checked { background:#a6c6e3; }
+.uvu-music-sheet:has(.um-character-playlist) .um-character-autonomy input[type=checkbox]:checked::before { transform:translateX(20px); }
+.uvu-music-sheet:has(.um-character-playlist) .um-character-autonomy input[type=checkbox]:focus-visible { outline:2px solid #181818;outline-offset:2px; }
+.uvu-music-sheet:has(.um-character-playlist) .um-character-status { min-height:24px;margin:12px 0 8px;font-size:14px;line-height:1.6;color:#6a6a6a; }
+.uvu-music-sheet:has(.um-character-playlist) .um-character-tracks > .um-check { gap:8px;margin:16px 0;font-size:14px;line-height:1.6; }
+.uvu-music-sheet:has(.um-character-playlist) .um-character-tracks > .um-check input { flex-basis:16px;width:16px;height:16px;margin:4px 0 0; }
+.uvu-music-sheet:has(.um-character-playlist) .um-character-tracks > .um-empty { font-size:14px; }
+.uvu-music-sheet:has(.um-character-playlist) .um-character-tracks > .um-empty p { font-size:14px; }
+@media(max-width:360px) {
+    .uvu-music-sheet:has(.um-character-playlist) .um-sheet-card { width:calc(100% - 16px) !important; }
+    .uvu-music-sheet:has(.um-character-playlist) .um-sheet-body { padding-inline:16px; }
+}
