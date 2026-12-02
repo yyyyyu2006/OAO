@@ -714,6 +714,7 @@ function openMemoryLibrary() {
             }));
             list.append(card);
         }
+        if (!list.children.length) list.append(element('p', '没有符合条件的记忆', 'memory-library-empty'));
         status.textContent = `共 ${all.length} 篇记忆；历史剧情索引 ${Object.keys(chat.memoryVectorIndex || {}).filter(id => /^(history|message):/.test(id)).length} 组。`;
     };
     const edit = journal => {

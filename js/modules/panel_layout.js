@@ -1349,6 +1349,7 @@
                 const addMem = q(root, '[data-action=add]');
                 if (addMem && footer) {
                     addMem.setAttribute('aria-label', '添加记忆');
+                    addMem.classList.remove('panel-primary'); // Text-only footers hide primary button SVGs.
                     addMem.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
                     footer.append(addMem);
                 }

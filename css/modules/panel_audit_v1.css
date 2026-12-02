@@ -1,3 +1,10 @@
+/* Standard derivative dialogs follow the measured offline-scene bounds.
+ * Compact task dialogs such as file upload retain their own height. */
+:root {
+    --uvu-derivative-panel-width: min(92vw, 340px);
+    --uvu-derivative-panel-height: min(668px, calc(100dvh - 32px));
+}
+
 /* 2026-12-02: 1:1 UI audit conformance strictly scoped to the 12 specified panels.
  * Palette: --blue #CEE4F1, --soft #F4F7F8, --accent #A6C6E3, --ink #181818, --muted #6A6A6A, --white #FFFFFF.
  * Type scale: 18px (titles / key stats), 16px (body / fields / buttons), 14px (labels / muted / tabs / chips / sm buttons).
@@ -39,10 +46,10 @@
     border-radius: 32px !important;
     box-shadow: none !important;
     outline: none !important;
-    width: min(390px, calc(100% - 24px)) !important;
-    max-width: 390px !important;
-    height: min(704px, 84dvh) !important;
-    max-height: min(704px, 84dvh) !important;
+    width: var(--uvu-derivative-panel-width) !important;
+    max-width: var(--uvu-derivative-panel-width) !important;
+    height: var(--uvu-derivative-panel-height) !important;
+    max-height: calc(100dvh - 32px) !important;
     display: flex !important;
     flex-direction: column !important;
     overflow: hidden !important;
@@ -130,16 +137,15 @@
     .cc-export-dialog,
     .chat-archive-panel
 ) > .mono-page-nav :is(.sheet-close, .mono-nav-back, .sheet-aux, .mono-nav-help, .pa-ib) {
-    width: 40px !important;
-    min-width: 40px !important;
-    max-width: 40px !important;
-    height: 40px !important;
-    min-height: 40px !important;
+    width: 38px !important;
+    min-width: 38px !important;
+    max-width: 38px !important;
+    height: 38px !important;
+    min-height: 38px !important;
     border: 0 !important;
-    border-radius: 12px !important;
+    border-radius: 50% !important;
     background: var(--pa-soft) !important;
     color: var(--pa-ink) !important;
-    display: grid !important;
     place-items: center !important;
     padding: 0 !important;
     margin: 0 !important;
@@ -354,10 +360,12 @@
 }
 #auto-memory-modal .uvu-am-icon,
 #auto-memory-modal .uvu-am-help > summary {
-    width: 40px !important;
-    height: 40px !important;
-    flex: 0 0 40px !important;
-    border-radius: 12px !important;
+    width: 38px !important;
+    min-width: 38px !important;
+    height: 38px !important;
+    min-height: 38px !important;
+    flex: 0 0 38px !important;
+    border-radius: 50% !important;
     background: #F4F7F8 !important;
     color: #181818 !important;
     border: 0 !important;
@@ -481,11 +489,13 @@
     gap: 8px !important;
 }
 #auto-memory-modal .uvu-am-coverage-actions .uvu-am-icon {
-    width: 40px !important;
-    height: 40px !important;
-    flex: 0 0 40px !important;
+    width: 38px !important;
+    min-width: 38px !important;
+    height: 38px !important;
+    min-height: 38px !important;
+    flex: 0 0 38px !important;
     background: #F4F7F8 !important;
-    border-radius: 12px !important;
+    border-radius: 50% !important;
 }
 #auto-memory-modal .uvu-am-stats {
     display: grid !important;
@@ -641,6 +651,18 @@
     color: #181818 !important;
     font-size: 16px !important;
 }
+#auto-memory-modal .auto-memory-range .auto-memory-grid > label {
+    grid-template-rows: 20px 48px;
+    min-width: 0;
+}
+#auto-memory-modal .auto-memory-range .auto-memory-grid input {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    height: 48px;
+    padding: 8px 12px !important;
+    line-height: 1.4;
+}
 #auto-memory-modal .uvu-am-detail-body .auto-memory-check {
     font-size: 14px !important;
     color: #181818 !important;
@@ -694,6 +716,34 @@
 /* =========================================================================
    2. MEMORY LIBRARY (.memory-library > .feature-dialog-card)
    ========================================================================= */
+.memory-library > .feature-dialog-card.uvu-lenso-panel.uvu-mono-panel.mono-page > .mono-page-nav {
+    height: 72px;
+    padding-block: 16px !important;
+}
+.memory-library > .feature-dialog-card .memory-library-filter-disclosure[open] {
+    /* ui_harmony's 100% flex basis is for a row, not this vertical subview. */
+    flex-basis: auto;
+}
+.memory-library > .feature-dialog-card .memory-library-empty {
+    margin: 0 !important;
+    padding: 8px 0 !important;
+    color: #6A6A6A !important;
+    font-size: 14px !important;
+}
+.memory-library > .feature-dialog-card .memory-library-filters {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    padding: 0;
+    border: 0;
+}
+.memory-library > .feature-dialog-card .memory-library-filters > label:first-child {
+    grid-column: auto;
+}
+.memory-library > .feature-dialog-card .memory-library-filters :is(input, select) {
+    width: 100%;
+    min-width: 0;
+}
 .memory-library > .feature-dialog-card .mono-memory-body {
     flex: 1 !important;
     min-height: 0 !important;
@@ -715,9 +765,10 @@
     grid-template-columns: none !important;
 }
 .memory-library > .feature-dialog-card .panel-composition-photo {
-    flex: 0 0 64px !important;
-    width: 64px !important;
-    height: 64px !important;
+    flex: 0 0 min(64px, calc((100% - 36px) / 4)) !important;
+    width: min(64px, calc((100% - 36px) / 4)) !important;
+    height: auto !important;
+    aspect-ratio: 1 / 1;
     border-radius: 50% !important;
     overflow: hidden !important;
     border: 0 !important;
@@ -727,8 +778,8 @@
     margin: 0 !important;
 }
 .memory-library > .feature-dialog-card .panel-composition-photo img {
-    width: 64px !important;
-    height: 64px !important;
+    width: 100% !important;
+    height: 100% !important;
     object-fit: cover !important;
     border-radius: 50% !important;
 }
@@ -1208,12 +1259,12 @@
     font-size: 16px !important;
     color: #181818 !important;
 }
-.relationship-dialog .draft-relationship-rule {
+.relationship-dialog.uvu-mono-panel .relationship-dialog-body .draft-relationship-rule {
     margin: 0 0 4px !important;
     padding: 0 !important;
     background: transparent !important;
 }
-.relationship-dialog .draft-relationship-rule > summary {
+.relationship-dialog.uvu-mono-panel .relationship-dialog-body .draft-relationship-rule > summary {
     display: flex !important;
     align-items: center !important;
     justify-content: space-between !important;
@@ -1529,31 +1580,26 @@
     font-variant-numeric: tabular-nums !important;
 }
 .chat-archive-panel .archive-actions {
-    display: flex !important;
+    display: none !important;
+    flex-direction: row !important;
+    flex-wrap: wrap;
     gap: 8px !important;
     justify-content: flex-end !important;
-    opacity: 0 !important;
-    max-height: 0 !important;
-    margin-top: 0 !important;
-    overflow: hidden !important;
-    pointer-events: none !important;
-    transition: opacity .2s, max-height .2s !important;
+    margin-top: 4px !important;
 }
-.chat-archive-panel .chat-archive-card:is(:hover, :focus-within, .reveal) .archive-actions {
-    opacity: 1 !important;
-    max-height: 48px !important;
-    margin-top: 8px !important;
-    pointer-events: auto !important;
+.chat-archive-panel .chat-archive-card:is(.active, .reveal, :focus-visible, :has(.archive-actions :focus-visible)) .archive-actions {
+    display: flex !important;
 }
-@media (hover: none) {
-    .chat-archive-panel .archive-actions {
-        opacity: 1 !important;
-        max-height: 48px !important;
-        margin-top: 8px !important;
-        pointer-events: auto !important;
+@media (hover: hover) {
+    .chat-archive-panel .chat-archive-card:hover .archive-actions {
+        display: flex !important;
     }
 }
 .chat-archive-panel .archive-actions button {
+    flex: 0 0 auto !important;
+    width: auto !important;
+    margin: 0 !important;
+    white-space: nowrap;
     min-height: 36px !important;
     border-radius: 12px !important;
     padding: 4px 16px !important;
@@ -1563,6 +1609,7 @@
     color: #181818 !important;
 }
 .chat-archive-panel .archive-actions button.danger {
+    background: #FCECEA !important;
     color: #B4443C !important;
 }
 .chat-archive-panel > footer {
@@ -1739,4 +1786,65 @@
     height: 61px !important;
     border-radius: 20px !important;
     background: #CEE4F1 !important;
+}
+
+/* Only the derivative panel shells and their navigation/fields. */
+.uvu-lenso-panel.uvu-sheet-v2.uvu-mono-panel.mono-page:not(.screen, .panel-artwork-dialog) > .mono-page-nav
+    > :is(.sheet-close, .sheet-back, .sheet-aux, .sheet-guide, .mono-nav-back, .mono-nav-help):not([hidden]) {
+    border-radius: 50% !important;
+}
+.uvu-lenso-panel.uvu-sheet-v2.uvu-mono-panel.mono-page:not(.screen, .panel-artwork-dialog, .chat-archive-panel, .relationship-dialog, .shared-link-dialog, .uvu-calendar, .cc-export-dialog, .feature-dialog-card, .sticker-description-card, .derived-settings) > .mono-page-nav
+    > :is(.sheet-close, .sheet-back, .sheet-aux, .sheet-guide, .mono-nav-back, .mono-nav-help):not([hidden]) {
+    width: 32px !important;
+    height: 32px !important;
+    min-width: 32px !important;
+    min-height: 32px !important;
+    flex-basis: 32px;
+}
+
+#uvu-feature-workspace .uvu-lenso-panel .derived-body,
+#uvu-feature-workspace .uvu-lenso-panel .draft-hub-group {
+    gap: 0 !important;
+}
+#uvu-feature-workspace .derived-body > input[type=search] {
+    margin-bottom: 8px !important;
+}
+#uvu-feature-workspace .uvu-lenso-panel :is(.draft-hub-group, .draft-hub-more, .draft-hub-appearance) {
+    margin: 0 !important;
+    padding-block: 0 !important;
+}
+#uvu-feature-workspace .uvu-lenso-panel .derived-body :is(.mono-route, .draft-hub-more > summary) {
+    min-height: 44px !important;
+    margin-block: 0 !important;
+    box-sizing: border-box;
+}
+#uvu-feature-workspace .uvu-lenso-panel .derived-body > .draft-hub-appearance {
+    padding: 0 !important;
+}
+#uvu-feature-workspace .derived-body [hidden] { display: none !important; }
+
+:is(.gp-panel, #auto-memory-modal .uvu-am-dialog, .memory-library > .feature-dialog-card,
+    .uvu-lenso-panel.uvu-sheet-v2.uvu-mono-panel.mono-page:not(.screen, .panel-artwork-dialog),
+    .uvu-music-sheet.um-tools .um-sheet-card)
+    :is(input:not([type=checkbox], [type=radio], [type=range], [type=file], [type=color], [type=button], [type=submit]), select, textarea) {
+    border-color: transparent !important;
+    box-shadow: none !important;
+    outline: 0 !important;
+}
+:is(.gp-panel, #auto-memory-modal .uvu-am-dialog, .memory-library > .feature-dialog-card,
+    .uvu-lenso-panel.uvu-sheet-v2.uvu-mono-panel.mono-page:not(.screen, .panel-artwork-dialog),
+    .uvu-music-sheet.um-tools .um-sheet-card)
+    :is(input:not([type=checkbox], [type=radio], [type=range], [type=file], [type=color], [type=button], [type=submit]), select, textarea):focus-visible {
+    outline: 2px solid #527488 !important;
+    outline-offset: 2px;
+}
+.memory-library > .feature-dialog-card .panel-library-search:focus-within {
+    background: #E5EDED !important;
+}
+.memory-library > .feature-dialog-card .panel-library-search input:focus {
+    background: transparent !important;
+}
+.memory-library > .feature-dialog-card .panel-library-search input:focus-visible {
+    outline: 2px solid #527488 !important;
+    outline-offset: 2px;
 }

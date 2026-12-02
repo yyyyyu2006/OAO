@@ -3251,7 +3251,7 @@ node setup-server-plugin.js</code></pre>
                     </div>
                     <div class="uvu-am-settings">
                         <details class="uvu-am-detail"><summary><span>总结 API</span><span id="auto-memory-api-value" class="uvu-am-detail-value">沿用路由</span></summary><div class="uvu-am-detail-body">
-                            <label>总结使用的 API<select name="apiSource"><option value="follow">沿用 API 应用的“日记 / 记忆总结”路由</option><option value="primary">主 API</option><option value="secondary">API 应用中的副 API</option><option value="memory">独立总结 API</option></select></label>
+                            <label>总结使用的 API<select name="apiSource"><option value="follow">沿用总结路由</option><option value="primary">主 API</option><option value="secondary">副 API</option><option value="memory">独立总结 API</option></select></label>
                             <details id="memory-api-panel"><summary>独立总结 API 配置</summary>
                                 <label>接口类型<select id="memory-api-provider"><option value="newapi">OpenAI 兼容</option><option value="gemini">Gemini</option></select></label>
                                 <label>接口地址<input id="memory-api-url" type="text" autocomplete="off" placeholder="https://example.com/v1"></label>
@@ -3282,7 +3282,7 @@ node setup-server-plugin.js</code></pre>
                         </div></details>
                     </div>
                     <details id="auto-memory-range-details" class="uvu-am-range-details"><summary>指定楼层批量总结</summary><fieldset class="auto-memory-range"><legend>楼层范围</legend>
-                        <div class="auto-memory-grid"><label>起始楼层<input id="auto-memory-range-start" type="number" min="1" value="1"></label><label>结束楼层<input id="auto-memory-range-end" type="number" min="1"></label><label>分成几份小总结<input id="auto-memory-range-parts" type="number" min="1" max="100" value="5"></label><label>事件起始楼层（可选）<input id="auto-memory-range-events" type="text" maxlength="1000" placeholder="例如 21, 45"></label></div>
+                        <div class="auto-memory-grid"><label>起始楼层<input id="auto-memory-range-start" type="number" min="1" value="1"></label><label>结束楼层<input id="auto-memory-range-end" type="number" min="1"></label><label>总结份数<input id="auto-memory-range-parts" type="number" min="1" max="100" value="5"></label><label>事件起点（可选）<input id="auto-memory-range-events" type="text" maxlength="1000" placeholder="例如 21, 45"></label></div>
                         <p id="auto-memory-range-preview" class="auto-memory-help" aria-live="polite"></p>
                         <div class="auto-memory-actions"><button type="button" class="btn btn-secondary" id="auto-memory-range-run">保存并总结指定范围</button><button type="button" class="btn btn-secondary" id="auto-memory-stop" disabled>停止整理</button></div>
                     </fieldset></details>
@@ -3331,7 +3331,7 @@ node setup-server-plugin.js</code></pre>
 <script src="js/modules/bridge_file.js?v=20261105-tt-summary"></script>
 <script src="js/modules/story_bridge.js?v=20261114-bridge-date-v1"></script>
 <script src="js/modules/memory_fact_review.js?v=20261122-fact-review"></script>
-<script src="js/modules/memory_library.js?v=20261122-panel-layout"></script>
+<script src="js/modules/memory_library.js?v=20261202-filter-empty-state"></script>
 <script src="js/modules/storage_html.js?v=20261116-panel-help-tabs"></script> <!-- 存储空间HTML注入 -->
 <script src="js/modules/backup_integrity.js?v=20261111-review-recovery-v1"></script>
 <script src="js/modules/storage.js?v=20261130-home-slots"></script>
@@ -3378,7 +3378,7 @@ node setup-server-plugin.js</code></pre>
 <script src="js/modules/feature_dialogs.js?v=20261122-worldbook-1900"></script>
 <script src="js/modules/panel_artwork.js?v=20261113-mixed-artwork-v1"></script>
 <script src="js/modules/lenso_panels.js?v=20261201-approved-v1"></script>
-<script src="js/modules/panel_layout.js?v=20261202-draft-conformance"></script>
+<script src="js/modules/panel_layout.js?v=20261202-panel-tune"></script>
 <link rel="stylesheet" href="css/modules/music.css?v=20261108-playlist-review-ui">
 <link rel="stylesheet" href="css/modules/music_apple.css?v=20261108-playlist-public">
 <link rel="stylesheet" href="css/modules/music_v2.css?v=20261122-existing-layout">
@@ -3410,8 +3410,8 @@ node setup-server-plugin.js</code></pre>
 <script src="js/modules/wallet_ledger.js?v=20261126-wallet-v1"></script>
 <script src="js/modules/wallet_storage.js?v=20261126-wallet-v1"></script>
 <script src="js/modules/wallet.js?v=20261126-wallet-v4"></script>
-<link rel="stylesheet" href="css/modules/gemini_panels.css?v=20261201-panel-fixes-v3">
-<link rel="stylesheet" href="css/modules/panel_audit_v1.css?v=20261202-audit-v1">
+<link rel="stylesheet" href="css/modules/gemini_panels.css?v=20261202-panel-tune">
+<link rel="stylesheet" href="css/modules/panel_audit_v1.css?v=20261202-panel-tune">
 <script src="js/modules/gemini_icons.js?v=20261201-approved-v1"></script>
 <script src="js/modules/gemini_panels.js?v=20261201-panel-fixes-v3"></script>
 <script src="js/main.js?v=20261129-api-compat"></script>     <!-- 主入口：初始化(init)、全局事件监听 -->
