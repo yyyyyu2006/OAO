@@ -42,7 +42,7 @@ const { fullApp, stableUI, root } = require('./helpers/full_app_browser.cjs');
             const backHelp = await page.locator('#auto-memory-modal .uvu-am-topbar .uvu-am-icon, #auto-memory-modal .uvu-am-help > summary').evaluateAll(nodes => nodes.map(e => {
                 const r = e.getBoundingClientRect(); return [r.width, r.height, getComputedStyle(e).borderRadius];
             }));
-            assert(backHelp.every(([w, h, radius]) => w === 38 && h === 38 && radius.includes('50%')), 'summary top actions are 38px circles');
+            assert(backHelp.every(([w, h, radius]) => w === 40 && h === 40 && radius.includes('50%')), 'summary top actions match the 40px Tavern header circles');
             const coverageButtons = await page.locator('.uvu-am-coverage-actions .uvu-am-icon').evaluateAll(nodes => nodes.map(e => {
                 const r = e.getBoundingClientRect(); return [r.width, r.height, getComputedStyle(e).borderRadius];
             }));

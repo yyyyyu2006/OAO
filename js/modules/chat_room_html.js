@@ -36,7 +36,7 @@ const chatRoomHtml = `
             <div class="placeholder"></div>
         </header>
         <main class="content">
-            <div id="scene-mode-bar" hidden><button id="scene-mode-title" type="button">线下场景</button><button id="scene-return-online" type="button">回到线上</button></div>
+            <div id="scene-mode-bar" hidden><button id="scene-mode-title" type="button">旁白</button><button id="scene-return-online" type="button">回到线上</button></div>
             <div class="message-area" id="message-area"></div>
             <div class="typing-indicator" id="typing-indicator"></div>
         </main>
@@ -194,7 +194,7 @@ const chatRoomHtml = `
                     </div>
                     <div class="expansion-item" id="share-document-btn"><div class="expansion-item-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M6 3h8l4 4v14H6zM14 3v5h4M9 12h6M9 16h6"/></svg></div><span class="expansion-item-name">文件</span></div>
                     <div class="expansion-item" id="share-music-btn"><div class="expansion-item-icon"><img src="assets/music/icons/headphones.svg" alt="" width="24" height="24"></div><span class="expansion-item-name">音乐</span></div>
-                    <button class="expansion-item" id="scene-mode-btn" type="button" hidden><span class="expansion-item-icon">✦</span><span class="expansion-item-name">线下场景</span></button>
+                    <button class="expansion-item" id="scene-mode-btn" type="button" hidden><span class="expansion-item-icon">✦</span><span class="expansion-item-name">旁白</span></button>
                     <button class="expansion-item" id="scene-failed-entry" type="button" hidden><span class="expansion-item-icon">↺</span><span class="expansion-item-name">回复草稿</span></button>
                 </div>
             </div>

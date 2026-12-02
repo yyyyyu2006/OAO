@@ -14,7 +14,7 @@ dialog.gp-panel:not([open]){display:none!important}dialog.gp-panel::backdrop{bac
 .gp-panel .gp-heading{flex:1!important;min-width:0;font-size:18px!important;font-weight:700!important;margin:0!important;padding:0!important;line-height:1.4!important;order:0!important}
 .gp-panel .gp-head>button{position:static!important;flex:none!important;order:0!important}
 .gp-panel .gp-head .gp-help-button{margin-left:auto!important}
-.gp-panel .gp-head > .gp-icon-button{width:38px!important;min-width:38px!important;max-width:38px!important;height:38px!important;min-height:38px!important;border-radius:50%!important}
+.gp-panel .gp-head > .gp-icon-button{width:40px!important;min-width:40px!important;max-width:40px!important;height:40px!important;min-height:40px!important;border-radius:50%!important}
 .gp-panel .gp-body,.gp-panel .gp-page{flex:1!important;min-height:0!important;overflow:auto!important;padding:4px 20px 20px!important;margin:0!important;background:#FFFFFF!important;border:0!important;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#d6dfe1 transparent}
 .gp-panel .gp-page{padding-top:8px!important}.gp-panel.gp-page-open>.gp-tabs,.gp-panel.gp-page-open>.um-settings-tabs{display:none!important}
 .gp-panel .gp-page-body{display:flex;flex-direction:column;gap:20px;min-width:0}

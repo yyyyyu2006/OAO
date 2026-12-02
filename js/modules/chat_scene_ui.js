@@ -15,7 +15,7 @@
         if (entry) entry.hidden = !chat;
         if (!bar) return;
         bar.hidden = !scene.enabled(chat);
-        if (chat) $('scene-mode-title').textContent = chat.sceneMode?.scene?.name || '线下场景';
+        if (chat) $('scene-mode-title').textContent = chat.sceneMode?.scene?.name || '旁白';
         $('scene-failed-entry').hidden = !chat?.sceneDraft;
     }
     function close() {

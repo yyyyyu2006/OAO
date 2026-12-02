@@ -16,9 +16,9 @@
 #scene-mode-modal { font-size:var(--uvu-panel-body-sm,14px);line-height:1.6; }
 #scene-mode-modal :is(button,input,select,textarea) { font-family:inherit;line-height:1.6; }
 #scene-mode-modal button { font-size:var(--uvu-panel-body-sm,14px); }
-#scene-mode-modal .scene-panel-header { display: flex; align-items: center; gap: 8px; margin-bottom: 16px; }
+#scene-mode-modal .scene-panel-header { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
 #scene-mode-modal h3 { margin: 0 auto 0 0; font-size:var(--uvu-panel-h3,20px);line-height:1.4; color: #414951; }
-#scene-mode-modal .scene-small-btn { border: 0; border-radius: 50%; width: 32px; height: 32px; flex-shrink: 0; background: #f3f5f6; color: inherit; cursor: pointer; }
+#scene-mode-modal .scene-small-btn { box-sizing: border-box; border: 0; border-radius: 50%; width: 40px; min-width: 40px; height: 40px; min-height: 40px; flex: 0 0 40px; padding: 0; background: #f4f7f8; color: #181818; font-size: 18px; line-height: 1; display: inline-grid; place-items: center; cursor: pointer; }
 #scene-mode-form .scene-field { display: flex; flex-direction: column; gap: 8px; margin-bottom: 16px; font-size:var(--uvu-panel-body-sm,14px); }
 #scene-mode-form input:not([type=checkbox]), #scene-mode-form select, #scene-mode-form textarea { box-sizing: border-box; width: 100%; min-width: 0; padding: 10px 12px; border: 1px solid #e8ecef; border-radius: 12px; background: #f8f9fa; color: #626b73; font: inherit; font-size: 16px; }
 #scene-mode-form .scene-pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }

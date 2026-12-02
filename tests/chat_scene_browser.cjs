@@ -72,6 +72,12 @@ const out = path.resolve(root, process.env.UVU_SCENE_OUTPUT || 'outputs/scene-im
         assert.equal(await page.locator('#message-edit-modal').isVisible(),true);assert.equal(await page.locator('#message-edit-narration').isChecked(),true);
         await page.evaluate(()=>{dexieDB.characters.hook('updating').unsubscribe(window.sceneDiskFailure);});await page.locator('#cancel-edit-modal-btn').click();checks.push('编辑保存失败回滚原消息并保留待重试内容');
         await page.locator('#toggle-expansion-btn').click();await page.locator('#scene-mode-btn').click();
+        assert.equal((await page.locator('#scene-mode-btn .expansion-item-name').innerText()).trim(),'旁白');
+        assert.equal((await page.locator('#scene-mode-heading').innerText()).trim(),'旁白');
+        const sceneHeaderButtons=await page.locator('#scene-mode-modal .scene-panel-header > .scene-small-btn').evaluateAll(nodes=>nodes.map(el=>{
+            const r=el.getBoundingClientRect();return [r.width,r.height,getComputedStyle(el).borderRadius];
+        }));
+        assert(sceneHeaderButtons.length===2&&sceneHeaderButtons.every(([w,h,r])=>w===40&&h===40&&r.includes('50%')),'narration help and close buttons match 40px Tavern header controls');
         assert.equal(await page.locator('#scene-help').isVisible(),false);
         await page.locator('#scene-name').fill('未保存的场景草稿');
         await page.locator('#scene-help-btn').click();

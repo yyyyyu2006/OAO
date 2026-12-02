@@ -25,6 +25,10 @@
 #auto-memory-modal.visible .uvu-am-dialog { display: grid; }
 #auto-memory-modal .uvu-am-header { z-index: 3; display: grid; gap: 12px; padding: max(10px,env(safe-area-inset-top)) 24px 0; background: #fff; }
 #auto-memory-modal .uvu-am-topbar { display:flex; align-items:center; justify-content:space-between; min-height:44px; }
+#auto-memory-modal .uvu-am-topbar .uvu-am-icon { width:40px; height:40px; flex-basis:40px; background:#f4f7f8; box-shadow:none; }
+#auto-memory-modal .uvu-am-topbar .uvu-am-icon svg { width:18px; height:18px; }
+#auto-memory-modal .uvu-am-help > summary { width:40px; height:40px; background:#f4f7f8; box-shadow:none; }
+#auto-memory-modal .uvu-am-help > summary svg { width:18px; height:18px; }
 #auto-memory-modal .uvu-am-icon { display:grid; place-items:center; width:44px; height:44px; flex:0 0 44px; padding:0; border:0; border-radius:50%; color:var(--uvu-am-blue-ink); background:#fff; box-shadow:0 2px 10px #293d4d10; cursor:pointer; }
 #auto-memory-modal .uvu-am-icon svg { width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
 #auto-memory-modal .uvu-am-header h1 { margin:0; font-size:32px; line-height:1.2; letter-spacing:-.03em; font-weight:740; }

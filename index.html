@@ -59,7 +59,7 @@
     <link rel="stylesheet" href="css/modules/cot_settings.css?v=20261106-model-picker">
     <link rel="stylesheet" href="css/modules/model_picker.css?v=20261129-api-compat">
     <link rel="stylesheet" href="css/modules/chat_thinking.css?v=20261115-tall-viewer">
-    <link rel="stylesheet" href="css/modules/chat_scene.css?v=20261122-existing-layout">
+    <link rel="stylesheet" href="css/modules/chat_scene.css?v=20261202-narration-controls">
     <link rel="stylesheet" href="css/modules/video_call.css">
     <link rel="stylesheet" href="css/modules/storage.css?v=20261103-storage-perf">
     <link rel="stylesheet" href="css/workshop.css">
@@ -1515,9 +1515,9 @@ node setup-server-plugin.js</code></pre>
     <div id="scene-mode-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="scene-mode-heading">
         <div class="modal-window">
             <div class="scene-panel-header">
-                <h3 id="scene-mode-heading">线下场景</h3>
+                <h3 id="scene-mode-heading">旁白</h3>
                 <button id="scene-help-btn" class="scene-small-btn" type="button" aria-label="使用说明" aria-controls="scene-help" aria-expanded="false">?</button>
-                <button id="scene-mode-close" class="scene-small-btn" type="button" aria-label="关闭场景设置">×</button>
+                <button id="scene-mode-close" class="scene-small-btn" type="button" aria-label="关闭旁白设置">×</button>
             </div>
             <div id="scene-help" tabindex="-1" hidden><p>角色说的话保留原气泡，动作以灰色斜体居中显示。正常发送后，长按用户文字消息，在原编辑面板勾选“改为旁白”，也能取消勾选恢复。</p><p>开启后使用当前聊天API，使用从1900线上两套复制出的独立旁白提示词，保留所选人物规则与思考预设。旁白不等于见面：面对面按现场描写，异地按实际通信渠道描写角色自己一侧；动作只进旁白，不代替你行动。直接沿用角色原有异地开关：开启就按异地旁白，不会因旧剧情自动切成见面；关闭后再按有效剧情判断。不依赖天气开关。关闭后恢复线上聊天，已有旁白保留。首版仅私聊，不自动配音、生图或在后台推进剧情。酒馆占用和通话保护仍有效。</p><p>格式错误或停止时，已收到的原文保存在此处，可复制找回；不会自动付费重试。</p><button id="scene-help-back" type="button">返回设置</button></div>
             <form id="scene-mode-form" aria-labelledby="scene-mode-heading">
@@ -3161,7 +3161,7 @@ node setup-server-plugin.js</code></pre>
 <link rel="stylesheet" href="css/modules/chat_relationship.css?v=20261104-autonomous-block"></script>
 <script src="js/modules/chat_relationship.js?v=20261111-review-notification-guards"></script>
 <script src="js/modules/chat_scene.js?v=20261121-scene-fusion"></script>
-<script src="js/modules/chat_scene_ui.js?v=20261121-scene-review"></script>
+<script src="js/modules/chat_scene_ui.js?v=20261202-narration-controls"></script>
 <script src="js/modules/chat_scene_reply.js?v=20261122-worldbook-1900"></script>
 <script src="js/modules/chat_thinking.js?v=20261118-first-bubble"></script>
 <script src="js/modules/chat_render.js?v=20261122-summary-reading"></script>
@@ -3171,7 +3171,7 @@ node setup-server-plugin.js</code></pre>
     <script src="js/modules/chat_ai_call.js?v=20261122-worldbook-1900"></script>
     <script src="js/modules/notifications.js?v=20261111-review-notification-guards"></script>
     <script src="js/modules/request_memory_diagnostics.js?v=20261111-rules-request-v1"></script>
-    <script src="js/modules/chat_ai.js?v=20261129-api-compat"></script>
+    <script src="js/modules/chat_ai.js?v=20261202-narration-controls"></script>
 <script src="js/modules/minimax_speech.js?v=20261113-security-local-v1"></script>
 <script src="js/modules/voice_director.js?v=20261109-audit-repairs"></script>
 <script src="js/modules/chat_image_generation.js?v=20261111-media-preview-guards"></script>
@@ -3198,7 +3198,7 @@ node setup-server-plugin.js</code></pre>
 <script src="js/chat.js?v=20261122-worldbook-1900"></script>     <!-- 聊天核心入口 -->
 <script src="js/group_chat.js?v=20261122-worldbook-1900"></script> <!-- 群聊系统：群聊管理、设置、Prompt生成 -->
 <script src="js/contacts.js?v=20261103-notifications-backup"></script> <!-- 联系人：好友列表、名片 -->
-<script src="js/modules/chat_room_html.js?v=20261121-scene"></script> <!-- 聊天室HTML注入 -->
+<script src="js/modules/chat_room_html.js?v=20261202-narration-controls"></script> <!-- 聊天室HTML注入 -->
 <script src="js/modules/chat_settings_html.js?v=20261108-id-cover"></script> <!-- 聊天设置HTML注入 -->
 <script src="js/modules/group_settings_html.js?v=20261104-worldbook-count"></script> <!-- 群聊设置HTML注入 -->
 <script src="js/modules/my_profile_html.js"></script> <!-- 我的档案HTML注入 -->
@@ -3384,8 +3384,8 @@ node setup-server-plugin.js</code></pre>
 <link rel="stylesheet" href="css/modules/music_v2.css?v=20261122-existing-layout">
 <link rel="stylesheet" href="css/modules/monochrome_panels.css?v=20261115-soft-input-focus">
 <link rel="stylesheet" href="css/modules/panel_sheets.css?v=20261122-worldbook-1900">
-<link rel="stylesheet" href="css/modules/lenso_panels.css?v=20261202-draft-conformance-v2">
-<link rel="stylesheet" href="css/modules/auto_memory_panel.css?v=20261202-draft-conformance">
+<link rel="stylesheet" href="css/modules/lenso_panels.css?v=20261202-narration-controls">
+<link rel="stylesheet" href="css/modules/auto_memory_panel.css?v=20261202-narration-controls">
 <script src="js/vendor/qrcode/qrcode.js?v=1.4.4"></script>
 <script src="js/modules/music_public.js?v=20261122-music-complete-v1"></script>
 <script src="js/modules/music_metadata.js?v=20261122-music-complete-v1"></script>
@@ -3410,8 +3410,8 @@ node setup-server-plugin.js</code></pre>
 <script src="js/modules/wallet_ledger.js?v=20261126-wallet-v1"></script>
 <script src="js/modules/wallet_storage.js?v=20261126-wallet-v1"></script>
 <script src="js/modules/wallet.js?v=20261126-wallet-v4"></script>
-<link rel="stylesheet" href="css/modules/gemini_panels.css?v=20261202-panel-tune">
-<link rel="stylesheet" href="css/modules/panel_audit_v1.css?v=20261202-panel-tune">
+<link rel="stylesheet" href="css/modules/gemini_panels.css?v=20261202-narration-controls">
+<link rel="stylesheet" href="css/modules/panel_audit_v1.css?v=20261202-narration-controls">
 <script src="js/modules/gemini_icons.js?v=20261201-approved-v1"></script>
 <script src="js/modules/gemini_panels.js?v=20261201-panel-fixes-v3"></script>
 <script src="js/main.js?v=20261129-api-compat"></script>     <!-- 主入口：初始化(init)、全局事件监听 -->

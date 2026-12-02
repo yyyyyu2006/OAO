@@ -137,11 +137,11 @@
     .cc-export-dialog,
     .chat-archive-panel
 ) > .mono-page-nav :is(.sheet-close, .mono-nav-back, .sheet-aux, .mono-nav-help, .pa-ib) {
-    width: 38px !important;
-    min-width: 38px !important;
-    max-width: 38px !important;
-    height: 38px !important;
-    min-height: 38px !important;
+    width: 40px !important;
+    min-width: 40px !important;
+    max-width: 40px !important;
+    height: 40px !important;
+    min-height: 40px !important;
     border: 0 !important;
     border-radius: 50% !important;
     background: var(--pa-soft) !important;
@@ -360,11 +360,11 @@
 }
 #auto-memory-modal .uvu-am-icon,
 #auto-memory-modal .uvu-am-help > summary {
-    width: 38px !important;
-    min-width: 38px !important;
-    height: 38px !important;
-    min-height: 38px !important;
-    flex: 0 0 38px !important;
+    width: 40px !important;
+    min-width: 40px !important;
+    height: 40px !important;
+    min-height: 40px !important;
+    flex: 0 0 40px !important;
     border-radius: 50% !important;
     background: #F4F7F8 !important;
     color: #181818 !important;
@@ -1795,11 +1795,11 @@
 }
 .uvu-lenso-panel.uvu-sheet-v2.uvu-mono-panel.mono-page:not(.screen, .panel-artwork-dialog, .chat-archive-panel, .relationship-dialog, .shared-link-dialog, .uvu-calendar, .cc-export-dialog, .feature-dialog-card, .sticker-description-card, .derived-settings) > .mono-page-nav
     > :is(.sheet-close, .sheet-back, .sheet-aux, .sheet-guide, .mono-nav-back, .mono-nav-help):not([hidden]) {
-    width: 32px !important;
-    height: 32px !important;
-    min-width: 32px !important;
-    min-height: 32px !important;
-    flex-basis: 32px;
+    width: 40px !important;
+    height: 40px !important;
+    min-width: 40px !important;
+    min-height: 40px !important;
+    flex-basis: 40px;
 }
 
 #uvu-feature-workspace .uvu-lenso-panel .derived-body,

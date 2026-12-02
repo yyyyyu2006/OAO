@@ -114,7 +114,7 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
     if (globalThis.UvUScene?.enabled(chat, chatType)) {
         if (isBackground) return;
         if (typeof VideoCallModule !== 'undefined' && VideoCallModule.state.isCallActive && VideoCallModule.state.currentChat === chat) {
-            showToast('通话中请先结束通话，再继续线下场景'); return;
+            showToast('通话中请先结束通话，再继续旁白'); return;
         }
     }
     const bridgeArchive = chat.activeArchiveId, bridgeHistory = chat.history;
