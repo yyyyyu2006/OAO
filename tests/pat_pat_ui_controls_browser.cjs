@@ -18,6 +18,16 @@ const { fullApp, stableUI } = require('./helpers/full_app_browser.cjs');
         }));
         assert(controls.length === 3 && controls.every(c => c.width === 38 && c.height === 38 && c.radius === '50%' && c.icon), `navigation controls: ${JSON.stringify(controls)}`);
         await page.locator('[data-pat-pat-close]').click();
+        await page.evaluate(() => document.getElementById('auto-memory-settings-btn').click());
+        await stableUI(page, '#auto-memory-modal .uvu-am-dialog');
+        const summaryNav = await page.locator('#auto-memory-modal .uvu-am-topbar .uvu-am-icon, #auto-memory-modal .uvu-am-help > summary').evaluateAll(nodes => nodes.map(e => { const r = e.getBoundingClientRect(); return [r.width, r.height, getComputedStyle(e).borderRadius]; }));
+        assert(summaryNav.length >= 2 && summaryNav.every(([w,h,r]) => w === 38 && h === 38 && r === '50%'), `summary navigation: ${JSON.stringify(summaryNav)}`);
+        await page.locator('#auto-memory-close').click();
+        await page.evaluate(() => UvUMusicUI.accounts());
+        await stableUI(page, '[data-gemini-panel=accounts]');
+        const accountNav = await page.locator('[data-gemini-panel=accounts] .gp-head > .gp-icon-button').evaluateAll(nodes => nodes.map(e => { const r = e.getBoundingClientRect(); return [r.width, r.height, getComputedStyle(e).borderRadius]; }));
+        assert(accountNav.length >= 1 && accountNav.every(([w,h,r]) => w === 38 && h === 38 && r === '50%'), `derived panel navigation: ${JSON.stringify(accountNav)}`);
+        await page.locator('[data-gemini-panel=accounts] .gp-head > .gp-icon-button').first().click();
         await page.evaluate(async () => { await openChatRoom('pat-ui-controls', 'private'); window.UvUPatPat.setActionVisibility(); });
         const entry = await page.locator('#pat-pat-action').evaluate(e => ({
             visible: !e.hidden,
@@ -32,3 +42,4 @@ const { fullApp, stableUI } = require('./helpers/full_app_browser.cjs');
         console.log('PASS pat-pat UI: Lucide toolbar icons, 38px circles, and borderless More entry.');
     } finally { await app.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });
+
