@@ -1,0 +1,45 @@
+/* Only derivative panel navigation: keep layout and inner icons intact. */
+.uvu-lenso-panel.uvu-sheet-v2.uvu-mono-panel.mono-page:not(.screen, .panel-artwork-dialog) > .mono-page-nav
+    > :is(.sheet-close, .sheet-back, .sheet-aux, .sheet-guide, .mono-nav-back, .mono-nav-help, .pa-ib):not([hidden]),
+:is(#environment-settings .derived-settings, #sticker-description-settings .sticker-description-card) > .mono-page-nav
+    > :is(.sheet-close, .sheet-back, .sheet-aux, .sheet-guide, .mono-nav-back, .mono-nav-help, .pa-ib):not([hidden]),
+.gp-panel .gp-head > .gp-icon-button,
+#auto-memory-modal .uvu-am-topbar .uvu-am-icon,
+#auto-memory-modal .uvu-am-help > summary,
+#scene-mode-modal :is(#scene-help-btn, #scene-mode-close),
+.uvu-music-sheet:is(.um-tools, .um-extension-sheet, :has(.um-character-playlist)) .um-sheet-card .um-sheet-head > .um-icon {
+    box-sizing: border-box !important;
+    width: 38px !important;
+    min-width: 38px !important;
+    max-width: 38px !important;
+    height: 38px !important;
+    min-height: 38px !important;
+    max-height: 38px !important;
+    flex: 0 0 38px !important;
+    border-radius: 50% !important;
+}
+#mcp-services .uvu-lenso-panel.uvu-mono-panel .mono-page-nav > :is(.sheet-close, .sheet-back, .sheet-aux, .sheet-guide):not([hidden]) {
+    width: 38px !important;
+    min-width: 38px !important;
+    height: 38px !important;
+    min-height: 38px !important;
+}
+
+/* The extra action keeps its slot but has no browser border or icon tile. */
+#pat-pat-action,
+#pat-pat-action .expansion-item-icon {
+    border: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+}
+/* Pat-pat sheet controls override the shared 44px derived-settings defaults. */
+#pat-pat-dialog .pat-pat-toolbar > .pat-pat-toolgroup > .pat-pat-icon-button {
+    width: 38px !important;
+    min-width: 38px !important;
+    max-width: 38px !important;
+    height: 38px !important;
+    min-height: 38px !important;
+    max-height: 38px !important;
+    flex: 0 0 38px !important;
+    border-radius: 50% !important;
+}

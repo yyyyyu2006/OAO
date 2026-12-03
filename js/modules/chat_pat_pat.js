@@ -139,8 +139,8 @@
         dialog.panel.querySelector('.message-forward-header')?.remove();
         dialog.panel.insertAdjacentHTML('beforeend', `
             <header class="pat-pat-toolbar">
-                <div class="pat-pat-toolgroup"><button type="button" class="pat-pat-icon-button" data-pat-pat-back aria-label="返回" title="返回">‹</button></div>
-                <div class="pat-pat-toolgroup"><button type="button" class="pat-pat-icon-button" data-pat-pat-help aria-label="使用说明" title="使用说明">?</button><button type="button" class="pat-pat-icon-button" data-pat-pat-close aria-label="关闭" title="关闭">×</button></div>
+                <div class="pat-pat-toolgroup"><button type="button" class="pat-pat-icon-button" data-icon="chevron-left" data-icon-only="true" data-pat-pat-back aria-label="返回" title="返回">‹</button></div>
+                <div class="pat-pat-toolgroup"><button type="button" class="pat-pat-icon-button" data-icon="circle-help" data-icon-only="true" data-pat-pat-help aria-label="使用说明" title="使用说明">?</button><button type="button" class="pat-pat-icon-button" data-icon="x" data-icon-only="true" data-pat-pat-close aria-label="关闭" title="关闭">×</button></div>
             </header>
             <div class="pat-pat-scroll">
                 <h2 class="pat-pat-title" id="pat-pat-title">拍一拍</h2>
@@ -166,6 +166,7 @@
             </div>
             <footer class="pat-pat-footer"><button type="button" class="pat-pat-save" data-pat-pat-save>保存</button></footer>
         `);
+        window.DerivedIcons?.decorate(dialog.panel);
         dialog.panel.addEventListener('click', handleDialogClick);
         dialog.panel.addEventListener('change', handleDialogChange);
         dialog.panel.addEventListener('keydown', handleDialogKeydown);
@@ -206,6 +207,7 @@
             select.setAttribute('aria-label', `${suffix}${settingsDraft.selectedUserSuffix === suffix ? '，已选中' : '，选择后缀'}`);
             const remove = appendNode(row, 'button', '×', 'pat-pat-remove');
             remove.type = 'button'; remove.dataset.patPatRemove = suffix;
+            remove.dataset.icon = 'trash-2'; remove.dataset.iconOnly = 'true';
             remove.setAttribute('aria-label', `删除后缀：${suffix}`);
         });
     }
