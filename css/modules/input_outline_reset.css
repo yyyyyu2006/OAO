@@ -1,0 +1,41 @@
+/* Remove only peripheral strokes from editable controls; preserve all geometry and fills. */
+:is(body, #auto-memory-modal) :is(
+    input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="image"]):not([type="hidden"]),
+    textarea,
+    select
+),
+:is(body, #auto-memory-modal) :is(
+    input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="image"]):not([type="hidden"]),
+    textarea,
+    select
+):is(:hover, :focus, :focus-visible, :active, :disabled) {
+    border-color: transparent !important;
+    border-image: none !important;
+    outline: none !important;
+    box-shadow: none !important;
+}
+
+:is(body, #auto-memory-modal) :is(
+    input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="image"]):not([type="hidden"]),
+    textarea,
+    select
+)::before,
+:is(body, #auto-memory-modal) :is(
+    input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="image"]):not([type="hidden"]),
+    textarea,
+    select
+)::after {
+    border-color: transparent !important;
+    border-image: none !important;
+    outline: none !important;
+    box-shadow: none !important;
+}
+
+/* Search-field wrappers draw some focus rings outside the input itself. */
+.search-input-wrapper:focus-within,
+.community-search-input-container:focus-within {
+    border-color: transparent !important;
+    border-image: none !important;
+    outline: none !important;
+    box-shadow: none !important;
+}
