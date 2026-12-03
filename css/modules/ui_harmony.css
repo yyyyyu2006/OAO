@@ -346,3 +346,19 @@
     :is(.feature-dialog,.shared-document-dialog,.relationship-dialog,.derived-settings,.mcp-settings,.resource-health,.model-picker-overlay,.minimax-tts-settings,:where(#auto-memory-modal,#uvu-story-bridge-screen)) button { min-height: 36px; }
     :is(.feature-dialog,.derived-settings,.mcp-settings,.resource-health) button::after { inset: -4px 0; }
 }
+
+/* Real-reply settings: keep native ranges and time selection, styled with the shared panel tokens. */
+#real-reply-settings-container input[type=range] { accent-color: var(--primary-color); }
+#real-reply-settings-container input[type=time] {
+    box-sizing: border-box;
+    min-width: 0;
+    min-height: 44px;
+    padding: 8px 12px;
+    border-radius: 12px;
+    background: #f9fafb;
+    color: #1b1d21;
+    font: inherit;
+    line-height: 1.5;
+    color-scheme: light;
+    accent-color: var(--primary-color);
+}

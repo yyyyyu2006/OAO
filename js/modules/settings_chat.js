@@ -564,7 +564,7 @@ function loadSettingsToSidebar() {
         document.getElementById('setting-real-reply-quiet-enabled').checked = realReply.quietEnabled !== false;
         document.getElementById('setting-real-reply-quiet-start').value = realReply.quietStart || '23:00';
         document.getElementById('setting-real-reply-quiet-end').value = realReply.quietEnd || '08:00';
-        document.getElementById('setting-real-reply-ratio').value = realReply.romanceRatio ?? 50;
+        document.getElementById('setting-real-reply-ratio').value = 100 - (realReply.romanceRatio ?? 50);
         document.getElementById('setting-real-reply-frequency-value').textContent = `${realReply.dailyFrequency || 3} 次/天`;
         document.getElementById('setting-real-reply-initiative-value').textContent = ['','很克制','偏克制','适中','偏主动','很主动'][realReply.initiative || 3];
         document.getElementById('setting-real-reply-ratio-value').textContent = `${realReply.romanceRatio ?? 50} / ${100 - (realReply.romanceRatio ?? 50)}`;
@@ -577,8 +577,8 @@ function loadSettingsToSidebar() {
             document.getElementById('setting-real-reply-initiative-value').textContent = ['','很克制','偏克制','适中','偏主动','很主动'][event.target.value];
         };
         document.getElementById('setting-real-reply-ratio').oninput = event => {
-            const romance = Number(event.target.value);
-            document.getElementById('setting-real-reply-ratio-value').textContent = `${romance} / ${100 - romance}`;
+            const daily = Number(event.target.value);
+            document.getElementById('setting-real-reply-ratio-value').textContent = `${100 - daily} / ${daily}`;
         };
         document.getElementById('setting-real-reply-quiet-enabled').onchange = event => {
             document.getElementById('setting-real-reply-quiet-fields').hidden = !event.target.checked;
@@ -904,7 +904,7 @@ async function saveSettingsFromSidebar() {
             quietEnabled: document.getElementById('setting-real-reply-quiet-enabled').checked,
             quietStart: document.getElementById('setting-real-reply-quiet-start').value || '23:00',
             quietEnd: document.getElementById('setting-real-reply-quiet-end').value || '08:00',
-            romanceRatio: Number(document.getElementById('setting-real-reply-ratio').value)
+            romanceRatio: 100 - Number(document.getElementById('setting-real-reply-ratio').value)
         };
         if (realReplyEnabled && !e.realReply.lastDecisionAt) e.realReply.lastDecisionAt = Date.now();
         if (!realReplyEnabled) e.realReply.lastDecisionAt = 0;

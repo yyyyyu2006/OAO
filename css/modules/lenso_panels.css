@@ -325,6 +325,7 @@
 .uvu-calendar.uvu-mono-panel.uvu-lenso-panel .calendar-day.is-selected .calendar-disc { background:transparent; }
 .uvu-calendar.uvu-mono-panel.uvu-lenso-panel[data-calendar-view=calendar] .calendar-day.is-selected .calendar-day-number { color:var(--lenso-action-ink); }
 .uvu-calendar.uvu-mono-panel.uvu-lenso-panel[data-calendar-view=mood] .calendar-day.is-selected .calendar-day-number { color:var(--draft-ink); }
+.uvu-calendar.uvu-mono-panel.uvu-lenso-panel[data-calendar-view=mood] .calendar-day.is-selected { background:transparent !important; }
 #character-memos-dialog .uvu-lenso-panel.uvu-mono-panel .memo-card { display:flex;flex-direction:column;gap:8px;padding:18px; }
 #character-memos-dialog .uvu-lenso-panel.uvu-mono-panel .memo-card :is(h3,p) { margin:0; }
 #character-memos-dialog .uvu-lenso-panel.uvu-mono-panel .memo-card-head { min-height:20px; }
@@ -491,12 +492,14 @@
 .uvu-lenso-panel .panel-composition :is(button:focus-visible) { outline:2px solid #88a9bd;outline-offset:3px; }
 .uvu-lenso-panel .panel-composition button:disabled { opacity:1;cursor:default; }
 .uvu-calendar.uvu-lenso-panel .panel-composition-calendar { position:relative;min-height:176px;margin:0; }
-.uvu-calendar.uvu-lenso-panel .panel-composition-calendar > .lenso-title { max-width:calc(100% - 170px);margin:20px 0 0 !important;order:0; }
+.uvu-calendar.uvu-lenso-panel .panel-composition-calendar > .lenso-title { width:max-content;min-width:2em;max-width:calc(100% - 170px);margin:20px 0 0 !important;grid-column:1;align-self:start;white-space:nowrap; }
 .uvu-calendar.uvu-lenso-panel .panel-composition-calendar .calendar-home { font-size:inherit;font-weight:inherit;padding:0;min-height:0;background:transparent;text-align:left; }
 .uvu-calendar.uvu-lenso-panel .panel-composition-calendar .panel-composition-gallery { position:absolute;inset:8px 0 0;display:block;pointer-events:none; }
 .uvu-calendar.uvu-lenso-panel.uvu-mono-panel .panel-composition-calendar .panel-composition-photo { pointer-events:auto;position:absolute;padding:0 !important;border:0;box-shadow:none; }
 .uvu-calendar.uvu-lenso-panel.uvu-mono-panel .panel-composition-calendar .panel-photo-calendar { top:0;right:0;width:144px;height:144px;border-radius:22px; }
 .uvu-calendar.uvu-lenso-panel.uvu-mono-panel .panel-composition-calendar .panel-photo-calendarDetail { top:96px;right:110px;width:64px;height:64px;border:4px solid var(--draft-paper);border-radius:17px; }
+.uvu-calendar.uvu-lenso-panel.uvu-mono-panel .panel-composition-calendar .panel-photo-calendarDetail,
+.uvu-calendar.uvu-lenso-panel.uvu-mono-panel .panel-composition-calendar .panel-photo-calendarDetail > img { width:64px !important;height:64px !important; }
 .uvu-calendar.uvu-lenso-panel.uvu-mono-panel .panel-composition-calendar .panel-photo-avatar { left:0;top:112px;width:36px;height:36px;border-radius:50%; }
 .uvu-calendar.uvu-lenso-panel .panel-composition-calendar .panel-composition-name { position:absolute;top:120px;left:46px;max-width:calc(100% - 220px);margin:0;line-height:36px;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis; }
 .uvu-calendar.uvu-lenso-panel.uvu-mono-panel .panel-composition-calendar .panel-composition-more { top:64px;left:0;bottom:auto;right:auto;background:var(--draft-soft); }
@@ -505,6 +508,8 @@
  .uvu-calendar.uvu-lenso-panel .panel-composition-calendar > .lenso-title { max-width:calc(100% - 136px); }
  .uvu-calendar.uvu-lenso-panel.uvu-mono-panel .panel-composition-calendar .panel-photo-calendar { width:120px;height:120px; }
  .uvu-calendar.uvu-lenso-panel.uvu-mono-panel .panel-composition-calendar .panel-photo-calendarDetail { right:92px;top:84px;width:52px;height:52px;border-radius:15px; }
+ .uvu-calendar.uvu-lenso-panel.uvu-mono-panel .panel-composition-calendar .panel-photo-calendarDetail,
+ .uvu-calendar.uvu-lenso-panel.uvu-mono-panel .panel-composition-calendar .panel-photo-calendarDetail > img { width:52px !important;height:52px !important; }
  .uvu-calendar.uvu-lenso-panel .panel-composition-calendar .panel-composition-name { max-width:calc(100% - 190px); }
 }
 .uvu-lenso-panel.shared-document-dialog .fusion-file-recipient img[src=""] { display:none; }

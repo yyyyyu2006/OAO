@@ -26,8 +26,12 @@
         const slots=layout==='memory'?[['avatar','头像'],['memory1','配图一'],['memory2','配图二'],['memory3','配图三']]:[['calendar','背景'],['calendarDetail','小图'],['avatar','头像']];
         const fields=slots.map(([key,label])=>[key,label]);
         for(const [key,label]of slots){const b=node('button','panel-composition-photo panel-photo-'+key),img=image('',label);b.type='button';b.dataset.photoKey=key;b.setAttribute('aria-label','更换'+label);b.append(img);b.onclick=()=>edit(key);gallery.append(b);}
-        hero.append(gallery,name,more);identity.before(hero);
-        if(layout==='calendar')hero.prepend(title);else identity.hidden=true;
+        hero.append(gallery,name,more);
+        if(layout==='calendar'){
+            hero.prepend(title);
+            const body=panel.querySelector('.calendar-body');
+            if(body)body.prepend(hero);else identity.before(hero);
+        }else{identity.before(hero);identity.hidden=true;}
         const paint=()=>{const owner=getOwner(),v=read(owner);name.textContent=owner?.remarkName||owner?.realName||owner?.name||'请选择角色';for(const b of gallery.children){b.firstChild.src=v[b.dataset.photoKey]||defaults[b.dataset.photoKey];b.disabled=!owner;}more.disabled=!owner;};
         function edit(key){const owner=getOwner();if(!owner)return;open(owner,layout==='memory'?'memory1':'calendar',key,()=>getOwner()===owner,{fields,valid:()=>getOwner()===owner,save:owner.panelArtworkSave});}
         more.onclick=()=>edit(layout==='memory'?'memory1':'calendar');hero.refreshPanelArtwork=paint;hero.classList.add('panel-artwork-composition-refresh');
