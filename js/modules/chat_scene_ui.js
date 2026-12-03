@@ -71,8 +71,50 @@
         target.chat.sceneMode = { ...target.chat.sceneMode, enabled: false, revision: target.chat.sceneMode.revision + 1 };
         if (await saveChatMutation(mutation)) { close(); refresh(); showToast('已回到线上，已有旁白保留'); }
     }
+    function parseBilingualDialogue(value) {
+        let text = String(value || '').trim();
+        const wrapped = text.match(/^\[[^\n]*?(?:消息|回复)[：:]([\s\S]*)\]$/);
+        if (wrapped) text = wrapped[1].trim();
+        for (const [opening, closing] of [['「', '」'], ['(', ')'], ['（', '）']]) {
+            const close = text.lastIndexOf(closing);
+            const open = close > -1 ? text.lastIndexOf(opening, close) : -1;
+            if (open <= 0 || close <= open) continue;
+            const source = text.slice(0, open).trim();
+            const translation = text.slice(open + 1, close).trim();
+            if (source && translation) return { source, translation };
+        }
+        return null;
+    }
+    function applyBilingualDialogue(wrapper, text, chat) {
+        if (!chat?.bilingualModeEnabled) return;
+        const pair = parseBilingualDialogue(text);
+        if (!pair) return;
+        const bubble = wrapper.querySelector('.message-bubble');
+        const content = bubble?.querySelector('.bubble-content');
+        if (!bubble || !content) return;
+        bubble.classList.add('bilingual-bubble');
+        const style = chat.bilingualBubbleStyle || 'under';
+        content.textContent = pair.source;
+        if (style === 'inner' || style === 'inner-no-line') {
+            bubble.classList.add(style === 'inner-no-line' ? 'inner-no-line-style' : 'inner-style');
+            const source = document.createElement('span'); source.textContent = pair.source;
+            const translation = document.createElement('span'); translation.className = 'translation-inner'; translation.textContent = pair.translation;
+            content.replaceWith(source);
+            if (style === 'inner') {
+                const divider = document.createElement('div'); divider.className = 'bilingual-divider';
+                bubble.insertBefore(divider, bubble.querySelector('.message-time'));
+            }
+            bubble.insertBefore(translation, bubble.querySelector('.message-time'));
+            return;
+        }
+        const translation = document.createElement('div');
+        translation.className = 'translation-text';
+        translation.textContent = pair.translation;
+        wrapper.appendChild(translation);
+    }
     function render(message, continuous) {
         scene.validateMessage(message);
+        const chat = currentChatType === 'private' && db.characters.find(item => item.id === currentChatId);
         const container = document.createElement('div');
         container.className = 'scene-turn'; container.dataset.sceneTurnId = message.id;
         let dialogueIndex = 0;
@@ -85,6 +127,7 @@
                     quote: dialogueIndex ? undefined : message.quote };
                 wrapper = createBaseMessageBubbleElement(safe, continuous || dialogueIndex > 0);
                 wrapper.querySelector('.bubble-content').textContent = part.text;
+                if (message.role === 'assistant') applyBilingualDialogue(wrapper, part.text, chat);
                 dialogueIndex++;
             } else {
                 wrapper = document.createElement('div');

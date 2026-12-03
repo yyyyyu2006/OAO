@@ -156,7 +156,32 @@ function setupMessageThinkingViewer(area) {
         });
         dialog.showModal(); close.focus({ preventScroll: true });
     };
-    area.addEventListener('click', open);
+    let avatarClickTimer = null;
+    const cancelPendingAvatarClick = () => {
+        if (avatarClickTimer !== null) clearTimeout(avatarClickTimer);
+        avatarClickTimer = null;
+    };
+    const getThinkingAvatar = event => {
+        const target = event.target instanceof Element ? event.target : null;
+        const avatar = target?.closest('[data-thinking-avatar]');
+        return avatar && area.contains(avatar) ? avatar : null;
+    };
+    const canUseAvatarGesture = () => currentChatType === 'private' && !isDebugMode && !isInMultiSelectMode &&
+        area.closest('.screen')?.classList.contains('active') &&
+        !document.getElementById('chat-expansion-panel')?.classList.contains('visible');
+    area.addEventListener('click', event => {
+        if (!getThinkingAvatar(event)) return;
+        cancelPendingAvatarClick();
+        // Wait briefly so a second click can take the distinct double-click action.
+        avatarClickTimer = setTimeout(() => { avatarClickTimer = null; open(event); }, 500);
+    });
+    area.addEventListener('dblclick', event => {
+        if (!getThinkingAvatar(event)) return;
+        cancelPendingAvatarClick();
+        if (!canUseAvatarGesture()) return;
+        event.preventDefault();
+        void window.UvUPatPat?.sendUserAction?.();
+    });
     area.addEventListener('keydown', event => {
         if (event.isComposing || !['Enter', ' '].includes(event.key) || !event.target.closest('[data-thinking-avatar]')) return;
         // Native buttons already produce one click for Enter/Space.
