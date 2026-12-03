@@ -87,6 +87,21 @@ test('enabled role can request an autonomous decision only after its interval', 
     assert.equal(chat.realReply.lastDecisionAt, Date.parse('2026-12-03T12:00:00'));
 });
 
+test('real reply does not run while legacy automatic messages are enabled', async () => {
+    let calls = 0;
+    const { api } = loadRealReply({
+        character: {
+            id: 'exclusive-mode', activeArchiveId: 'archive-1',
+            history: [{ id: 'assistant-old', role: 'assistant', timestamp: Date.parse('2026-12-03T00:00:00') }],
+            autoReply: { enabled: true },
+            realReply: { enabled: true, dailyFrequency: 3, quietEnabled: false, lastDecisionAt: Date.parse('2026-12-03T00:00:00') }
+        },
+        reply: async () => { calls++; }
+    });
+    await api.check();
+    assert.equal(calls, 0);
+});
+
 test('disabled roles and quiet hours never call the model', async () => {
     let calls = 0;
     const disabled = loadRealReply({ character: { id:'off', history:[{role:'assistant'}], realReply:{enabled:false} }, reply: async () => { calls++; } });

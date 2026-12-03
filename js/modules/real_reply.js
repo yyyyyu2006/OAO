@@ -79,7 +79,7 @@
         const now = Date.now();
         for (const chat of db.characters) {
             const config = normalize(chat.realReply);
-            if (!config.enabled || !Array.isArray(chat.history) || !chat.history.length) continue;
+            if (!config.enabled || chat.autoReply?.enabled === true || !Array.isArray(chat.history) || !chat.history.length) continue;
             if (getChatGeneration(chat.id, 'private')) continue;
             if (root.UvUScene?.enabled?.(chat, 'private')) continue;
             if (typeof relationshipCanChat === 'function' && !relationshipCanChat(chat, 'private')) continue;

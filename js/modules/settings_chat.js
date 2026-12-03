@@ -1,6 +1,17 @@
 // --- 聊天设置与管理逻辑 ---
 
 let chatSettingsEditorRevision = 0;
+
+function resolveReplyFeatureModes(autoReplyEnabled, realReplyEnabled, preferredMode = '') {
+    const autoReply = autoReplyEnabled === true;
+    const realReply = realReplyEnabled === true;
+    if (autoReply && realReply) {
+        if (preferredMode === 'auto-reply') return { autoReply: true, realReply: false };
+        if (preferredMode === 'real-reply') return { autoReply: false, realReply: true };
+        return { autoReply: false, realReply: false };
+    }
+    return { autoReply, realReply };
+}
 function setupChatSettings() {
     if (typeof injectChatSettingsHtml === 'function') {
         injectChatSettingsHtml();
@@ -281,6 +292,21 @@ function setupChatSettings() {
         checkbox.addEventListener('change', (e) => {
             triggerHapticFeedback('light');
             const isChecked = e.target.checked;
+            if (isChecked && (featureId === 'auto-reply' || featureId === 'real-reply')) {
+                const autoReplyCheckbox = document.getElementById('setting-auto-reply-enabled');
+                const realReplyCheckbox = document.getElementById('setting-real-reply-enabled');
+                const modes = resolveReplyFeatureModes(
+                    autoReplyCheckbox.checked,
+                    realReplyCheckbox.checked,
+                    featureId
+                );
+                const siblingCheckbox = featureId === 'auto-reply' ? realReplyCheckbox : autoReplyCheckbox;
+                const siblingEnabled = featureId === 'auto-reply' ? modes.realReply : modes.autoReply;
+                if (siblingCheckbox.checked !== siblingEnabled) {
+                    siblingCheckbox.checked = siblingEnabled;
+                    siblingCheckbox.dispatchEvent(new Event('change'));
+                }
+            }
             
             // Update card visual state
             if (isChecked) {
@@ -552,13 +578,14 @@ function loadSettingsToSidebar() {
 
         const ar = e.autoReply || {};
         const autoReplyCheckbox = document.getElementById('setting-auto-reply-enabled');
-        autoReplyCheckbox.checked = ar.enabled || false;
+        const realReply = window.UvURealReply?.normalize?.(e.realReply || {}) || e.realReply || {};
+        const realReplyCheckbox = document.getElementById('setting-real-reply-enabled');
+        const replyModes = resolveReplyFeatureModes(ar.enabled, realReply.enabled);
+        autoReplyCheckbox.checked = replyModes.autoReply;
         document.getElementById('setting-auto-reply-interval').value = ar.interval || 60;
         autoReplyCheckbox.dispatchEvent(new Event('change'));
 
-        const realReply = window.UvURealReply?.normalize?.(e.realReply || {}) || e.realReply || {};
-        const realReplyCheckbox = document.getElementById('setting-real-reply-enabled');
-        realReplyCheckbox.checked = realReply.enabled === true;
+        realReplyCheckbox.checked = replyModes.realReply;
         document.getElementById('setting-real-reply-frequency').value = realReply.dailyFrequency || 3;
         document.getElementById('setting-real-reply-initiative').value = realReply.initiative || 3;
         document.getElementById('setting-real-reply-quiet-enabled').checked = realReply.quietEnabled !== false;
@@ -890,12 +917,15 @@ async function saveSettingsFromSidebar() {
         e.videoCallEnabled = document.getElementById('setting-video-call-enabled').checked;
 
         if (!e.autoReply) e.autoReply = {};
-        e.autoReply.enabled = document.getElementById('setting-auto-reply-enabled').checked;
+        const autoReplyCheckbox = document.getElementById('setting-auto-reply-enabled');
+        const realReplyCheckbox = document.getElementById('setting-real-reply-enabled');
+        const replyModes = resolveReplyFeatureModes(autoReplyCheckbox.checked, realReplyCheckbox.checked);
+        e.autoReply.enabled = replyModes.autoReply;
         const autoReplyIntervalInput = parseInt(document.getElementById('setting-auto-reply-interval').value, 10);
         e.autoReply.interval = isNaN(autoReplyIntervalInput) ? 60 : autoReplyIntervalInput;
 
         const previousRealReply = window.UvURealReply?.normalize?.(e.realReply || {}) || e.realReply || {};
-        const realReplyEnabled = document.getElementById('setting-real-reply-enabled').checked;
+        const realReplyEnabled = replyModes.realReply;
         e.realReply = {
             ...previousRealReply,
             enabled: realReplyEnabled,
