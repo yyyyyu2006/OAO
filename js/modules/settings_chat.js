@@ -299,15 +299,10 @@ function setupChatSettings() {
                         panel.classList.remove('open');
                     }
                 }
-            } else if (featureId === 'auto-reply') {
-                const panel = document.getElementById('auto-reply-settings-container');
-                if (panel) {
-                    if (isChecked) {
-                        panel.classList.add('open');
-                    } else {
-                        panel.classList.remove('open');
-                    }
-                }
+            } else if (featureId === 'auto-reply' || featureId === 'real-reply') {
+                const panelId = featureId === 'auto-reply' ? 'auto-reply-settings-container' : 'real-reply-settings-container';
+                const panel = document.getElementById(panelId);
+                if (panel) panel.classList.toggle('open', isChecked);
             }
         });
     });
@@ -560,6 +555,34 @@ function loadSettingsToSidebar() {
         autoReplyCheckbox.checked = ar.enabled || false;
         document.getElementById('setting-auto-reply-interval').value = ar.interval || 60;
         autoReplyCheckbox.dispatchEvent(new Event('change'));
+
+        const realReply = window.UvURealReply?.normalize?.(e.realReply || {}) || e.realReply || {};
+        const realReplyCheckbox = document.getElementById('setting-real-reply-enabled');
+        realReplyCheckbox.checked = realReply.enabled === true;
+        document.getElementById('setting-real-reply-frequency').value = realReply.dailyFrequency || 3;
+        document.getElementById('setting-real-reply-initiative').value = realReply.initiative || 3;
+        document.getElementById('setting-real-reply-quiet-enabled').checked = realReply.quietEnabled !== false;
+        document.getElementById('setting-real-reply-quiet-start').value = realReply.quietStart || '23:00';
+        document.getElementById('setting-real-reply-quiet-end').value = realReply.quietEnd || '08:00';
+        document.getElementById('setting-real-reply-ratio').value = realReply.romanceRatio ?? 50;
+        document.getElementById('setting-real-reply-frequency-value').textContent = `${realReply.dailyFrequency || 3} 次/天`;
+        document.getElementById('setting-real-reply-initiative-value').textContent = ['','很克制','偏克制','适中','偏主动','很主动'][realReply.initiative || 3];
+        document.getElementById('setting-real-reply-ratio-value').textContent = `${realReply.romanceRatio ?? 50} / ${100 - (realReply.romanceRatio ?? 50)}`;
+        document.getElementById('setting-real-reply-quiet-fields').hidden = realReply.quietEnabled === false;
+        realReplyCheckbox.dispatchEvent(new Event('change'));
+        document.getElementById('setting-real-reply-frequency').oninput = event => {
+            document.getElementById('setting-real-reply-frequency-value').textContent = `${event.target.value} 次/天`;
+        };
+        document.getElementById('setting-real-reply-initiative').oninput = event => {
+            document.getElementById('setting-real-reply-initiative-value').textContent = ['','很克制','偏克制','适中','偏主动','很主动'][event.target.value];
+        };
+        document.getElementById('setting-real-reply-ratio').oninput = event => {
+            const romance = Number(event.target.value);
+            document.getElementById('setting-real-reply-ratio-value').textContent = `${romance} / ${100 - romance}`;
+        };
+        document.getElementById('setting-real-reply-quiet-enabled').onchange = event => {
+            document.getElementById('setting-real-reply-quiet-fields').hidden = !event.target.checked;
+        };
 
         const autoAirdropCheckbox = document.getElementById('setting-auto-airdrop-enabled');
         if (autoAirdropCheckbox) {
@@ -870,6 +893,21 @@ async function saveSettingsFromSidebar() {
         e.autoReply.enabled = document.getElementById('setting-auto-reply-enabled').checked;
         const autoReplyIntervalInput = parseInt(document.getElementById('setting-auto-reply-interval').value, 10);
         e.autoReply.interval = isNaN(autoReplyIntervalInput) ? 60 : autoReplyIntervalInput;
+
+        const previousRealReply = window.UvURealReply?.normalize?.(e.realReply || {}) || e.realReply || {};
+        const realReplyEnabled = document.getElementById('setting-real-reply-enabled').checked;
+        e.realReply = {
+            ...previousRealReply,
+            enabled: realReplyEnabled,
+            dailyFrequency: Number(document.getElementById('setting-real-reply-frequency').value) || 3,
+            initiative: Number(document.getElementById('setting-real-reply-initiative').value) || 3,
+            quietEnabled: document.getElementById('setting-real-reply-quiet-enabled').checked,
+            quietStart: document.getElementById('setting-real-reply-quiet-start').value || '23:00',
+            quietEnd: document.getElementById('setting-real-reply-quiet-end').value || '08:00',
+            romanceRatio: Number(document.getElementById('setting-real-reply-ratio').value)
+        };
+        if (realReplyEnabled && !e.realReply.lastDecisionAt) e.realReply.lastDecisionAt = Date.now();
+        if (!realReplyEnabled) e.realReply.lastDecisionAt = 0;
 
         const autoAirdropCheckbox = document.getElementById('setting-auto-airdrop-enabled');
         if (autoAirdropCheckbox) {

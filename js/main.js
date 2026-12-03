@@ -247,6 +247,9 @@ async function checkAutoReply() {
             }
         }
     }
+    // Keep legacy automatic replies unchanged; the new branch is isolated and opt-in.
+    try { await window.UvURealReply?.check?.(); }
+    catch (error) { console.warn('[真人回复] 定时检查失败:', error?.message || '未知错误'); }
 }
 
 // === 主入口 ===

@@ -282,6 +282,23 @@ const chatSettingsHtml = `
                                     </div>
                                 </div>
 
+                                <!-- 真人回复：与自动消息入口保持同一结构，开启后展开设置 -->
+                                <div class="feature-card" data-feature="real-reply">
+                                    <div class="feature-card-header">
+                                        <div class="feature-card-icon">
+                                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a9 9 0 1 0 9 9"/><path d="M12 7v5l3 2"/><path d="M16 3h5v5"/><path d="m21 3-6 6"/></svg>
+                                        </div>
+                                        <label class="kkt-switch">
+                                            <input type="checkbox" id="setting-real-reply-enabled">
+                                            <span class="kkt-slider"></span>
+                                        </label>
+                                    </div>
+                                    <div class="feature-card-body">
+                                        <div class="feature-card-title">真人回复</div>
+                                        <div class="feature-card-desc">角色自主决定是否联系</div>
+                                    </div>
+                                </div>
+
                                 <!-- 自动隔空投送 -->
                                 <div class="feature-card" data-feature="auto-airdrop">
                                     <div class="feature-card-header">
@@ -329,6 +346,21 @@ const chatSettingsHtml = `
                                         <div class="kkt-item-control">
                                             <input type="number" id="setting-status-history-limit" value="3" min="0" style="width:50px; text-align:right; border:none; background: #f5f5f5; border-radius: 4px; padding: 4px;">
                                         </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- 真人回复设置：开启入口后显示 -->
+                            <div id="real-reply-settings-container" class="feature-details-panel">
+                                <div class="kkt-group">
+                                    <div class="kkt-item"><div class="kkt-item-label">主动频率</div><div class="kkt-item-control"><input type="range" id="setting-real-reply-frequency" min="1" max="8" step="1" value="3" aria-label="每天主动联系上限"><output id="setting-real-reply-frequency-value">3 次/天</output></div></div>
+                                    <div class="kkt-item"><div class="kkt-item-label">主动程度</div><div class="kkt-item-control"><input type="range" id="setting-real-reply-initiative" min="1" max="5" step="1" value="3" aria-label="主动程度"><output id="setting-real-reply-initiative-value">适中</output></div></div>
+                                    <div class="kkt-item"><div class="kkt-item-label">静默时段</div><div class="kkt-item-control"><label class="kkt-switch"><input type="checkbox" id="setting-real-reply-quiet-enabled" checked><span class="kkt-slider"></span></label></div></div>
+                                    <div class="kkt-item" id="setting-real-reply-quiet-fields"><div class="kkt-item-label">时间</div><div class="kkt-item-control"><input type="time" id="setting-real-reply-quiet-start" value="23:00" aria-label="静默开始时间"><span>至</span><input type="time" id="setting-real-reply-quiet-end" value="08:00" aria-label="静默结束时间"></div></div>
+                                    <div class="kkt-item" style="flex-direction:column;align-items:stretch;gap:8px;">
+                                        <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;"><div class="kkt-item-label">内容占比</div><output id="setting-real-reply-ratio-value">50 / 50</output></div>
+                                        <input type="range" id="setting-real-reply-ratio" min="0" max="100" step="5" value="50" aria-label="恋爱互动与日常分享比例">
+                                        <div style="display:flex;justify-content:space-between;color:#6A6A6A;font-size:14px;"><span>恋爱互动</span><span>日常分享</span></div>
                                     </div>
                                 </div>
                             </div>

@@ -97,6 +97,7 @@ function formatQuotedUserMessage(message, chat, chatType) {
 }
 
 async function getAiReply(chatId, chatType, isBackground = false, generationGuidance = '', requestOptions = {}) {
+    const isRealReplyDecision = requestOptions?.realReply === true;
     if (getChatGeneration(chatId, chatType)) return;
     
     if (!isBackground) {
@@ -179,7 +180,8 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
         }
     }
 
-    const {url, key, model, provider, streamEnabled} = apiConfig;
+    const {url, key, model, provider} = apiConfig;
+    const streamEnabled = isRealReplyDecision ? false : apiConfig.streamEnabled;
     if (!url || !key || !model) {
         if (!isBackground) {
             showToast('请先在“api”应用中完成设置！');
@@ -211,7 +213,9 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
         // Only completed summaries are read here; new summaries are scheduled after delivery.
         if (generationController?.signal.aborted || chat.history !== generationRequest.history || chat.activeArchiveId !== memoryArchiveId || (!isBackground && (currentChatId !== chatId || currentChatType !== chatType))) return;
         const requestHistory = chat.history;
-        const requestIsCurrent = () => !generationController?.signal.aborted && chat.activeArchiveId === memoryArchiveId && chat.history === requestHistory &&
+        const realReplySnapshotIsCurrent = () => !isRealReplyDecision || requestOptions.realReplyWriteStarted === true ||
+            globalThis.UvURealReply?.isExpectedLastMessage?.(chat.history, requestOptions.realReplyExpectedLastMessage) === true;
+        const requestIsCurrent = () => !generationController?.signal.aborted && chat.activeArchiveId === memoryArchiveId && chat.history === requestHistory && realReplySnapshotIsCurrent() &&
             (!sceneToken || globalThis.UvUScene.current(sceneToken)) &&
             (chatType !== 'private' || typeof relationshipCanChat !== 'function' || (relationshipCanChat(chat, chatType) && chat.friendRelationship?.revision === relationshipRevision)) &&
             (chatType === 'private' ? db.characters : db.groups).includes(chat);
@@ -244,17 +248,17 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
         }
         if (!requestIsCurrent()) return;
         let mcpContext = '';
-        if (!sceneToken && typeof prepareMcpChatContext === 'function') {
+        if (!isRealReplyDecision && !sceneToken && typeof prepareMcpChatContext === 'function') {
             try { mcpContext = await prepareMcpChatContext(chat, chatType, generationController?.signal, { onLease: lease => { mcpLease = lease; } }); }
             catch (error) { if (generationController?.signal.aborted) throw error; console.warn('MCP reference unavailable; continuing ordinary reply'); }
         }
         if (!requestIsCurrent()) return;
-        const documentPlan = chatType === 'private' && typeof prepareDocumentContext === 'function' ? prepareDocumentContext(historySlice) : { history: historySlice, instructions: '', sources: [] };
+        const documentPlan = !isRealReplyDecision && chatType === 'private' && typeof prepareDocumentContext === 'function' ? prepareDocumentContext(historySlice) : { history: historySlice, instructions: '', sources: [] };
         historySlice = documentPlan.history;
-        if (chatType === 'private' && typeof prepareSharedLinkContext === 'function') {
+        if (!isRealReplyDecision && chatType === 'private' && typeof prepareSharedLinkContext === 'function') {
             historySlice = prepareSharedLinkContext(historySlice).history;
         }
-        const musicPlan = !sceneToken && chatType === 'private' && typeof window !== 'undefined' && window.UvUMusicChat ? window.UvUMusicChat.requestPlan(historySlice, chat) : null;
+        const musicPlan = !isRealReplyDecision && !sceneToken && chatType === 'private' && typeof window !== 'undefined' && window.UvUMusicChat ? window.UvUMusicChat.requestPlan(historySlice, chat) : null;
         // Optional observer only: capture the sources while vector deduplication is still scoped to this build.
         let requestDiagnostic = null;
         try { if (globalThis.UvURequestDiagnostics?.isEnabled()) requestDiagnostic = { blocks: {}, journals: [], worldBooks: [] }; } catch (_) {}
@@ -288,6 +292,8 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
         if (generationGuidance.trim()) {
             systemPrompt += `\n\n【本次重新生成的修改方向】\n${generationGuidance.trim()}\n请仅针对本次回复遵循以上修改方向；保留原有角色设定和既有规则。`;
         }
+
+        if (isRealReplyDecision) systemPrompt += `\n\n${requestOptions.realReplyPrompt || window.UvURealReply?.decisionPrompt?.(requestOptions.realReplySettings || chat.realReply || {}) || ''}`;
 
         if (chatType === 'private' && typeof getCharacterMemoContext === 'function') {
             try { const memoContext = getCharacterMemoContext(chat, systemPrompt); systemPrompt += memoContext; if (requestDiagnostic) requestDiagnostic.blocks.memo = memoContext; }
@@ -736,16 +742,26 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
                 if (sceneToken) await globalThis.UvUScene.retain(sceneToken, fullResponse, '回复完成前聊天或场景已变化，原文未写入正式消息');
                 return;
             }
+            if (isRealReplyDecision && (globalThis.UvURealReply?.isSilentDecision?.(fullResponse) || !chat.realReply?.enabled || globalThis.UvURealReply?.isQuietNow?.(chat.realReply))) {
+                patPatNoResponse = true;
+                replyDelivered = true;
+            } else {
             const patPatResponse = globalThis.UvUPatPat?.extractImmediateResponse?.(fullResponse, patPatTrigger) || { content: fullResponse, defer: false };
             fullResponse = patPatResponse.content;
             if (patPatResponse.defer) {
                 patPatNoResponse = true; replyDelivered = true;
             } else {
                 if (!fullResponse.trim()) throw new Error('API未返回有效的回复文本，请检查模型响应。');
+                const allowRealReplyWrite = isRealReplyDecision ? () => {
+                    if (!globalThis.UvURealReply?.isExpectedLastMessage?.(chat.history, requestOptions.realReplyExpectedLastMessage)) return false;
+                    requestOptions.realReplyWriteStarted = true;
+                    return true;
+                } : null;
                 replyDelivered = sceneToken ? await globalThis.UvUScene.deliver(fullResponse, sceneToken, generationController?.signal, { allowPatPat: Boolean(patPatTrigger && patPatRequestSettings?.characterEnabled), allowPatDecision: patPatTrigger, onDefer: () => { patPatNoResponse = true; } }) :
-                    await handleAiReplyContent(fullResponse, chat, chatId, chatType, isBackground, generationController?.signal, documentPlan.sources, musicPlan, patPatRequestSettings) !== false;
+                    await handleAiReplyContent(fullResponse, chat, chatId, chatType, isBackground, generationController?.signal, documentPlan.sources, musicPlan, patPatRequestSettings, allowRealReplyWrite) !== false;
             }
         }
+            }
         if (replyDelivered && requestIsCurrent()) mcpLease?.commit();
         if (!sceneToken && replyDelivered && !patPatNoResponse && requestIsCurrent() && storyBridgeMode?.sceneId && storyBridgeMode.mode === 'phone' && globalThis.UvUStoryBridge) {
             try { await globalThis.UvUStoryBridge.publishTurn(chat, storyBridgeMode, globalThis.UvUStoryBridge.messageRecords(chat, bridgeTurnStart, chat.history.length)); }
@@ -811,7 +827,7 @@ async function processStream(response, chat, apiType, targetChatId, targetChatTy
     return await handleAiReplyContent(fullResponse, chat, targetChatId, targetChatType, isBackground, signal, documentSources, musicPlan, patPatRequestSettings) !== false;
 }
 
-async function handleAiReplyContent(fullResponse, chat, targetChatId, targetChatType, isBackground = false, signal, documentSources = [], musicPlan = null, patPatRequestSettings = null) {
+async function handleAiReplyContent(fullResponse, chat, targetChatId, targetChatType, isBackground = false, signal, documentSources = [], musicPlan = null, patPatRequestSettings = null, beforeWriteGuard = null) {
     const socialPostIds = new Set((chat.moments || []).map(post => post.id));
     const replyArchiveId = chat.activeArchiveId;
     let replyHistory = chat.history;
@@ -826,7 +842,7 @@ async function handleAiReplyContent(fullResponse, chat, targetChatId, targetChat
         notificationOffset = chat.history.length;
         showIncomingMessageNotifications(chat, added, targetChatId, targetChatType);
     };
-    if (!replyIsCurrent()) return;
+    if (!replyIsCurrent() || (typeof beforeWriteGuard === 'function' && !beforeWriteGuard())) return false;
     const documentReply = documentSources.length && typeof extractDocumentReplies === 'function' ?
         (typeof extractDocumentRepliesSafe === 'function' ? extractDocumentRepliesSafe(fullResponse, documentSources) : extractDocumentReplies(fullResponse, documentSources)) : { files: [] };
     if (documentReply.errors?.length) showToast('文件未生成：' + documentReply.errors[0]);

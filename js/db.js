@@ -881,6 +881,8 @@ const loadData = async () => {
                 lastTriggerTime: 0
             };
         }
+        if (!c.realReply) c.realReply = window.UvURealReply?.normalize?.({}) || { enabled: false };
+        else c.realReply = window.UvURealReply?.normalize?.(c.realReply) || c.realReply;
         if (!c.gallery) c.gallery = [];
         if (c.useRealGallery === undefined) c.useRealGallery = false;
         if (!c.callHistory) c.callHistory = [];

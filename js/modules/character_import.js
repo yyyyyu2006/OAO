@@ -46,7 +46,8 @@ function setupAddCharModal() {
                 enabled: false,
                 interval: 60,
                 lastTriggerTime: 0
-            }
+            },
+            realReply: window.UvURealReply?.normalize?.({}) || { enabled: false }
        };
         db.characters.push(newChar);
         await saveData();
@@ -172,7 +173,8 @@ async function materializeCharacterFromData(data, avatar) {
             enabled: false,
             interval: 60,
             lastTriggerTime: 0
-        }
+        },
+        realReply: window.UvURealReply?.normalize?.({}) || { enabled: false }
     };
 
     const importedWorldBookIds = [], addedBooks = [];
