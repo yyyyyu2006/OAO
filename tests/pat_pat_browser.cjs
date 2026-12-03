@@ -89,6 +89,29 @@ const { fullApp, root, stableUI } = require('./helpers/full_app_browser.cjs');
         await page.locator('.settings-tab-item[data-tab="setting-tab-func"]').click();
         await page.locator('[data-open-pat-pat]').click();
         await stableUI(page, '#pat-pat-dialog');
+        assert.equal(await page.locator('[data-pat-pat-immediate]').isChecked(), false, 'immediate response is opt-in by default');
+        await page.locator('[data-pat-pat-immediate]').check();
+        await page.locator('[data-pat-pat-save]').click();
+        await page.waitForFunction(() => db.characters[0].patPatSettings.immediateResponseEnabled === true);
+        await page.evaluate(async () => {
+            window.__realGetAiReply = window.getAiReply;
+            window.__patPatImmediateCalls = [];
+            window.getAiReply = (...args) => { window.__patPatImmediateCalls.push(args); };
+            await openChatRoom('pat-browser-char', 'private'); currentChatId = 'pat-browser-char'; currentChatType = 'private';
+            window.GuideSystem?.cleanup(); window.UvUPatPat.setActionVisibility();
+        });
+        await page.locator('#toggle-expansion-btn').click();
+        await page.locator('#chat-expansion-panel.visible').waitFor({ state: 'visible' });
+        await page.locator('#pat-pat-action').click({ force: true });
+        await page.waitForFunction(() => window.__patPatImmediateCalls.length === 1);
+        const trigger = await page.evaluate(() => window.__patPatImmediateCalls[0]);
+        const triggerEvent = await page.evaluate(() => db.characters[0].history.findLast(item => item.isPatPatEvent && item.patPat?.direction === 'user-to-char'));
+        assert.equal(trigger[4].patPatMessageId, triggerEvent.id, 'one normal reply request carries the saved event identity');
+        await page.evaluate(() => { window.getAiReply = window.__realGetAiReply; });
+        await page.evaluate(() => { loadSettingsToSidebar(); switchScreen('chat-settings-screen'); });
+        await page.locator('.settings-tab-item[data-tab="setting-tab-func"]').click();
+        await page.locator('[data-open-pat-pat]').click();
+        await stableUI(page, '#pat-pat-dialog');
         await page.locator('[data-pat-pat-enabled]').uncheck();
         await page.locator('[data-pat-pat-save]').click();
         await page.waitForFunction(() => db.characters[0].patPatSettings.characterEnabled === false);
@@ -167,7 +190,7 @@ const { fullApp, root, stableUI } = require('./helpers/full_app_browser.cjs');
         assert.equal(await page.locator('#pat-pat-dialog [data-pat-pat-select="的迟到候选"]').count(), 0,
             'late AI candidates stay with their original chat after switching');
         assert.deepEqual(errors, [], 'no uncaught browser errors');
-        console.log('PASS pat-pat settings, mocked candidates, persistence, private-only entry, and disabled prompt');
+        console.log('PASS pat-pat settings, mocked candidates, persistence, private-only entry, opt-in single-response trigger, and disabled prompt');
         await context.close();
     } finally { await app.close(); }
 })().catch(error => { console.error(error.stack || error); process.exitCode = 1; });

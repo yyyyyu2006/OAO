@@ -103,7 +103,7 @@
         if (!part) fail('段落已不存在，请重新打开编辑');
         part.text = body; next.scene.revision++; return sync(next);
     }
-    function parse(raw) {
+    function parse(raw, allowPatPat = false, allowPatDecision = allowPatPat) {
         let input = raw.trim(), thinking = '';
         // Only a complete leading thinking block and a complete outer fence are wrappers.
         const thought = input.match(/^<thinking>[\s\S]*?<\/thinking>\s*/);
@@ -112,9 +112,19 @@
         if (fence) input = fence[1].trim();
         let data;
         try { data = JSON.parse(input); } catch (_) { fail('回复不是完整JSON，原文已保留在场景设置'); }
-        if (!object(data) || data.version !== VERSION || Object.keys(data).some(key => !['version', 'blocks'].includes(key))) fail('回复版本或字段无效');
-        validateBlocks(data.blocks, false);
-        return { thinking, blocks: data.blocks.map(part => ({ id: id('segment'), kind: part.kind, text: part.text })) };
+        const allowedKeys = ['version', 'blocks', ...(allowPatDecision ? ['decision'] : []), ...(allowPatPat ? ['patPatSuffix'] : [])];
+        if (!object(data) || data.version !== VERSION || Object.keys(data).some(key => !allowedKeys.includes(key))) fail('回复版本或字段无效');
+        const defer = allowPatDecision && data.decision === 'defer';
+        if (data.decision !== undefined && (!allowPatDecision || data.decision !== 'defer')) fail('互动决定无效');
+        if (defer) { if (!Array.isArray(data.blocks) || data.blocks.length !== 0 || data.patPatSuffix !== undefined) fail('暂缓回应格式无效'); }
+        else validateBlocks(data.blocks, false);
+        let patPatSuffix = '';
+        if (data.patPatSuffix !== undefined) {
+            if (!allowPatPat || defer || typeof data.patPatSuffix !== 'string') fail('拍一拍内容无效');
+            patPatSuffix = root.UvUPatPat?.sanitizeSuffix?.(data.patPatSuffix) || '';
+            if (!patPatSuffix) fail('拍一拍内容无效');
+        }
+        return { thinking, blocks: defer ? [] : data.blocks.map(part => ({ id: id('segment'), kind: part.kind, text: part.text })), defer, patPatSuffix };
     }
     // Snapshot source semantics, not a mutable reference to the active scene/settings.
     function signature(history) { return JSON.stringify(history.map(message => [message.id, message.role, message.content, message.parts,

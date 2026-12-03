@@ -2,7 +2,7 @@ const {test} = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
 function setup() {
-    const context = vm.createContext({crypto: require('node:crypto').webcrypto});
+    const context = vm.createContext({crypto: require('node:crypto').webcrypto, UvUPatPat: { sanitizeSuffix: value => typeof value === 'string' && value.trim() && !/[<>]/.test(value) ? value.trim().slice(0, 32) : '', }});
     vm.runInContext(fs.readFileSync(path.join(__dirname, '../js/modules/chat_scene.js'), 'utf8'), context);
     return context.UvUScene;
 }
@@ -102,4 +102,53 @@ test('pending scene replies become stale after quote, media, timestamp or person
         change(chat);
         assert.equal(scene.current(token),false);
     }
+});
+
+
+test('scene immediate pat decision can defer or attach one character-generated pat-back suffix', () => {
+    const scene = setup();
+    const deferred = scene.parse(JSON.stringify({version:1,decision:'defer',blocks:[]}), false, true);
+    assert.equal(deferred.defer, true);
+    assert.deepEqual(JSON.parse(JSON.stringify(deferred.blocks)), []);
+    const patBack = scene.parse(JSON.stringify({version:1,blocks:[{kind:'narration',text:'他抬手轻拍她的发顶。'}],patPatSuffix:'的发顶'}), true);
+    assert.equal(patBack.patPatSuffix, '的发顶');
+    assert.equal(patBack.blocks[0].kind, 'narration');
+    assert.throws(() => scene.parse(JSON.stringify({version:1,decision:'defer',blocks:[]}), false, false));
+    assert.throws(() => scene.parse(JSON.stringify({version:1,decision:'defer',blocks:[{kind:'dialogue',text:'好'}]}), true));
+    assert.throws(() => scene.parse(JSON.stringify({version:1,blocks:[{kind:'dialogue',text:'好'}],patPatSuffix:'<script>'}), true));
+});
+
+
+test('scene delivery persists roleplay blocks and one AI-generated pat-back in one mutation', async () => {
+    const chat = {id:'scene-pat', realName:'阿青', remarkName:'阿青', myName:'小鱼', history:[user()], activeArchiveId:'a',
+        sceneMode:{version:1, enabled:true, sessionId:'s', revision:0, scene:{name:'',place:'',time:'',background:''}, preferences:{viewpoint:'third',length:'medium'}}, patPatSettings:{addressMode:'nickname'}};
+    const context = vm.createContext({crypto:require('node:crypto').webcrypto,
+        UvUPatPat:{sanitizeSuffix:value=>typeof value==='string'&&value.trim()&&!/[<>]/.test(value)?value.trim().slice(0,32):'',
+            eventText:({direction,userName,charName,suffix})=>`${charName}拍了拍${userName}${suffix}`},
+        db:{characters:[chat]}, currentChatId:'other', currentChatType:'private', beginChatMutation:()=>({}),
+        saveChatMutation:async()=>true, renderChatList:()=>{}, showIncomingMessageNotifications:()=>{}, showToast:()=>{}});
+    for(const file of ['chat_scene.js','chat_scene_reply.js']) vm.runInContext(fs.readFileSync(path.join(__dirname,'../js/modules',file),'utf8'),context);
+    const scene=context.UvUScene, token=scene.capture(chat,'private');
+    let saved=false;
+    context.saveChatMutation=async()=>{saved=true;return true;};
+    const raw=JSON.stringify({version:1,blocks:[{kind:'narration',text:'他轻轻拍了拍她的发顶。'}],patPatSuffix:'的发顶'});
+    assert.equal(await scene.deliver(raw,token,undefined,{allowPatPat:true}),true);
+    assert.equal(saved,true);
+    assert.equal(chat.history.length,3);
+    assert.equal(chat.history[1].scene.blocks[0].text,'他轻轻拍了拍她的发顶。');
+    assert.equal(chat.history[2].isPatPatEvent,true);
+    assert.equal(chat.history[2].patPat.sourceReplyId,chat.history[1].id);
+    assert.match(chat.history[2].content,/阿青拍了拍小鱼的发顶/);
+});
+
+test('deferred scene pat response saves no empty assistant message', async () => {
+    const event={...user(), id:'pat-scene-event', isPatPatEvent:true, patPat:{direction:'user-to-char'}};
+    const chat={id:'scene-pat-defer',history:[event],activeArchiveId:'a',sceneMode:{version:1,enabled:true,sessionId:'s',revision:0,scene:{name:'',place:'',time:'',background:''},preferences:{viewpoint:'third',length:'medium'}}};
+    const context=vm.createContext({crypto:require('node:crypto').webcrypto,db:{characters:[chat]},currentChatId:'other',currentChatType:'private',
+        beginChatMutation:()=>({}),saveChatMutation:async()=>true,renderChatList:()=>{},showToast:()=>{}});
+    for(const file of ['chat_scene.js','chat_scene_reply.js'])vm.runInContext(fs.readFileSync(path.join(__dirname,'../js/modules',file),'utf8'),context);
+    const scene=context.UvUScene,token=scene.capture(chat,'private');let deferCount=0;
+    assert.equal(await scene.deliver(JSON.stringify({version:1,decision:'defer',blocks:[]}),token,undefined,{allowPatDecision:true,onDefer:()=>deferCount++}),true);
+    assert.equal(deferCount,1);
+    assert.equal(chat.history.length,1);
 });

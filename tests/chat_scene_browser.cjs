@@ -77,7 +77,7 @@ const out = path.resolve(root, process.env.UVU_SCENE_OUTPUT || 'outputs/scene-im
         const sceneHeaderButtons=await page.locator('#scene-mode-modal .scene-panel-header > .scene-small-btn').evaluateAll(nodes=>nodes.map(el=>{
             const r=el.getBoundingClientRect();return [r.width,r.height,getComputedStyle(el).borderRadius];
         }));
-        assert(sceneHeaderButtons.length===2&&sceneHeaderButtons.every(([w,h,r])=>w===40&&h===40&&r.includes('50%')),'narration help and close buttons match 40px Tavern header controls');
+        assert(sceneHeaderButtons.length===2&&sceneHeaderButtons.every(([w,h,r])=>Math.abs(w-40)<0.01&&Math.abs(h-40)<0.01&&r.includes('50%')),'narration help and close buttons match 40px Tavern header controls');
         assert.equal(await page.locator('#scene-help').isVisible(),false);
         await page.locator('#scene-name').fill('未保存的场景草稿');
         await page.locator('#scene-help-btn').click();

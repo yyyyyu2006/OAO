@@ -12,7 +12,7 @@ const pat = context.window.UvUPatPat;
 test('legacy chats default to disabled without adding settings to the source object', () => {
     const legacy = { id: 'char-1' };
     assert.deepEqual(JSON.parse(JSON.stringify(pat.normalizeSettings(legacy.patPatSettings))), {
-        characterEnabled: false, addressMode: 'pronoun', userSuffixes: [], selectedUserSuffix: ''
+        characterEnabled: false, immediateResponseEnabled: false, addressMode: 'pronoun', userSuffixes: [], selectedUserSuffix: ''
     });
     assert.equal(legacy.patPatSettings, undefined);
 });
@@ -72,4 +72,35 @@ test('character prompt is absent unless enabled and never includes user suffix c
     assert.doesNotMatch(pat.rolePrompt(settings), /的头/);
     assert.match(pat.rolePrompt(settings), /不得沿用固定后缀/);
     assert.doesNotMatch(pat.rolePrompt(settings), /的后缀秘密/);
+});
+
+
+test('legacy settings keep immediate responses disabled unless explicitly enabled', () => {
+    assert.equal(pat.normalizeSettings({}).immediateResponseEnabled, false);
+    assert.equal(pat.normalizeSettings({ immediateResponseEnabled: true }).immediateResponseEnabled, true);
+    assert.equal(pat.immediateResponsePrompt({ immediateResponseEnabled: false }), '');
+});
+
+test('pat event display markup is converted only in a model request copy', () => {
+    const event = pat.createUserEventMessage({ id: 'char-1', realName: '阿青', myName: '小鱼' }, 'pat-model-copy');
+    const requestCopy = pat.toModelContextMessage(event);
+    assert.match(requestCopy.content, /【拍一拍互动事件】你拍了拍阿青/);
+    assert.doesNotMatch(requestCopy.content, /system-display/);
+    assert.equal(event.content, '[system-display:你拍了拍阿青]');
+});
+
+test('immediate response prompt lets roleplay choose naturally and excludes pat-back unless enabled', () => {
+    const enabled = pat.immediateResponsePrompt({ immediateResponseEnabled: true, characterEnabled: true });
+    assert.match(enabled, /自行决定/);
+    assert.match(enabled, /uvu_pat_pat/);
+    assert.match(enabled, /decision\":\"defer/);
+    const noPatBack = pat.immediateResponsePrompt({ immediateResponseEnabled: true, characterEnabled: false });
+    assert.doesNotMatch(noPatBack, /<uvu_pat_pat>/);
+    assert.equal(pat.immediateResponsePrompt({ immediateResponseEnabled: true, characterEnabled: true }, false, false).includes('<uvu_pat_pat>'), false);
+});
+
+test('defer marker is consumed without creating an empty reply; malformed marker remains an ordinary reply', () => {
+    assert.deepEqual(JSON.parse(JSON.stringify(pat.extractImmediateResponse(' <uvu_pat_pat_control>{"decision":"defer"}</uvu_pat_pat_control> ', true))), { content: '', defer: true });
+    assert.deepEqual(JSON.parse(JSON.stringify(pat.extractImmediateResponse(' <uvu_pat_pat_control>{broken}</uvu_pat_pat_control> ', true))), { content: '', defer: false });
+    assert.deepEqual(JSON.parse(JSON.stringify(pat.extractImmediateResponse('正文<uvu_pat_pat_control>{"decision":"defer"}</uvu_pat_pat_control>尾声', true))), { content: '正文尾声', defer: false });
 });

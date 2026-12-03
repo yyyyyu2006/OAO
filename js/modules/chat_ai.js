@@ -96,7 +96,7 @@ function formatQuotedUserMessage(message, chat, chatType) {
     return `[${name}引用“${quotedName}${message.quote.content}”并回复：${getQuoteMessageContent(message)}]`;
 }
 
-async function getAiReply(chatId, chatType, isBackground = false, generationGuidance = '') {
+async function getAiReply(chatId, chatType, isBackground = false, generationGuidance = '', requestOptions = {}) {
     if (getChatGeneration(chatId, chatType)) return;
     
     if (!isBackground) {
@@ -110,8 +110,9 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
     const chat = (chatType === 'private') ? db.characters.find(c => c.id === chatId) : db.groups.find(g => g.id === chatId);
     if (!chat) return;
     const initialSceneToken = globalThis.UvUScene?.capture(chat, chatType) || null;
-    const patPatRequestSettings = chatType === 'private' && chat.patPatSettings?.characterEnabled === true
-        ? window.UvUPatPat?.normalizeSettings?.(chat.patPatSettings) : null;
+    const patPatRequestSettings = chatType === 'private' ? globalThis.UvUPatPat?.normalizeSettings?.(chat.patPatSettings || {}) || null : null;
+    const patPatTrigger = Boolean(patPatRequestSettings?.immediateResponseEnabled && requestOptions?.patPatMessageId &&
+        chat.history.some(message => message.id === requestOptions.patPatMessageId && message.isPatPatEvent && message.patPat?.direction === 'user-to-char'));
     const initialSceneMode = chatType === 'private' ? JSON.stringify(chat.sceneMode) : undefined;
     if (globalThis.UvUScene?.enabled(chat, chatType)) {
         if (isBackground) return;
@@ -203,7 +204,7 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
         messageArea.scrollTop = messageArea.scrollHeight;
     }
 
-    let replyDelivered = false, mcpLease = null, requestDiagnosticTicket = null;
+    let replyDelivered = false, mcpLease = null, requestDiagnosticTicket = null, patPatNoResponse = false;
     try {
         const memoryArchiveId = chat.activeArchiveId;
         const relationshipRevision = chat.friendRelationship?.revision;
@@ -223,6 +224,7 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
             if (!requestIsCurrent()) return;
         }
         historySlice = filterHistoryForAI(chat, historySlice).filter(m => !m.isContextDisabled && !m.isThinking && !(typeof m.content === 'string' && m.content.trim().startsWith('<thinking>')));
+        if (globalThis.UvUPatPat?.toModelContextMessage) historySlice = historySlice.map(globalThis.UvUPatPat.toModelContextMessage);
         let vectorContext = '';
         if (typeof getVectorMemoryContext === 'function') {
             const query = typeof getVectorMemoryQuery === 'function' ? getVectorMemoryQuery(chat, historySlice.slice(-4))
@@ -281,6 +283,7 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
             ? buildPromptWithVectorMemory(chat, buildBasePrompt, vectorContext) : buildBasePrompt() + vectorContext;
 
         if (!sceneToken && patPatRequestSettings?.characterEnabled) systemPrompt += window.UvUPatPat.rolePrompt(patPatRequestSettings);
+        if (patPatTrigger) systemPrompt += `\n\n${window.UvUPatPat.immediateResponsePrompt(patPatRequestSettings)}`;
 
         if (generationGuidance.trim()) {
             systemPrompt += `\n\n【本次重新生成的修改方向】\n${generationGuidance.trim()}\n请仅针对本次回复遵循以上修改方向；保留原有角色设定和既有规则。`;
@@ -704,7 +707,7 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
         
         let reportedUsage = null;
         if (streamEnabled) {
-            replyDelivered = await processStream(response, chat, provider, chatId, chatType, isBackground, requestIsCurrent, generationController?.signal, usage => { reportedUsage = usage; }, documentPlan.sources, musicPlan, sceneToken, patPatRequestSettings) === true;
+            replyDelivered = await processStream(response, chat, provider, chatId, chatType, isBackground, requestIsCurrent, generationController?.signal, usage => { reportedUsage = usage; }, documentPlan.sources, musicPlan, sceneToken, patPatRequestSettings, patPatTrigger, () => { patPatNoResponse = true; }) === true;
         } else {
             let result;
             try {
@@ -733,12 +736,18 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
                 if (sceneToken) await globalThis.UvUScene.retain(sceneToken, fullResponse, '回复完成前聊天或场景已变化，原文未写入正式消息');
                 return;
             }
-            if (!fullResponse.trim()) throw new Error('API未返回有效的回复文本，请检查模型响应。');
-            replyDelivered = sceneToken ? await globalThis.UvUScene.deliver(fullResponse, sceneToken, generationController?.signal) :
-                await handleAiReplyContent(fullResponse, chat, chatId, chatType, isBackground, generationController?.signal, documentPlan.sources, musicPlan, patPatRequestSettings) !== false;
+            const patPatResponse = globalThis.UvUPatPat?.extractImmediateResponse?.(fullResponse, patPatTrigger) || { content: fullResponse, defer: false };
+            fullResponse = patPatResponse.content;
+            if (patPatResponse.defer) {
+                patPatNoResponse = true; replyDelivered = true;
+            } else {
+                if (!fullResponse.trim()) throw new Error('API未返回有效的回复文本，请检查模型响应。');
+                replyDelivered = sceneToken ? await globalThis.UvUScene.deliver(fullResponse, sceneToken, generationController?.signal, { allowPatPat: Boolean(patPatTrigger && patPatRequestSettings?.characterEnabled), allowPatDecision: patPatTrigger, onDefer: () => { patPatNoResponse = true; } }) :
+                    await handleAiReplyContent(fullResponse, chat, chatId, chatType, isBackground, generationController?.signal, documentPlan.sources, musicPlan, patPatRequestSettings) !== false;
+            }
         }
         if (replyDelivered && requestIsCurrent()) mcpLease?.commit();
-        if (!sceneToken && replyDelivered && requestIsCurrent() && storyBridgeMode?.sceneId && storyBridgeMode.mode === 'phone' && globalThis.UvUStoryBridge) {
+        if (!sceneToken && replyDelivered && !patPatNoResponse && requestIsCurrent() && storyBridgeMode?.sceneId && storyBridgeMode.mode === 'phone' && globalThis.UvUStoryBridge) {
             try { await globalThis.UvUStoryBridge.publishTurn(chat, storyBridgeMode, globalThis.UvUStoryBridge.messageRecords(chat, bridgeTurnStart, chat.history.length)); }
             catch (error) { console.warn('UvU Story Bridge sync failed:', error.message); }
         }
@@ -754,31 +763,37 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
         try { globalThis.UvURequestDiagnostics?.finish(requestDiagnosticTicket, generationController?.signal.aborted ? 'cancelled' : replyDelivered ? 'completed' : chat.activeArchiveId !== generationRequest.archiveId || chat.history !== generationRequest.history ? 'stale' : 'failed'); } catch (_) {}
         chatGenerationRequests.delete(generationRequest);
         refreshChatGenerationUI();
-        if (typeof scheduleAutoMemory === 'function') scheduleAutoMemory(chatId, chatType);
-        if (replyDelivered && !generationController?.signal.aborted && chatType === 'private' && chat.activeArchiveId === generationRequest.archiveId && chat.history === generationRequest.history && typeof scheduleCharacterMemos === 'function') scheduleCharacterMemos(chat);
-        if (!sceneToken && replyDelivered && !generationController?.signal.aborted && chatType === 'private' && chat.activeArchiveId === generationRequest.archiveId && chat.history === generationRequest.history && typeof window !== 'undefined' && window.UvUCalendarAI) {
+        if (!patPatNoResponse && typeof scheduleAutoMemory === 'function') scheduleAutoMemory(chatId, chatType);
+        if (replyDelivered && !patPatNoResponse && !generationController?.signal.aborted && chatType === 'private' && chat.activeArchiveId === generationRequest.archiveId && chat.history === generationRequest.history && typeof scheduleCharacterMemos === 'function') scheduleCharacterMemos(chat);
+        if (!sceneToken && replyDelivered && !patPatNoResponse && !generationController?.signal.aborted && chatType === 'private' && chat.activeArchiveId === generationRequest.archiveId && chat.history === generationRequest.history && typeof window !== 'undefined' && window.UvUCalendarAI) {
             window.UvUCalendarAI.afterReply(chat).catch(() => console.warn('Optional calendar planning did not change the reply'));
         }
-        if (!sceneToken && replyDelivered && !generationController?.signal.aborted && chatType === 'private' && chat.activeArchiveId === generationRequest.archiveId && chat.history === generationRequest.history && typeof checkCharacterAvatar === 'function') {
+        if (!sceneToken && replyDelivered && !patPatNoResponse && !generationController?.signal.aborted && chatType === 'private' && chat.activeArchiveId === generationRequest.archiveId && chat.history === generationRequest.history && typeof checkCharacterAvatar === 'function') {
             checkCharacterAvatar(chat).catch(error => console.warn('Character avatar check failed:', error.message));
         }
-        if (!sceneToken && replyDelivered && !generationController?.signal.aborted && chatType === 'private' && chat.activeArchiveId === generationRequest.archiveId && chat.history === generationRequest.history && typeof checkCharacterBlacklist === 'function') {
+        if (!sceneToken && replyDelivered && !patPatNoResponse && !generationController?.signal.aborted && chatType === 'private' && chat.activeArchiveId === generationRequest.archiveId && chat.history === generationRequest.history && typeof checkCharacterBlacklist === 'function') {
             checkCharacterBlacklist(chat).catch(error => console.warn('Character relationship check failed:', error.message));
         }
     }
 }
 
-async function processStream(response, chat, apiType, targetChatId, targetChatType, isBackground = false, requestIsCurrent = () => true, signal, onUsage, documentSources = [], musicPlan = null, sceneToken = null, patPatRequestSettings = null) {
+async function processStream(response, chat, apiType, targetChatId, targetChatType, isBackground = false, requestIsCurrent = () => true, signal, onUsage, documentSources = [], musicPlan = null, sceneToken = null, patPatRequestSettings = null, patPatTrigger = false, onPatPatNoResponse = () => {}) {
     let fullResponse;
     if (sceneToken) {
         let received = '';
         try { fullResponse = await readStreamResponse(response, apiType, onUsage, text => { received = text; }); }
         catch (error) { await globalThis.UvUScene.retain(sceneToken, received, signal?.aborted ? '生成已停止，已收到的原文保留' : '流式回复中断，已收到的原文保留'); throw error; }
         if (!requestIsCurrent()) { await globalThis.UvUScene.retain(sceneToken, fullResponse, '聊天或场景已变化，回复未写入正式消息'); return false; }
-        return await globalThis.UvUScene.deliver(fullResponse, sceneToken, signal);
+        const patPatResponse = globalThis.UvUPatPat?.extractImmediateResponse?.(fullResponse, patPatTrigger) || { content: fullResponse, defer: false };
+        if (patPatResponse.defer) { onPatPatNoResponse(); return true; }
+        if (!patPatResponse.content.trim()) throw new Error('API未返回有效的回复文本，请检查模型响应。');
+        return await globalThis.UvUScene.deliver(patPatResponse.content, sceneToken, signal, { allowPatPat: Boolean(patPatTrigger && patPatRequestSettings?.characterEnabled), allowPatDecision: patPatTrigger, onDefer: onPatPatNoResponse });
     }
     fullResponse = await readStreamResponse(response, apiType, onUsage);
     if (!requestIsCurrent()) return;
+    const patPatResponse = globalThis.UvUPatPat?.extractImmediateResponse?.(fullResponse, patPatTrigger) || { content: fullResponse, defer: false };
+    if (patPatResponse.defer) { onPatPatNoResponse(); return true; }
+    fullResponse = patPatResponse.content;
     if (!fullResponse.trim()) throw new Error('API未返回有效的回复文本，请检查模型响应。');
     // === 【补丁：补全流式输出时丢失的开头标签】 ===
         // === 【补丁：补全流式输出时丢失的开头标签】 ===

@@ -3,7 +3,7 @@
 
     const TAG = 'uvu_pat_pat';
     const MAX_SUFFIX_LENGTH = 32;
-    const DEFAULTS = Object.freeze({ characterEnabled: false, addressMode: 'pronoun', userSuffixes: [], selectedUserSuffix: '' });
+    const DEFAULTS = Object.freeze({ characterEnabled: false, immediateResponseEnabled: false, addressMode: 'pronoun', userSuffixes: [], selectedUserSuffix: '' });
     const pendingUserActions = new WeakSet();
     let settingsDialog = null;
     let settingsChat = null;
@@ -17,6 +17,7 @@
         const selectedUserSuffix = sanitizeSuffix(settings.selectedUserSuffix);
         return {
             characterEnabled: settings.characterEnabled === true,
+            immediateResponseEnabled: settings.immediateResponseEnabled === true,
             addressMode: settings.addressMode === 'nickname' ? 'nickname' : DEFAULTS.addressMode,
             userSuffixes,
             selectedUserSuffix: userSuffixes.includes(selectedUserSuffix) ? selectedUserSuffix : ''
@@ -75,6 +76,41 @@
         };
     }
 
+    function toModelContextMessage(message) {
+        if (!message?.isPatPatEvent) return message;
+        const content = String(message.content || '');
+        const display = content.match(/^\[system-display:([\s\S]*)\]$/)?.[1] || content;
+        return { ...message, content: `【拍一拍互动事件】${display}（这是聊天中的互动动作，不是用户输入的文字；你可以按人设稍后回应，也可以不回应。）` };
+    }
+
+    function immediateResponsePrompt(value, sceneMode = false, allowPatBack = true) {
+        const settings = normalizeSettings(value);
+        if (!settings.immediateResponseEnabled) return '';
+        const canPatBack = allowPatBack && settings.characterEnabled
+            ? `也可以按当前角色设定拍回用户，并沿用现有标记：<${TAG}>{"suffix":"结合情境即兴生成的简短后缀"}</${TAG}>。`
+            : '';
+        if (sceneMode) {
+            const scenePatBack = allowPatBack ? '若决定拍回用户，在正常JSON中附加patPatSuffix字段，内容为现场生成的简短后缀。' : '';
+            return `【刚刚收到拍一拍】你已在聊天记录中看到用户刚刚拍了拍角色。请完全根据角色人设和当前情境决定现在以旁白形式回应、暂不回应，或拍回用户。若暂不回应，输出完整JSON：{"version":1,"decision":"defer","blocks":[]}。若正常回应，继续遵守原旁白JSON格式；${scenePatBack}所有字段必须符合本模式格式，不添加解释。拍一拍事件会保留在聊天记录中。`;
+        }
+        return `【刚刚收到拍一拍】你已在聊天记录中看到用户刚刚拍了拍角色。请完全根据角色人设和当前情境自行决定：可以现在自然回复，也可以暂时不回复；${canPatBack}不要解释这项判断，不要为了回应而勉强回复。若选择暂不回复，请只输出 <uvu_pat_pat_control>{"decision":"defer"}</uvu_pat_pat_control>，不要附加其他文字。这个标记会被系统隐藏，拍一拍事件仍保留在聊天记录中，后续正常聊天时你可以再决定是否回应。`;
+    }
+
+    function extractImmediateResponse(response, enabled) {
+        const content = String(response ?? '');
+        if (!enabled) return { content, defer: false };
+        const pattern = /<uvu_pat_pat_control\b[^>]*>([\s\S]*?)<\/uvu_pat_pat_control\s*>/i;
+        const match = content.match(pattern);
+        if (!match) return { content, defer: false };
+        let defer = false;
+        try { defer = JSON.parse(match[1])?.decision === 'defer'; } catch (_) { /* Keep ordinary reply on malformed control data. */ }
+        const stripped = content.replace(/<uvu_pat_pat_control\b[^>]*>[\s\S]*?<\/uvu_pat_pat_control\s*>/gi, '')
+            .replace(/<uvu_pat_pat_control\b[^>]*>[\s\S]*$/gi, '')
+            .replace(/<\/uvu_pat_pat_control\s*>/gi, '').trim();
+        defer = defer && !stripped;
+        return { content: stripped, defer };
+    }
+
     function activePrivateChat() {
         if (typeof db === 'undefined' || typeof currentChatType === 'undefined' || currentChatType !== 'private') return null;
         return db.characters?.find(character => character.id === currentChatId) || null;
@@ -121,6 +157,7 @@
                 </section>
                 <section class="pat-pat-section" aria-labelledby="pat-pat-char-title">
                     <div class="pat-pat-row"><label class="pat-pat-row-title" for="pat-pat-char-enabled" id="pat-pat-char-title">角色拍用户</label><input id="pat-pat-char-enabled" class="pat-pat-switch" type="checkbox" role="switch" data-pat-pat-enabled></div>
+                    <div class="pat-pat-row"><label class="pat-pat-row-title" for="pat-pat-immediate-enabled">允许即时回应</label><input id="pat-pat-immediate-enabled" class="pat-pat-switch" type="checkbox" role="switch" data-pat-pat-immediate></div>
                 </section>
                 <section class="pat-pat-section" aria-labelledby="pat-pat-address-title">
                     <div class="pat-pat-section-head"><h3 id="pat-pat-address-title">称呼显示</h3></div>
@@ -149,6 +186,8 @@
         if (!panel || !chat || settingsChat !== chat || !settingsDraft) return;
         const enabled = panel.querySelector('[data-pat-pat-enabled]');
         if (enabled) enabled.checked = settingsDraft.characterEnabled;
+        const immediate = panel.querySelector('[data-pat-pat-immediate]');
+        if (immediate) immediate.checked = settingsDraft.immediateResponseEnabled;
         panel.querySelectorAll('[data-pat-pat-address]').forEach(button => {
             button.setAttribute('aria-pressed', String(button.dataset.patPatAddress === settingsDraft.addressMode));
         });
@@ -319,6 +358,9 @@
         if (event.target.matches('[data-pat-pat-enabled]') && settingsDraft) {
             settingsDraft.characterEnabled = event.target.checked;
         }
+        if (event.target.matches('[data-pat-pat-immediate]') && settingsDraft) {
+            settingsDraft.immediateResponseEnabled = event.target.checked;
+        }
     }
 
     function handleDialogKeydown(event) {
@@ -356,6 +398,13 @@
             if (currentChatId === chat.id && currentChatType === 'private' && chat.activeArchiveId === archiveId && chat.history === history) {
                 addMessageBubble(message, chat.id, 'private');
             }
+            if (normalizeSettings(chat.patPatSettings).immediateResponseEnabled) {
+                if (typeof getChatGeneration === 'function' && getChatGeneration(chat.id, 'private')) {
+                    if (typeof showToast === 'function') showToast('当前回复结束后，角色会在后续聊天中看到这次拍一拍');
+                } else if (typeof getAiReply === 'function') {
+                    void getAiReply(chat.id, 'private', false, '', { patPatMessageId: message.id });
+                }
+            }
             const panel = document.getElementById('chat-expansion-panel');
             panel?.classList.remove('visible');
             if (typeof triggerHapticFeedback === 'function') triggerHapticFeedback('light');
@@ -375,7 +424,8 @@
     }
 
     root.UvUPatPat = Object.assign(root.UvUPatPat || {}, {
-        normalizeSettings, sanitizeSuffix, extractRoleAction, rolePrompt, eventText, createUserEventMessage,
+        normalizeSettings, sanitizeSuffix, extractRoleAction, extractImmediateResponse, immediateResponsePrompt, toModelContextMessage,
+        rolePrompt, eventText, createUserEventMessage,
         renderSettings, setupSettings, openSettings, setupAction, setActionVisibility, requestSuffixCandidates, sendUserAction
     });
 })(typeof window !== 'undefined' ? window : globalThis);

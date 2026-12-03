@@ -244,17 +244,23 @@ function generateSceneSystemPrompt(character, sceneMode) {
         }
         renderChatList();
     }
-    async function deliver(raw, token, signal) {
+    async function deliver(raw, token, signal, options = {}) {
         const chat = token.chat;
         if (signal?.aborted || !scene.current(token) || !db.characters.includes(chat)) {
             await retain(token, raw, '回复完成前聊天或场景已变化，原文未写入正式消息'); return false;
         }
         let parsed;
-        try { parsed = scene.parse(responseText(raw, token)); }
+        try { parsed = scene.parse(responseText(raw, token), options.allowPatPat === true, options.allowPatDecision === true); }
         catch (error) { await retain(token, raw, error.message); showToast('旁白回复格式不完整，原文已保留在场景设置'); return false; }
+        if (parsed.defer) { options.onDefer?.(); return true; }
         const turnId = scene.id('msg');
         const message = scene.sync({ id: turnId, role: 'assistant', senderId: chat.id, timestamp: Date.now(), thinkingMessageId: null,
             scene: { version: 1, sessionId: token.mode.sessionId, turnId, revision: 0, blocks: parsed.blocks } });
+        const patMessage = parsed.patPatSuffix ? { id: scene.id('msg'), role: 'assistant', content: '', timestamp: message.timestamp,
+            isPatPatEvent: true, patPat: { direction: 'char-to-user', initiatorId: chat.id, targetId: 'user_me', suffix: parsed.patPatSuffix,
+                addressMode: chat.patPatSettings?.addressMode === 'nickname' ? 'nickname' : 'pronoun', sourceReplyId: turnId } } : null;
+        if (patMessage) patMessage.content = `[system-display:${root.UvUPatPat.eventText({ direction: 'char-to-user', mode: patMessage.patPat.addressMode,
+            userName: chat.myRemarkName || chat.myName, charName: chat.remarkName || chat.realName, suffix: parsed.patPatSuffix })}]`;
         const mutation = beginChatMutation(chat, 'private');
         if (parsed.thinking) {
             const thinking = { id: scene.id('thinking'), role: 'assistant', content: parsed.thinking, timestamp: message.timestamp,
@@ -263,11 +269,12 @@ function generateSceneSystemPrompt(character, sceneMode) {
         }
         if (typeof prepareRelationshipMessage === 'function') prepareRelationshipMessage(chat, message, 'private');
         chat.history.push(message);
+        if (patMessage) chat.history.push(patMessage);
         const saved = await saveChatMutation(mutation, '旁白回复未保存，原文保留在场景设置');
         if (!saved) { await retain(token, raw, '保存失败，正式消息已回滚'); return false; }
         token.source = scene.signature(token.history);
         // Persistence belongs to the captured target; a late repaint must never target a new chat.
-        if (chat.activeArchiveId === token.archiveId && chat.history === token.history) append(message, chat.id);
+        if (chat.activeArchiveId === token.archiveId && chat.history === token.history) { append(message, chat.id); if (patMessage) append(patMessage, chat.id); }
         return true;
     }
     Object.assign(scene, { prompt, instructions, outputRules, cot, responseText, retain, append, deliver });
