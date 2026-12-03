@@ -42,4 +42,3 @@ const { fullApp, stableUI } = require('./helpers/full_app_browser.cjs');
         console.log('PASS pat-pat UI: Lucide toolbar icons, 38px circles, and borderless More entry.');
     } finally { await app.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });
-
