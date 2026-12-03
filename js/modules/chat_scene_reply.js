@@ -256,11 +256,21 @@ function generateSceneSystemPrompt(character, sceneMode) {
         const turnId = scene.id('msg');
         const message = scene.sync({ id: turnId, role: 'assistant', senderId: chat.id, timestamp: Date.now(), thinkingMessageId: null,
             scene: { version: 1, sessionId: token.mode.sessionId, turnId, revision: 0, blocks: parsed.blocks } });
-        const patMessage = parsed.patPatSuffix ? { id: scene.id('msg'), role: 'assistant', content: '', timestamp: message.timestamp,
-            isPatPatEvent: true, patPat: { direction: 'char-to-user', initiatorId: chat.id, targetId: 'user_me', suffix: parsed.patPatSuffix,
-                addressMode: chat.patPatSettings?.addressMode === 'nickname' ? 'nickname' : 'pronoun', sourceReplyId: turnId } } : null;
-        if (patMessage) patMessage.content = `[system-display:${root.UvUPatPat.eventText({ direction: 'char-to-user', mode: patMessage.patPat.addressMode,
-            userName: chat.myRemarkName || chat.myName, charName: chat.remarkName || chat.realName, suffix: parsed.patPatSuffix })}]`;
+        let patMessage = null;
+        if (parsed.patPatAction || parsed.patPatSuffix) {
+            patMessage = root.UvUPatPat?.createRoleEventMessage?.(chat, { action: parsed.patPatAction, suffix: parsed.patPatSuffix, sourceReplyId: turnId }) || null;
+            if (!patMessage) {
+                const mode = chat.patPatSettings?.addressMode === 'nickname' ? 'nickname' : 'pronoun';
+                const userName = chat.myRemarkName || chat.myName || '用户';
+                const charName = chat.remarkName || chat.realName || '角色';
+                const displayText = root.UvUPatPat.eventText({ direction: 'char-to-user', mode, userName, charName,
+                    action: parsed.patPatAction, suffix: parsed.patPatSuffix });
+                patMessage = { id: scene.id('msg'), role: 'assistant', content: `[system-display:${displayText}]`, timestamp: message.timestamp,
+                    isPatPatEvent: true, patPat: { direction: 'char-to-user', initiatorId: chat.id, targetId: 'user_me',
+                        initiatorName: charName, targetName: userName, action: parsed.patPatAction, suffix: parsed.patPatSuffix,
+                        addressMode: mode, sourceReplyId: turnId } };
+            }
+        }
         const mutation = beginChatMutation(chat, 'private');
         if (parsed.thinking) {
             const thinking = { id: scene.id('thinking'), role: 'assistant', content: parsed.thinking, timestamp: message.timestamp,

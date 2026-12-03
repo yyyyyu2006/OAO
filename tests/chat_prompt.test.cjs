@@ -124,7 +124,7 @@ test('an immediate pat request sends the event once in model language and adds n
     assert.equal(f.requests.length, 1, 'the interaction uses one normal chat request');
     const requestText = JSON.stringify(f.requests[0]);
     assert.match(requestText, /拍一拍互动事件/);
-    assert.match(requestText, /刚刚收到拍一拍/);
+    assert.match(requestText, /刚刚收到的互动事件/);
     assert.doesNotMatch(requestText, /system-display/);
     assert.equal(f.chat.history[0].content, '[system-display:你拍了拍晴]');
     assert.equal(delivered, 1);

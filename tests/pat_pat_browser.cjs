@@ -73,7 +73,7 @@ const { fullApp, root, stableUI } = require('./helpers/full_app_browser.cjs');
 
         await page.locator('#toggle-expansion-btn').click();
         await page.locator('#chat-expansion-panel.visible').waitFor({ state: 'visible' });
-        await page.locator('#pat-pat-action').click();
+        await page.locator('#pat-pat-action').click({ force: true });
         await page.waitForFunction(() => db.characters[0].history.some(message => message.isPatPatEvent && message.patPat?.direction === 'user-to-char'));
         const sentEvent = await page.evaluate(() => {
             const message = db.characters[0].history.findLast(item => item.isPatPatEvent && item.patPat?.direction === 'user-to-char');
@@ -107,6 +107,27 @@ const { fullApp, root, stableUI } = require('./helpers/full_app_browser.cjs');
         const trigger = await page.evaluate(() => window.__patPatImmediateCalls[0]);
         const triggerEvent = await page.evaluate(() => db.characters[0].history.findLast(item => item.isPatPatEvent && item.patPat?.direction === 'user-to-char'));
         assert.equal(trigger[4].patPatMessageId, triggerEvent.id, 'one normal reply request carries the saved event identity');
+        const roleActionCases = await page.evaluate(() => {
+            const chat = db.characters[0];
+            const actionResponse = '看见你笑了，他替你拂去肩上的雨滴。<uvu_pat_pat>{"action":"抬手替你理了理额前的碎发"}</uvu_pat_pat>';
+            const parsed = window.UvUPatPat.extractRoleAction(actionResponse, true);
+            const roleEvent = window.UvUPatPat.createRoleEventMessage(chat, { action: parsed.action, sourceReplyId: 'mock-reply' });
+            const roleContext = window.UvUPatPat.toModelContextMessage(roleEvent, chat).content;
+            const latestUserEvent = chat.history.findLast(message => message.isPatPatEvent && message.patPat?.direction === 'user-to-char');
+            const userContext = window.UvUPatPat.toModelContextMessage(latestUserEvent, chat).content;
+            const deferred = window.UvUPatPat.extractImmediateResponse('<uvu_pat_pat_control>{"decision":"defer"}</uvu_pat_pat_control>', true);
+            const replied = window.UvUPatPat.extractImmediateResponse('我听见了，抬头看向你。', true);
+            return { parsed, roleEvent, roleContext, userContext, deferred, replied };
+        });
+        assert.equal(roleActionCases.parsed.action, '抬手替你理了理额前的碎发', 'character action is not constrained to a pat suffix');
+        assert.equal(roleActionCases.roleEvent.patPat.direction, 'char-to-user');
+        assert.equal(roleActionCases.roleEvent.patPat.initiatorId, 'pat-browser-char');
+        assert.equal(roleActionCases.roleEvent.patPat.targetId, 'user_me');
+        assert.match(roleActionCases.roleEvent.content, /阿青抬手替小鱼同学理了理额前的碎发/);
+        assert.match(roleActionCases.roleContext, /发起者：角色（阿青）；接收者：用户（小鱼同学）/);
+        assert.match(roleActionCases.userContext, /发起者：用户（小鱼同学）；接收者：角色（阿青）/);
+        assert.deepEqual(roleActionCases.deferred, { content: '', defer: true }, 'the character can choose not to send a reply');
+        assert.deepEqual(roleActionCases.replied, { content: '我听见了，抬头看向你。', defer: false }, 'an ordinary roleplay answer remains ordinary content');
         await page.evaluate(() => { window.getAiReply = window.__realGetAiReply; });
         await page.evaluate(() => { loadSettingsToSidebar(); switchScreen('chat-settings-screen'); });
         await page.locator('.settings-tab-item[data-tab="setting-tab-func"]').click();

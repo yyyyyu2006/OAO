@@ -112,19 +112,26 @@
         if (fence) input = fence[1].trim();
         let data;
         try { data = JSON.parse(input); } catch (_) { fail('回复不是完整JSON，原文已保留在场景设置'); }
-        const allowedKeys = ['version', 'blocks', ...(allowPatDecision ? ['decision'] : []), ...(allowPatPat ? ['patPatSuffix'] : [])];
+        const allowedKeys = ['version', 'blocks', ...(allowPatDecision ? ['decision'] : []), ...(allowPatPat ? ['patPatAction', 'patPatSuffix'] : [])];
         if (!object(data) || data.version !== VERSION || Object.keys(data).some(key => !allowedKeys.includes(key))) fail('回复版本或字段无效');
         const defer = allowPatDecision && data.decision === 'defer';
         if (data.decision !== undefined && (!allowPatDecision || data.decision !== 'defer')) fail('互动决定无效');
-        if (defer) { if (!Array.isArray(data.blocks) || data.blocks.length !== 0 || data.patPatSuffix !== undefined) fail('暂缓回应格式无效'); }
+        if (defer) { if (!Array.isArray(data.blocks) || data.blocks.length !== 0 || data.patPatSuffix !== undefined || data.patPatAction !== undefined) fail('暂缓回应格式无效'); }
         else validateBlocks(data.blocks, false);
+        if (data.patPatAction !== undefined && data.patPatSuffix !== undefined) fail('互动动作只能填写一种格式');
+        let patPatAction = '';
         let patPatSuffix = '';
-        if (data.patPatSuffix !== undefined) {
-            if (!allowPatPat || defer || typeof data.patPatSuffix !== 'string') fail('拍一拍内容无效');
-            patPatSuffix = root.UvUPatPat?.sanitizeSuffix?.(data.patPatSuffix) || '';
-            if (!patPatSuffix) fail('拍一拍内容无效');
+        if (data.patPatAction !== undefined) {
+            if (!allowPatPat || defer || typeof data.patPatAction !== 'string') fail('互动动作无效');
+            patPatAction = root.UvUPatPat?.sanitizeAction?.(data.patPatAction) || '';
+            if (!patPatAction) fail('互动动作无效');
         }
-        return { thinking, blocks: defer ? [] : data.blocks.map(part => ({ id: id('segment'), kind: part.kind, text: part.text })), defer, patPatSuffix };
+        if (data.patPatSuffix !== undefined) {
+            if (!allowPatPat || defer || typeof data.patPatSuffix !== 'string') fail('互动后缀无效');
+            patPatSuffix = root.UvUPatPat?.sanitizeSuffix?.(data.patPatSuffix) || '';
+            if (!patPatSuffix) fail('互动后缀无效');
+        }
+        return { thinking, blocks: defer ? [] : data.blocks.map(part => ({ id: id('segment'), kind: part.kind, text: part.text })), defer, patPatAction, patPatSuffix };
     }
     // Snapshot source semantics, not a mutable reference to the active scene/settings.
     function signature(history) { return JSON.stringify(history.map(message => [message.id, message.role, message.content, message.parts,

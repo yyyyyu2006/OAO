@@ -3,6 +3,7 @@
 
     const TAG = 'uvu_pat_pat';
     const MAX_SUFFIX_LENGTH = 32;
+    const MAX_ACTION_LENGTH = 120;
     const DEFAULTS = Object.freeze({ characterEnabled: false, immediateResponseEnabled: false, addressMode: 'pronoun', userSuffixes: [], selectedUserSuffix: '' });
     const pendingUserActions = new WeakSet();
     let settingsDialog = null;
@@ -31,69 +32,103 @@
         return Array.from(suffix).slice(0, MAX_SUFFIX_LENGTH).join('');
     }
 
+    function sanitizeAction(value) {
+        if (typeof value !== 'string') return '';
+        const action = value.replace(/[\u0000-\u0009\u000b-\u001f\u007f<>]/g, '').replace(/\s+/g, ' ').trim();
+        if (!action) return '';
+        return Array.from(action).slice(0, MAX_ACTION_LENGTH).join('');
+    }
+
     function extractRoleAction(response, enabled) {
         const content = String(response ?? '');
-        if (!enabled) return { content, suffix: '' };
+        if (!enabled) return { content, action: '', suffix: '' };
         const pattern = new RegExp(`<${TAG}\\b[^>]*>([\\s\\S]*?)<\\/${TAG}\\s*>`, 'i');
         const match = content.match(pattern);
         const stripped = content.replace(new RegExp(`<${TAG}\\b[^>]*>[\\s\\S]*?<\\/${TAG}\\s*>`, 'gi'), '')
             .replace(new RegExp(`<${TAG}\\b[^>]*>[\\s\\S]*$`, 'gi'), '')
             .replace(new RegExp(`<\\/${TAG}\\s*>`, 'gi'), '').trim();
-        if (!match) return { content: stripped, suffix: '' };
+        if (!match) return { content: stripped, action: '', suffix: '' };
         try {
             const payload = JSON.parse(match[1]);
-            return { content: stripped, suffix: sanitizeSuffix(payload?.suffix) };
+            return { content: stripped, action: sanitizeAction(payload?.action), suffix: sanitizeSuffix(payload?.suffix) };
         } catch (_) {
-            return { content: stripped, suffix: '' };
+            return { content: stripped, action: '', suffix: '' };
         }
     }
 
     function rolePrompt(value) {
         if (!normalizeSettings(value).characterEnabled) return '';
-        return `\n\n<拍一拍动作>你可以根据当前对话，自行决定本次是否拍一拍用户；也可以完全不拍。若决定拍，每次回复最多一次，并在回复末尾附加机器标记：<${TAG}>{"suffix":"你结合当前情境现场即兴生成的简短后缀"}</${TAG}>。suffix 必须每次结合当前情境即时创作，不得沿用固定后缀、用户选择的后缀或候选列表；不要询问用户确认，不要输出固定频率，不要输出任何标记以外的解释。此标记会从聊天正文移除并显示为独立系统事件。</拍一拍动作>`;
+        return `\n\n<角色主动互动>你可以根据角色人设、当前情绪、双方关系和对话语境，自主决定是否对用户发起一次轻量自然的身体互动，也可以完全不互动。动作不限定为“拍了拍”，可以即兴写戳、碰、摸、捏、轻敲、拉袖子或其他合适动作，表达要自然、避免重复。若决定互动，在回复末尾附加机器标记：<${TAG}>{"action":"轻轻戳了戳你的脸"}</${TAG}>。action 只写从角色立场描述的动作短语：角色是发起者，用户是接收者；用“你”指用户，不写含糊的双方身份，不要把动作归给用户。不要复用用户配置的后缀或候选列表，也不要为了输出标记而强行互动。标记会从正文移除，另存为独立互动事件。</角色主动互动>`;
     }
 
-    function eventText({ direction, mode, userName, charName, suffix }) {
+    function eventText({ direction, mode, userName, charName, suffix, action }) {
         const safeSuffix = sanitizeSuffix(suffix);
         const nickname = mode === 'nickname' ? String(userName || '').trim().slice(0, 40) : '';
         const character = String(charName || '角色').trim().slice(0, 40) || '角色';
+        const safeAction = sanitizeAction(action);
+        if (direction === 'char-to-user' && safeAction) {
+            const addressedAction = mode === 'nickname' ? safeAction.replace(/你/g, nickname || '你') : safeAction;
+            return `${character}${addressedAction}`;
+        }
         if (direction === 'user-to-char') return `${nickname || '你'}拍了拍${character}${safeSuffix}`;
         return `${character}拍了拍${nickname || '你'}${safeSuffix}`;
     }
 
     function createUserEventMessage(chat, id = `pat_${Date.now()}_${Math.random().toString(36).slice(2)}`) {
         const settings = normalizeSettings(chat?.patPatSettings);
-        const text = eventText({
-            direction: 'user-to-char', mode: settings.addressMode,
-            userName: chat?.myRemarkName || chat?.myName,
-            charName: chat?.remarkName || chat?.realName,
-            suffix: settings.selectedUserSuffix
-        });
+        const userName = chat?.myRemarkName || chat?.myName || '用户';
+        const charName = chat?.remarkName || chat?.realName || '角色';
+        const text = eventText({ direction: 'user-to-char', mode: settings.addressMode, userName, charName, suffix: settings.selectedUserSuffix });
         return {
             id, role: 'user', content: `[system-display:${text}]`, timestamp: Date.now(), isPatPatEvent: true,
-            patPat: { direction: 'user-to-char', initiatorId: 'user_me', targetId: chat?.id || '',
-                suffix: settings.selectedUserSuffix, addressMode: settings.addressMode, sourceReplyId: null }
+            patPat: { direction: 'user-to-char', initiatorId: 'user_me', targetId: chat?.id || '', initiatorName: userName,
+                targetName: charName, suffix: settings.selectedUserSuffix, addressMode: settings.addressMode, sourceReplyId: null }
         };
     }
 
-    function toModelContextMessage(message) {
+    function createRoleEventMessage(chat, { action = '', suffix = '', sourceReplyId = null, id = `pat_${Date.now()}_${Math.random().toString(36).slice(2)}` } = {}) {
+        const settings = normalizeSettings(chat?.patPatSettings);
+        const cleanAction = sanitizeAction(action);
+        const cleanSuffix = sanitizeSuffix(suffix);
+        if (!cleanAction && !cleanSuffix) return null;
+        const userName = chat?.myRemarkName || chat?.myName || '用户';
+        const charName = chat?.remarkName || chat?.realName || '角色';
+        const text = eventText({ direction: 'char-to-user', mode: settings.addressMode, userName, charName, action: cleanAction, suffix: cleanSuffix });
+        return {
+            id, role: 'assistant', content: `[system-display:${text}]`, timestamp: Date.now(), isPatPatEvent: true,
+            patPat: { direction: 'char-to-user', initiatorId: chat?.id || '', targetId: 'user_me', initiatorName: charName,
+                targetName: userName, action: cleanAction, suffix: cleanSuffix, addressMode: settings.addressMode, sourceReplyId }
+        };
+    }
+
+    function toModelContextMessage(message, chat = null) {
         if (!message?.isPatPatEvent) return message;
         const content = String(message.content || '');
+        const metadata = message.patPat || {};
         const display = content.match(/^\[system-display:([\s\S]*)\]$/)?.[1] || content;
-        return { ...message, content: `【拍一拍互动事件】${display}（这是聊天中的互动动作，不是用户输入的文字；你可以按人设稍后回应，也可以不回应。）` };
+        const direction = metadata.direction;
+        const initiatorName = metadata.initiatorName || (direction === 'user-to-char' ? chat?.myRemarkName || chat?.myName : chat?.remarkName || chat?.realName) || (direction === 'user-to-char' ? '用户' : '角色');
+        const targetName = metadata.targetName || (direction === 'user-to-char' ? chat?.remarkName || chat?.realName : chat?.myRemarkName || chat?.myName) || (direction === 'user-to-char' ? '角色' : '用户');
+        let canonicalDisplay = display;
+        if (direction === 'user-to-char' || direction === 'char-to-user') {
+            canonicalDisplay = eventText({ direction, mode: metadata.addressMode,
+                userName: direction === 'user-to-char' ? initiatorName : targetName,
+                charName: direction === 'user-to-char' ? targetName : initiatorName, action: metadata.action, suffix: metadata.suffix });
+        }
+        const roleText = direction === 'user-to-char'
+            ? `发起者：用户（${initiatorName}）；接收者：角色（${targetName}）。`
+            : direction === 'char-to-user' ? `发起者：角色（${initiatorName}）；接收者：用户（${targetName}）。` : '';
+        return { ...message, content: `【拍一拍互动事件】${roleText}事件描述：${canonicalDisplay}。这是互动动作事件，不是用户输入的文字；请按明确的发起者和接收者理解，并可依角色设定稍后回应或不回应。` };
     }
 
     function immediateResponsePrompt(value, sceneMode = false, allowPatBack = true) {
         const settings = normalizeSettings(value);
         if (!settings.immediateResponseEnabled) return '';
-        const canPatBack = allowPatBack && settings.characterEnabled
-            ? `也可以按当前角色设定拍回用户，并沿用现有标记：<${TAG}>{"suffix":"结合情境即兴生成的简短后缀"}</${TAG}>。`
-            : '';
+        const canPatBack = allowPatBack && settings.characterEnabled;
         if (sceneMode) {
-            const scenePatBack = allowPatBack ? '若决定拍回用户，在正常JSON中附加patPatSuffix字段，内容为现场生成的简短后缀。' : '';
-            return `【刚刚收到拍一拍】你已在聊天记录中看到用户刚刚拍了拍角色。请完全根据角色人设和当前情境决定现在以旁白形式回应、暂不回应，或拍回用户。若暂不回应，输出完整JSON：{"version":1,"decision":"defer","blocks":[]}。若正常回应，继续遵守原旁白JSON格式；${scenePatBack}所有字段必须符合本模式格式，不添加解释。拍一拍事件会保留在聊天记录中。`;
+            return `【刚刚收到的互动事件】聊天记录中最近事件的方向为“用户发起、角色接收”。即时回应开关只允许你现在回应，不要求每次都回复；你可以按角色人设和情境选择现在回应、暂不回应或不回应。若暂不回应，输出完整JSON：{"version":1,"decision":"defer","blocks":[]}。若正常回应，继续遵守原旁白JSON格式；${canPatBack ? '若决定主动互动，在JSON中附加patPatAction字段，写从角色立场面向用户的自然动作短语；角色是发起者、用户是接收者，不限于固定“拍了拍”句式。' : ''}所有字段必须符合本模式格式，不添加解释。事件方向以聊天记录中的发起者和接收者字段为准。`;
         }
-        return `【刚刚收到拍一拍】你已在聊天记录中看到用户刚刚拍了拍角色。请完全根据角色人设和当前情境自行决定：可以现在自然回复，也可以暂时不回复；${canPatBack}不要解释这项判断，不要为了回应而勉强回复。若选择暂不回复，请只输出 <uvu_pat_pat_control>{"decision":"defer"}</uvu_pat_pat_control>，不要附加其他文字。这个标记会被系统隐藏，拍一拍事件仍保留在聊天记录中，后续正常聊天时你可以再决定是否回应。`;
+        return `【刚刚收到的互动事件】最近事件由用户发起、角色接收。即时回应开关只允许你现在回应，不要求每次都回复；请根据角色人设、情绪、关系和语境，自行决定立即回应、暂不回应或不回应。若选择回应，按角色当下的自然方式表达，不用统一模板；${canPatBack ? `若角色主动互动权限也开启，可以自行决定是否发起一个轻量动作，并附加标记：<${TAG}>{"action":"轻轻戳了戳你的脸"}</${TAG}>。action 只描述角色发起、用户接收的自然动作短语，不限于“拍了拍”。` : ''}不要解释判断，也不要为了回应而勉强回复。若选择暂不回应，请只输出 <uvu_pat_pat_control>{"decision":"defer"}</uvu_pat_pat_control>，不要附加其他文字。该标记会被系统隐藏，事件仍留在聊天记录中，之后可以再按上下文决定是否回应。`;
     }
 
     function extractImmediateResponse(response, enabled) {
@@ -426,8 +461,8 @@
     }
 
     root.UvUPatPat = Object.assign(root.UvUPatPat || {}, {
-        normalizeSettings, sanitizeSuffix, extractRoleAction, extractImmediateResponse, immediateResponsePrompt, toModelContextMessage,
-        rolePrompt, eventText, createUserEventMessage,
+        normalizeSettings, sanitizeSuffix, sanitizeAction, extractRoleAction, extractImmediateResponse, immediateResponsePrompt, toModelContextMessage,
+        rolePrompt, eventText, createUserEventMessage, createRoleEventMessage,
         renderSettings, setupSettings, openSettings, setupAction, setActionVisibility, requestSuffixCandidates, sendUserAction
     });
 })(typeof window !== 'undefined' ? window : globalThis);

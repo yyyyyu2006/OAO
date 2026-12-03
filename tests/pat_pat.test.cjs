@@ -27,10 +27,10 @@ test('suffixes are bounded, trimmed, and reject controls or markup', () => {
 test('role action marker is extracted once, stripped from body, and cannot act when disabled', () => {
     const raw = '你好。<uvu_pat_pat>{"suffix":"的头"}</uvu_pat_pat>继续说';
     assert.deepEqual(JSON.parse(JSON.stringify(pat.extractRoleAction(raw, true))), {
-        content: '你好。继续说', suffix: '的头'
+        content: '你好。继续说', action: '', suffix: '的头'
     });
     assert.deepEqual(JSON.parse(JSON.stringify(pat.extractRoleAction(raw, false))), {
-        content: raw, suffix: ''
+        content: raw, action: '', suffix: ''
     });
 });
 
@@ -59,7 +59,7 @@ test('manual pat events are persisted as user-context messages with frozen displ
     assert.equal(message.content, '[system-display:小鱼同学拍了拍阿青的肩膀]');
     assert.equal(message.isPatPatEvent, true);
     assert.deepEqual(JSON.parse(JSON.stringify(message.patPat)), {
-        direction: 'user-to-char', initiatorId: 'user_me', targetId: 'char-1', suffix: '的肩膀',
+        direction: 'user-to-char', initiatorId: 'user_me', targetId: 'char-1', initiatorName: '小鱼同学', targetName: '阿青', suffix: '的肩膀',
         addressMode: 'nickname', sourceReplyId: null
     });
 });
@@ -68,9 +68,12 @@ test('character prompt is absent unless enabled and never includes user suffix c
     const settings = { characterEnabled: false, userSuffixes: ['的后缀秘密'] };
     assert.equal(pat.rolePrompt(settings), '');
     settings.characterEnabled = true;
-    assert.match(pat.rolePrompt(settings), /现场即兴生成/);
+    assert.match(pat.rolePrompt(settings), /自主决定是否/);
+    assert.match(pat.rolePrompt(settings), /\"action\"/);
+    assert.match(pat.rolePrompt(settings), /角色是发起者，用户是接收者/);
     assert.doesNotMatch(pat.rolePrompt(settings), /的头/);
-    assert.match(pat.rolePrompt(settings), /不得沿用固定后缀/);
+    assert.match(pat.rolePrompt(settings), /不限定为/);
+    assert.match(pat.rolePrompt(settings), /不要复用用户配置的后缀/);
     assert.doesNotMatch(pat.rolePrompt(settings), /的后缀秘密/);
 });
 
@@ -84,7 +87,8 @@ test('legacy settings keep immediate responses disabled unless explicitly enable
 test('pat event display markup is converted only in a model request copy', () => {
     const event = pat.createUserEventMessage({ id: 'char-1', realName: '阿青', myName: '小鱼' }, 'pat-model-copy');
     const requestCopy = pat.toModelContextMessage(event);
-    assert.match(requestCopy.content, /【拍一拍互动事件】你拍了拍阿青/);
+    assert.match(requestCopy.content, /发起者：用户（小鱼）；接收者：角色（阿青）/);
+    assert.match(requestCopy.content, /事件描述：你拍了拍阿青/);
     assert.doesNotMatch(requestCopy.content, /system-display/);
     assert.equal(event.content, '[system-display:你拍了拍阿青]');
 });
@@ -103,4 +107,44 @@ test('defer marker is consumed without creating an empty reply; malformed marker
     assert.deepEqual(JSON.parse(JSON.stringify(pat.extractImmediateResponse(' <uvu_pat_pat_control>{"decision":"defer"}</uvu_pat_pat_control> ', true))), { content: '', defer: true });
     assert.deepEqual(JSON.parse(JSON.stringify(pat.extractImmediateResponse(' <uvu_pat_pat_control>{broken}</uvu_pat_pat_control> ', true))), { content: '', defer: false });
     assert.deepEqual(JSON.parse(JSON.stringify(pat.extractImmediateResponse('正文<uvu_pat_pat_control>{"decision":"defer"}</uvu_pat_pat_control>尾声', true))), { content: '正文尾声', defer: false });
+});
+
+
+test('character action markers accept free-form movements and produce a direction-bound event', () => {
+    const raw = '笑着替你拂去肩上的雨滴。<uvu_pat_pat>{"action":"抬手替你理了理额前的碎发"}</uvu_pat_pat>';
+    const parsed = pat.extractRoleAction(raw, true);
+    assert.deepEqual(JSON.parse(JSON.stringify(parsed)), {
+        content: '笑着替你拂去肩上的雨滴。', action: '抬手替你理了理额前的碎发', suffix: ''
+    });
+    const chat = { id: 'char-1', realName: '闵世律', myName: '小鱼', myRemarkName: '小鱼同学', patPatSettings: { addressMode: 'pronoun' } };
+    const event = pat.createRoleEventMessage(chat, { action: parsed.action, sourceReplyId: 'reply-1', id: 'role-event' });
+    assert.equal(event.content, '[system-display:闵世律抬手替你理了理额前的碎发]');
+    assert.equal(event.patPat.direction, 'char-to-user');
+    assert.equal(event.patPat.initiatorId, 'char-1');
+    assert.equal(event.patPat.targetId, 'user_me');
+    assert.equal(event.patPat.sourceReplyId, 'reply-1');
+    const contextMessage = pat.toModelContextMessage(event, chat);
+    assert.match(contextMessage.content, /发起者：角色（闵世律）；接收者：用户（小鱼同学）/);
+    assert.match(contextMessage.content, /闵世律抬手替你理了理额前的碎发/);
+});
+
+test('direction metadata repairs inconsistent display text in model context', () => {
+    const chat = { id: 'char-1', realName: '闵世律', myName: '小鱼' };
+    const corrupted = { role: 'assistant', isPatPatEvent: true, content: '[system-display:你拍了拍闵世律]', patPat: {
+        direction: 'char-to-user', initiatorId: 'char-1', targetId: 'user_me', initiatorName: '闵世律', targetName: '小鱼',
+        action: '轻轻戳了戳你的脸', addressMode: 'pronoun'
+    } };
+    const contextMessage = pat.toModelContextMessage(corrupted, chat);
+    assert.match(contextMessage.content, /发起者：角色（闵世律）；接收者：用户（小鱼）/);
+    assert.match(contextMessage.content, /事件描述：闵世律轻轻戳了戳你的脸/);
+    assert.doesNotMatch(contextMessage.content, /你拍了拍闵世律/);
+});
+
+test('immediate response permission can produce a natural reply, defer marker, or no message', () => {
+    const enabled = { immediateResponseEnabled: true, characterEnabled: false };
+    assert.match(pat.immediateResponsePrompt(enabled), /不要求每次都回复/);
+    assert.match(pat.immediateResponsePrompt(enabled), /立即回应、暂不回应或不回应/);
+    assert.deepEqual(JSON.parse(JSON.stringify(pat.extractImmediateResponse('<uvu_pat_pat_control>{"decision":"defer"}</uvu_pat_pat_control>', true))), { content: '', defer: true });
+    assert.deepEqual(JSON.parse(JSON.stringify(pat.extractImmediateResponse('我听见了，抬头看向你。', true))), { content: '我听见了，抬头看向你。', defer: false });
+    assert.deepEqual(JSON.parse(JSON.stringify(pat.extractImmediateResponse('', true))), { content: '', defer: false });
 });

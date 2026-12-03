@@ -228,7 +228,7 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
             if (!requestIsCurrent()) return;
         }
         historySlice = filterHistoryForAI(chat, historySlice).filter(m => !m.isContextDisabled && !m.isThinking && !(typeof m.content === 'string' && m.content.trim().startsWith('<thinking>')));
-        if (globalThis.UvUPatPat?.toModelContextMessage) historySlice = historySlice.map(globalThis.UvUPatPat.toModelContextMessage);
+        if (globalThis.UvUPatPat?.toModelContextMessage) historySlice = historySlice.map(message => globalThis.UvUPatPat.toModelContextMessage(message, chat));
         let vectorContext = '';
         if (typeof getVectorMemoryContext === 'function') {
             const query = typeof getVectorMemoryQuery === 'function' ? getVectorMemoryQuery(chat, historySlice.slice(-4))
@@ -748,7 +748,7 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
             } else {
             const patPatResponse = globalThis.UvUPatPat?.extractImmediateResponse?.(fullResponse, patPatTrigger) || { content: fullResponse, defer: false };
             fullResponse = patPatResponse.content;
-            if (patPatResponse.defer) {
+            if (patPatResponse.defer || (patPatTrigger && !patPatResponse.content.trim())) {
                 patPatNoResponse = true; replyDelivered = true;
             } else {
                 if (!fullResponse.trim()) throw new Error('API未返回有效的回复文本，请检查模型响应。');
@@ -801,14 +801,14 @@ async function processStream(response, chat, apiType, targetChatId, targetChatTy
         catch (error) { await globalThis.UvUScene.retain(sceneToken, received, signal?.aborted ? '生成已停止，已收到的原文保留' : '流式回复中断，已收到的原文保留'); throw error; }
         if (!requestIsCurrent()) { await globalThis.UvUScene.retain(sceneToken, fullResponse, '聊天或场景已变化，回复未写入正式消息'); return false; }
         const patPatResponse = globalThis.UvUPatPat?.extractImmediateResponse?.(fullResponse, patPatTrigger) || { content: fullResponse, defer: false };
-        if (patPatResponse.defer) { onPatPatNoResponse(); return true; }
+        if (patPatResponse.defer || (patPatTrigger && !patPatResponse.content.trim())) { onPatPatNoResponse(); return true; }
         if (!patPatResponse.content.trim()) throw new Error('API未返回有效的回复文本，请检查模型响应。');
         return await globalThis.UvUScene.deliver(patPatResponse.content, sceneToken, signal, { allowPatPat: Boolean(patPatTrigger && patPatRequestSettings?.characterEnabled), allowPatDecision: patPatTrigger, onDefer: onPatPatNoResponse });
     }
     fullResponse = await readStreamResponse(response, apiType, onUsage);
     if (!requestIsCurrent()) return;
     const patPatResponse = globalThis.UvUPatPat?.extractImmediateResponse?.(fullResponse, patPatTrigger) || { content: fullResponse, defer: false };
-    if (patPatResponse.defer) { onPatPatNoResponse(); return true; }
+    if (patPatResponse.defer || (patPatTrigger && !patPatResponse.content.trim())) { onPatPatNoResponse(); return true; }
     fullResponse = patPatResponse.content;
     if (!fullResponse.trim()) throw new Error('API未返回有效的回复文本，请检查模型响应。');
     // === 【补丁：补全流式输出时丢失的开头标签】 ===
@@ -885,14 +885,16 @@ async function handleAiReplyContent(fullResponse, chat, targetChatId, targetChat
     const patPatSettings = targetChatType === 'private'
         ? (hasPatPatRequestSnapshot ? patPatRequestSettings : chat.patPatSettings?.characterEnabled === true
             ? window.UvUPatPat?.normalizeSettings?.(chat.patPatSettings) : null) : null;
+    let rolePatPatAction = '';
     let rolePatPatSuffix = '';
     if (patPatSettings?.characterEnabled) {
         const parsedPatPat = window.UvUPatPat.extractRoleAction(fullResponse, true);
         fullResponse = parsedPatPat.content;
-        rolePatPatSuffix = parsedPatPat.suffix;
+        rolePatPatAction = parsedPatPat.action || '';
+        rolePatPatSuffix = parsedPatPat.suffix || '';
     }
     let patPatSourceReplyId = null;
-    if (fullResponse || documentReply.files.length || rolePatPatSuffix) {
+    if (fullResponse || documentReply.files.length || rolePatPatAction || rolePatPatSuffix) {
         // 1. 移除 [incipere] 标签
         fullResponse = fullResponse.replace(/\[incipere\]/g, "");
 
@@ -1542,21 +1544,14 @@ async function handleAiReplyContent(fullResponse, chat, targetChatId, targetChat
             }
             return;
         }
-        if (rolePatPatSuffix && patPatSourceReplyId && replyIsCurrent()) {
-            const displayText = window.UvUPatPat.eventText({
-                direction: 'char-to-user', mode: patPatSettings.addressMode,
-                userName: chat.myRemarkName || chat.myName, charName: chat.remarkName || chat.realName,
-                suffix: rolePatPatSuffix
+        if ((rolePatPatAction || rolePatPatSuffix) && replyIsCurrent()) {
+            const patMessage = window.UvUPatPat.createRoleEventMessage(chat, {
+                action: rolePatPatAction, suffix: rolePatPatSuffix, sourceReplyId: patPatSourceReplyId
             });
-            const patMessage = {
-                id: `pat_${Date.now()}_${Math.random().toString(36).slice(2)}`,
-                role: 'assistant', content: `[system-display:${displayText}]`, timestamp: Date.now(),
-                isPatPatEvent: true,
-                patPat: { direction: 'char-to-user', initiatorId: chat.id, targetId: 'user_me',
-                    suffix: rolePatPatSuffix, addressMode: patPatSettings.addressMode, sourceReplyId: patPatSourceReplyId }
-            };
-            appendReplyMessage(patMessage);
-            addMessageBubble(patMessage, targetChatId, targetChatType);
+            if (patMessage) {
+                appendReplyMessage(patMessage);
+                addMessageBubble(patMessage, targetChatId, targetChatType);
+            }
         }
         for (const file of documentReply.files) {
             const message = documentMessage(file, 'assistant');
