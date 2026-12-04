@@ -572,7 +572,8 @@ function setupChatRoom() {
     const updateSendButton = () => {
         const hasText = Boolean(messageInput.value.trim());
         document.getElementById('send-message-btn').style.display = hasText ? 'inline-flex' : 'none';
-        getReplyBtn.style.display = hasText && !getChatGeneration() ? 'none' : 'inline-flex';
+        getReplyBtn.style.display = hasText ? 'none' : 'inline-flex';
+        positionReplyStopHitArea(getChatGeneration());
     };
     messageInput.addEventListener('input', updateSendButton);
     updateSendButton();
@@ -591,6 +592,11 @@ function setupChatRoom() {
     });
 
     getReplyBtn.addEventListener('click', handleAiReplyButton);
+
+    document.getElementById('reply-stop-hit-area').addEventListener('click', () => stopAiReply());
+    const repositionReplyStopHitArea = () => positionReplyStopHitArea(getChatGeneration());
+    window.addEventListener('resize', repositionReplyStopHitArea, { passive: true });
+    window.visualViewport?.addEventListener('resize', repositionReplyStopHitArea, { passive: true });
     regenerateBtn.addEventListener('click', handleRegenerate);
     
     setupMessageThinkingViewer(messageArea);

@@ -1548,11 +1548,22 @@
 
 #send-message-btn { display: none; }
 #message-input-default { position: relative; }
-/* Keep theme-owned button geometry and pseudo-elements untouched. Only the
-   built-in SVG changes its drawing while the same button cancels a reply. */
-#get-reply-btn > svg[data-uvu-reply-icon] > .uvu-reply-stop-mark { display: none; }
-#get-reply-btn[data-generating="true"] > svg[data-uvu-reply-icon] > g { display: none; }
-#get-reply-btn[data-generating="true"] > svg[data-uvu-reply-icon] > .uvu-reply-stop-mark { display: block; }
+/* The transparent stop target overlays the visible reply/send button without changing its layout. */
+#message-input-default #reply-stop-hit-area {
+    position: absolute;
+    z-index: 4;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    color: transparent;
+    box-shadow: none;
+    opacity: 0;
+    cursor: pointer;
+    touch-action: manipulation;
+}
+#message-input-default #reply-stop-hit-area[hidden] { display: none !important; }
 #incoming-message-notifications { position: fixed; z-index: 50000; top: max(12px, env(safe-area-inset-top)); left: 12px; right: 12px; pointer-events: none; }
 .incoming-message-toast { pointer-events: auto; width: min(420px, 100%); min-height: 72px; box-sizing: border-box; margin: 0 auto; padding: 12px 16px; border: 1px solid #e4e6e8; border-radius: 16px; background: #f7f8fa; color: #191919; box-shadow: 0 5px 18px #0002; display: flex; align-items: center; gap: 12px; text-align: left; animation: incomingMessageDrop .2s ease-out; }
 .incoming-message-avatar { width: 47px; height: 47px; flex: 0 0 47px; border-radius: 12px; object-fit: cover; background: #e8e8e8; }

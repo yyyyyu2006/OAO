@@ -71,23 +71,23 @@ test("independent generations preserve B stop control when A finishes; return re
     finishes[1](response); await b; assert.equal(f.c.isGenerating, false); assert.equal(f.c.getReplyBtn.disabled, false);
 });
 
-test('reply button starts once, stops on the next click, and restores its label and draft layout', async () => {
+test('reply button starts once, stops on the next click, and leaves its appearance unchanged', async () => {
     const f = fixture(), attributes = {}, button = f.c.getReplyBtn;
     button.setAttribute = (name, value) => attributes[name] = value;
+    const originalDisplay = button.style.display;
     let calls = 0;
     f.c.fetch = (_, init) => { calls++; return new Promise((resolve, reject) => init.signal.addEventListener('abort', () => reject(Object.assign(Error('cancelled'), {name:'AbortError'})), {once:true})); };
     f.c.messageInput.value = '保留的草稿';
     const pending = f.c.handleAiReplyButton(); await tick();
     assert.equal(calls, 1); assert.equal(button.disabled, false);
-    assert.equal(attributes['aria-label'], '停止 AI 回复'); assert.equal(attributes['data-generating'], 'true');
-    assert.equal(button.style.display, 'inline-flex', 'stop remains reachable while a new message is being typed');
+    assert.equal(attributes['aria-label'], undefined, 'generation does not rewrite the visible button label');
+    assert.equal(attributes['data-generating'], undefined, 'generation does not alter the visible button state');
+    assert.equal(button.style.display, originalDisplay, 'generation leaves button layout untouched');
     assert.equal(f.c.handleAiReplyButton(), true); await pending;
     assert.equal(calls, 1, 'second click cancels rather than creating a second request');
     assert.equal(f.c.isGenerating, false); assert.equal(button.disabled, false);
-    assert.equal(attributes['aria-label'], 'AI 回复'); assert.equal(attributes['data-generating'], 'false');
-    assert.equal(button.style.display, 'none'); assert.equal(f.c.messageInput.value, '保留的草稿');
-    f.c.messageInput.value = ''; f.c.refreshChatGenerationUI();
-    assert.equal(button.style.display, 'inline-flex');
+    assert.equal(attributes['aria-label'], undefined); assert.equal(attributes['data-generating'], undefined);
+    assert.equal(button.style.display, originalDisplay); assert.equal(f.c.messageInput.value, '保留的草稿');
 });
 test("failed text send restores quote, draft, time divider and timestamp without overwriting new draft", async () => {
     for (const newDraft of ["", "new draft"]) {

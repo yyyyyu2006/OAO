@@ -8,17 +8,37 @@ const chatGenerationRequests = new Set();
 function getChatGeneration(chatId = currentChatId, chatType = currentChatType) {
     const chat = (chatType === 'private' ? db.characters : db.groups).find(item => item.id === chatId);
     return [...chatGenerationRequests].find(request => request.chat === chat && request.chatType === chatType &&
-        request.archiveId === chat?.activeArchiveId && request.history === chat?.history);
+        request.archiveId === chat?.activeArchiveId && request.history === chat?.history && !request.controller?.signal?.aborted);
+}
+function positionReplyStopHitArea(request) {
+    if (typeof document === 'undefined' || typeof document.getElementById !== 'function' || typeof getComputedStyle !== 'function') return;
+    const hitArea = document.getElementById('reply-stop-hit-area');
+    if (!hitArea) return;
+    const inputArea = document.getElementById('message-input-default');
+    const activeButton = [document.getElementById('send-message-btn'), getReplyBtn].find(button => {
+        if (!button || button.hidden || getComputedStyle(button).display === 'none') return false;
+        const rect = button.getBoundingClientRect();
+        return rect.width > 0 && rect.height > 0;
+    });
+    if (!request || !inputArea || !activeButton) {
+        hitArea.hidden = true;
+        hitArea.tabIndex = -1;
+        return;
+    }
+    const host = inputArea.getBoundingClientRect(), target = activeButton.getBoundingClientRect();
+    hitArea.style.left = `${target.left - host.left}px`;
+    hitArea.style.top = `${target.top - host.top}px`;
+    hitArea.style.width = `${target.width}px`;
+    hitArea.style.height = `${target.height}px`;
+    hitArea.hidden = false;
+    hitArea.tabIndex = 0;
 }
 function refreshChatGenerationUI() {
     const request = getChatGeneration();
     isGenerating = Boolean(request);
     getReplyBtn.disabled = false;
     regenerateBtn.disabled = isGenerating;
-    getReplyBtn.setAttribute?.('data-generating', String(isGenerating));
-    getReplyBtn.setAttribute?.('aria-label', request ? '停止 AI 回复' : 'AI 回复');
-    getReplyBtn.setAttribute?.('title', request ? '停止 AI 回复' : 'AI 回复');
-    if (getReplyBtn.style) getReplyBtn.style.display = request || !messageInput.value.trim() ? 'inline-flex' : 'none';
+    positionReplyStopHitArea(request);
     typingIndicator.style.display = request ? 'block' : 'none';
     if (request) {
         const name = request.chatType === 'private' ? request.chat.remarkName : request.chat.name;
@@ -41,6 +61,7 @@ function stopAiReply() {
     const request = getChatGeneration();
     if (!request?.controller) return false;
     request.controller.abort();
+    refreshChatGenerationUI();
     return true;
 }
 function handleAiReplyButton() {

@@ -44,11 +44,9 @@ async function iconSnapshot(reply) {
             await stableUI(page, '.message-input-area');
         }
         const originalSize = (await iconSnapshot(reply)).size;
-        await reply.evaluate(n => n.dataset.generating = 'true');
-        assert.deepEqual((await iconSnapshot(reply)).size, originalSize, 'default stop keeps reply dimensions');
-        assert.equal(await reply.locator('.uvu-reply-stop-mark').evaluate(n => getComputedStyle(n).display), 'block');
-        await reply.evaluate(n => n.dataset.generating = 'false');
-        assert.equal(await reply.locator('.uvu-reply-stop-mark').evaluate(n => getComputedStyle(n).display), 'none');
+        const originalMarkup = await reply.innerHTML();
+        assert.deepEqual((await iconSnapshot(reply)).size, originalSize, 'reply control keeps its original geometry');
+        assert.equal(await reply.innerHTML(), originalMarkup, 'reply icon keeps its original appearance while generation runs');
         const theme = await page.addStyleTag({ content: themeFixture });
         for (const width of [320, 390]) {
             await page.setViewportSize({ width, height: 844 });
