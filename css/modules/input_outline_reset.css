@@ -1,12 +1,10 @@
-/* Remove only peripheral strokes from editable controls; preserve all geometry and fills. */
+/* Keep peripheral-stroke resets for controls that were explicitly de-bordered. */
 :is(body, #auto-memory-modal) :is(
-    input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="image"]):not([type="hidden"]),
-    textarea,
+    input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="image"]):not([type="hidden"]):not(:is([type="text"], [type="password"], [type="email"], [type="url"], [type="tel"])):not([type]):not(#search-history-input):not(#widget-add-search-input):not(.toolbar-search-input):not(:is(.search-input-wrapper input, .community-search-input-container input, .search-bar-container input)),
     select
 ),
 :is(body, #auto-memory-modal) :is(
-    input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="image"]):not([type="hidden"]),
-    textarea,
+    input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="image"]):not([type="hidden"]):not(:is([type="text"], [type="password"], [type="email"], [type="url"], [type="tel"])):not([type]):not(#search-history-input):not(#widget-add-search-input):not(.toolbar-search-input):not(:is(.search-input-wrapper input, .community-search-input-container input, .search-bar-container input)),
     select
 ):is(:hover, :focus, :focus-visible, :active, :disabled) {
     border-color: transparent !important;
@@ -16,13 +14,11 @@
 }
 
 :is(body, #auto-memory-modal) :is(
-    input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="image"]):not([type="hidden"]),
-    textarea,
+    input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="image"]):not([type="hidden"]):not(:is([type="text"], [type="password"], [type="email"], [type="url"], [type="tel"])):not([type]):not(#search-history-input):not(#widget-add-search-input):not(.toolbar-search-input):not(:is(.search-input-wrapper input, .community-search-input-container input, .search-bar-container input)),
     select
 )::before,
 :is(body, #auto-memory-modal) :is(
-    input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="image"]):not([type="hidden"]),
-    textarea,
+    input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="image"]):not([type="hidden"]):not(:is([type="text"], [type="password"], [type="email"], [type="url"], [type="tel"])):not([type]):not(#search-history-input):not(#widget-add-search-input):not(.toolbar-search-input):not(:is(.search-input-wrapper input, .community-search-input-container input, .search-bar-container input)),
     select
 )::after {
     border-color: transparent !important;
@@ -31,9 +27,32 @@
     box-shadow: none !important;
 }
 
+/* Ordinary text entry keeps its original border; retain the prior focus reset. */
+:is(body, #auto-memory-modal) :is(
+    input:not([type]):not(#search-history-input):not(#widget-add-search-input):not(.toolbar-search-input):not(:is(.search-input-wrapper input, .community-search-input-container input, .search-bar-container input)),
+    input[type="text"]:not(#search-history-input):not(#widget-add-search-input):not(.toolbar-search-input):not(:is(.search-input-wrapper input, .community-search-input-container input, .search-bar-container input)),
+    input[type="password"],
+    input[type="email"],
+    input[type="url"],
+    input[type="tel"],
+    textarea
+):is(:hover, :focus, :focus-visible, :active, :disabled) {
+    outline: none !important;
+    box-shadow: none !important;
+}
+
 /* Search-field wrappers draw some focus rings outside the input itself. */
 .search-input-wrapper:focus-within,
 .community-search-input-container:focus-within {
+    border-color: transparent !important;
+    border-image: none !important;
+    outline: none !important;
+    box-shadow: none !important;
+}
+
+/* The history search field was explicitly kept de-bordered by the prior UI request. */
+#search-history-input,
+#search-history-input:is(:hover, :focus, :focus-visible, :active, :disabled) {
     border-color: transparent !important;
     border-image: none !important;
     outline: none !important;
