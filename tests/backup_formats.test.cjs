@@ -11,7 +11,7 @@ function fixture() {
         if (!elements.has(id)) elements.set(id, { value: id === 'storage-export-format' ? 'ee' : '', classList: { add() {}, remove() {} } });
         return elements.get(id);
     };
-    const c = vm.createContext({ console: { warn() {}, error() {} }, window: {}, structuredClone, Blob, File, Response,
+    const c = vm.createContext({ console: { warn() {}, error() {} }, window: { confirm: () => true }, structuredClone, Blob, File, Response,
         CompressionStream, DecompressionStream, ReadableStream, TextEncoder, setTimeout() {}, showToast: text => toasts.push(text),
         document: { addEventListener() {}, getElementById: element, body: { appendChild() {} },
             createElement: () => ({ click() { downloads.push(this.download); }, remove() {} }) },
@@ -197,6 +197,37 @@ test('old raw JSON, modules JSON and uppercase EE import using independent impor
         assert.equal(f.imports[0].selection.worldbooks, true);
         assert.equal(f.imports[0].selection.contacts, false);
     }
+});
+
+test('import downloads a selected-category recovery copy before committing the incoming backup', async () => {
+    const f = fixture();
+    f.element('storage-backup-progress');
+    const incoming = new File([JSON.stringify({ modules: { worldBooks: [{ id: 'new', content: 'incoming' }] } })], 'incoming.json');
+    await f.c.handleImport({ target: { files: [incoming], value: 'selected' } });
+    assert.equal(f.imports.length, 1);
+    assert.match(f.downloads[0], /UwU_PreImport_Recovery_.*\.json/);
+    const recovery = JSON.parse(await f.blobs[0].text());
+    assert.equal(recovery.backupManifest.recoveryCopy, true);
+    assert.deepEqual(recovery.backupManifest.categories, ['worldbooks']);
+    assert.deepEqual(JSON.parse(JSON.stringify(recovery.modules.worldBooks)), []);
+});
+
+test('recovery-copy download failure stops import before persistence', async () => {
+    const f = fixture();
+    f.c.URL.createObjectURL = () => { throw new Error('storage unavailable'); };
+    await f.c.handleImport({ target: { files: [new File(['{"worldBooks":[]}'], 'incoming.json')], value: 'selected' } });
+    assert.equal(f.imports.length, 0);
+    assert.match(f.toasts.at(-1), /恢复副本|导入失败/);
+});
+
+test('declining recovery-copy confirmation leaves imported data uncommitted', async () => {
+    const f = fixture();
+    let confirmations = 0;
+    f.c.window.confirm = () => { confirmations++; return false; };
+    await f.c.handleImport({ target: { files: [new File(['{"worldBooks":[]}'], 'incoming.json')], value: 'selected' } });
+    assert.equal(confirmations, 1);
+    assert.equal(f.imports.length, 0);
+    assert.match(f.toasts.at(-1), /已取消导入/);
 });
 
 test('unsupported EE decompression explains the JSON alternative without changing data', async () => {

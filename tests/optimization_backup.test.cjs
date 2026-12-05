@@ -24,6 +24,28 @@ test('import preview explains selected categories and retained unselected data w
  const summary=c.storageDescribeImport({contacts:true},{characters:[{id:'a',persona:'SECRET'},{id:'b'}],apiSettings:{key:'KEY'}});
  assert.match(summary,/角色设定/);assert.match(summary,/新增.*1/);assert.match(summary,/保留/);assert.doesNotMatch(summary,/SECRET|KEY/);
 });
+
+test('backup metadata reaches preview and legacy files without category manifests are identified', async () => {
+ const c=fixture(),metadata=[];
+ const file=new File([JSON.stringify({version:'1900-old',timestamp:'2020-01-02T03:04:05Z',modules:{worldBooks:[]},backupManifest:{categories:['worldbooks']}})],'old.json');
+ await c.storageReadBackup(file,{worldbooks:true},{onMetadata:value=>metadata.push(value)});
+ assert.equal(metadata[0].appVersion,'1900-old');assert.equal(metadata[0].fileName,'old.json');
+ assert.match(c.storageDescribeImport({worldbooks:true},{worldBooks:[]},metadata[0]),/世界书/);
+ const old=new File([JSON.stringify({worldBooks:[]})],'oldest.json'),withoutManifest=[];
+ await c.storageReadBackup(old,{worldbooks:true},{onMetadata:value=>withoutManifest.push(value)});
+ assert.match(c.storageDescribeImport({worldbooks:true},{worldBooks:[]},withoutManifest[0]),/没有分类清单/);
+});
+
+test('selected fonts and cache records are captured in one IndexedDB read transaction', async () => {
+ const c=fixture(),calls=[];
+ const names=['workshopHistory','workshopVibeGroups','characterPhotos','reader_books','reader_chapters','reader_comments','customFonts'];
+ c.dexieDB={transaction:async(mode,tables,task)=>{calls.push({mode,names:tables.map(table=>table.name)});return task();}};
+ for(const name of names)c.dexieDB[name]={name,toArray:async()=>[{id:name}]};
+ const snapshot=await c.storageCapturePortableTables({other:true,fonts:true});
+ assert.equal(calls.length,1);assert.equal(calls[0].mode,'r');
+ assert.deepEqual(JSON.parse(JSON.stringify(calls[0].names)).sort(),names.sort());
+ for(const name of names)assert.equal(snapshot[name][0].id,name);
+});
 test('cancelled backup worker terminates and never resolves a late result',async()=>{
  const c=fixture(),worker={postMessage(){},terminate(){this.ended=true;}}; c.Worker=function(){return worker;};
  const ac=new AbortController();let rejection;const pending=c.storageReadBackup(new File(['{}'],'a.json'),{}, {signal:ac.signal}).catch(e=>{rejection=e;});

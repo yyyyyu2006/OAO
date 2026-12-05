@@ -1095,20 +1095,39 @@ function storageMergeChats(targets, incoming, contacts, chats) {
         applyRuntime(target, imported);
     });
 }
-async function storageExportFonts() {
+async function storageExportFonts(fontRows) {
     if (!dexieDB?.customFonts) return [];
-    const fonts = await dexieDB.customFonts.toArray();
+    const fonts = fontRows || await dexieDB.customFonts.toArray();
     return Promise.all(fonts.filter(font => font.file).map(async font => ({ id: font.id, timestamp: font.timestamp,
         name: font.file.name || font.id, type: font.file.type || 'application/octet-stream',
         dataUrl: await new Promise((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(reader.result); reader.onerror = reject; reader.readAsDataURL(font.file); }) })));
 }
 
-async function storageExportMediaCache(snapshot = db) {
-    const tables = {};
+function storageCaptureMediaGalleries(snapshot = db) {
     const galleries = chat => ({ id: chat.id, gallery: storageClone(chat.gallery || []),
         archives: (chat.archives || []).map(archive => ({ id: archive.id,
             gallery: storageClone((archive.id === chat.activeArchiveId ? chat : archive.data)?.gallery || []) })) });
-    const result = { version: 1, characters: snapshot.characters.map(galleries), groups: snapshot.groups.map(galleries), tables };
+    return { characters: snapshot.characters.map(galleries), groups: snapshot.groups.map(galleries) };
+}
+
+async function storageCapturePortableTables(selection = {}) {
+    const names = [
+        ...(selection.other ? STORAGE_CACHE_TABLES.filter(key => dexieDB?.[key]) : []),
+        ...(selection.fonts && dexieDB?.customFonts ? ['customFonts'] : [])
+    ];
+    const result = {};
+    if (!names.length) return result;
+    const tables = names.map(name => dexieDB[name]);
+    await dexieDB.transaction('r', tables, async () => {
+        for (const name of names) result[name] = await dexieDB[name].toArray();
+    });
+    return result;
+}
+
+async function storageExportMediaCache(snapshot = db, tableSnapshot, gallerySnapshot) {
+    const tables = {};
+    const galleries = gallerySnapshot || storageCaptureMediaGalleries(snapshot);
+    const result = { version: 1, ...galleries, tables };
     const names = STORAGE_CACHE_TABLES.filter(key => dexieDB?.[key]);
     // Current cache tables store JSON and data URLs; never silently drop a future Blob field.
     const assertPortable = value => {
@@ -1117,12 +1136,89 @@ async function storageExportMediaCache(snapshot = db) {
         }
         if (value && typeof value === 'object') Object.values(value).forEach(assertPortable);
     };
-    if (names.length) await dexieDB.transaction('r', names.map(key => dexieDB[key]), async () => {
+    if (tableSnapshot) {
+        for (const key of names) {
+            const rows = tableSnapshot[key] || [];
+            rows.forEach(assertPortable);
+            tables[key] = rows;
+        }
+    } else if (names.length) await dexieDB.transaction('r', names.map(key => dexieDB[key]), async () => {
         for (const key of names) {
             const rows = await dexieDB[key].toArray(); rows.forEach(assertPortable); tables[key] = rows;
         }
     });
     return result;
+}
+
+async function storageBuildRecoveryBackup(selection) {
+    const modules = {};
+    const options = { includeCredentials: true, includeVectorIndex: true, socialWarnings: [] };
+    const capturedAt = new Date().toISOString();
+
+    if (selection.chats || selection.contacts) {
+        modules.characters = db.characters.map((chat, index) => storageExportChat(chat, selection.contacts, selection.chats,
+            { ...options, path: `characters[${index}]` }));
+        modules.groups = db.groups.map((chat, index) => storageExportChat(chat, selection.contacts, selection.chats,
+            { ...options, path: `groups[${index}]` }));
+    }
+    if (selection.worldbooks) modules.worldBooks = storageClone(db.worldBooks);
+    if (selection.personas) for (const key of STORAGE_IMPORT_CATEGORY_KEYS.personas) modules[key] = storageClone(db[key]);
+    if (selection.wallpapers) {
+        for (const key of ['wallpaper', 'bubbleCssPresets', 'globalCss', 'globalCssPresets', 'myStickers', 'moreProfileCardBg', 'themeSettings', 'themePresets'])
+            if (db[key] !== undefined) modules[key] = storageClone(db[key]);
+    }
+    if (selection.fonts) for (const key of STORAGE_IMPORT_CATEGORY_KEYS.fonts) if (db[key] !== undefined) modules[key] = storageClone(db[key]);
+    if (selection.settings) for (const key of STORAGE_IMPORT_SETTING_KEYS) if (db[key] !== undefined) modules[key] = storageClone(db[key]);
+
+    const gallerySnapshot = selection.other ? storageCaptureMediaGalleries(db) : null;
+    const portableRows = selection.fonts || selection.other ? await storageCapturePortableTables({
+        fonts: selection.fonts, other: selection.other
+    }) : {};
+    if (selection.other) modules.mediaCache = await storageExportMediaCache(db, portableRows, gallerySnapshot);
+    if (selection.fonts) modules.customFonts = await storageExportFonts(portableRows.customFonts || []);
+    if (selection.chats && typeof VectorMemoryTools !== 'undefined') await VectorMemoryTools.portableExport(modules);
+    if (typeof storageApplyExportOptions === 'function') Object.assign(modules, storageApplyExportOptions(modules, options));
+
+    return {
+        version: appVersion,
+        timestamp: capturedAt,
+        modules,
+        backupManifest: {
+            version: 1,
+            categories: Object.keys(selection).filter(key => selection[key]),
+            includeCredentials: true,
+            includeVectorIndex: true,
+            resources: 'external-links-preserved',
+            recoveryCopy: true,
+            capturedAt
+        }
+    };
+}
+
+async function storageDownloadRecoveryCopy(selection, controls) {
+    if (typeof URL?.createObjectURL !== 'function' || typeof document?.createElement !== 'function' || !document.body?.appendChild)
+        throw new Error('无法创建本机恢复副本，已停止导入');
+
+    controls?.progress('正在读取当前数据并生成导入前恢复副本…');
+    const recovery = await storageBuildRecoveryBackup(selection);
+    const jsonStream = storageJsonStream(recovery);
+    const blob = jsonStream ? await new Response(jsonStream).blob() : new Blob([JSON.stringify(recovery)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    try {
+        const anchor = document.createElement('a');
+        anchor.href = url;
+        anchor.download = `UwU_PreImport_Recovery_${new Date().toISOString().replace(/[:.]/g, '-')}.json`;
+        document.body.appendChild(anchor);
+        anchor.click();
+        anchor.remove();
+    } catch (error) {
+        URL.revokeObjectURL(url);
+        throw new Error('恢复副本下载未能启动，已停止导入：' + error.message);
+    }
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+
+    if (typeof window.confirm !== 'function' || !window.confirm('已发起导入前恢复副本下载。请确认文件已保存到本机，再继续覆盖所选数据。此文件可能包含聊天内容和 API 密钥，请妥善保管。\n\n确认已保存并继续导入？'))
+        throw Object.assign(new Error('未确认恢复副本已保存，导入已取消且未写入数据。'), { name: 'AbortError' });
 }
 
 function storageBackupImportKeys(selection) {
@@ -1132,7 +1228,7 @@ function storageBackupImportKeys(selection) {
         ...(selection.fonts ? ['customFonts'] : []), ...(selection.other ? ['mediaCache'] : []),
         ...Object.entries(STORAGE_IMPORT_CATEGORY_KEYS).flatMap(([category, items]) => selection[category] ? items : [])];
 }
-async function storageReadBackup(file, selection, { signal, onProgress } = {}) {
+async function storageReadBackup(file, selection, { signal, onProgress, onMetadata } = {}) {
     const cancelled = () => Object.assign(new Error('备份导入已取消'), { name: 'AbortError' });
     if (signal?.aborted) throw cancelled();
     if (/\.ee$/i.test(file.name) && typeof DecompressionStream !== 'function') {
@@ -1142,7 +1238,7 @@ async function storageReadBackup(file, selection, { signal, onProgress } = {}) {
         const keys = storageBackupImportKeys(selection);
         return new Promise((resolve, reject) => {
             let worker;
-            try { worker = new Worker('js/modules/storage_backup_worker.js?v=20261111-review-recovery-v1'); }
+            try { worker = new Worker('js/modules/storage_backup_worker.js?v=20261205-backup-recovery-v2'); }
             catch (_) { reject(new Error('备份后台解析无法启动，请检查浏览器或网站脚本策略')); return; }
             let settled = false;
             const finish = () => { settled = true; worker.terminate(); clearTimeout(timer); signal?.removeEventListener('abort', abort); };
@@ -1152,7 +1248,10 @@ async function storageReadBackup(file, selection, { signal, onProgress } = {}) {
                 if (settled) return;
                 if (event.data.progress) { onProgress?.(event.data.progress); return; }
                 finish();
-                if (event.data.error) reject(new Error(event.data.error)); else resolve(event.data.modules);
+                if (event.data.error) reject(new Error(event.data.error)); else {
+                    onMetadata?.(event.data.metadata);
+                    resolve(event.data.modules);
+                }
             };
             worker.onerror = () => { finish(); reject(new Error('备份后台解析失败，请检查文件或按类别拆分')); };
             signal?.addEventListener('abort', abort, { once: true });
@@ -1182,12 +1281,17 @@ async function storageReadBackup(file, selection, { signal, onProgress } = {}) {
     if (signal?.aborted) throw cancelled();
     const imported = JSON.parse(text);
     const modules = imported?.modules ?? imported;
+    let integrityResult = { status: 'absent', verified: 0 };
     if (imported?.backupManifest && Object.hasOwn(imported.backupManifest, 'integrity')) {
         if (!globalThis.UvUBackupIntegrity) throw new Error('完整性校验模块未加载，请刷新后重试');
         const keys = storageBackupImportKeys(selection), selected = Object.fromEntries(Object.entries(modules).filter(([key]) => keys.includes(key)));
-        await globalThis.UvUBackupIntegrity.verify(selected, imported.backupManifest.integrity, { signal, keys });
+        const result = await globalThis.UvUBackupIntegrity.verify(selected, imported.backupManifest.integrity, { signal, keys, onProgress });
+        integrityResult = { status: 'verified', verified: result.verified };
     }
     if (selection.replaceAll && imported?.modules && typeof imported.modules === 'object') modules._exportVersion = '3.0';
+    const availableModuleKeys = Object.keys(imported?.modules ?? imported ?? {}).filter(key => !['_exportVersion', '__chunks__'].includes(key));
+    onMetadata?.({ appVersion: imported?.version, timestamp: imported?.timestamp, backupManifest: imported?.backupManifest,
+        availableModuleKeys, integrity: integrityResult, fileName: file.name, fileSize: file.size, decodedBytes: file.size });
     return modules;
 }
 async function storageImportFonts(fonts) {
@@ -1374,21 +1478,32 @@ async function handleExport() {
         for (const key of Object.keys(exportData.modules)) {
             if (key !== 'characters' && key !== 'groups') exportData.modules[key] = storageClone(exportData.modules[key]);
         }
+        const gallerySnapshot = exportSelection.other ? storageCaptureMediaGalleries(db) : null;
+        const portableRows = await storageCapturePortableTables(exportSelection);
         await Promise.all([
             // Media captures live galleries synchronously before any external
             // index hydration can yield or switch the active archive.
-            exportSelection.other ? storageExportMediaCache().then(cache => { exportData.modules.mediaCache = cache; }) : undefined,
-            exportSelection.fonts ? storageExportFonts().then(fonts => { exportData.modules.customFonts = fonts; }) : undefined,
+            exportSelection.other ? storageExportMediaCache(db, portableRows, gallerySnapshot).then(cache => { exportData.modules.mediaCache = cache; }) : undefined,
+            exportSelection.fonts ? storageExportFonts(portableRows.customFonts || []).then(fonts => { exportData.modules.customFonts = fonts; }) : undefined,
             exportSelection.chats && exportOptions.includeVectorIndex && typeof VectorMemoryTools !== 'undefined' ? VectorMemoryTools.portableExport(exportData.modules) : undefined
         ]);
         if (typeof storageApplyExportOptions === 'function') exportData.modules = storageApplyExportOptions(exportData.modules, exportOptions);
         exportData.backupManifest = { version: 1, categories: Object.keys(exportSelection).filter(key => exportSelection[key]),
-            ...exportOptions, resources: 'external-links-preserved' };
+            ...exportOptions, resources: 'external-links-preserved',
+            consistency: { indexedDbTables: 'single-readonly-transaction',
+                externalVectorIndexes: exportSelection.chats && exportOptions.includeVectorIndex ? 'source-fingerprint-checked' : 'not-exported' } };
         if (exportOptions.socialWarnings.length) exportData.backupManifest.warnings = exportOptions.socialWarnings;
         if (includeIntegrity) {
             if (!globalThis.UvUBackupIntegrity) throw new Error('完整性校验模块未加载，请刷新后重试');
+            const progress = document.getElementById('storage-backup-progress');
             exportText.textContent = '正在生成校验…';
-            exportData.backupManifest.integrity = await globalThis.UvUBackupIntegrity.create(exportData.modules);
+            exportData.backupManifest.integrity = await globalThis.UvUBackupIntegrity.create(exportData.modules, {
+                onProgress: value => {
+                    if (!progress) return;
+                    const size = (value.moduleBytes / 1024 / 1024).toFixed(1);
+                    progress.textContent = `正在生成 ${value.module} 完整性校验，当前模块 ${size} MB；已完成 ${value.completedModules}/${value.totalModules} 个模块。`;
+                }
+            });
         }
         let outputBlob;
         let extension = 'json';
@@ -1454,12 +1569,16 @@ async function handleImport(event) {
 
     try {
         if (file.size > 32 * 1024 * 1024) showToast('大备份正在后台解析，请保持页面打开；内存不足时可按类别拆分备份');
-        let mods = await storageReadBackup(file, importSelection, controls || {});
+        let importMetadata;
+        let mods = await storageReadBackup(file, importSelection, { ...controls, onMetadata: value => { importMetadata = value; } });
         if (typeof storageResolveImportOptions === 'function') mods = storageResolveImportOptions(mods, {
             credentialMode: document.getElementById('storage-import-credentials')?.value || 'preserve' });
         storageValidateModules(mods);
-        if (controls?.signal.aborted || (typeof storageConfirmImport === 'function' && !await storageConfirmImport(importSelection, mods)))
+        if (controls?.signal.aborted || (typeof storageConfirmImport === 'function' && !await storageConfirmImport(importSelection, mods, importMetadata)))
             throw Object.assign(new Error('备份导入已取消'), { name: 'AbortError' });
+        if (controls?.signal.aborted) throw Object.assign(new Error('备份导入已取消'), { name: 'AbortError' });
+        if (typeof storageDownloadRecoveryCopy !== 'function') throw new Error('恢复副本模块未加载，已停止导入');
+        await storageDownloadRecoveryCopy(importSelection, controls);
         if (controls?.signal.aborted) throw Object.assign(new Error('备份导入已取消'), { name: 'AbortError' });
         controls?.committing();
         await storageCommitImport(importSelection, mods);

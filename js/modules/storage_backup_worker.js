@@ -1,8 +1,8 @@
 // Keep selected values without retaining the full decompressed JSON string or
 // constructing objects for categories that were not selected.
 function createBackupParser(keys, fullRestore = false) {
-    const selected = new Set(keys), stack = [];
-    let root, manifest, rootDone = false, rootStarted = false, lex = '', token = '', escape = false, unicode = 0, retain = false;
+    const selected = new Set(keys), stack = [], moduleKeys = [], rootKeys = [];
+    let root, manifest, appVersion, timestamp, rootDone = false, rootStarted = false, lex = '', token = '', escape = false, unicode = 0, retain = false;
     const syntax = () => { throw new SyntaxError('备份 JSON 格式无效'); };
     const top = () => stack[stack.length - 1];
     const plan = () => {
@@ -18,6 +18,8 @@ function createBackupParser(keys, fullRestore = false) {
         if (parent.type === 'array') { if (parent.keep) parent.value.push(value); }
         else if (parent.mode === 'root' && parent.key === 'modules') { parent.hasModules = true; parent.modules = value; }
         else if (parent.mode === 'root' && parent.key === 'backupManifest') { manifest = value; }
+        else if (parent.mode === 'root' && parent.key === 'version') { appVersion = value; }
+        else if (parent.mode === 'root' && parent.key === 'timestamp') { timestamp = value; }
         else if (parent.mode ? selected.has(parent.key) : parent.keep) {
             Object.defineProperty(parent.value, parent.key, { value, enumerable: true, configurable: true, writable: true });
         }
@@ -39,6 +41,8 @@ function createBackupParser(keys, fullRestore = false) {
         if (parent?.state === 'colon') { if (kind !== ':') syntax(); parent.state = 'value'; return; }
         if (parent?.type === 'object' && ['key', 'keyOrEnd'].includes(parent.state)) {
             if (kind !== 'string') syntax();
+            if (parent.mode === 'modules') moduleKeys.push(value);
+            else if (parent.mode === 'root') rootKeys.push(value);
             parent.key = value; parent.state = 'colon'; return;
         }
         if (parent && !['value', 'valueOrEnd'].includes(parent.state) || !parent && rootStarted) syntax();
@@ -84,6 +88,10 @@ function createBackupParser(keys, fullRestore = false) {
             }
         },
         integrity() { return manifest?.integrity; },
+        metadata() {
+            const availableModuleKeys = moduleKeys.length ? moduleKeys : rootKeys.filter(key => !['modules', 'backupManifest', 'version', 'timestamp'].includes(key));
+            return { appVersion, timestamp, backupManifest: manifest, availableModuleKeys };
+        },
         finish() {
             if (lex === 'primitive') finishPrimitive();
             if (lex || stack.length || !rootDone || !root || typeof root !== 'object' || Array.isArray(root)) syntax();
@@ -117,11 +125,15 @@ self.onmessage = async event => {
             }
             parser.write(decoder.decode());
         } finally { reader.releaseLock(); }
-        const modules = parser.finish(), integrity = parser.integrity();
+        const modules = parser.finish(), integrity = parser.integrity(), metadata = parser.metadata();
+        let integrityResult = { status: 'absent', verified: 0 };
         if (integrity !== undefined) {
-            if (!globalThis.UvUBackupIntegrity) importScripts('backup_integrity.js?v=20261111-review-recovery-v1');
-            await globalThis.UvUBackupIntegrity.verify(modules, integrity, { keys });
+            if (!globalThis.UvUBackupIntegrity) importScripts('backup_integrity.js?v=20261205-backup-recovery-v2');
+            const result = await globalThis.UvUBackupIntegrity.verify(modules, integrity, { keys,
+                onProgress: progress => event.data.progress && self.postMessage({ progress: { ...progress, decodedBytes: bytes } }) });
+            integrityResult = { status: 'verified', verified: result.verified };
         }
-        self.postMessage({ modules });
+        self.postMessage({ modules, metadata: { ...metadata, integrity: integrityResult,
+            fileName: file.name, fileSize: file.size, decodedBytes: bytes } });
     } catch (error) { self.postMessage({ error: error instanceof SyntaxError ? '备份 JSON 格式无效' : error.message }); }
 };

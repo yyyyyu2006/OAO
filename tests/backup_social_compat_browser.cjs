@@ -19,7 +19,7 @@ const server = http.createServer((req, res) => {
     await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
     const origin = 'http://127.0.0.1:' + server.address().port;
     const browser = await runtime.playwright().chromium.launch({ headless: true, executablePath: runtime.browserPath() });
-    const errors = [];
+    const errors = [], recoveryDownloads = [];
     try {
         const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, serviceWorkers: 'block' });
         await context.addInitScript(() => { localStorage.setItem('lastSeenVersion', '1.8.9'); localStorage.setItem('storage_persist_prompted', 'true'); });
@@ -30,10 +30,23 @@ const server = http.createServer((req, res) => {
         });
         const page = await context.newPage();
         page.on('pageerror', error => errors.push(error.message));
+        page.on('download', download => {
+            if (download.suggestedFilename().startsWith('UwU_PreImport_Recovery_'))
+                recoveryDownloads.push(download.path().then(file => JSON.parse(fs.readFileSync(file, 'utf8'))));
+        });
         let acceptImport = false;
         page.on('dialog', dialog => dialog.type() === 'confirm' && !acceptImport ? dialog.dismiss() : dialog.accept());
         const ready = () => page.waitForFunction(() => document.getElementById('message-area')?.dataset.replyGesturesBound === 'true');
         await page.goto(origin, { waitUntil: 'domcontentloaded' }); await ready();
+        await page.evaluate(() => switchScreen('storage-analysis-screen'));
+        await page.setViewportSize({ width: 320, height: 740 });
+        const narrowStorage = await page.evaluate(() => ({
+            overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
+            recoveryNotice: document.getElementById('storage-analysis-screen').textContent.includes('本机恢复副本'),
+            compressedNotice: document.getElementById('storage-analysis-screen').textContent.includes('不是加密文件')
+        }));
+        assert.deepEqual(narrowStorage, { overflow: false, recoveryNotice: true, compressedNotice: true });
+        await page.setViewportSize({ width: 390, height: 844 });
         const seed = () => page.evaluate(async () => {
             const config = UvUMoments.settings({});
             const legacy = { momentsSocial: config, history: [], moments: [
@@ -60,6 +73,9 @@ const server = http.createServer((req, res) => {
         acceptImport = true;
         await page.locator('#storage-import-file').setInputFiles({ name: '手机备份.ee.txt', mimeType: 'text/plain', buffer: bytes });
         await page.waitForFunction(() => document.getElementById('storage-backup-progress')?.textContent.includes('导入已成功提交'));
+        const parsedRecovery = (await Promise.all(recoveryDownloads))[0];
+        assert.equal(parsedRecovery.backupManifest.recoveryCopy, true);
+        assert.deepEqual(parsedRecovery.backupManifest.categories, ['chats', 'contacts']);
         await page.reload({ waitUntil: 'domcontentloaded' }); await ready();
         assert.equal(await page.evaluate(() => db.characters[0].archives.find(a => a.id === 'old').data.moments[0].comments[1].content), 'second');
         // Tutorial export/import shares the same data validator and must round-trip too.

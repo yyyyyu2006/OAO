@@ -86,8 +86,32 @@ function storageResolveImportOptions(modules, options = {}) {
     return result;
 }
 
-function storageDescribeImport(selection, modules) {
+function storageDescribeImport(selection, modules, metadata) {
     const lines = ['仅处理本次勾选的分类；未勾选的聊天、人设、提示词和设置保留。'];
+    const labels = { contacts: '角色资料', chats: '聊天与存档', worldbooks: '世界书', personas: '用户设定', wallpapers: '外观与表情', fonts: '字体', settings: '基础设置', other: '相册／工坊／阅读数据' };
+    if (metadata) {
+        const date = metadata.timestamp ? new Date(metadata.timestamp) : null;
+        const validDate = date && Number.isFinite(date.getTime());
+        const size = Number.isFinite(metadata.fileSize) ? `${(metadata.fileSize / 1024 / 1024).toFixed(2)} MB` : '未知';
+        lines.push(`备份文件：${metadata.fileName || '未命名'}，${size}${validDate ? `，生成于 ${date.toLocaleString()}` : ''}${metadata.appVersion ? `，应用版本 ${metadata.appVersion}` : ''}。`);
+        const categories = metadata.backupManifest?.categories;
+        if (Array.isArray(categories)) {
+            const available = new Set(categories);
+            const present = Object.keys(labels).filter(key => available.has(key)).map(key => labels[key]);
+            const selected = Object.keys(labels).filter(key => selection[key]);
+            const missing = selected.filter(key => !available.has(key)).map(key => labels[key]);
+            const ignored = Object.keys(labels).filter(key => available.has(key) && !selection[key]).map(key => labels[key]);
+            lines.push(`文件包含：${present.length ? present.join('、') : '未记录分类'}。`);
+            if (missing.length) lines.push(`文件未包含所勾选分类：${missing.join('、')}。`);
+            if (ignored.length) lines.push(`文件中这些分类本次不会导入：${ignored.join('、')}。`);
+        } else lines.push('此备份没有分类清单，无法预先确认文件包含哪些分类。');
+        if (metadata.integrity?.status === 'verified') lines.push(`完整性校验通过，覆盖本次读取的 ${metadata.integrity.verified} 个数据模块。`);
+        else lines.push('此备份没有完整性校验清单，仍会进行数据格式检查。');
+        if (metadata.backupManifest?.includeCredentials === false || modules._uvuBackup?.credentialsOmitted)
+            lines.push('备份已移除 API 凭据。');
+        else if (metadata.backupManifest?.includeCredentials === true)
+            lines.push('备份可能包含 API 凭据，请勿公开分享。');
+    }
     if (modules._uvuBackup?.credentialsOmitted) lines.push('这是脱敏备份。空白凭据将按下方导入选项保留本机相同接口的密钥，或明确清空；不同地址不会沿用旧密钥。');
     if (selection.contacts || selection.chats) {
         for (const [key, name] of [['characters', '角色'], ['groups', '群聊']]) {
@@ -114,7 +138,7 @@ function storageDescribeImport(selection, modules) {
     return lines.join('\n\n');
 }
 
-async function storageConfirmImport(selection, modules) {
+async function storageConfirmImport(selection, modules, metadata) {
     // Browser UI only. Tests and non-DOM consumers call storageCommitImport directly.
     if (typeof window.confirm !== 'function') return true;
     let capacity = '';
@@ -125,7 +149,7 @@ async function storageConfirmImport(selection, modules) {
                 capacity = `\n\n浏览器报告剩余约 ${Math.max(0, Math.floor((estimate.quota - estimate.usage) / 1024 / 1024))} MB（估算，不保证本次写入成功）。`;
         }
     } catch (_) {}
-    return window.confirm(storageDescribeImport(selection, modules) + capacity + '\n\n确认导入？取消不会写入数据。');
+    return window.confirm(storageDescribeImport(selection, modules, metadata) + capacity + '\n\n确认导入？取消不会写入数据。');
 }
 
 function storageBackupControls() {
@@ -134,8 +158,17 @@ function storageBackupControls() {
     if (cancel) { cancel.hidden = false; cancel.disabled = false; cancel.onclick = () => controller.abort(); }
     const progress = message => { if (status) status.textContent = message; };
     progress('正在解析备份；提交前可以取消。');
-    return { signal: controller.signal, onProgress: value => progress(`已解析约 ${(value.decodedBytes / 1024 / 1024).toFixed(1)} MB 解压数据；正在读取所选分类…`),
-        committing() { if (cancel) cancel.hidden = true; progress('校验已通过，正在事务提交；请保持页面打开。'); },
+    return { signal: controller.signal, progress, onProgress: value => {
+        if (value.phase === 'integrity' || value.phase === 'create') {
+            const module = value.module || '数据模块';
+            const bytes = Number.isFinite(value.moduleBytes) ? `，当前模块 ${(value.moduleBytes / 1024 / 1024).toFixed(1)} MB` : '';
+            const chunks = value.totalChunks ? `，分块 ${value.completedChunks}/${value.totalChunks}` : '';
+            progress(`${value.phase === 'create' ? '正在生成' : '正在校验'} ${module} 校验${chunks}${bytes}；已完成 ${value.completedModules}/${value.totalModules} 个模块。`);
+            return;
+        }
+        progress(`已解析约 ${(value.decodedBytes / 1024 / 1024).toFixed(1)} MB 解压数据；正在读取所选分类…`);
+    },
+        committing() { if (cancel) cancel.hidden = true; progress('确认完成，正在事务提交；请保持页面打开。'); },
         finish(message, detail) {
             if (cancel) { cancel.hidden = true; cancel.onclick = null; }
             progress(message);
