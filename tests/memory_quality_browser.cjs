@@ -5,6 +5,7 @@ const { fullApp, root, stableUI } = require('./helpers/full_app_browser.cjs');
     const app = await fullApp();
     try {
         const { page, context, errors } = await app.page(); page.setDefaultTimeout(6000); const missing = [];
+        await page.evaluate(() => document.addEventListener('pointerdown', () => { globalRescueClickCount = 0; globalRescueLastClickTime = 0; }, true));
         page.on('response', response => { if (response.url().startsWith(app.origin) && response.status() >= 400) missing.push(response.url()); });
         await page.evaluate(async () => {
             const avatar = 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg"/>';
@@ -15,8 +16,7 @@ const { fullApp, root, stableUI } = require('./helpers/full_app_browser.cjs');
             document.getElementById('auto-memory-settings-btn').click();
         });
         await stableUI(page, '#auto-memory-modal');
-        await page.locator('#auto-memory-modal .draft-summary-more > summary').click();
-        await page.locator('#auto-memory-modal .draft-summary-advanced > summary').click();
+        await page.locator('#auto-memory-modal details.uvu-am-detail > summary').filter({ hasText: /^楼层总结/ }).click();
         assert.equal(await page.locator('[name="summarySmartBatchEnabled"]').isChecked(), false);
         await page.locator('[name="summarySmartBatchEnabled"]').check();
         await page.locator('[name="summaryInputMaxTokens"]').fill('9000');
@@ -24,19 +24,17 @@ const { fullApp, root, stableUI } = require('./helpers/full_app_browser.cjs');
         await page.waitForFunction(() => db.characters[0].autoMemorySettings.summaryInputMaxTokens === 9000);
         await page.evaluate(() => { document.getElementById('auto-memory-close').click(); document.getElementById('vector-memory-settings-btn').click(); });
         await stableUI(page, '#auto-memory-modal');
-        await page.locator('#auto-memory-modal .draft-vector-more > summary').click();
-        const quality = page.locator('.vector-refinements details').filter({ has: page.locator('[name="vectorRRFEnabled"]') });
-        await quality.locator('summary').click();
-        for (const name of ['vectorRRFEnabled', 'vectorWeightedLexicalEnabled', 'vectorDiversityEnabled', 'vectorNeighborExpansionEnabled']) {
-            assert.equal(await page.locator(`[name="${name}"]`).isChecked(), false);
-            await page.locator(`[name="${name}"]`).check();
-        }
+        assert.equal(await page.locator('[name="vectorSearchEnabled"]').isChecked(), false);
+        await page.locator('[name="vectorTopK"]').fill('3');
+        await page.locator('[name="vectorThreshold"]').fill('0.72');
         await page.evaluate(() => document.getElementById('auto-memory-form').requestSubmit());
-        await page.waitForFunction(() => db.characters[0].autoMemorySettings.vectorRRFEnabled === true);
+        await page.waitForFunction(() => db.characters[0].autoMemorySettings.vectorTopK === 3 && db.characters[0].autoMemorySettings.vectorThreshold === 0.72);
         await page.reload({ waitUntil: 'domcontentloaded' });
         await page.waitForFunction(() => document.getElementById('message-area')?.dataset.replyGesturesBound === 'true');
         assert.deepEqual(await page.evaluate(() => ({ smart: db.characters[0].autoMemorySettings.summarySmartBatchEnabled,
-            tokens: db.characters[0].autoMemorySettings.summaryInputMaxTokens, rrf: db.characters[0].autoMemorySettings.vectorRRFEnabled })), { smart: true, tokens: 9000, rrf: true });
+            tokens: db.characters[0].autoMemorySettings.summaryInputMaxTokens, vectorEnabled: db.characters[0].autoMemorySettings.vectorSearchEnabled,
+            topK: db.characters[0].autoMemorySettings.vectorTopK, threshold: db.characters[0].autoMemorySettings.vectorThreshold })),
+        { smart: true, tokens: 9000, vectorEnabled: false, topK: 3, threshold: 0.72 });
         await page.evaluate(async () => {
             const chat = db.characters[0]; currentChatId = chat.id; currentChatType = 'private';
             Object.assign(chat.autoMemorySettings, { vectorSearchEnabled: true, vectorHybridEnabled: true, vectorThreshold: 0 });
@@ -64,7 +62,7 @@ const { fullApp, root, stableUI } = require('./helpers/full_app_browser.cjs');
             await page.screenshot({ path: path.join(out, `quality-${width}.png`) });
         }
         assert.deepEqual(errors, []); assert.deepEqual(missing, []);
-        console.log('PASS full app: optional defaults off, summary/vector saves and reload, source navigation, redacted copy fallback, 320/390/768 containment, no page or local resource errors.');
+        console.log('PASS full app: summary/vector settings save and reload, source navigation, redacted copy fallback, 320/390/768 containment, no page or local resource errors.');
         await context.close();
     } finally { await app.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

@@ -82,6 +82,42 @@ test('summary batch waits when answer is in recent protected region', () => {
     assert.equal(c.getAutoMemoryPlan(chat).batch.length, 0);
     assert.match(c.getAutoMemoryPlan(chat).batchWarning, /保留区/);
 });
+test('offline summary fidelity cases retain source history and expose an omitted cancellation for review', async () => {
+    const source = [
+        { id: 'm1', role: 'user', content: '我答应于2026-12-10归还蓝色的书。', timestamp: 1700000000000 },
+        { id: 'm2', role: 'assistant', content: '后来因我出差，取消归还安排。小林仍需联系图书馆。', timestamp: 1700000001000 }
+    ];
+    const criteria = ['2026-12-10', '取消归还安排', '小林仍需联系图书馆'];
+    const cases = [
+        { name: 'faithful', output: '我答应于2026-12-10归还蓝色的书。后来因我出差，取消归还安排。小林仍需联系图书馆。', expectedCoverage: 1 },
+        { name: 'cancellation-omitted', output: '我答应于2026-12-10归还蓝色的书。小林仍需联系图书馆。', expectedCoverage: 2 / 3, warning: /否定|取消/ },
+        { name: 'date-omitted', output: '我答应归还蓝色的书。后来因我出差，取消归还安排。小林仍需联系图书馆。', expectedCoverage: 2 / 3, warning: /日期/ },
+        { name: 'owner-omitted', output: '我答应于2026-12-10归还蓝色的书。后来因我出差，取消归还安排。', expectedCoverage: 2 / 3, warning: /说话人/ }
+    ];
+
+    for (const item of cases) {
+        const { c, chat } = fixture({ keepRecent: 0, threshold: 1, summaryQualityReviewEnabled: true });
+        c.db.apiSettings.secondary = { enabled: true, url: 'https://summary.test/v1', key: 'synthetic', model: 'fixed', provider: 'newapi' };
+        chat.history = structuredClone(source);
+        const originalHistory = JSON.stringify(chat.history);
+        c.fetchAiResponse = async () => `<title>事件记录</title><content>${item.output}</content>`;
+        const result = await c.runAutoMemory(chat.id, 'private', {
+            range: { start: 1, end: 2, parts: 1 }, reviewOnly: true, focus: 'commitments'
+        });
+        assert.equal(result.count, 1, `${item.name}: ${JSON.stringify(result)}`);
+        const draft = chat.memoryJournals[0];
+        const coverage = criteria.filter(fact => draft.content.includes(fact)).length / criteria.length;
+        assert.equal(coverage, item.expectedCoverage, item.name);
+        assert.equal(draft.qualityReview.status, 'pending', item.name);
+        assert.equal(draft.autoMemory.committed, false, item.name);
+        assert.equal(JSON.stringify(chat.history), originalHistory, item.name);
+        assert.equal(c.getAutoMemoryState(chat).covered.size, 0, item.name);
+        if (item.warning) {
+            assert.ok(draft.qualityReview.warnings.some(warning => item.warning.test(warning)), item.name);
+            assert.ok(draft.qualityReview.warnings.some(warning => /前后时间/.test(warning)));
+        }
+    }
+});
 test('weighted Chinese lexical scoring favors precise rare words and penalizes unrelated long text without padding no-match', async () => {
     const { tools } = fixture();
     const texts = ['明天约定去青鹭书店。', '明天约定。' + '无关背景。'.repeat(80), '明天约定去另一个地方。', '音乐设置'];
@@ -165,4 +201,29 @@ test('copy report strips all raw text and configuration secrets and source navig
     chat.memoryJournals[0].content = 'UPDATED';
     assert.match(c.memoryVectorSourcePreview(chat, diag.selected[0], diag.sourceSnapshot), /已变化/);
     assert.equal(c.getRedactedVectorMemoryReport(chat).sourceSnapshotCurrent, false);
+});
+test('redacted report summarizes memory review and source validity without exporting source details', () => {
+    const { c, chat } = fixture();
+    chat.history = [{ id: 'private-message-id', role: 'user', content: 'PRIVATE-SOURCE-TEXT' }];
+    const validHash = c.autoMemoryMessageHash(chat.history[0]);
+    chat.memoryJournals = [
+        { id: 'private-summary-id', title: 'PRIVATE-SUMMARY-TITLE', content: 'PRIVATE-SUMMARY-TEXT', range: { start: 1, end: 1 },
+            autoMemory: { version: 1, kind: 'summary', committed: true, sources: [{ id: 'private-message-id', hash: validHash }] },
+            qualityReview: { status: 'approved' } },
+        { id: 'private-pending-id', title: 'PRIVATE-PENDING-TITLE', content: 'PRIVATE-PENDING-TEXT',
+            autoMemory: { version: 1, kind: 'summary', committed: false, sources: [{ id: 'private-message-id', hash: validHash }] },
+            qualityReview: { status: 'pending' } },
+        { id: 'private-manual-id', title: 'PRIVATE-MANUAL-TITLE', content: 'PRIVATE-MANUAL-TEXT' }
+    ];
+    const report = c.getRedactedVectorMemoryReport(chat), serialized = JSON.stringify(report);
+    assert.deepEqual(JSON.parse(JSON.stringify(report.memoryOverview)), {
+        total: 3,
+        byOrigin: { summary: 2, merged: 0, manual: 1, sillytavern: 0, characterMemo: 0, other: 0 },
+        byReview: { pending: 1, approved: 1, notRequired: 1 },
+        automaticValidity: { valid: 1, invalid: 1 },
+        sourceAccess: { allowed: 3, unavailable: 0 }
+    });
+    for (const privateValue of ['private-message-id', 'private-summary-id', 'PRIVATE-SOURCE-TEXT', 'PRIVATE-SUMMARY-TITLE', 'PRIVATE-SUMMARY-TEXT', 'PRIVATE-PENDING-TEXT', 'PRIVATE-MANUAL-TEXT']) {
+        assert.ok(!serialized.includes(privateValue), `report must not include ${privateValue}`);
+    }
 });

@@ -678,7 +678,27 @@ function updateVectorMemoryDiagnostics(chat, fields) {
 }
 function getRedactedVectorMemoryReport(chat) {
     const diag = getVectorMemoryDiagnostics(chat), number = value => Number.isFinite(value) ? value : null;
+    const journals = chat.memoryJournals || [], memoryState = getAutoMemoryState(chat);
+    const memoryOverview = {
+        total: journals.length,
+        byOrigin: { summary: 0, merged: 0, manual: 0, sillytavern: 0, characterMemo: 0, other: 0 },
+        byReview: { pending: 0, approved: 0, notRequired: 0 },
+        automaticValidity: { valid: 0, invalid: 0 },
+        sourceAccess: { allowed: 0, unavailable: 0 }
+    };
+    for (const journal of journals) {
+        const origin = journal.autoMemory?.kind === 'summary' || journal.autoMemory?.kind === 'merged' ? journal.autoMemory.kind
+            : journal.source === 'sillytavern' ? 'sillytavern' : journal.source === 'character-memo' ? 'characterMemo'
+                : journal.source ? 'other' : 'manual';
+        memoryOverview.byOrigin[origin]++;
+        const review = journal.qualityReview?.status === 'pending' ? 'pending'
+            : journal.qualityReview?.status === 'approved' ? 'approved' : 'notRequired';
+        memoryOverview.byReview[review]++;
+        if (journal.autoMemory) memoryOverview.automaticValidity[memoryState.validIds.has(journal.id) ? 'valid' : 'invalid']++;
+        memoryOverview.sourceAccess[memoryJournalSourcesAllowed(chat, journal) ? 'allowed' : 'unavailable']++;
+    }
     return { version: 1, queryIncluded: false, contentIncluded: false,
+        memoryOverview,
         modelFingerprint: vectorMemoryApiFingerprint(resolveVectorMemoryApi()),
         sourceSnapshotCurrent: Boolean(diag.sourceSnapshot && diag.sourceSnapshot === vectorSourceFingerprint(chat)),
         preparedSourceKeys: (diag.injectedIds || []).map(id => autoMemoryFingerprint(String(id))),

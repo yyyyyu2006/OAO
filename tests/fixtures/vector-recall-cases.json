@@ -461,6 +461,29 @@
         0,
         0
       ]
+    },
+    {
+      "kind": "timeline-comparison",
+      "text": "之前和后来分别计划哪天出发？",
+      "expected": [
+        "old-date",
+        "new-date"
+      ],
+      "topK": 2,
+      "threshold": 0.75,
+      "vector": [
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
     }
   ]
 }

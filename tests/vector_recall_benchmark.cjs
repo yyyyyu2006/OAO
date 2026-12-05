@@ -3,7 +3,7 @@ const fs = require('node:fs'), path = require('node:path'), vm = require('node:v
 const { performance } = require('node:perf_hooks'), cases = require('./fixtures/vector-recall-cases.json');
 async function run(mode, query) {
     const chat = { id: 'fixture', activeArchiveId: 'a', history: [], memoryJournals: cases.documents.map(({ vector, ...journal }) => journal),
-        autoMemorySettings: { vectorSearchEnabled: true, vectorTopK: 1, vectorThreshold: .8, keepRecent: 0,
+        autoMemorySettings: { vectorSearchEnabled: true, vectorTopK: query.topK || 1, vectorThreshold: query.threshold ?? .8, keepRecent: 0,
             vectorHybridEnabled: mode !== 'cosine', vectorRerankEnabled: mode === 'hybrid+rerank', vectorRewriteEnabled: mode === 'hybrid+rewrite',
             vectorRRFEnabled: mode.includes('rrf'), vectorWeightedLexicalEnabled: mode.includes('weighted') } };
     let requests = 0;
