@@ -274,6 +274,16 @@ function setupExpandedEditors() {
             importButton.addEventListener('click', () => chooseImportFile('.docx,.txt', async file => { const result = await readImportDocument(file); openExpandedEditor(target, result.text); })); toolbar.appendChild(importButton);
         }
         const host = target.parentElement;
+        const bubbleSearchToggle = target.id === 'setting-custom-bubble-css'
+            ? host?.querySelector('#private-css-toolbar > .toolbar-toggle-btn')
+            : null;
+        if (bubbleSearchToggle) {
+            const actions = document.createElement('div');
+            actions.className = 'bubble-css-toolbar-actions';
+            bubbleSearchToggle.before(actions);
+            actions.append(bubbleSearchToggle, toolbar);
+            return;
+        }
         const documentTools = target.id === 'global-beautification-css'
             ? host?.querySelector('.global-css-document-tools')
             : null;

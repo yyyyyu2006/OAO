@@ -821,6 +821,16 @@ input:checked + .kkt-slider:before {
     gap: 8px;
 }
 
+#private-css-toolbar .bubble-css-toolbar-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+#private-css-toolbar .bubble-css-toolbar-actions .document-edit-tools {
+    margin: 0;
+}
+
 .toolbar-toggle-btn {
     width: 32px;
     height: 32px;
@@ -885,7 +895,7 @@ input:checked + .kkt-slider:before {
     font-family: monospace;
 }
 
-.textarea-edit-toolbar button:not(.toolbar-toggle-btn) {
+.textarea-edit-toolbar button:not(.toolbar-toggle-btn, .document-edit-expand) {
     width: 30px;
     height: 30px;
     border-radius: 6px;
@@ -901,7 +911,7 @@ input:checked + .kkt-slider:before {
     flex-shrink: 0;
 }
 
-.textarea-edit-toolbar button:not(.toolbar-toggle-btn):active {
+.textarea-edit-toolbar button:not(.toolbar-toggle-btn, .document-edit-expand):active {
     background: #f0f0f0;
 }
 
