@@ -167,6 +167,13 @@ const { fullApp } = require('./helpers/full_app_browser.cjs');
         await page.keyboard.press('Escape'); await menu.waitFor({ state: 'hidden' });
         console.log('PASS local interactions, reduced motion and return to API scope');
 
+        await page.evaluate(() => {
+            const preset = db.apiPresets[0];
+            db.apiPresets.push(...Array.from({ length: 18 }, (_, index) => ({
+                ...preset, id: 'scroll-' + index, name: 'Scroll preset ' + index
+            })));
+        });
+        const touch = await context.newCDPSession(page);
         for (const viewport of [{ width: 320, height: 640 }, { width: 844, height: 390 }, { width: 1280, height: 800 }]) {
             await page.setViewportSize(viewport);
             await pet.click(); await menu.waitFor({ state: 'visible' });
@@ -177,17 +184,55 @@ const { fullApp } = require('./helpers/full_app_browser.cjs');
                 return { inside: menu.top >= 0 && menu.bottom <= innerHeight && menu.left >= 0 && menu.right <= innerWidth, clearsInput: pet.bottom <= input.top };
             });
             assert.deepEqual(result, { inside: true, clearsInput: true });
+            const panelHeight = (await menu.boundingBox()).height;
+            assert.ok(panelHeight > 0 && panelHeight <= 376);
+            const header = menu.getByRole('heading', { name: '切换 API' });
+            const footer = menu.getByRole('button', { name: '新建 API' });
+            const body = menu.getByRole('region', { name: 'API 设置与预设' });
+            const [headBox, footBox] = await Promise.all([header.boundingBox(), footer.boundingBox()]);
             const out = process.env.UVU_BROWSER_OUTPUT_DIR;
             if (out) { fs.mkdirSync(out, { recursive: true }); await page.screenshot({ path: path.join(out, `desktop-pet-${viewport.width}.png`) }); }
+            if (viewport.width === 320) {
+                const area = await body.boundingBox();
+                const x = Math.round(area.x + area.width / 2), y = Math.round(area.y + area.height - 18);
+                await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+                for (let offset = 30; offset <= 120; offset += 30) {
+                    await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y - offset }] });
+                }
+                await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+                await page.waitForFunction(() => document.querySelector('#uvu-pet-menu .uvu-pet-api-body').scrollTop > 0);
+            }
+            await body.hover();
+            const scrollBefore = await body.evaluate(el => el.scrollTop);
+            await page.mouse.wheel(0, 170);
+            await page.waitForFunction(previous => document.querySelector('#uvu-pet-menu .uvu-pet-api-body').scrollTop > previous, scrollBefore);
+            await body.focus();
+            await page.keyboard.press('End');
+            await page.waitForFunction(() => {
+                const body = document.querySelector('#uvu-pet-menu .uvu-pet-api-body');
+                return body.scrollTop > 0 && body.scrollHeight - body.clientHeight - body.scrollTop <= 1;
+            });
+            assert.equal(await menu.getByRole('button', { name: 'Scroll preset 17', exact: true }).evaluate(button => {
+                const body = button.closest('.uvu-pet-api-body').getBoundingClientRect();
+                const row = button.getBoundingClientRect();
+                return row.top >= body.top && row.bottom <= body.bottom;
+            }), true);
+            assert.deepEqual(await header.boundingBox(), headBox);
+            assert.deepEqual(await footer.boundingBox(), footBox);
+            assert.equal((await menu.boundingBox()).height, panelHeight);
+            assert.equal(await menu.locator('.uvu-pet-list').evaluate(list => list.scrollHeight - list.clientHeight), 0);
+            assert.equal(await menu.evaluate(panel => panel.scrollTop), 0);
+            if (viewport.width === 320 && out) await page.screenshot({ path: path.join(out, 'desktop-pet-320-scrolled.png') });
             await page.keyboard.press('Escape'); await menu.waitFor({ state: 'hidden' });
         }
+        await touch.detach();
         await pet.click(); await menu.getByRole('button', { name: '桌宠设置', exact: true }).click();
         await settings.getByLabel('显示桌宠').uncheck();
         await settings.getByRole('button', { name: '保存', exact: true }).click();
         await pet.waitFor({ state: 'hidden' });
         assert.equal(await page.evaluate(() => db.desktopPetSettings.enabled), false);
         assert.deepEqual(errors, []);
-        console.log('PASS 320px, landscape and desktop bounds; Escape and hide; no uncaught browser errors');
+        console.log('PASS 320px, landscape and desktop bounds; one scroll area with fixed header/footer; Escape and hide; no uncaught browser errors');
         await context.close();
     } finally { await app.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

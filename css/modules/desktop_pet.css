@@ -13,6 +13,8 @@
 .uvu-pet-panel { color-scheme:light; background:#fff; border:1px solid #eef1f4; border-radius:24px; padding:16px; box-shadow:0 12px 32px #33445514; overflow:auto; overscroll-behavior:contain; }
 .uvu-pet-panel *, .uvu-pet-panel *::before, .uvu-pet-panel *::after { box-sizing:border-box; }
 #uvu-pet-menu { position:fixed; z-index:36; inset:auto; margin:0; width:276px; padding:15px 15px 10px; border-radius:21px; }
+#uvu-pet-menu:is(:popover-open, :not([popover])):has(> .uvu-pet-api-body) { display:grid; grid-template-rows:auto minmax(0,1fr) auto; height:376px; overflow:hidden; }
+#uvu-pet-menu .uvu-pet-api-body { min-height:0; margin-inline:-4px; padding:4px; overflow:auto; overscroll-behavior:contain; }
 .uvu-pet-panel[hidden], #uvu-pet-button[hidden], #uvu-pet-settings-entry[hidden], .uvu-pet-panel [hidden] { display:none !important; }
 .uvu-pet-panel :is(button,input,select) { box-sizing:border-box; min-width:0; font:inherit; color:inherit; }
 .uvu-pet-panel button { width:auto; min-height:36px; margin:0; border:0; border-radius:12px; background:#f3f5f7; padding:7px 12px; box-shadow:none; font-size:12px; cursor:pointer; }
@@ -65,7 +67,7 @@
 #uvu-pet-button .uvu-pet-art[data-reply=completed]::after { background:#48876a; }
 #uvu-pet-button .uvu-pet-art[data-reply=cancelled]::after { background:#7f7f88; }
 #uvu-pet-button .uvu-pet-art[data-reply=failed]::after { background:#b45b63; }
-.uvu-pet-panel .uvu-pet-list { display:grid; gap:4px; margin-block:5px; max-height:196px; overflow:auto; font-size:12px; color:#89949f; }
+.uvu-pet-panel .uvu-pet-list { display:grid; gap:4px; margin-block:5px; font-size:12px; color:#89949f; }
 .uvu-pet-list button { display:flex; align-items:center; gap:8px; text-align:left; min-height:55px; padding:8px 11px; border-radius:11px; background:transparent; }
 .uvu-pet-list button[aria-pressed=true] { background:#e5eded; }
 .uvu-pet-option-text { display:grid; min-width:0; flex:1; gap:2px; }
