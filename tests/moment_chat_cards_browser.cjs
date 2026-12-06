@@ -230,9 +230,33 @@ async function run() {
         await page.evaluate(() => {
             const chat = db.characters[0];
             chat.showStatusUpdateMsg = true;
+            applyGlobalCss('#chat-room-screen .system-notification-bubble { display: block !important; }');
             renderMessages(false, true);
         });
-        assert.equal(await role.evaluate(el => el.parentElement.classList.contains('system-notification')), true);
+        assert.equal(await role.evaluate(el => el.parentElement.matches('.system-notification.context-disabled')), true);
+        await page.locator('#toast-notification.show').waitFor({ state: 'detached' });
+        const roleShot = await role.screenshot({ path: path.join(evidence, 'role-card-wallpaper.png') });
+        const centerPixel = await page.evaluate(async png => {
+            const image = new Image();
+            image.src = 'data:image/png;base64,' + png;
+            await image.decode();
+            const canvas = document.createElement('canvas');
+            const context = canvas.getContext('2d');
+            context.drawImage(image, 0, 0);
+            return [...context.getImageData(Math.floor(image.width / 2), Math.floor(image.height / 2), 1, 1).data];
+        }, roleShot.toString('base64'));
+        assert.deepEqual(centerPixel, [255, 255, 255, 255], 'the rendered role card must cover the wallpaper');
+        const notice = role.locator('..').locator('.system-notification-bubble');
+        assert.equal(await notice.evaluate(el => getComputedStyle(el).display), 'none', 'the theme must not duplicate the reminder');
+
+        const toggle = enabled => page.evaluate(async enabled => {
+            await UvUMoments.configure(db.characters[0], { momentChatCardsEnabled: enabled });
+        }, enabled);
+        await toggle(false);
+        const nativeNotice = page.locator('#message-area .context-disabled > .system-notification-bubble').filter({ hasText: '发布了新动态' });
+        await nativeNotice.waitFor();
+        assert.equal(await nativeNotice.evaluate(el => getComputedStyle(el.parentElement).opacity), '0.5');
+        await toggle(true);
 
         await role.click();
         await detail.waitFor();

@@ -6,8 +6,13 @@
     margin-block: 8px;
 }
 
-#message-area .uvu-moment-card-notice > .system-notification-bubble {
-    display: none;
+/* The original display-only message dims its entire row, including the card. */
+#message-area .message-wrapper.uvu-moment-card-notice {
+    opacity: 1 !important;
+}
+
+#message-area .message-wrapper.uvu-moment-card-notice > .system-notification-bubble {
+    display: none !important;
 }
 
 #message-area .uvu-moment-card-time {
