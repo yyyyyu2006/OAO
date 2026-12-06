@@ -988,6 +988,15 @@
     color: #6A6A6A !important;
     margin: 0 0 8px !important;
 }
+#environment-settings .derived-settings .draft-environment-current > span {
+    font-size: 14px !important;
+    color: var(--pa-muted) !important;
+}
+#environment-settings .derived-settings .draft-environment-remote > summary {
+    font-size: 18px !important;
+    font-weight: 600 !important;
+    color: var(--pa-ink) !important;
+}
 #environment-settings .derived-settings .derived-search {
     display: flex !important;
     gap: 8px !important;
