@@ -17,7 +17,7 @@ const STORAGE_IMPORT_SETTING_KEYS = [
     'statusBarPresets', 'globalSendSound', 'globalReceiveSound', 'multiMsgSoundEnabled', 'soundPresets', 'galleryPresets',
     'hasSeenVideoCallDisclaimer', 'hasSeenVideoCallAvatarHint', 'workshopSettings', 'workshopLlmPresets',
     'workshopPromptPresets', 'homeLayoutOrder', 'homeLayoutPages', 'homeLayoutSlots', 'widgetTemplates', 'addedWidgets',
-    'backupReminderSettings', 'stUnlocked', 'uvuWallet'
+    'backupReminderSettings', 'stUnlocked', 'uvuWallet', 'desktopPetSettings', 'desktopPetPlay'
 ];
 const STORAGE_IMPORT_CATEGORY_KEYS = {
     personas: ['myPersonaPresets', 'homeSignature', 'activePersonaId'],

@@ -49,6 +49,22 @@
 .uvu-pet-quick .uvu-pet-primary { min-height:36px; padding:6px 12px; }
 .uvu-pet-play { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; }
 .uvu-pet-play button { min-height:44px; }
+.uvu-pet-field { position:relative; height:110px; margin-bottom:8px; overflow:hidden; border-radius:14px; background:#edf5f7; cursor:pointer; }
+.uvu-pet-field [data-runner] { position:absolute; bottom:6px; left:5px; }
+.uvu-pet-field [data-ball] { position:absolute; width:12px; height:12px; border-radius:50%; background:#dc8c9e; pointer-events:none; }
+.uvu-pet-directions { grid-template-columns:repeat(3,minmax(0,1fr)); }
+.uvu-pet-directions button { padding-inline:3px; }
+.uvu-pet-expression { display:grid; gap:7px; }
+.uvu-pet-expression-preview { display:grid; min-height:64px; place-items:center; border-radius:14px; background:#f6f8fa; padding:8px; }
+.uvu-pet-countdown { text-align:center; font-size:28px; font-variant-numeric:tabular-nums; }
+.uvu-pet-panel .uvu-pet-focus-sound { display:flex; align-items:center; }
+.uvu-pet-journal { max-height:145px; overflow:auto; margin:0; padding-inline-start:18px; font-size:12px; }
+.uvu-pet-journal:empty, .uvu-pet-decoration:empty { display:none; }
+.uvu-pet-decoration { position:absolute; right:0; top:0; min-width:20px; height:20px; padding-inline:2px; border-radius:50%; background:#fff8db; color:#88560d; font-size:14px; text-align:center; pointer-events:none; }
+#uvu-pet-button .uvu-pet-art[data-reply]::after { position:absolute; left:0; bottom:1px; width:9px; height:9px; border:1px solid white; border-radius:50%; content:""; background:#6689aa; }
+#uvu-pet-button .uvu-pet-art[data-reply=completed]::after { background:#48876a; }
+#uvu-pet-button .uvu-pet-art[data-reply=cancelled]::after { background:#7f7f88; }
+#uvu-pet-button .uvu-pet-art[data-reply=failed]::after { background:#b45b63; }
 .uvu-pet-panel .uvu-pet-list { display:grid; gap:4px; margin-block:5px; max-height:196px; overflow:auto; font-size:12px; color:#89949f; }
 .uvu-pet-list button { display:flex; align-items:center; gap:8px; text-align:left; min-height:55px; padding:8px 11px; border-radius:11px; background:transparent; }
 .uvu-pet-list button[aria-pressed=true] { background:#e5eded; }

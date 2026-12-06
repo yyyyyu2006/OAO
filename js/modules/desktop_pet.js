@@ -1,6 +1,8 @@
 const desktopPetDefaultArt = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path d="M9 40c0-6 3-11 5-12l-1-13c0-2 3-3 5-1l10 8h8l10-8c2-2 5-1 5 1l-1 13c3 3 5 7 5 12 0 10-9 15-23 15S9 50 9 40Z" fill="#d4e9f2" stroke="#456276" stroke-width="2.5"/><path d="M24 36v2m16-2v2m-11 5q3 4 6 0" fill="none" stroke="#334b5d" stroke-width="2.7" stroke-linecap="round"/><path d="M16 43h4m24 0h4" stroke="#d28c91" stroke-width="2" stroke-linecap="round"/></svg>');
 const desktopPetCorners = { br: [1, 1], bl: [0, 1], tr: [1, 0], tl: [0, 0] };
 const desktopPetClamp = (value, min, max) => Math.min(max, Math.max(min, value));
+const desktopPetImage = value => typeof value === 'string' && value.length < 490000 &&
+    /^data:image\/(png|jpeg|webp);base64,[a-z0-9+/=]+$/i.test(value) ? value : '';
 
 function desktopPetIcon(name) {
     const paths = {
@@ -19,7 +21,7 @@ function desktopPetPrefs(value) {
     const corner = Object.prototype.hasOwnProperty.call(desktopPetCorners, value?.anchor) ? value.anchor : 'br';
     const position = Array.isArray(value?.position) && value.position.length === 2 && value.position.every(Number.isFinite)
         ? value.position.map(n => desktopPetClamp(n, 0, 1)) : null;
-    const image = typeof value?.image === 'string' && value.image.length < 490000 && /^data:image\/(png|jpeg|webp);base64,[a-z0-9+/=]+$/i.test(value.image) ? value.image : '';
+    const image = desktopPetImage(value?.image);
     const shape = ['original', 'square', 'rectangle', 'circle'].includes(value?.shape) ? value.shape : 'original';
     const cornerRadius = Number.isFinite(value?.cornerRadius) ? desktopPetClamp(value.cornerRadius, 0, 50) : 0;
     const backgroundColor = typeof value?.backgroundColor === 'string' && /^#[0-9a-f]{6}$/i.test(value.backgroundColor) ? value.backgroundColor.toLowerCase() : '';
@@ -252,13 +254,19 @@ function setupDesktopPet() {
     let draftImage = '', draftPosition, draftPrevious, draftRadius = 0, imageRead = 0, draftBusy = false;
     let active = false, frame = 0, gesture = null, draggedClick = false, openScreen = null;
     let pendingMove = null, positionSaving = false;
-    let scope, menuTarget, formTarget, apiBusy = false, testRequest, quickRequest, playAnimation;
+    let scope, menuTarget, formTarget, apiBusy = false, testRequest, quickRequest;
     const stopQuickRead = () => { quickRequest?.abort(); quickRequest = null; };
     const nativePopover = typeof menu.showPopover === 'function';
     const screen = () => phone.querySelector('.screen.active');
+    const play = setupDesktopPetPlay({
+        menu, art, icon, place, closeMenu, target: desktopPetApiTarget,
+        back() { renderMenu(); menu.querySelector('[data-play-entry]').focus({ preventScroll: true }); place(); }
+    });
     const screenObserver = new MutationObserver(records => {
+        if (openScreen && (openScreen !== screen() || !play.sameTarget(menuTarget))) closeMenu(false);
         if (!records.some(({ target }) => target instanceof Element && (target === host || target === phone || target.matches('.screen,.modal-overlay,.action-sheet-overlay,[role="dialog"],.settings-sidebar,.vc-incoming-overlay,.vc-type-modal,.vc-scene,.message-input-area,#global-bottom-nav')))) return;
-        if (openScreen && openScreen !== screen()) closeMenu(false);
+        play.refreshArt();
+        play.syncReplyObserver();
         if (gesture && gesture.screen !== screen()) finishDrag(null, false);
         schedule();
     });
@@ -266,7 +274,7 @@ function setupDesktopPet() {
     function closeMenu(focus = true) {
         if (!menuOpen()) return;
         stopQuickRead();
-        playAnimation?.cancel();
+        play.close();
         if (nativePopover) menu.hidePopover(); else menu.hidden = true;
         openScreen = null;
         button.setAttribute('aria-expanded', 'false');
@@ -327,7 +335,8 @@ function setupDesktopPet() {
     function refresh() {
         const prefs = desktopPetPrefs(db.desktopPetSettings), dimensions = desktopPetDimensions(prefs);
         entry.querySelector('[data-state]').textContent = prefs.enabled ? '已开启' : '未开启';
-        if (prefs.enabled) icon.src = prefs.image || desktopPetDefaultArt; else icon.removeAttribute('src');
+        play.refreshArt();
+        play.syncReplyObserver();
         desktopPetApplyAppearance(art, prefs);
         button.style.width = Math.max(44, dimensions.width) + 'px';
         button.style.height = Math.max(44, dimensions.height) + 'px';
@@ -356,7 +365,7 @@ function setupDesktopPet() {
                 button.removeEventListener('pointerup', endDrag);
                 button.removeEventListener('pointercancel', cancelDrag);
                 button.removeEventListener('lostpointercapture', cancelDrag);
-                closeMenu(false); finishDrag(null, false); button.hidden = true;
+                closeMenu(false); play.close(); finishDrag(null, false); button.hidden = true;
             }
         }
         schedule();
@@ -610,30 +619,7 @@ function setupDesktopPet() {
     }
     function renderPlay() {
         stopQuickRead();
-        menu.innerHTML = `<div class="uvu-pet-head"><button type="button" data-back class="uvu-pet-icon" aria-label="返回 API 快捷菜单">${desktopPetIcon('back')}</button><h2>桌宠互动</h2><button type="button" data-close class="uvu-pet-icon" aria-label="收起桌宠菜单">${desktopPetIcon('close')}</button></div>
-          <div class="uvu-pet-play"><button type="button" data-play="pat">摸摸</button><button type="button" data-play="feed">喂点心</button></div><p class="uvu-pet-status" role="status"></p>`;
-        menu.querySelector('[data-back]').onclick = () => {
-            playAnimation?.cancel();
-            renderMenu();
-            menu.querySelector('[data-play-entry]').focus();
-            place();
-        };
-        menu.querySelector('[data-close]').onclick = () => closeMenu();
-        const actions = {
-            pat: { text: '桌宠蹭了蹭你的手。', motion: ['rotate(-6deg)', 'rotate(6deg)', 'rotate(0)'] },
-            feed: { text: '桌宠开心地吃掉了点心。', motion: ['translateY(0)', 'translateY(-5px) scale(1.06)', 'translateY(0)'] }
-        };
-        for (const control of menu.querySelectorAll('[data-play]')) control.onclick = () => {
-            const action = actions[control.dataset.play];
-            menu.querySelector('[role=status]').textContent = action.text;
-            playAnimation?.cancel();
-            if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
-                playAnimation = art.animate(action.motion.map(transform => ({ transform })), { duration: 360, easing: 'ease-in-out' });
-            }
-            place();
-        };
-        menu.querySelector('[data-play]').focus({ preventScroll: true });
-        place();
+        play.open(menuTarget);
     }
     function renderMenu() {
         stopQuickRead();
@@ -715,7 +701,7 @@ function setupDesktopPet() {
     menu.addEventListener('toggle', () => {
         if (!menuOpen()) {
             stopQuickRead();
-            playAnimation?.cancel();
+            play.close();
             openScreen = null; button.setAttribute('aria-expanded', 'false');
             if (document.activeElement === document.body || menu.contains(document.activeElement)) {
                 requestAnimationFrame(() => { if (!menuOpen() && !button.hidden) button.focus({ preventScroll: true }); });
