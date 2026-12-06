@@ -483,7 +483,8 @@
                 prefs.dataset.paHeader = 'true';
                 prefs.classList.add('pa-ib');
                 prefs.setAttribute('aria-label', '日历设置');
-                navIcon(prefs, 'settings');
+                navIcon(prefs, 'chevron-left');
+                q(prefs, 'svg')?.setAttribute('aria-hidden', 'true');
                 head.append(prefs);
             }
             const addBtn = q(root, '.draft-calendar-primary.is-inline .calendar-primary');
