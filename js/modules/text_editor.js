@@ -268,7 +268,14 @@ function setupExpandedEditors() {
         if (target.closest('.feature-dialog') || !target.id) return;
         target.dataset.expandedEditor = 'true';
         const toolbar = document.createElement('div'); toolbar.className = 'document-edit-tools';
-        const expand = document.createElement('button'); expand.type = 'button'; expand.className = 'document-edit-expand'; expand.textContent = '展开'; expand.addEventListener('click', () => openExpandedEditor(target)); toolbar.appendChild(expand);
+        const expand = document.createElement('button');
+        expand.type = 'button';
+        expand.className = 'document-edit-expand';
+        expand.setAttribute('aria-label', '展开');
+        expand.title = '展开编辑';
+        expand.innerHTML = '<svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>';
+        expand.addEventListener('click', () => openExpandedEditor(target));
+        toolbar.appendChild(expand);
         if (/persona|personality/.test(target.id)) {
             const importButton = document.createElement('button'); importButton.type = 'button'; importButton.textContent = '导入';
             importButton.addEventListener('click', () => chooseImportFile('.docx,.txt', async file => { const result = await readImportDocument(file); openExpandedEditor(target, result.text); })); toolbar.appendChild(importButton);

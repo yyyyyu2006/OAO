@@ -811,8 +811,7 @@ input:checked + .kkt-slider:before {
 .sticker-import-actions button { width: auto; min-width: 0; flex: 1 1 auto; }
 .import-recognize-status { flex: 1 1 100%; min-height: 1.4em; font-size: 12px; color: #666; }
 .document-edit-tools { align-items: center; min-width: 0; gap: 6px; }
-.document-edit-tools > button { box-sizing: border-box; display: flex; flex: 0 0 auto; align-items: center; justify-content: center; width: auto; min-width: 46px; min-height: 28px; padding: 3px 7px; text-align: center; line-height: 1.2; white-space: nowrap; }
-.document-edit-tools .document-edit-expand { width: auto; min-height: 28px; max-width: 100%; text-align: center; }
+.document-edit-tools > button:not(:where(.document-edit-expand)) { box-sizing: border-box; display: flex; flex: 0 0 auto; align-items: center; justify-content: center; width: auto; min-width: 46px; min-height: 28px; padding: 3px 7px; text-align: center; line-height: 1.2; white-space: nowrap; }
 .textarea-edit-toolbar {
     margin-bottom: 8px;
     display: flex;
@@ -831,7 +830,8 @@ input:checked + .kkt-slider:before {
     margin: 0;
 }
 
-.toolbar-toggle-btn {
+.toolbar-toggle-btn,
+.document-edit-expand {
     width: 32px;
     height: 32px;
     border-radius: 8px;
@@ -846,7 +846,10 @@ input:checked + .kkt-slider:before {
     padding: 0;
 }
 
-.toolbar-toggle-btn:active {
+.document-edit-expand { box-sizing: border-box; flex: 0 0 auto; margin: 0; }
+
+.toolbar-toggle-btn:active,
+.document-edit-expand:active {
     background: #f0f0f0;
     transform: scale(0.95);
 }
@@ -931,10 +934,7 @@ input:checked + .kkt-slider:before {
 .global-css-editor-group { position: relative; padding-bottom: 38px; }
 .global-css-editor-group > #global-beautification-css { display: block; box-sizing: border-box; }
 .global-css-document-tools { position: absolute; left: 10px; bottom: 8px; display: inline-flex; flex-wrap: nowrap; align-items: center; gap: 4px; margin: 0; min-width: 0; }
-.global-css-document-tools .btn,
-.global-css-document-tools .document-edit-expand { box-sizing: border-box; flex: 0 0 auto; min-width: 0; min-height: 26px; margin: 0; padding: 3px 7px; font-size: 11px; line-height: 1.15; letter-spacing: 0; white-space: nowrap; text-align: center; }
 .global-css-document-tools .btn { box-sizing: border-box; flex: 0 0 auto; min-width: 0; min-height: 26px; margin: 0; padding: 3px 7px; font-size: 11px; line-height: 1.15; letter-spacing: 0; white-space: nowrap; text-align: center; }
-.global-css-document-tools .document-edit-expand { display: flex; align-items: center; justify-content: center; border: 1px solid #d9dfe6; border-radius: 8px; background: #f5f7fa; color: #334155; cursor: pointer; font: inherit; }
 .global-css-document-tools .global-css-export-menu { position: absolute; z-index: 2; left: 0; bottom: calc(100% + 4px); top: auto; right: auto; display: flex; gap: 4px; padding: 5px; border: 1px solid #e2e5e9; border-radius: 8px; background: #fff; box-shadow: 0 3px 10px #0002; }
 .global-css-document-tools .global-css-export-menu[hidden] { display: none; }
 .global-css-document-tools .global-css-export-menu .btn { flex: 0 0 auto; min-height: 28px; padding: 4px 7px; }
