@@ -306,6 +306,7 @@ function setupDesktopPet() {
         const covered = host.hasAttribute('inert') || settings.open || apiDialog.open || help.open || !!document.fullscreenElement ||
             !!phone.querySelector('.modal-overlay.visible,.modal-overlay.open,.action-sheet-overlay.visible,.action-sheet-overlay.open,.settings-sidebar.open,.vc-incoming-overlay.visible,.vc-type-modal.visible,.vc-scene:not(.vc-hidden)');
         button.hidden = Boolean(covered || box.xmax < box.xmin || box.ymax < box.ymin);
+        play.syncLive2D();
         if (button.hidden) { closeMenu(false); finishDrag(null, false); return; }
         const [rx, ry] = pendingMove?.position || prefs.position || desktopPetCorners[prefs.anchor];
         const x = gesture?.dragging ? gesture.x : box.xmin + rx * (box.xmax - box.xmin);
@@ -366,6 +367,7 @@ function setupDesktopPet() {
                 button.removeEventListener('pointercancel', cancelDrag);
                 button.removeEventListener('lostpointercapture', cancelDrag);
                 closeMenu(false); play.close(); finishDrag(null, false); button.hidden = true;
+                play.syncLive2D();
             }
         }
         schedule();

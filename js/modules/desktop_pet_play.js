@@ -1,5 +1,6 @@
 const desktopPetPlayKey = 'desktopPetPlay';
 const desktopPetExpressions = { default: '默认', happy: '开心', sleepy: '困倦' };
+const desktopPetReplyEmotions = { default: '平静', happy: '开心', sad: '难过', angry: '生气' };
 const desktopPetActions = {
     pat: { label: '摸摸', text: '桌宠蹭了蹭你的手。', motion: ['rotate(-6deg)', 'rotate(6deg)', 'rotate(0)'] },
     feed: { label: '喂点心', text: '桌宠开心地吃掉了点心。', motion: ['translateY(0)', 'translateY(-5px) scale(1.06)', 'translateY(0)'] }
@@ -57,6 +58,48 @@ function setupDesktopPetPlay({ menu, art, icon, place, back, closeMenu, target }
     const failedArt = new Set();
     let focusTimer, focusRender, audio, armedTimer;
     let replyTarget, replyState, replyTimer, replyObserver;
+    let emotionWorker, emotionJob, emotionSequence = 0, emotionTimeout, replyEmotion, replyEmotionTimer;
+    let live2D, live2DFile, live2DLoad, live2DFailed = false, live2DName = '', live2DRender;
+    let live2DEdit = 0;
+    const modelURL = new URL('./assets/desktop-pet/current-model.zip', document.baseURI);
+    const modelCache = 'uvu-desktop-pet-model-v1';
+    if ('caches' in window) caches.match(modelURL, { cacheName: modelCache }).then(async response => {
+        if (response && !live2DEdit) {
+            const file = await response.blob();
+            if (live2DEdit) return;
+            live2DFile = file;
+            live2DName = response.headers.get('X-Model-Name') ? decodeURIComponent(response.headers.get('X-Model-Name')) : '';
+            syncLive2D();
+        }
+    }).catch(() => {});
+    function syncLive2D() {
+        const visible = db.desktopPetSettings?.enabled === true && !art.parentElement.hidden && !document.hidden && !reduceMotion.matches;
+        if (!visible || !live2DFile || live2DFailed) {
+            live2DLoad?.abort();
+            live2D?.dispose();
+            live2D = null;
+        } else if (!live2D && !live2DLoad) {
+            const controller = live2DLoad = new AbortController(), file = live2DFile;
+            const fallback = () => {
+                live2DFailed = true;
+                syncLive2D();
+                live2DRender?.('Live2D 渲染已停止，已恢复图片。');
+            };
+            desktopPetLive2D.mount(file, art, { signal: controller.signal, onLost: fallback }).then(model => {
+                if (controller.signal.aborted) return model.dispose();
+                live2D = model;
+                live2DName = model.name;
+                live2DRender?.('已显示 Live2D 模型。');
+            }).catch(error => {
+                if (controller.signal.aborted) return;
+                live2DFailed = true;
+                live2DRender?.(error.message || 'Live2D 加载失败，已恢复图片。');
+            }).finally(() => {
+                live2DLoad = null;
+                if (controller.signal.aborted) syncLive2D();
+            });
+        }
+    }
     const scopedSettings = expected => {
         const key = desktopPetRoleKey(expected);
         return key && Object.hasOwn(state().roles || {}, key) ? state().roles[key] : null;
@@ -82,12 +125,14 @@ function setupDesktopPetPlay({ menu, art, icon, place, back, closeMenu, target }
         decoration.textContent = Object.hasOwn(desktopPetDecorations, deco) && (data.journal?.total || 0) >= desktopPetDecorations[deco][0]
             ? ({ star: '★', heart: '♥' })[deco] || '' : '';
         const current = target(), scoped = scopedSettings(current);
+        const emotion = data.emotionExpressions === true && current && sameTarget(replyTarget) ? replyEmotion : '';
+        const emotionImage = emotion && (desktopPetImage(scoped?.expressions?.[emotion]) || desktopPetImage(data.expressions?.[emotion]));
         const expression = transientExpression || ({ running: 'sleepy', completed: 'happy' })[art.dataset.reply] || scoped?.expression || data.expression || 'default';
-        const slot = Object.hasOwn(desktopPetExpressions, expression) ? expression : 'default';
+        const slot = Object.hasOwn(desktopPetExpressions, expression) || Object.hasOwn(desktopPetReplyEmotions, expression) ? expression : 'default';
         const scopedImage = desktopPetImage(scoped?.expressions?.[slot]);
         const avatar = scoped?.avatar ? scopedBase(current) : '';
         const globalImage = desktopPetImage(data.expressions?.[slot]);
-        const source = [frameArt, scopedImage, avatar, globalImage, baseArt(), desktopPetDefaultArt].find(url => url && !failedArt.has(url)) || desktopPetDefaultArt;
+        const source = [frameArt, !transientExpression && emotionImage, scopedImage, avatar, globalImage, baseArt(), desktopPetDefaultArt].find(url => url && !failedArt.has(url)) || desktopPetDefaultArt;
         if (shownArt !== source || !icon.hasAttribute('src')) {
             shownArt = source;
             icon.src = source;
@@ -115,6 +160,7 @@ function setupDesktopPetPlay({ menu, art, icon, place, back, closeMenu, target }
         opened = false;
         photoRead++;
         focusRender = null;
+        live2DRender = null;
         stopEffects();
         resetReplyVisual();
         scheduleFocus();
@@ -130,7 +176,7 @@ function setupDesktopPetPlay({ menu, art, icon, place, back, closeMenu, target }
     }
     function notify(text) {
         if (!opened) return;
-        menu.querySelector('[role=status]').textContent = text;
+        menu.querySelector(':scope > [role=status]').textContent = text;
         place();
     }
     function recordActivity(action) {
@@ -139,8 +185,8 @@ function setupDesktopPetPlay({ menu, art, icon, place, back, closeMenu, target }
         });
     }
     function refreshState() {
-        refreshArt();
         syncReplyObserver();
+        refreshArt();
         scheduleFocus();
         focusRender?.();
         const timer = state().focus;
@@ -157,44 +203,100 @@ function setupDesktopPetPlay({ menu, art, icon, place, back, closeMenu, target }
             tone.onended = () => { tone.disconnect(); gain.disconnect(); };
         }
     }
-    function resetReplyVisual() {
+    function clearReplyEmotion(releaseWorker = false) {
+        emotionJob = null;
+        replyEmotion = '';
+        clearTimeout(emotionTimeout);
+        clearTimeout(replyEmotionTimer);
+        if (releaseWorker && emotionWorker) {
+            emotionWorker.terminate();
+            emotionWorker = null;
+        }
+    }
+    function visibleReplyText(message) {
+        const wrapper = findRenderedMessageWrapper(document.getElementById('message-area'), message.id);
+        if (!wrapper || !wrapper.getClientRects().length) return '';
+        const bubble = wrapper.querySelector('.message-bubble.received:not(.debug-visible,.html-bubble)');
+        if (!bubble || !bubble.getClientRects().length) return '';
+        const body = bubble.querySelector('.translation-inner') || wrapper.querySelector('.translation-text') ||
+            bubble.querySelector('.bubble-content') || bubble.querySelector(':scope > span');
+        return body?.getClientRects().length ? body.innerText.trim() : '';
+    }
+    function classifyReply(current, messages) {
+        if (state().emotionExpressions !== true || typeof Worker !== 'function') return;
+        const message = messages.findLast(item => !item.isWithdrawn && visibleReplyText(item));
+        if (!message) return;
+        const text = visibleReplyText(message).slice(0, 600);
+        try {
+            if (!emotionWorker) {
+                emotionWorker = new Worker(new URL('js/modules/desktop_pet_emotion_worker.js?v=1', document.baseURI));
+                emotionWorker.onerror = () => { clearReplyEmotion(true); refreshArt(); };
+                emotionWorker.onmessage = ({ data }) => {
+                    const job = emotionJob;
+                    if (!job || data?.id !== job.id) return;
+                    clearTimeout(emotionTimeout);
+                    emotionJob = null;
+                    if (document.hidden || !sameTarget(job.target) || state().emotionExpressions !== true ||
+                        db.desktopPetSettings?.enabled !== true || !job.target.chat.history.includes(job.message) ||
+                        job.message.isWithdrawn || visibleReplyText(job.message).slice(0, 600) !== job.text ||
+                        !Object.hasOwn(desktopPetReplyEmotions, data.label) || data.label === 'default') return;
+                    replyEmotion = data.label;
+                    refreshArt();
+                    replyEmotionTimer = setTimeout(() => { replyEmotion = ''; refreshArt(); }, 4500);
+                };
+            }
+            const id = ++emotionSequence;
+            emotionJob = { id, target: current, message, text };
+            emotionWorker.postMessage({ id, text });
+            emotionTimeout = setTimeout(() => clearReplyEmotion(true), 7000);
+        } catch {
+            clearReplyEmotion(true);
+        }
+    }
+    function resetReplyVisual(releaseWorker = false) {
         clearTimeout(replyTimer);
         replyState = null;
-        if (art.dataset.reply) {
-            delete art.dataset.reply;
-            refreshArt();
-        }
+        clearReplyEmotion(releaseWorker);
+        delete art.dataset.reply;
+        refreshArt();
     }
     function updateReplyVisual() {
         const current = target();
         if (!sameTarget(replyTarget)) {
             replyTarget = current;
-            resetReplyVisual();
+            resetReplyVisual(true);
         }
         if (!current || document.hidden) {
-            resetReplyVisual();
+            resetReplyVisual(true);
             return;
         }
         const request = getChatGeneration(current.id, current.type);
         if (request) {
             if (replyState?.request === request) return;
+            if (!replyState) clearReplyEmotion(Boolean(emotionJob));
             clearTimeout(replyTimer);
             replyState ||= { length: current.chat.history.length };
             replyState.request = request;
-            art.dataset.reply = 'running';
+            if (state().replyExpressions === true) art.dataset.reply = 'running';
         } else if (replyState) {
             const { request: previous, length } = replyState;
             replyState = null;
-            const replied = previous.history === current.chat.history && current.chat.history.slice(length).some(message =>
-                message.role === 'assistant' && !message.isPatPatEvent && !message.isThinking && !message.isStatusUpdate);
-            art.dataset.reply = previous.controller?.signal.aborted ? 'cancelled' : replied ? 'completed' : 'failed';
-            replyTimer = setTimeout(resetReplyVisual, 1600);
+            const replies = previous.history === current.chat.history ? current.chat.history.slice(length).filter(message =>
+                message.role === 'assistant' && !message.isPatPatEvent && !message.isThinking && !message.isStatusUpdate) : [];
+            const cancelled = previous.controller?.signal.aborted;
+            if (state().replyExpressions === true) {
+                art.dataset.reply = cancelled ? 'cancelled' : replies.length ? 'completed' : 'failed';
+                replyTimer = setTimeout(() => { delete art.dataset.reply; refreshArt(); }, 1600);
+            }
+            if (!cancelled && replies.length) classifyReply(current, replies);
         }
         refreshArt();
     }
     function syncReplyObserver() {
         const indicator = document.getElementById('typing-indicator');
-        if (state().replyExpressions && db.desktopPetSettings?.enabled && indicator) {
+        if (state().emotionExpressions !== true && emotionWorker) clearReplyEmotion(true);
+        if ((state().replyExpressions === true || state().emotionExpressions === true) && db.desktopPetSettings?.enabled && indicator) {
+            if (state().replyExpressions !== true) delete art.dataset.reply;
             if (!replyObserver) {
                 replyObserver = new MutationObserver(updateReplyVisual);
                 replyObserver.observe(indicator, { attributes: true, attributeFilter: ['style'], childList: true });
@@ -203,7 +305,7 @@ function setupDesktopPetPlay({ menu, art, icon, place, back, closeMenu, target }
         } else if (replyObserver) {
             replyObserver.disconnect();
             replyObserver = null;
-            resetReplyVisual();
+            resetReplyVisual(true);
         }
     }
     function syncState() {
@@ -247,6 +349,7 @@ function setupDesktopPetPlay({ menu, art, icon, place, back, closeMenu, target }
         focusRender = null;
         scheduleFocus();
         view = page;
+        live2DRender = null;
         const backLabel = page === 'home' ? '返回 API 快捷菜单' : '返回桌宠互动';
         menu.innerHTML = `<div class="uvu-pet-head"><button type="button" data-back class="uvu-pet-icon" aria-label="${backLabel}">${desktopPetIcon('back')}</button><h2>${title}</h2><button type="button" data-close class="uvu-pet-icon" aria-label="收起桌宠菜单">${desktopPetIcon('close')}</button></div>${body}<p class="uvu-pet-status" role="status"></p>`;
         menu.querySelector('[data-back]').onclick = () => {
@@ -280,6 +383,7 @@ function setupDesktopPetPlay({ menu, art, icon, place, back, closeMenu, target }
             if (name === 'extras') return extras();
             stopEffects();
             showExpression('happy');
+            live2D?.motion('TapBody');
             notify(action.text);
             recordActivity(name);
             if (!reduceMotion.matches) {
@@ -399,32 +503,40 @@ function setupDesktopPetPlay({ menu, art, icon, place, back, closeMenu, target }
                 <button type="button" data-minutes="15">15 分钟</button><button type="button" data-minutes="25">25 分钟</button><button type="button" data-minutes="45">45 分钟</button>
             </div>
             <label class="uvu-pet-focus-sound"><input type="checkbox" name="petSound"> 到时播放提示音</label>
+            <label class="uvu-pet-focus-sound"><input type="checkbox" name="petPush" disabled> 关闭网页后也提醒</label>
+            <p class="uvu-pet-status" data-push-availability></p>
             <button type="button" data-cancel-focus hidden>取消专注</button>
         </div>`, 'focus');
         const clock = menu.querySelector('[role=timer]'), controls = menu.querySelector('[data-durations]');
         const sound = menu.querySelector('[name=petSound]'), cancel = menu.querySelector('[data-cancel-focus]');
+        const push = menu.querySelector('[name=petPush]'), pushAvailability = menu.querySelector('[data-push-availability]');
+        let busy = false;
         const activeView = () => opened && clock.isConnected;
+        if (desktopPetFocusPush.supportsPush()) {
+            desktopPetFocusPush.prepare().then(() => { if (activeView()) push.disabled = false; }).catch(() => {
+                if (activeView()) {
+                    pushAvailability.textContent = '本站站外提醒暂不可用，仍可使用站内计时。';
+                    pushAvailability.hidden = Boolean(state().focus?.id && !state().focus.completed);
+                    place();
+                }
+            });
+        } else pushAvailability.textContent = '此浏览器暂不支持站外提醒。';
         const update = () => {
             const timer = state().focus, running = Boolean(timer?.id && !timer.completed);
             const seconds = running ? Math.max(0, Math.ceil((timer.endsAt - Date.now()) / 1000)) : 0;
             clock.textContent = `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
             controls.hidden = sound.parentElement.hidden = running;
+            push.parentElement.hidden = running;
+            pushAvailability.hidden = running || !pushAvailability.textContent;
+            controls.querySelectorAll('button').forEach(button => { button.disabled = busy; });
+            cancel.disabled = busy;
             cancel.hidden = !running;
-            if (timer?.completed) {
-                menu.querySelector('[role=status]').textContent = '专注完成，休息一下吧。';
-            }
+            const status = menu.querySelector(':scope > [role=status]');
+            if (!busy && timer?.completed && !status.textContent) status.textContent = '专注完成，休息一下吧。';
         };
         focusRender = update;
-        const submit = async (change, afterCommit) => {
-            try {
-                await updateDesktopPetPlay(data => activeView() ? change(data) : null);
-                afterCommit?.();
-                refreshState();
-                if (activeView()) place();
-            } catch { if (activeView()) notify('专注设置未保存，请重试。'); }
-        };
-        for (const control of controls.querySelectorAll('button')) control.onclick = () => {
-            const timer = { id: _createApiPresetId(), endsAt: Date.now() + Number(control.dataset.minutes) * 60000 };
+        for (const control of controls.querySelectorAll('button')) control.onclick = async () => {
+            if (busy) return;
             const playSound = sound.checked;
             if (playSound && (window.AudioContext || window.webkitAudioContext)) {
                 try {
@@ -432,17 +544,57 @@ function setupDesktopPetPlay({ menu, art, icon, place, back, closeMenu, target }
                     audio.resume().catch(() => {});
                 } catch (_) {}
             }
-            return submit(data => data.focus?.id && !data.focus.completed ? null : { ...data, focus: timer }, () => {
+            const usePush = push.checked;
+            busy = true;
+            notify('');
+            update();
+            try {
+                const subscription = usePush ? await desktopPetFocusPush.enable() : null;
+                if (!activeView()) return;
+                const timer = { id: usePush ? crypto.randomUUID() : _createApiPresetId(),
+                    endsAt: Date.now() + Number(control.dataset.minutes) * 60000 };
+                try {
+                    if (subscription) await desktopPetFocusPush.schedule(timer, subscription);
+                    await updateDesktopPetPlay(data => activeView() && (!data.focus?.id || data.focus.completed)
+                        ? { ...data, focus: { ...timer, ...(subscription && { push: true }) } } : null);
+                    if (state().focus?.id !== timer.id) {
+                        if (subscription) await desktopPetFocusPush.cancel(timer);
+                        refreshState();
+                        return;
+                    }
+                } catch (error) {
+                    if (subscription) await desktopPetFocusPush.cancel(timer).catch(() => {});
+                    throw error;
+                }
                 if (state().focus?.id === timer.id) armedTimer = playSound ? timer.id : null;
-                if (activeView()) notify('');
-            });
+                if (activeView()) notify(subscription ? '已登记系统通知。到点后可在网页外收到提醒。' : '');
+                refreshState();
+            } catch (error) {
+                if (activeView()) notify(error.message || '专注计时未能开始，请重试。');
+            } finally {
+                busy = false;
+                if (activeView()) { update(); place(); }
+            }
         };
-        cancel.onclick = () => {
-            const id = state().focus?.id;
-            return submit(data => id && data.focus?.id === id && !data.focus.completed ? { ...data, focus: null } : null, () => {
+        cancel.onclick = async () => {
+            if (busy) return;
+            const timer = state().focus;
+            if (!timer?.id) return;
+            busy = true;
+            notify('');
+            update();
+            try {
+                if (timer.push) await desktopPetFocusPush.cancel(timer);
+                await updateDesktopPetPlay(data => data.focus?.id === timer.id && !data.focus.completed ? { ...data, focus: null } : null);
                 if (!state().focus) armedTimer = null;
                 if (activeView() && !state().focus) notify('已取消专注。');
-            });
+                refreshState();
+            } catch (error) {
+                if (activeView()) notify(error.message || '未能取消站外提醒，请重试。');
+            } finally {
+                busy = false;
+                if (activeView()) { update(); place(); }
+            }
         };
         update();
         scheduleFocus();
@@ -500,16 +652,70 @@ function setupDesktopPetPlay({ menu, art, icon, place, back, closeMenu, target }
     function extras() {
         render('extras', '回复表情与动画', `<div class="uvu-pet-expression">
             <label class="uvu-pet-focus-sound"><input type="checkbox" name="petReply"> 随聊天回复切换表情</label>
+            <label class="uvu-pet-focus-sound"><input type="checkbox" name="petEmotion"> 按回复文字自动换表情</label>
             <label for="uvu-pet-frames">动作帧图片（按文件名顺序，最多 8 张）</label>
             <input id="uvu-pet-frames" type="file" accept="image/png,image/jpeg,image/webp" multiple>
             <div class="uvu-pet-play"><button type="button" data-preview-frames>播放动作</button><button type="button" data-clear-frames>移除动作</button></div>
+            <details><summary>Live2D 模型</summary>
+                <label for="uvu-pet-model-zip">导入 Live2D ZIP（24 MB 以内）</label>
+                <input id="uvu-pet-model-zip" type="file" accept=".zip">
+                <div class="uvu-pet-play"><button type="button" data-test-live2d>播放模型动作</button><button type="button" data-remove-live2d>恢复图片</button></div>
+                <p class="uvu-pet-status" data-live2d-state role="status"></p>
+            </details>
         </div>`, 'extras');
         const optIn = menu.querySelector('[name=petReply]'), files = menu.querySelector('#uvu-pet-frames');
+        const emotionOptIn = menu.querySelector('[name=petEmotion]');
         const preview = menu.querySelector('[data-preview-frames]'), remove = menu.querySelector('[data-clear-frames]');
         const activeView = () => opened && optIn.isConnected && sameTarget(openedTarget);
+        const modelInput = menu.querySelector('#uvu-pet-model-zip'), modelState = menu.querySelector('[data-live2d-state]');
+        const removeModel = menu.querySelector('[data-remove-live2d]'), testModel = menu.querySelector('[data-test-live2d]');
+        live2DRender = (message = '') => {
+            if (!activeView()) return;
+            removeModel.disabled = !live2DFile;
+            testModel.disabled = !live2D?.groups.length;
+            modelState.textContent = [live2DName, message || (live2DFailed ? '模型暂不可用，当前显示图片。' : '')].filter(Boolean).join(' · ');
+        };
+        const replaceModel = (file, name) => {
+            live2DLoad?.abort();
+            live2D?.dispose();
+            live2D = null;
+            live2DFile = file;
+            live2DName = name;
+            live2DFailed = false;
+            syncLive2D();
+        };
+        modelInput.onchange = async () => {
+            const file = modelInput.files[0];
+            modelInput.value = '';
+            if (!file) return;
+            if (!file.size || file.size > 24 * 1024 * 1024) return live2DRender('请选择 24 MB 以内的 Live2D ZIP。');
+            ++live2DEdit;
+            modelInput.disabled = removeModel.disabled = true;
+            try {
+                const cache = await caches.open(modelCache);
+                await cache.put(modelURL, new Response(file, { headers: { 'X-Model-Name': encodeURIComponent(file.name.slice(0, 160)) } }));
+                replaceModel(file, file.name);
+                live2DRender?.(reduceMotion.matches ? '系统已开启减少动态效果，当前显示图片。' : '正在加载模型…');
+            } catch { live2DRender?.('此设备无法保存模型。'); }
+            finally { modelInput.disabled = false; }
+        };
+        removeModel.onclick = async () => {
+            ++live2DEdit;
+            modelInput.disabled = removeModel.disabled = true;
+            try {
+                const cache = await caches.open(modelCache);
+                await cache.delete(modelURL);
+                replaceModel(null, '');
+                live2DRender?.('已恢复图片。');
+            } catch { live2DRender?.('模型移除失败，请重试。'); }
+            finally { modelInput.disabled = false; }
+        };
+        testModel.onclick = () => live2D?.motion(live2D.groups.find(group => group !== 'Idle') || live2D.groups[0]);
+        live2DRender();
         const getFrames = () => Array.isArray(state().frames) ? state().frames.slice(0, 8).map(desktopPetImage).filter(Boolean) : [];
         function update() {
             optIn.checked = state().replyExpressions === true;
+            emotionOptIn.checked = state().emotionExpressions === true;
             preview.disabled = remove.disabled = !getFrames().length;
         }
         const save = async (change, message) => {
@@ -522,6 +728,10 @@ function setupDesktopPetPlay({ menu, art, icon, place, back, closeMenu, target }
         optIn.onchange = () => {
             const replyExpressions = optIn.checked;
             return save(data => ({ ...data, replyExpressions }), '');
+        };
+        emotionOptIn.onchange = () => {
+            const emotionExpressions = emotionOptIn.checked;
+            return save(data => ({ ...data, emotionExpressions }), emotionExpressions ? '在设备上识别。可在「表情与换装」上传感情对应的图片。' : '');
         };
         files.onchange = async () => {
             const selected = [...files.files].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
@@ -563,7 +773,7 @@ function setupDesktopPetPlay({ menu, art, icon, place, back, closeMenu, target }
     function expressions(expected = null) {
         render('expressions', '表情与换装', `<div class="uvu-pet-expression">
             <label for="uvu-pet-expression">表情位置</label><select id="uvu-pet-expression">
-            ${Object.entries(desktopPetExpressions).map(([id, label]) => `<option value="${id}">${label}</option>`).join('')}
+            ${Object.entries({ ...desktopPetExpressions, sad: desktopPetReplyEmotions.sad, angry: desktopPetReplyEmotions.angry }).map(([id, label]) => `<option value="${id}">${label}</option>`).join('')}
             </select><div class="uvu-pet-expression-preview"><span class="uvu-pet-art"><img alt="表情预览"></span></div>
             <div class="uvu-pet-play"><button type="button" data-upload>上传图片</button><button type="button" data-remove>移除图片</button></div>
             <input type="file" aria-label="表情图片" accept="image/png,image/jpeg,image/webp" hidden>
@@ -589,7 +799,7 @@ function setupDesktopPetPlay({ menu, art, icon, place, back, closeMenu, target }
             if (previewImg.getAttribute('src') !== fallback && previewImg.getAttribute('src') !== desktopPetDefaultArt) previewImg.src = fallback;
         };
         desktopPetApplyAppearance(preview, desktopPetPrefs(db.desktopPetSettings));
-        select.value = Object.hasOwn(desktopPetExpressions, settings().expression) ? settings().expression : 'default';
+        select.value = [...select.options].some(option => option.value === settings().expression) ? settings().expression : 'default';
         select.onchange = () => { photoRead++; updatePreview(); notify(''); };
         function saveExpression(change, text) {
             return updateDesktopPetPlay(data => {
@@ -640,12 +850,13 @@ function setupDesktopPetPlay({ menu, art, icon, place, back, closeMenu, target }
         home();
     }
     document.addEventListener('visibilitychange', () => {
+        syncLive2D();
         if (document.hidden && opened) stopEffects();
-        if (document.hidden && replyObserver) resetReplyVisual();
+        if (document.hidden && replyObserver) resetReplyVisual(true);
         if (!document.hidden && (opened || state().focus)) syncState();
     });
     if (desktopPetChannel) desktopPetChannel.onmessage = syncState;
-    reduceMotion.addEventListener('change', stopEffects);
+    reduceMotion.addEventListener('change', () => { stopEffects(); syncLive2D(); live2DRender?.(); });
     scheduleFocus();
-    return { open, close, sameTarget, refreshArt, syncReplyObserver };
+    return { open, close, sameTarget, refreshArt, syncReplyObserver, syncLive2D };
 }

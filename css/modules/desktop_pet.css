@@ -10,6 +10,11 @@
 #uvu-pet-button > .uvu-pet-art { filter:drop-shadow(0 2px 4px #25303b24); }
 #uvu-pet-feature .uvu-pet-art img { display:block; width:100%; height:100%; object-fit:cover; pointer-events:none; border-radius:inherit; }
 #uvu-pet-feature .uvu-pet-art[data-shape=original] img { object-fit:contain; }
+#uvu-pet-button .uvu-pet-live2d { display:block; width:100%; height:100%; pointer-events:none; }
+#uvu-pet-button .uvu-pet-live2d ~ img { display:none; }
+#uvu-pet-menu .uvu-pet-expression [type=file] { max-width:100%; }
+#uvu-pet-menu .uvu-pet-expression details { overflow-wrap:anywhere; }
+#uvu-pet-menu .uvu-pet-expression details > * { margin-block:6px; }
 .uvu-pet-panel { color-scheme:light; background:#fff; border:1px solid #eef1f4; border-radius:24px; padding:16px; box-shadow:0 12px 32px #33445514; overflow:auto; overscroll-behavior:contain; }
 .uvu-pet-panel *, .uvu-pet-panel *::before, .uvu-pet-panel *::after { box-sizing:border-box; }
 #uvu-pet-menu { position:fixed; z-index:36; inset:auto; margin:0; width:276px; padding:15px 15px 10px; border-radius:21px; }

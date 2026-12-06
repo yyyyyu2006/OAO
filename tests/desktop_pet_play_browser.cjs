@@ -170,9 +170,68 @@ async function main() {
         await markReply('completed');
         await markReply('cancelled');
         await markReply('failed');
+        await open('表情与换装');
+        await menu.getByLabel('表情位置').selectOption('angry');
+        await menu.getByLabel('表情图片', { exact: true }).setInputFiles(image);
+        await waitText('表情图片已保存。');
+        await back();
+        await click('回复表情与动画');
+        const emotion = menu.getByLabel('按回复文字自动换表情');
+        assert.equal(await emotion.isChecked(), false);
+        await emotion.check();
+        await page.waitForFunction(() => db.desktopPetPlay.emotionExpressions === true);
+        await close();
+        const angryArt = await page.evaluate(() => db.desktopPetPlay.expressions.angry);
+        await page.evaluate(async () => {
+            // Keep the happy and angry slots visually distinguishable in this fixture.
+            await updateDesktopPetPlay(data => ({ ...data, expressions: { angry: data.expressions.angry }, expression: 'default' }));
+        });
+        const modelReady = page.waitForResponse(response => response.url().endsWith('/assets/desktop-pet/emotion-v1.json') && response.ok());
+        await page.evaluate(() => {
+            const chat = db.characters[1];
+            const request = { chat, chatType: 'private', history: chat.history, archiveId: chat.activeArchiveId, controller: new AbortController() };
+            chatGenerationRequests.add(request);
+            refreshChatGenerationUI();
+            window.finishPetEmotion = () => {
+                chat.history.push({ id: 'emotion-text', role: 'assistant', content: '[second的消息：你怎么能这样骗我！气死我了！]', timestamp: Date.now() });
+                renderMessages(false, true);
+                chatGenerationRequests.delete(request);
+                refreshChatGenerationUI();
+            };
+        });
+        await page.waitForFunction(() => document.querySelector('#uvu-pet-button .uvu-pet-art').dataset.reply === 'running');
+        await page.evaluate(() => finishPetEmotion());
+        await modelReady;
+        await page.waitForFunction(expected => document.querySelector('#uvu-pet-button img').getAttribute('src') === expected, angryArt);
+        console.log('PASS real Chinese emotion model changes the pet image after a rendered reply');
         await page.evaluate(() => openChatRoom('first', 'private'));
         await page.waitForFunction(() => !document.querySelector('#uvu-pet-button .uvu-pet-art').dataset.reply);
         assert.equal(await state(), null);
+        await page.evaluate(() => {
+            const service = desktopPetFocusPush;
+            service.supportsPush = () => true;
+            service.prepare = async () => {};
+            service.enable = async () => { throw new Error('请在浏览器设置中允许通知。'); };
+            window.petPushCalls = [];
+            service.schedule = async timer => petPushCalls.push(['schedule', timer.id, timer.endsAt]);
+            service.cancel = async timer => petPushCalls.push(['cancel', timer.id]);
+        });
+        await open('一起专注');
+        const push = menu.getByLabel('关闭网页后也提醒');
+        assert.equal(await push.isChecked(), false);
+        await push.check();
+        await click('15 分钟');
+        await waitText('请在浏览器设置中允许通知。');
+        assert.equal(await page.evaluate(() => db.desktopPetPlay?.focus?.push), undefined);
+        await page.evaluate(() => { desktopPetFocusPush.enable = async () => ({ endpoint: 'fixture' }); });
+        await click('15 分钟');
+        await waitText('已登记系统通知。到点后可在网页外收到提醒。');
+        await click('取消专注');
+        await waitText('已取消专注。');
+        const calls = await page.evaluate(() => petPushCalls);
+        assert.equal(calls.length, 2);
+        assert.deepEqual(calls[1], ['cancel', calls[0][1]]);
+        await close();
         assert.deepEqual(errors, []);
         if (process.env.UVU_BROWSER_OUTPUT_DIR) {
             await open();

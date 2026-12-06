@@ -161,3 +161,31 @@ test('clicking a system test notification focuses or opens the app without navig
         else assert.deepEqual(urls, ['https://site.test/UvU/']);
     }
 });
+
+test('a timely focus push shows one tagged reminder and opens the app without opening a chat', async () => {
+    const handlers = {}, shown = [], urls = [];
+    let pending;
+    const self = {
+        registration: { scope: 'https://site.test/UvU/', showNotification: async (...args) => shown.push(args) },
+        addEventListener: (type, callback) => handlers[type] = callback,
+        clients: { matchAll: async () => [], openWindow: async url => urls.push(url) }
+    };
+    vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../sw.js'), 'utf8'), { self, URL });
+    const now = Date.now(), id = 'a321e9b5-5054-4bf2-80ce-c98b42deb722';
+    const push = (endsAt, type = 'uvu-focus-done') => handlers.push({
+        data: { json: () => ({ type, id, endsAt }) }, waitUntil: promise => { pending = promise; }
+    });
+    push(now + 60000);
+    push(now - 360000);
+    push(now, 'different-type');
+    assert.equal(pending, undefined);
+    push(now);
+    await pending;
+    assert.equal(shown.length, 1);
+    const [title, options] = shown[0];
+    assert.equal(title, 'UvU 桌宠');
+    assert.equal(options.tag, 'uvu-focus-' + id);
+    handlers.notificationclick({ notification: { close() {}, data: options.data }, waitUntil: promise => { pending = promise; } });
+    await pending;
+    assert.deepEqual(urls, ['https://site.test/UvU/']);
+});
