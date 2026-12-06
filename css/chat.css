@@ -1548,7 +1548,7 @@
 
 #send-message-btn { display: none; }
 #message-input-default { position: relative; }
-/* The transparent stop target overlays the visible reply/send button without changing its layout. */
+/* The transparent stop target overlays the original reply button without changing its layout. */
 #message-input-default #reply-stop-hit-area {
     position: absolute;
     z-index: 4;
@@ -1666,7 +1666,6 @@
     cursor: pointer;
     padding: 8px;
     min-width: 40px;
-    min-height: 40px;
     flex-shrink: 0;
     line-height: 1;
 }

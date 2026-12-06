@@ -10,29 +10,50 @@ function getChatGeneration(chatId = currentChatId, chatType = currentChatType) {
     return [...chatGenerationRequests].find(request => request.chat === chat && request.chatType === chatType &&
         request.archiveId === chat?.activeArchiveId && request.history === chat?.history && !request.controller?.signal?.aborted);
 }
+let replyStopFrame = 0;
+let replyStopRequest = null;
+
 function positionReplyStopHitArea(request) {
-    if (typeof document === 'undefined' || typeof document.getElementById !== 'function' || typeof getComputedStyle !== 'function') return;
+    if (typeof requestAnimationFrame !== 'function') return;
     const hitArea = document.getElementById('reply-stop-hit-area');
     if (!hitArea) return;
-    const inputArea = document.getElementById('message-input-default');
-    const activeButton = [document.getElementById('send-message-btn'), getReplyBtn].find(button => {
-        if (!button || button.hidden || getComputedStyle(button).display === 'none') return false;
-        const rect = button.getBoundingClientRect();
-        return rect.width > 0 && rect.height > 0;
-    });
-    if (!request || !inputArea || !activeButton) {
-        hitArea.hidden = true;
-        hitArea.tabIndex = -1;
-        return;
+    if (replyStopFrame) cancelAnimationFrame(replyStopFrame);
+    replyStopFrame = 0;
+    replyStopRequest = null;
+
+    if (request?.controller && chatRoomScreen.classList.contains('active')) {
+        // Themes can reposition or hide the original button during generation.
+        replyStopFrame = requestAnimationFrame(() => {
+            replyStopFrame = 0;
+            positionReplyStopHitArea(getChatGeneration());
+        });
+        const host = hitArea.parentElement;
+        if (getReplyBtn.parentElement === host && !getReplyBtn.hidden) {
+            const style = getComputedStyle(getReplyBtn);
+            const target = getReplyBtn.getBoundingClientRect();
+            const bounds = host.getBoundingClientRect();
+            if (style.visibility === 'visible' && style.opacity !== '0' && style.pointerEvents !== 'none' &&
+                target.width && target.height && bounds.width && bounds.height && host.offsetWidth && host.offsetHeight) {
+                const scaleX = bounds.width / host.offsetWidth;
+                const scaleY = bounds.height / host.offsetHeight;
+                const next = {
+                    left: (target.left - bounds.left) / scaleX - host.clientLeft + host.scrollLeft,
+                    top: (target.top - bounds.top) / scaleY - host.clientTop + host.scrollTop,
+                    width: target.width / scaleX,
+                    height: target.height / scaleY,
+                };
+                for (const [name, value] of Object.entries(next)) {
+                    const pixels = Number(value.toFixed(2)) + 'px';
+                    if (hitArea.style[name] !== pixels) hitArea.style[name] = pixels;
+                }
+                replyStopRequest = request;
+            }
+        }
     }
-    const host = inputArea.getBoundingClientRect(), target = activeButton.getBoundingClientRect();
-    hitArea.style.left = `${target.left - host.left}px`;
-    hitArea.style.top = `${target.top - host.top}px`;
-    hitArea.style.width = `${target.width}px`;
-    hitArea.style.height = `${target.height}px`;
-    hitArea.hidden = false;
-    hitArea.tabIndex = 0;
+    const hidden = !replyStopRequest;
+    if (hitArea.hidden !== hidden) hitArea.hidden = hidden;
 }
+
 function refreshChatGenerationUI() {
     const request = getChatGeneration();
     isGenerating = Boolean(request);
@@ -57,15 +78,13 @@ async function awaitChatPreparation(promise, signal) {
     try { return await Promise.race([promise, cancellation]); }
     finally { signal.removeEventListener('abort', abort); }
 }
-function stopAiReply() {
-    const request = getChatGeneration();
-    if (!request?.controller) return false;
+function stopAiReply(request = getChatGeneration()) {
+    if (!request?.controller || request !== getChatGeneration()) return false;
     request.controller.abort();
     refreshChatGenerationUI();
     return true;
 }
 function handleAiReplyButton() {
-    if (getChatGeneration()) return stopAiReply();
     return getAiReply(currentChatId, currentChatType);
 }
 

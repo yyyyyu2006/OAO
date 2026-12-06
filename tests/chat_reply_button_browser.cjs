@@ -1,6 +1,6 @@
 // Real chat controls with isolated data and a cancellable local API fixture.
 const assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path');
-const { fullApp, root } = require('./helpers/full_app_browser.cjs');
+const { fullApp, root, stableUI } = require('./helpers/full_app_browser.cjs');
 const out = path.join(root, 'outputs/reply-button'); fs.mkdirSync(out, { recursive: true });
 (async () => {
     const app = await fullApp();
@@ -14,12 +14,15 @@ const out = path.join(root, 'outputs/reply-button'); fs.mkdirSync(out, { recursi
             window.fetch = (url, init) => {
                 if (!String(url).startsWith('https://reply-fixture.invalid')) return original(url, init);
                 const record = { aborted: false }; replyFixtureCalls.push(record);
-                if (window.replyFixtureCompleteNext) {
-                    window.replyFixtureCompleteNext = false;
-                    return Promise.resolve(new Response(JSON.stringify({ choices: [{ message: { content: '正常结束' } }] }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
-                }
+                record.finish = null;
                 return new Promise((resolve, reject) => {
-                    init.signal.addEventListener('abort', () => { record.aborted = true; reject(new DOMException('Cancelled', 'AbortError')); }, { once: true });
+                    record.finish = (ok = true) => resolve(new Response(JSON.stringify(ok ?
+                        { choices: [{ message: { content: '正常结束' } }] } : { error: { message: 'fixture error' } }),
+                        { status: ok ? 200 : 500, headers: { 'Content-Type': 'application/json' } }));
+                    init.signal.addEventListener('abort', () => {
+                        record.aborted = true;
+                        reject(new DOMException('Cancelled', 'AbortError'));
+                    }, { once: true });
                 });
             };
         });
@@ -28,75 +31,131 @@ const out = path.join(root, 'outputs/reply-button'); fs.mkdirSync(out, { recursi
         const advance = async () => page.clock.setFixedTime(new Date(clickTime += 1000));
         const geometry = selector => page.locator(selector).evaluate(node => { const r = node.getBoundingClientRect(); return {x:r.x,y:r.y,width:r.width,height:r.height}; });
         const centerCoveredBy = async selector => page.locator(selector).evaluate(node => { const r=node.getBoundingClientRect(), e=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2); return e?.id === 'reply-stop-hit-area'; });
+        const input = page.locator('#message-input');
+        const controls = ['#message-input', '#get-reply-btn', '#sticker-toggle-btn', '#toggle-expansion-btn'];
+        const measurements = async () => {
+            await stableUI(page, '#message-input-default');
+            return page.locator('#message-input-default').evaluate((host, selectors) => {
+                const origin = host.getBoundingClientRect();
+                return selectors.map(selector => {
+                    const {x, y, width, height} = host.querySelector(selector).getBoundingClientRect();
+                    return {x: x - origin.x, y: y - origin.y, width, height};
+                });
+            }, controls);
+        };
+        const assertSameSlots = async (before) => {
+            const after = await measurements();
+            for (const [i, bounds] of before.entries()) {
+                for (const key of Object.keys(bounds)) {
+                    assert.ok(Math.abs(after[i][key] - bounds[key]) < 1, controls[i] + ' changes ' + key + ': ' + bounds[key] + ' -> ' + after[i][key]);
+                }
+            }
+        };
+        const begin = async () => {
+            const callCount = await page.evaluate(() => replyFixtureCalls.length);
+            await advance(); await reply.tap();
+            await page.waitForFunction(count => replyFixtureCalls.length === count + 1 && isGenerating, callCount);
+            const box = await reply.boundingBox();
+            await page.waitForFunction(({ x, y, width, height }) =>
+                document.elementFromPoint(x + width / 2, y + height / 2)?.id === 'reply-stop-hit-area', box);
+        };
+        const stop = async () => {
+            const box = await reply.boundingBox();
+            await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+            await page.waitForFunction(() => replyFixtureCalls.at(-1).aborted && !isGenerating && document.getElementById('reply-stop-hit-area').hidden);
+        };
+        const finished = () => page.waitForFunction(() => !isGenerating && document.getElementById('reply-stop-hit-area').hidden);
         for (const width of [320, 390]) {
             await page.setViewportSize({ width, height: 844 });
-            await page.locator('#message-input').fill('');
-            const emptyReply = await geometry('#get-reply-btn');
+            await input.fill('');
+            const empty = await measurements();
             assert.equal(await send.isVisible(), false);
-            assert.equal(await hitArea.isVisible(), false, 'idle hit area is disabled');
-            await page.locator('#message-input').fill('测试布局');
-            assert.equal(await reply.isVisible(), false);
-            assert.equal(await send.isVisible(), true);
-            assert.equal(await page.locator('#toggle-expansion-btn').isVisible(), true, 'plus stays visible with text');
-            const typedSend = await geometry('#send-message-btn');
-            assert.ok(['x','y','width','height'].every(key => Math.abs(typedSend[key] - emptyReply[key]) < 1), 'send/reply controls occupy the same slot at '+width);
-            await page.locator('#message-input').fill('');
-            assert.equal(await reply.isVisible(), true);
-            assert.equal(await send.isVisible(), false, 'clearing input restores reply control');
-            await advance(); await reply.click();
-            await page.waitForFunction(() => replyFixtureCalls.at(-1)?.aborted === false && isGenerating);
-            assert.equal(await hitArea.isVisible(), true);
-            assert.equal(await centerCoveredBy('#get-reply-btn'), true, 'transparent zone covers reply button');
-            await page.setViewportSize({ width: width === 320 ? 390 : 320, height: 844 });
-            assert.equal(await centerCoveredBy('#get-reply-btn'), true, 'zone follows the button after viewport resize');
-            await page.setViewportSize({ width, height: 844 });
-            assert.equal(await centerCoveredBy('#get-reply-btn'), true);
+            assert.equal(await hitArea.isVisible(), false);
+            await input.fill('测试布局');
+            assert.equal(await send.isVisible(), false);
+            await assertSameSlots(empty);
+            await input.fill('');
+            await assertSameSlots(empty);
+            await begin();
+            const resized = width === 320 ? 390 : 320;
+            await page.setViewportSize({ width: resized, height: 844 });
+            await page.waitForFunction(() => {
+                const r = document.getElementById('get-reply-btn').getBoundingClientRect();
+                return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.id === 'reply-stop-hit-area';
+            });
             const visibleIcon = await reply.innerHTML();
-            await page.locator('#message-input').fill('保留草稿');
-            assert.equal(await reply.isVisible(), false);
-            assert.equal(await send.isVisible(), true);
-            assert.equal(await page.locator('#toggle-expansion-btn').isVisible(), true);
-            assert.equal(await centerCoveredBy('#send-message-btn'), true, 'zone follows visible send button with draft');
-            if (width === 390) await page.screenshot({ path: path.join(out, 'stop-390.png') });
-            await advance(); await hitArea.click();
-            await page.waitForFunction(() => !isGenerating && document.getElementById('reply-stop-hit-area').hidden);
-            assert.equal(await page.evaluate(() => replyFixtureCalls.at(-1).aborted), true);
-            assert.equal(await reply.innerHTML(), visibleIcon, 'visible reply icon never changes');
-            assert.equal(await page.locator('#message-input').inputValue(), '保留草稿');
-            assert.equal(await send.isVisible(), true);
+            await input.fill('保留草稿');
+            assert.equal(await centerCoveredBy('#get-reply-btn'), true);
+            for (const selector of controls.filter(selector => selector !== '#get-reply-btn')) {
+                assert.equal(await centerCoveredBy(selector), false, selector + ' remains independently clickable');
+            }
+            if (width === 390) await page.screenshot({ path: path.join(out, 'stop-draft.png') });
+            await stop();
+            assert.equal(await reply.innerHTML(), visibleIcon);
+            assert.equal(await input.inputValue(), '保留草稿');
             const historyBeforeSend = await page.evaluate(() => db.characters[0].history.length);
-            await advance(); await send.click();
+            const callsBeforeSend = await page.evaluate(() => replyFixtureCalls.length);
+            await advance(); await input.press('Enter');
             await page.waitForFunction(() => messageInput.value === '');
-            assert.ok(await page.evaluate(() => db.characters[0].history.length) > historyBeforeSend, 'send button resumes normal message sending after stop');
-            assert.equal(await page.locator('#toggle-expansion-btn').isVisible(), true);
-            await advance(); await reply.click();
-            await page.waitForFunction(() => replyFixtureCalls.length >= 2 && isGenerating);
-            await advance(); await hitArea.click();
-            await page.waitForFunction(() => !isGenerating && document.getElementById('reply-stop-hit-area').hidden);
-            assert.equal(await page.evaluate(() => replyFixtureCalls.at(-1).aborted), true, 'a new reply can start and stop after sending');
+            assert.ok(await page.evaluate(() => db.characters[0].history.length) > historyBeforeSend);
+            assert.equal(await page.evaluate(() => replyFixtureCalls.length), callsBeforeSend, 'Enter sends without starting generation');
+            await begin();
+            await page.evaluate(() => replyFixtureCalls.at(-1).finish());
+            await finished();
+            assert.equal(await page.evaluate(() => replyFixtureCalls.at(-1).aborted), false);
         }
-        await page.addStyleTag({ content: `#chat-room-screen #get-reply-btn {position:absolute!important;right:8px!important;top:50%!important;width:28px!important;height:28px!important;padding:0!important;border:0!important;border-radius:50%!important;transform:translateY(-50%)!important}` });
-        const initialCount = await page.evaluate(() => replyFixtureCalls.length);
+
+        const customTheme = process.env.UVU_COMPOSER_THEME ? fs.readFileSync(process.env.UVU_COMPOSER_THEME, 'utf8') :
+            '#chat-room-screen #get-reply-btn { position: absolute; right: 8px; top: 50%; width: 28px; height: 28px; transform: translateY(-50%); }' +
+            '#chat-room-screen #cancel-reply-btn { width: 13px; height: 13px; min-width: 13px; padding: 0; border-radius: 50%; background: #ababab; }';
+        await page.evaluate(css => {
+            const chat = db.characters[1];
+            chat.customBubbleCss = css;
+            chat.useCustomBubbleCss = true;
+            const now = Date.now();
+            chat.history.push(...['短引用', '这一条引用消息用于检查长内容。'.repeat(12)].map((content, i) =>
+                ({ id: 'quote-' + i, role: 'assistant', content, timestamp: now })));
+            openChatRoom('b', 'private');
+        }, customTheme);
+        for (const width of [320, 390]) {
+            await page.setViewportSize({ width, height: 844 });
+            await input.fill('');
+            const empty = await measurements();
+            await input.fill('主题草稿');
+            assert.equal(await send.isVisible(), false);
+            await assertSameSlots(empty);
+            await begin();
+            for (const id of ['quote-0', 'quote-1']) {
+                await page.evaluate(id => startQuoteReply(id), id);
+                const cross = await geometry('#cancel-reply-btn');
+                assert.deepEqual([cross.width, cross.height], [13, 13]);
+                if (width === 390 && id === 'quote-1') await page.screenshot({ path: path.join(out, 'quote-theme-390.png') });
+                await page.locator('#cancel-reply-btn').tap();
+                assert.equal(await page.locator('#reply-preview-bar').isVisible(), false);
+                assert.equal(await page.evaluate(() => isGenerating), true, 'cancelling the quote does not stop the reply');
+            }
+            await stop();
+        }
+        await begin();
+        const hidden = await page.addStyleTag({ content: '#chat-room-screen #get-reply-btn { visibility: hidden !important; }' });
+        await hitArea.waitFor({state: 'hidden'});
+        await hidden.evaluate(element => element.remove());
+        await hitArea.waitFor({state: 'visible'});
+        await page.evaluate(() => switchScreen('chat-list-screen'));
+        await hitArea.waitFor({state: 'hidden'});
+        await page.evaluate(() => openChatRoom('a', 'private'));
+        await hitArea.waitFor({state: 'hidden'});
+        await begin();
+        await stop();
         await page.evaluate(() => openChatRoom('b', 'private'));
-        await advance(); await reply.click();
-        await page.waitForFunction(count => replyFixtureCalls.length === count + 1 && isGenerating, initialCount);
-        assert.equal(await centerCoveredBy('#get-reply-btn'), true, 'custom theme reply remains stoppable');
-        await page.locator('#message-input').fill('主题草稿');
-        assert.equal(await centerCoveredBy('#send-message-btn'), true, 'custom theme overlay follows the visible send button');
-        await advance(); await hitArea.click();
-        await page.waitForFunction(() => !isGenerating && document.getElementById('reply-stop-hit-area').hidden);
-        await page.locator('#message-input').fill('');
-        await advance(); await reply.click();
-        await page.waitForFunction(() => isGenerating);
-        await advance(); await hitArea.click();
-        await page.waitForFunction(() => replyFixtureCalls.at(-1).aborted && !isGenerating);
-        assert.equal(await hitArea.isVisible(), false, 'stop immediately disables hit area');
-        await page.evaluate(() => { window.replyFixtureCompleteNext = true; });
-        await advance(); await reply.click();
-        await page.waitForFunction(() => isGenerating);
-        await page.waitForFunction(() => !isGenerating && document.getElementById('reply-stop-hit-area').hidden);
-        assert.equal(await page.evaluate(() => replyFixtureCalls.at(-1).aborted), false, 'natural completion does not abort the request');
+        await hitArea.waitFor({state: 'visible'});
+        await page.evaluate(() => {
+            const pending = replyFixtureCalls.at(-2);
+            if (pending.aborted) throw Error('stopping A must not abort B');
+            pending.finish(false);
+        });
+        await finished();
         assert.deepEqual(errors, []);
-        console.log('PASS stable 320/390px input layout, idle pass-through, transparent reply/send hit area, cancellation, and resend');
+        console.log('PASS stable 320/390px composer, Enter send, reply stop, natural/error cleanup, navigation and round quote cancel');
     } finally { await app.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

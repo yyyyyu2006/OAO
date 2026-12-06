@@ -81,6 +81,9 @@ const switchScreen = (targetId) => {
     const targetScreen = document.getElementById(targetId);
     if (targetScreen) targetScreen.classList.add('active');
     if (typeof window.refreshChatViewport === 'function') window.refreshChatViewport();
+    if (typeof positionReplyStopHitArea === 'function' && document.getElementById('reply-stop-hit-area')) {
+        positionReplyStopHitArea(targetId === 'chat-room-screen' ? getChatGeneration() : null);
+    }
     
     // 关闭所有覆盖层和侧边栏
     const overlays = document.querySelectorAll('.modal-overlay, .action-sheet-overlay, .settings-sidebar');

@@ -71,7 +71,7 @@ test("independent generations preserve B stop control when A finishes; return re
     finishes[1](response); await b; assert.equal(f.c.isGenerating, false); assert.equal(f.c.getReplyBtn.disabled, false);
 });
 
-test('reply button starts once, stops on the next click, and leaves its appearance unchanged', async () => {
+test('reply button starts once, and cancellation is handled by the separate stop target', async () => {
     const f = fixture(), attributes = {}, button = f.c.getReplyBtn;
     button.setAttribute = (name, value) => attributes[name] = value;
     const originalDisplay = button.style.display;
@@ -83,8 +83,10 @@ test('reply button starts once, stops on the next click, and leaves its appearan
     assert.equal(attributes['aria-label'], undefined, 'generation does not rewrite the visible button label');
     assert.equal(attributes['data-generating'], undefined, 'generation does not alter the visible button state');
     assert.equal(button.style.display, originalDisplay, 'generation leaves button layout untouched');
-    assert.equal(f.c.handleAiReplyButton(), true); await pending;
-    assert.equal(calls, 1, 'second click cancels rather than creating a second request');
+    await f.c.handleAiReplyButton();
+    assert.equal(f.c.isGenerating, true, 'the original button does not stop the active reply');
+    assert.equal(f.c.stopAiReply(f.c.getChatGeneration()), true); await pending;
+    assert.equal(calls, 1, 'neither duplicate activation nor cancellation starts a second request');
     assert.equal(f.c.isGenerating, false); assert.equal(button.disabled, false);
     assert.equal(attributes['aria-label'], undefined); assert.equal(attributes['data-generating'], undefined);
     assert.equal(button.style.display, originalDisplay); assert.equal(f.c.messageInput.value, '保留的草稿');
