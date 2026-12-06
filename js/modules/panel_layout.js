@@ -481,10 +481,7 @@
             const head = q(root, '.mono-page-nav'), prefs = q(root, 'button[aria-label="日历设置"]');
             if (head && prefs && !prefs.dataset.paHeader) {
                 prefs.dataset.paHeader = 'true';
-                prefs.classList.add('pa-ib');
-                prefs.setAttribute('aria-label', '日历设置');
-                navIcon(prefs, 'chevron-left');
-                q(prefs, 'svg')?.setAttribute('aria-hidden', 'true');
+                prefs.classList.add('sheet-aux');
                 head.append(prefs);
             }
             const addBtn = q(root, '.draft-calendar-primary.is-inline .calendar-primary');
@@ -668,7 +665,9 @@
         }
         if (close) {
             close.classList.remove('mono-nav-back'); close.classList.add('sheet-close');
-            close.setAttribute('aria-label', '关闭'); navIcon(close, 'x'); head.append(close);
+            close.setAttribute('aria-label', '关闭'); navIcon(close, 'x');
+            if (panel.classList.contains('uvu-calendar')) head.prepend(close);
+            else head.append(close);
         }
         if (root.monoNavigate) {
             const back = make('button', 'sheet-back'); back.type = 'button';

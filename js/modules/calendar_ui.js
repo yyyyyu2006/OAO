@@ -261,7 +261,7 @@ function calendarDayWatcher(readDay, changed) {
         const mapButton = iconButton('map-pin', '位置地图', () => { if (valid()) window.UvULocationMap?.open(chat); }); mapButton.classList.add('mono-nav-help', 'calendar-map-header-button'); headerTitle.after(mapButton);
         const body = node('div', undefined, 'calendar-body'), top = node('div', undefined, 'calendar-topbar'); d.panel.append(body); body.append(top);
         const side = node('select'); side.setAttribute('aria-label', '日历所属位置'); side.append(new Option('我的日历', 'user')); db.characters.forEach(c => side.append(new Option((c.remarkName || c.realName || c.name || '未命名角色') + ' 的日历', 'character:' + c.id)));
-        const settings = iconButton('map-pin', '设置', () => { if (valid()) openEnvironmentSettings(false, chat); }), prefs = iconButton('settings-2', '日历设置', () => preferences(key, () => settings.click()));
+        const settings = iconButton('map-pin', '设置', () => { if (valid()) openEnvironmentSettings(false, chat); }), prefs = iconButton('settings', '日历设置', () => preferences(key, () => settings.click()));
         const refresh = iconButton('refresh-cw', '刷新', () => { const loc = place(); if (loc) { const cache = environmentCacheKey('weather', loc, getEnvironmentSettings()); environmentCache.delete(cache); try { const saved = JSON.parse(localStorage.getItem('uvu-environment-cache') || '{}'); delete saved[cache]; localStorage.setItem('uvu-environment-cache', JSON.stringify(saved)); } catch (_) {} } loadWeather(); });
         top.append(side, prefs, settings, refresh);
         let chat = null, key = 'user', archiveId, mode = ['schedule', 'mood', 'period'].includes(view.mode) ? view.mode : 'schedule', selected = C().today(), span = C().range(selected), month = selected.slice(0, 7), rangeMode = false, rangeAnchor = null, holidayData = null;
@@ -274,8 +274,10 @@ function calendarDayWatcher(readDay, changed) {
         }, 'calendar-forecast-entry');
         forecastEntry.setAttribute('aria-label', '天气预报');
         forecastEntry.setAttribute('aria-haspopup', 'dialog');
+        const forecastText = node('span', undefined, 'calendar-forecast-text');
         const weather = node('span', '', 'calendar-weather');
-        forecastEntry.append(root.UvUWeatherForecastUI.entryIcon(), weather, root.UvUWeatherForecastUI.arrowIcon());
+        forecastText.append(node('span', '天气预报', 'calendar-forecast-label'), weather);
+        forecastEntry.append(root.UvUWeatherForecastUI.entryIcon(), forecastText, root.UvUWeatherForecastUI.arrowIcon());
         body.append(clock, forecastEntry);
         const monthCard = node('section', undefined, 'calendar-month-card'), nav = node('div', undefined, 'calendar-month-nav'), title = node('h2');
         const previous = button('‹', () => shiftMonth(-1)), next = button('›', () => shiftMonth(1)), todayButton = button('今天', () => { selected = currentDay(); span = C().range(selected); rangeAnchor = null; month = selected.slice(0, 7); paint(); loadWeather(); });
@@ -299,8 +301,7 @@ function calendarDayWatcher(readDay, changed) {
         function updateClock() { const loc = place(), settings = getEnvironmentSettings(), p = getChatEnvironmentProfile(chat), user = settings.userLocation, now = new Date(); clock.textContent = loc ? loc.name + ' · ' + environmentClock(loc, now) + ' · ' + loc.timezone : '本机日历'; if (chat && loc && user && p.remoteEnabled) { const minutes = environmentTimezoneOffset(loc.timezone, now) - environmentTimezoneOffset(user.timezone, now), name = chat.remarkName || chat.realName || chat.name || '角色'; clock.textContent += ` · 我 ${environmentClock(user, now)} · ${name} ${environmentClock(loc, now)} · ${environmentTimeDifferenceLabel(minutes, name)}`; } }
         async function loadWeather() {
             weatherController?.abort(); weatherController = new AbortController(); const signal = weatherController.signal, serial = ++paintId, loc = place(); updateClock(); holidayData = null; paintDays();
-            forecastEntry.hidden = !getEnvironmentSettings().enabled;
-            if (!loc) { weather.textContent = '天气预报'; metadata.textContent = ''; source.textContent = ''; return; }
+            if (!loc) { weather.textContent = ''; metadata.textContent = ''; source.textContent = ''; return; }
             weather.textContent = '正在获取天气…'; const year = +month.slice(0, 4), config = getEnvironmentSettings();
             const result = await Promise.allSettled([getEnvironmentWeather(loc, config, signal, { allowStale: true }), getEnvironmentHolidays(loc, year, config, signal, { allowStale: true })]);
             if (!valid() || serial !== paintId || signal.aborted) return;
