@@ -7,6 +7,7 @@ function desktopPetIcon(name) {
         close: '<path d="m6 6 12 12M18 6 6 18"/>',
         help: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.6 2.6 0 0 1 5 1c0 2-2.5 2-2.5 4M12 17h.01"/>',
         check: '<path d="m5 12 4 4L19 6"/>', plus: '<path d="M12 5v14M5 12h14"/>',
+        back: '<path d="m14 6-6 6 6 6"/>',
         settings: '<path d="m9 3-1 3-3 1-2 4 2 3v4l4 2 3-1 3 1 4-2v-4l2-3-2-4-3-1-1-3Z"/><circle cx="12" cy="12" r="3"/>',
         tl: '<path d="M6 16V6h10"/>', tr: '<path d="M8 6h10v10"/>',
         bl: '<path d="M6 8v10h10"/>', br: '<path d="M8 18h10V8"/>'
@@ -94,7 +95,38 @@ function desktopPetApiTarget() {
     return chat ? { type, table, chat, archive: chat.activeArchiveId, id: chat.id } : null;
 }
 
-async function desktopPetCommitApi({ selected, create, destination, apply = true }) {
+function desktopPetQuickSource(destination) {
+    const primary = db.apiSettings || {};
+    const binding = destination?.chat.exclusiveApiEnabled ? destination.chat.exclusiveApiPreset : '';
+    const matches = binding ? _getApiPresets().filter(preset => preset?.name === binding) : [];
+    const preset = matches.length === 1 ? matches[0] : null;
+    const data = preset?.data;
+    const provider = data?.provider || primary.provider, url = data?.apiUrl || primary.url;
+    return {
+        primary, binding, preset, invalid: Boolean(binding && !data), provider, url,
+        key: data ? resolveDestinationKey(data.apiUrl, data.apiKey, primary.url, primary.key, provider, primary.provider) : primary.key,
+        model: data?.model || primary.model,
+        temperatureEnabled: data?.temperatureEnabled !== undefined ? data.temperatureEnabled : primary.temperatureEnabled,
+        temperature: data?.temperature !== undefined ? data.temperature : primary.temperature
+    };
+}
+
+async function desktopPetReadModels({ provider, url, key }, signal) {
+    const address = new URL(url);
+    if (!['http:', 'https:'].includes(address.protocol) || address.username || address.password ||
+        BLOCKED_API_DOMAINS.some(domain => url.includes(domain))) throw new Error('API 地址不受支持');
+    const gemini = provider === 'gemini';
+    const endpoint = resolveApiEndpoint(url, provider, 'models', { key: gemini ? getRandomValue(key) : undefined });
+    const response = await fetch(endpoint, { signal, redirect: 'error', headers: gemini ? {} : { Authorization: `Bearer ${key}` } });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const result = await response.json();
+    const rows = gemini ? result.models : result.data;
+    if (!Array.isArray(rows)) throw new Error('模型列表格式不兼容');
+    return [...new Set(rows.map(row => gemini && typeof row?.name === 'string' ? row.name.replace(/^models\//, '') : row?.id)
+        .filter(name => typeof name === 'string' && name.length > 0 && name.length <= 256))];
+}
+
+async function desktopPetCommitApi({ selected, create, destination, apply = true, quick }) {
     const assertTarget = () => {
         const current = desktopPetApiTarget();
         if (destination && (current?.chat !== destination.chat || current?.archive !== destination.archive || current?.type !== destination.type)) {
@@ -107,18 +139,43 @@ async function desktopPetCommitApi({ selected, create, destination, apply = true
         const preset = create || (selected && presets.find(p => p && (selected.id ? p.id === selected.id : p === selected)));
         if (selected && !preset) throw new Error('预设已删除，请重新打开菜单');
         if (preset && (!preset.name?.trim() || presets.some(p => p && p !== preset && p.name === preset.name))) throw new Error('预设名称为空或重复，请换一个名称');
-        const config = preset ? desktopPetApiConfig(preset.data || {}) : null;
+        const config = quick ? quick.values : preset ? desktopPetApiConfig(preset.data || {}) : null;
         if (!config && !destination) throw new Error('请选择 API 预设');
-        const nextPresets = create ? [...presets, create] : null;
+        let nextPresets = create ? [...presets, create] : null;
         const nextPrimary = apply && !destination ? { ...primary, ...config } : null;
-        const binding = apply && destination ? { exclusiveApiEnabled: !!preset, exclusiveApiPreset: preset?.name || '' } : null;
+        let binding = apply && destination ? { exclusiveApiEnabled: !!preset, exclusiveApiPreset: preset?.name || '' } : null;
+        const source = quick && desktopPetQuickSource(destination);
+        if (quick && (source.invalid || !source.url || !source.key || Object.keys(source).some(key => !Object.is(source[key], quick.source[key])))) {
+            throw new Error('API 设置已变化，请重新打开桌宠');
+        }
         const global = dexieDB.globalSettings, table = binding ? dexieDB[destination.table] : null;
-        const records = [];
-        if (nextPresets) records.push({ key: 'apiPresets', value: nextPresets });
-        if (nextPrimary) records.push({ key: 'apiSettings', value: nextPrimary });
-        await dexieDB.transaction('rw', table ? [global, table] : [global], async () => {
+        const tables = quick && table ? [global, dexieDB.characters, dexieDB.groups] : table ? [global, table] : [global];
+        await dexieDB.transaction('rw', tables, async () => {
             // A row read from another tab may no longer name or contain the selected preset.
             if (selected && !nextPresets) await assertPersistedRecordsCurrent(global, [{ key: 'apiPresets' }], 'key');
+            if (quick && table) {
+                await assertPersistedRecordsCurrent(global, [{ key: 'apiPresets' }, { key: 'apiSettings' }], 'key');
+                const owner = source.preset?.desktopPetOwner;
+                let reusable = owner?.table === destination.table && owner?.id === destination.id;
+                for (const name of ['characters', 'groups']) {
+                    if (!reusable) break;
+                    const usesPreset = row => (name !== destination.table || row.id !== destination.id) && row.exclusiveApiPreset === source.binding;
+                    reusable = !db[name].some(usesPreset) && !await dexieDB[name].filter(usesPreset).first();
+                }
+                let name = source.binding;
+                if (!reusable) {
+                    const base = `${String(destination.chat.remarkName || destination.chat.realName || destination.chat.name || '会话').trim().slice(0, 48)} · 桌宠`;
+                    name = base;
+                    for (let suffix = 2; presets.some(p => p?.name === name); suffix++) name = `${base} ${suffix}`;
+                }
+                const updated = {
+                    id: reusable ? source.preset.id : _createApiPresetId(), name,
+                    desktopPetOwner: { table: destination.table, id: destination.id },
+                    data: { ...source.preset?.data, provider: source.provider, apiUrl: source.url, apiKey: source.key, ...config }
+                };
+                nextPresets = reusable ? presets.map(item => item === source.preset ? updated : item) : [...presets, updated];
+                binding = { exclusiveApiEnabled: true, exclusiveApiPreset: name };
+            }
             if (table) {
                 await assertPersistedRecordsCurrent(table, [{ id: destination.id }]);
                 assertTarget();
@@ -126,6 +183,9 @@ async function desktopPetCommitApi({ selected, create, destination, apply = true
                 stagePersistedRecords(table, [await table.get(destination.id)]);
             }
             assertTarget();
+            const records = [];
+            if (nextPresets) records.push({ key: 'apiPresets', value: nextPresets });
+            if (nextPrimary) records.push({ key: 'apiSettings', value: nextPrimary });
             if (records.length) await putGuardedSettings(records);
         });
         if (nextPresets) db.apiPresets = nextPresets;
@@ -147,8 +207,8 @@ function setupDesktopPet() {
     const host = document.createElement('div');
     host.id = 'uvu-pet-feature';
     host.innerHTML = `
-        <button type="button" id="uvu-pet-button" aria-label="桌宠 API 快捷菜单" aria-controls="uvu-pet-menu" aria-expanded="false" hidden><span class="uvu-pet-art"><img alt="" draggable="false"></span></button>
-        <section id="uvu-pet-menu" class="uvu-pet-panel" aria-label="API 快捷切换" hidden></section>
+        <button type="button" id="uvu-pet-button" aria-label="桌宠快捷菜单" aria-controls="uvu-pet-menu" aria-expanded="false" hidden><span class="uvu-pet-art"><img alt="" draggable="false"></span></button>
+        <section id="uvu-pet-menu" class="uvu-pet-panel" aria-label="桌宠快捷面板" hidden></section>
         <dialog id="uvu-pet-settings" class="uvu-pet-panel uvu-pet-dialog" aria-labelledby="uvu-pet-settings-title">
           <form><div class="uvu-pet-head"><h2 id="uvu-pet-settings-title">桌宠设置</h2><button type="button" data-help class="uvu-pet-icon" aria-label="使用说明">${desktopPetIcon('help')}</button><button type="button" data-close class="uvu-pet-icon" aria-label="关闭桌宠设置">${desktopPetIcon('close')}</button></div>
           <label class="uvu-pet-inline"><span>显示桌宠</span><span class="uvu-pet-switch"><input name="enabled" type="checkbox" autofocus><span aria-hidden="true"></span></span></label>
@@ -192,7 +252,8 @@ function setupDesktopPet() {
     let draftImage = '', draftPosition, draftPrevious, draftRadius = 0, imageRead = 0, draftBusy = false;
     let active = false, frame = 0, gesture = null, draggedClick = false, openScreen = null;
     let pendingMove = null, positionSaving = false;
-    let scope, menuTarget, formTarget, apiBusy = false, testRequest;
+    let scope, menuTarget, formTarget, apiBusy = false, testRequest, quickRequest, playAnimation;
+    const stopQuickRead = () => { quickRequest?.abort(); quickRequest = null; };
     const nativePopover = typeof menu.showPopover === 'function';
     const screen = () => phone.querySelector('.screen.active');
     const screenObserver = new MutationObserver(records => {
@@ -204,6 +265,8 @@ function setupDesktopPet() {
     const menuOpen = () => nativePopover ? menu.matches(':popover-open') : !menu.hidden;
     function closeMenu(focus = true) {
         if (!menuOpen()) return;
+        stopQuickRead();
+        playAnimation?.cancel();
         if (nativePopover) menu.hidePopover(); else menu.hidden = true;
         openScreen = null;
         button.setAttribute('aria-expanded', 'false');
@@ -447,16 +510,8 @@ function setupDesktopPet() {
         const timed = setTimeout(() => controller.abort(), 12000);
         apiStatus.textContent = `正在连接 ${new URL(config.url).host}…`;
         try {
-            const gemini = config.provider === 'gemini';
-            const endpoint = new URL(config.url + (gemini ? '/v1beta/models' : '/v1/models'));
-            if (gemini) endpoint.searchParams.set('key', getRandomValue(config.key));
-            const response = await fetch(endpoint, { signal: controller.signal, redirect: 'error', headers: gemini ? {} : { Authorization: `Bearer ${config.key}` } });
-            if (!response.ok) throw new Error(`HTTP ${response.status}`);
-            const result = await response.json();
+            const names = await desktopPetReadModels(config, controller.signal);
             if (testRequest !== controller) return;
-            const rows = gemini ? result.models : result.data;
-            if (!Array.isArray(rows)) throw new Error('模型列表格式不兼容');
-            const names = rows.map(row => gemini && typeof row?.name === 'string' ? row.name.replace(/^models\//, '') : row?.id).filter(name => typeof name === 'string' && name.length > 0 && name.length <= 256);
             modelChoices.replaceChildren(...names.slice(0, 300).map(name => new Option(name, name)));
             if (!apiFields.model.value && names.length) apiFields.model.value = names[0];
             apiStatus.textContent = names.length ? `已连接，读取到 ${names.length} 个模型` : '已连接，未返回模型；可手动填写';
@@ -482,13 +537,120 @@ function setupDesktopPet() {
         } catch (error) { apiStatus.textContent = error.message || '保存失败，请重试'; }
         finally { apiBusy = false; apiFields.saveOnly.disabled = apiFields.apply.disabled = false; }
     };
+    function setupQuickForm(destination) {
+        const quickForm = menu.querySelector('.uvu-pet-quick');
+        const source = desktopPetQuickSource(destination);
+        const { model, temperature, temperatureEnabled, models } = quickForm.elements;
+        const status = quickForm.querySelector('[role=status]'), load = quickForm.querySelector('[data-models]');
+        const setTemperature = () => { temperature.disabled = !temperatureEnabled.checked; };
+        model.value = source.model || '';
+        temperatureEnabled.checked = Boolean(source.temperatureEnabled);
+        temperature.value = Number.isFinite(source.temperature) && source.temperature >= 0 && source.temperature <= 2 ? source.temperature : 1;
+        temperatureEnabled.onchange = setTemperature;
+        setTemperature();
+        if (source.invalid || !source.url || !source.key) {
+            quickForm.querySelector('fieldset').disabled = true;
+            status.textContent = '请先选择有效的 API 预设';
+            return;
+        }
+        models.onchange = () => { if (models.value) model.value = models.value; };
+        model.oninput = () => { models.value = model.value; };
+        load.onclick = async () => {
+            if (apiBusy) return;
+            const request = new AbortController();
+            quickRequest = request;
+            load.disabled = true;
+            status.textContent = '正在读取模型…';
+            const timer = setTimeout(() => request.abort(), 12000);
+            try {
+                const names = await desktopPetReadModels(source, request.signal);
+                if (request.signal.aborted || !quickForm.isConnected || !menuOpen()) return;
+                models.replaceChildren(new Option('选择模型', ''), ...names.slice(0, 300).map(name => new Option(name, name)));
+                models.value = names.includes(model.value) ? model.value : '';
+                models.hidden = !names.length;
+                status.textContent = names.length > 300 ? '已列出前 300 个模型，也可手填' : names.length ? '' : '服务未返回模型，可手动填写';
+            } catch (error) {
+                if (quickForm.isConnected && menuOpen() && quickRequest === request) {
+                    status.textContent = request.signal.aborted ? '读取超时，可手动填写' :
+                        `未能读取模型${/^HTTP \d+$/.test(error.message) ? `（${error.message}）` : ''}，可手动填写`;
+                }
+            } finally {
+                clearTimeout(timer);
+                if (quickRequest === request) quickRequest = null;
+                load.disabled = false;
+                if (quickForm.isConnected && menuOpen()) place();
+            }
+        };
+        quickForm.onsubmit = async event => {
+            event.preventDefault();
+            if (apiBusy) return;
+            const values = { model: model.value.trim(), temperatureEnabled: temperatureEnabled.checked };
+            if (!values.model) { status.textContent = '请填写模型名称'; return; }
+            if (values.temperatureEnabled) values.temperature = temperature.valueAsNumber;
+            if (values.model === source.model && values.temperatureEnabled === Boolean(source.temperatureEnabled) &&
+                (!values.temperatureEnabled || values.temperature === source.temperature)) {
+                status.textContent = '设置未变化';
+                return;
+            }
+            stopQuickRead();
+            apiBusy = true;
+            const controls = [...menu.querySelectorAll('button:not(:disabled), input:not(:disabled), select:not(:disabled)')];
+            controls.forEach(control => { control.disabled = true; });
+            try {
+                await desktopPetCommitApi({ quick: { source, values }, destination });
+                if (quickForm.isConnected && menuOpen()) closeMenu();
+                showToast(destination ? '当前会话的模型和温度已保存' : '聊天默认模型和温度已保存');
+            } catch (error) { status.textContent = error.message || '保存失败，请重试'; }
+            finally {
+                apiBusy = false;
+                controls.forEach(control => { control.disabled = false; });
+                place();
+            }
+        };
+    }
+    function renderPlay() {
+        stopQuickRead();
+        menu.innerHTML = `<div class="uvu-pet-head"><button type="button" data-back class="uvu-pet-icon" aria-label="返回 API 快捷菜单">${desktopPetIcon('back')}</button><h2>桌宠互动</h2><button type="button" data-close class="uvu-pet-icon" aria-label="收起桌宠菜单">${desktopPetIcon('close')}</button></div>
+          <div class="uvu-pet-play"><button type="button" data-play="pat">摸摸</button><button type="button" data-play="feed">喂点心</button></div><p class="uvu-pet-status" role="status"></p>`;
+        menu.querySelector('[data-back]').onclick = () => {
+            playAnimation?.cancel();
+            renderMenu();
+            menu.querySelector('[data-play-entry]').focus();
+            place();
+        };
+        menu.querySelector('[data-close]').onclick = () => closeMenu();
+        const actions = {
+            pat: { text: '桌宠蹭了蹭你的手。', motion: ['rotate(-6deg)', 'rotate(6deg)', 'rotate(0)'] },
+            feed: { text: '桌宠开心地吃掉了点心。', motion: ['translateY(0)', 'translateY(-5px) scale(1.06)', 'translateY(0)'] }
+        };
+        for (const control of menu.querySelectorAll('[data-play]')) control.onclick = () => {
+            const action = actions[control.dataset.play];
+            menu.querySelector('[role=status]').textContent = action.text;
+            playAnimation?.cancel();
+            if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+                playAnimation = art.animate(action.motion.map(transform => ({ transform })), { duration: 360, easing: 'ease-in-out' });
+            }
+            place();
+        };
+        menu.querySelector('[data-play]').focus({ preventScroll: true });
+        place();
+    }
     function renderMenu() {
+        stopQuickRead();
         menu.innerHTML = `<div class="uvu-pet-head"><h2>切换 API</h2><button type="button" data-help class="uvu-pet-icon" aria-label="使用说明">${desktopPetIcon('help')}</button><button type="button" data-close class="uvu-pet-icon" aria-label="收起 API 快捷菜单">${desktopPetIcon('close')}</button></div>
           <div class="uvu-pet-scopes" role="group" aria-label="API 生效范围"><button type="button" data-scope="default" aria-pressed="${scope === 'default'}">聊天默认</button><button type="button" data-scope="session" aria-pressed="${scope === 'session'}" ${menuTarget ? '' : 'disabled'}>当前会话</button></div>
+          <form class="uvu-pet-quick"><fieldset aria-label="模型与温度">
+            <label for="uvu-pet-quick-model">模型</label>
+            <div class="uvu-pet-model-row"><input id="uvu-pet-quick-model" name="model" type="text" required maxlength="256" autocomplete="off"><button type="button" data-models>读取模型</button></div>
+            <select name="models" aria-label="服务商模型" hidden></select>
+            <div class="uvu-pet-temperature-row"><label><input type="checkbox" name="temperatureEnabled"> 自定义温度</label><input type="number" name="temperature" aria-label="温度" min="0" max="2" step="any" inputmode="decimal" required></div>
+            <button class="uvu-pet-primary">保存模型和温度</button>
+          </fieldset><p class="uvu-pet-status" role="status"></p></form>
           <p class="uvu-pet-status" role="status"></p><div class="uvu-pet-list"></div>
-          <div class="uvu-pet-actions"><button type="button" data-new class="uvu-pet-text">${desktopPetIcon('plus')}新建 API</button><button type="button" data-settings class="uvu-pet-icon" aria-label="桌宠设置">${desktopPetIcon('settings')}</button></div>`;
-        const status = menu.querySelector('[role=status]'), list = menu.querySelector('.uvu-pet-list');
+          <div class="uvu-pet-actions"><button type="button" data-new class="uvu-pet-text">${desktopPetIcon('plus')}新建 API</button><button type="button" data-play-entry>互动</button><button type="button" data-settings class="uvu-pet-icon" aria-label="桌宠设置">${desktopPetIcon('settings')}</button></div>`;
+        const status = menu.querySelector(':scope > [role=status]'), list = menu.querySelector('.uvu-pet-list');
         const session = scope === 'session' && menuTarget, presets = _getApiPresets().filter(p => p && typeof p.name === 'string' && p.name.trim());
+        setupQuickForm(session || null);
         for (const control of menu.querySelectorAll('[data-scope]')) control.onclick = () => {
             scope = control.dataset.scope; renderMenu(); menu.querySelector(`[data-scope="${scope}"]`).focus(); place();
         };
@@ -516,7 +678,7 @@ function setupDesktopPet() {
             item.onclick = async () => {
                 if (apiBusy) return;
                 apiBusy = true;
-                const controls = [...menu.querySelectorAll('button:not(:disabled),select:not(:disabled)')];
+                const controls = [...menu.querySelectorAll('button:not(:disabled),input:not(:disabled),select:not(:disabled)')];
                 controls.forEach(el => { el.disabled = true; });
                 try {
                     await desktopPetCommitApi({ selected, destination: session || null });
@@ -531,6 +693,7 @@ function setupDesktopPet() {
         for (const preset of presets) pick(preset.name, preset === current, preset);
         if (!presets.length && !session) list.textContent = '还没有 API 预设';
         menu.querySelector('[data-close]').onclick = () => closeMenu();
+        menu.querySelector('[data-play-entry]').onclick = renderPlay;
         menu.querySelector('[data-help]').onclick = showHelp;
         menu.querySelector('[data-settings]').onclick = () => { closeMenu(false); openSettings(); };
         menu.querySelector('[data-new]').onclick = () => {
@@ -551,6 +714,8 @@ function setupDesktopPet() {
     button.onclick = startMenu;
     menu.addEventListener('toggle', () => {
         if (!menuOpen()) {
+            stopQuickRead();
+            playAnimation?.cancel();
             openScreen = null; button.setAttribute('aria-expanded', 'false');
             if (document.activeElement === document.body || menu.contains(document.activeElement)) {
                 requestAnimationFrame(() => { if (!menuOpen() && !button.hidden) button.focus({ preventScroll: true }); });

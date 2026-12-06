@@ -38,6 +38,16 @@
 .uvu-pet-scopes { display:flex; gap:3px; border-radius:10px; background:#f2f4f6; padding:3px; margin-bottom:10px; }
 .uvu-pet-scopes button { flex:1; min-height:30px; padding:5px 8px; background:transparent; border-radius:8px; color:#929ba4; font-size:11px; }
 .uvu-pet-scopes button[aria-pressed=true] { background:#fff; color:#556d7f; box-shadow:0 1px 4px #33445509; }
+#uvu-pet-menu .uvu-pet-quick { margin-block:0 9px; padding-bottom:10px; border-bottom:1px solid #eef1f4; }
+.uvu-pet-quick fieldset { display:grid; gap:6px; min-width:0; margin:0; padding:0; border:0; }
+.uvu-pet-model-row, .uvu-pet-temperature-row { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:6px; }
+.uvu-pet-temperature-row { grid-template-columns:minmax(0,1fr) 64px; }
+.uvu-pet-temperature-row label { display:flex; align-items:center; gap:4px; }
+.uvu-pet-temperature-row input:disabled { opacity:.5; }
+.uvu-pet-model-row button { white-space:nowrap; }
+.uvu-pet-quick .uvu-pet-primary { min-height:36px; padding:6px 12px; }
+.uvu-pet-play { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; }
+.uvu-pet-play button { min-height:44px; }
 .uvu-pet-panel .uvu-pet-list { display:grid; gap:4px; margin-block:5px; max-height:196px; overflow:auto; font-size:12px; color:#89949f; }
 .uvu-pet-list button { display:flex; align-items:center; gap:8px; text-align:left; min-height:55px; padding:8px 11px; border-radius:11px; background:transparent; }
 .uvu-pet-list button[aria-pressed=true] { background:#e5eded; }
