@@ -84,6 +84,8 @@
     #uvu-weather-forecast .hourly { grid-auto-columns: calc((100% - 12px) / 4); }
 }
 .uvu-calendar .calendar-forecast-entry {
+    position: relative;
+    top: -2px;
     display: flex;
     align-items: center;
     gap: 8px;

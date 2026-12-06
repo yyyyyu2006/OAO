@@ -1147,6 +1147,10 @@
     font-size: 14px !important;
     color: #181818 !important;
 }
+.uvu-calendar .draft-calendar-primary:not(.is-inline) .draft-calendar-add-icon,
+.uvu-calendar .draft-calendar-primary.is-inline .draft-calendar-add-label {
+    display: none;
+}
 .uvu-calendar .draft-calendar-primary.is-inline .calendar-primary {
     width: 40px !important;
     min-width: 40px !important;

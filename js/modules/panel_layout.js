@@ -484,12 +484,6 @@
                 prefs.classList.add('sheet-aux');
                 head.append(prefs);
             }
-            const addBtn = q(root, '.draft-calendar-primary.is-inline .calendar-primary');
-            if (addBtn && !addBtn.dataset.paIcon) {
-                addBtn.dataset.paIcon = 'true';
-                addBtn.setAttribute('aria-label', '添加日程');
-                addBtn.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
-            }
         }
         if (root.classList.contains('relationship-dialog')) {
             helpOnly(root, [...root.querySelectorAll('.relationship-help')].filter(p => !p.closest('.panel-help-source')));
@@ -1518,7 +1512,16 @@
             // Lifted cards are outside paintDetail's replaceChildren; clear them once per repaint.
             if(refreshed)body.querySelectorAll(':scope > .draft-period-current,:scope > .calendar-period-legend').forEach(el=>el.remove());
             if(refreshed){actions.dataset.draftArranged='true';
-            if(add){primary.replaceChildren(add);add.classList.add('panel-primary');}
+            if (add) {
+                if (add.classList.contains('calendar-action-button')) {
+                    const text = add.textContent;
+                    add.setAttribute('aria-label', text);
+                    add.innerHTML = '<svg class="draft-calendar-add-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
+                    add.prepend(make('span', 'draft-calendar-add-label', text));
+                }
+                add.classList.add('panel-primary');
+                primary.replaceChildren(add);
+            }
             const generate=actions&&[...actions.querySelectorAll('button')].find(b=>b.textContent==='生成行程');
             const oldGenerate=q(ownerHeading,'.draft-calendar-generate');if(oldGenerate&&oldGenerate!==generate)oldGenerate.remove();
             if(generate){generate.classList.add('draft-calendar-generate');ownerHeading.append(generate);}
