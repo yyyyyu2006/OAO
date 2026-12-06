@@ -143,27 +143,69 @@
         saveDraft(chat);
         renderComposer(chat); document.querySelector('.ms-composer textarea')?.focus();
     }
-    function renderComposer(chat, container = null, onSent = null) {
+    function renderComposer(chat, container = null, onSent = null, cardReply = null) {
         const screen = container || document.getElementById('moments-screen'); screen.querySelector('.ms-composer')?.remove();
         const state = draft(chat); if (!state.postId) return;
         const t = target(chat), post = M().view(chat).find(item => item.id === state.postId), parent = post?.comments.find(item => item.id === state.parentId && !item.deleted);
         if (!post || !M().canSee(chat, post, { kind: 'user', id: chat.id }) || state.parentId && !parent) { state.postId = state.parentId = null; return; }
         const box = node('div', 'ms-composer'), head = node('div', 'ms-composer-target');
-        head.append(node('span', '', parent ? '回复 ' + (M().actor(chat, parent.authorRef)?.name || parent.author) : '评论'), button('x', '取消回复', () => { state.postId = state.parentId = null; saveDraft(chat); renderComposer(chat,container,onSent); }));
         const row = node('div', 'ms-composer-row'), input = node('textarea'); input.rows = 1; input.maxLength = 2000; input.placeholder = '写下你的评论'; input.value = state.text;
-        input.oninput = () => { state.text = input.value; saveDraft(chat); };
-        const send = button('send', '发送评论', e => work(e.currentTarget, async () => {
-            guard(t); const content = input.value, comment = await M().addComment(chat, state.postId, content, state.parentId);
-            guard(t);
-            if (state.text === content) state.text = ''; state.postId = state.parentId = null;
+        let sending = false;
+        const cancelReply = () => {
+            if (cardReply) { cardReply(); return; }
+            state.postId = state.parentId = null;
             saveDraft(chat);
-            if (valid(t) && current() === chat) { render(chat); renderComposer(chat); if (typeof renderMessages === 'function') renderMessages(false, false); }
-            onSent?.();
-            AI().generate(chat, post.id, { triggerId: comment.id, automatic: true }).catch(error => { if (visible(chat)) toast(error.message); });
-        }), 'ms-icon ms-send');
-        if(container)send.append(node('span','','发送'));
+            renderComposer(chat, container, onSent);
+        };
+        const replyLabel = parent ? '回复 ' + (M().actor(chat, parent.authorRef)?.name || parent.author) : '评论';
+        head.append(node('span', '', replyLabel), cardReply ? command('取消回复', cancelReply) : button('x', '取消回复', cancelReply));
+        const sendComment = async e => {
+            if (sending) return;
+            sending = true;
+            const control = e.currentTarget;
+            if (cardReply) box.setAttribute('aria-busy', 'true');
+            await work(control, async () => {
+                guard(t);
+                const content = input.value, postId = state.postId, parentId = state.parentId;
+                const comment = await M().addComment(chat, postId, content, parentId);
+                guard(t);
+                if (!cardReply || (state.postId === postId && state.parentId === parentId && state.text === content)) {
+                    if (state.text === content) state.text = '';
+                    state.postId = state.parentId = null;
+                    saveDraft(chat);
+                }
+                if (current() === chat) {
+                    render(chat);
+                    renderComposer(chat);
+                    if (typeof renderMessages === 'function') renderMessages(false, false);
+                }
+                box.removeAttribute('aria-busy');
+                if (!cardReply || box.isConnected) onSent?.();
+                AI().generate(chat, post.id, { triggerId: comment.id, automatic: true }).catch(error => { if (visible(chat)) toast(error.message); });
+            });
+            sending = false;
+            if (cardReply) {
+                box.removeAttribute('aria-busy');
+                syncSendState();
+            }
+        };
+        const send = cardReply ? command('发送', sendComment, 'ms-button ms-send') : button('send', '发送评论', sendComment, 'ms-icon ms-send');
+        const syncSendState = () => { send.disabled = sending || !input.value.trim(); };
+        if (cardReply) {
+            input.placeholder = parent ? '写下你的回复…' : '写下你的评论…';
+            input.setAttribute('aria-label', parent ? '写回复' : '写评论');
+            send.setAttribute('aria-label', '发送评论');
+            syncSendState();
+        } else if (container) send.append(node('span', '', '发送'));
+        input.oninput = () => {
+            state.text = input.value;
+            saveDraft(chat);
+            if (cardReply) syncSendState();
+        };
         input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send.click(); } });
-        row.append(input, send); box.append(head, row); screen.append(box);
+        row.append(input, send);
+        if (!cardReply || parent) box.append(head);
+        box.append(row); screen.append(box);
     }
     function commentRow(chat, post, comment, inDetail = false, closeDetail, onReply) {
         const row = node('div', 'ms-comment'); row.dataset.commentId = comment.id;
@@ -233,9 +275,10 @@
         const body = node('p', 'ms-detail-post', post.content);
         const header = node('div', 'ms-moment-detail-header');
         const gallery = node('div', 'ms-picture-list');
+        const description = fromCard ? node('details', 'ms-image-description') : null;
         if (fromCard) {
             d.overlay.classList.add('ms-moment-card-detail');
-            d.body.append(header, body, gallery);
+            d.body.append(header, body, gallery, description);
             fillOriginal();
             const panel = d.body.parentElement;
             panel.setAttribute('role', 'dialog');
@@ -278,9 +321,16 @@
         } else d.body.append(body);
         function fillOriginal() {
             const person = M().actor(chat, post.authorRef) || { name: post.author || '动态发布者' };
-            header.replaceChildren(avatar(person), node('strong', '', person.name),
-                node('time', '', new Date(post.timestamp).toLocaleString()));
+            const identity = node('div', 'ms-moment-detail-identity');
+            const time = new Date(post.timestamp);
+            identity.append(node('strong', '', person.name), node('time', '',
+                time.toLocaleString('zh-CN', { month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' })));
+            header.replaceChildren(avatar(person), identity);
             body.textContent = post.content;
+            body.hidden = !post.content;
+            const imageDescription = typeof post.imageDescription === 'string' ? post.imageDescription.trim() : '';
+            description.hidden = !imageDescription;
+            description.replaceChildren(node('summary', '', '查看配图'), node('p', '', imageDescription));
             gallery.replaceChildren();
             for (const url of post.images || []) {
                 const src = safeImage(url);
@@ -294,9 +344,16 @@
                 gallery.append(image);
             }
         }
-        const comments = node('div', 'ms-thread-page'), more = command('加载更多评论', () => appendPage(), 'ms-more'); d.body.append(comments, more);
+        const comments = node('div', 'ms-thread-page'), more = command('加载更多评论', () => appendPage(), 'ms-more');
+        const empty = fromCard ? node('p', 'ms-moment-no-comments', '还没有评论') : null;
+        if (fromCard) {
+            const thread = node('section', 'ms-moment-detail-thread');
+            thread.append(node('h3', '', '评论'), empty, comments, more);
+            d.body.append(thread);
+        } else d.body.append(comments, more);
         let shown = 0;
         function appendPage() {
+            if (empty) empty.hidden = post.comments.length > 0;
             const end = Math.min(post.comments.length, shown + 50);
             for (; shown < end; shown++) comments.append(commentRow(chat, post, post.comments[shown], true, d.close,reply));
             more.hidden = shown >= post.comments.length; more.textContent = '加载更多评论（' + shown + '/' + post.comments.length + '）';
@@ -307,7 +364,23 @@
             while (shown <= index) appendPage();
             [...comments.children].find(row => row.dataset.commentId === focusCommentId)?.scrollIntoView({ block: 'nearest' });
         }
-        function reply(parentId=null,focus=true){const state=draft(chat);state.postId=post.id;state.parentId=parentId;saveDraft(chat);renderComposer(chat,d.foot,()=>{d.close();detail(chat,post,null,fromCard);});if(focus)d.foot.querySelector('.ms-composer textarea')?.focus();}
+        function reply(parentId = null, focus = true) {
+            if (fromCard && d.foot.querySelector('.ms-composer[aria-busy="true"]')) return;
+            const state = draft(chat);
+            state.postId = post.id;
+            state.parentId = parentId;
+            saveDraft(chat);
+            renderComposer(chat, d.foot, () => {
+                if (fromCard) {
+                    reply(null, false);
+                    d.body.scrollTop = d.body.scrollHeight;
+                } else {
+                    d.close();
+                    detail(chat, post);
+                }
+            }, fromCard ? () => reply() : null);
+            if (focus) d.foot.querySelector('.ms-composer textarea')?.focus();
+        }
         reply(null,false);
         document.addEventListener('uvu-moments-change', event => {
             if(event.detail.chatId!==chat.id||event.detail.archiveId!==d.t.archive||!valid(d.t))return;

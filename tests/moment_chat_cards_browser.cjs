@@ -1,5 +1,6 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const http = require('node:http');
 const path = require('node:path');
 const zlib = require('node:zlib');
 const { fullApp, root, stableUI } = require('./helpers/full_app_browser.cjs');
@@ -9,6 +10,7 @@ fs.mkdirSync(evidence, { recursive: true });
 
 async function run() {
     const app = await fullApp();
+    let imageServer;
     try {
         const { page, errors } = await app.page();
         page.removeAllListeners('dialog');
@@ -50,17 +52,28 @@ async function run() {
             return [css.backgroundColor, css.color, css.fontSize];
         });
         const fallback = ['rgb(255, 255, 255)', 'rgb(0, 0, 0)', '15px'];
+        await page.addStyleTag({ content: `
+            #message-area { background: repeating-linear-gradient(45deg, #abcded, #304867 15px, #abcded 30px); }
+            #message-area button { background: transparent !important; opacity: .6 !important; }
+        ` });
         assert.deepEqual(await colors(plain), fallback);
+        assert.equal(await plain.evaluate(el => getComputedStyle(el).opacity), '1');
 
         const outcomes = await page.evaluate(async () => {
             const chat = db.characters[0];
-            const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==';
-            const preview = new URL('assets/home/default-photo.jpg', location.href).href;
+            const swatch = color => {
+                const canvas = document.createElement('canvas');
+                const context = canvas.getContext('2d');
+                context.fillStyle = color;
+                context.fillRect(0, 0, canvas.width, canvas.height);
+                return canvas.toDataURL();
+            };
+            const preview = swatch('#ece6d8'), dark = swatch('#161c24');
             chat.history.push({ id: 'anchor', role: 'user', content: '窗外天气很好。', timestamp: whenNearby });
             renderMessages(false, true);
             const publish = input => UvUMoments.publish(chat, input);
-            const cover = await publish({ content: '真实首图', images: [preview, png], submissionId: 'cover' });
-            const retry = await publish({ content: '真实首图', images: [preview, png], submissionId: 'cover' });
+            const cover = await publish({ content: '真实首图', images: [preview, dark], submissionId: 'cover' });
+            const retry = await publish({ content: '真实首图', images: [preview, dark], submissionId: 'cover' });
             await publish({ content: '首图已失效', images: [new URL('assets/missing-card-cover.jpg', location.href).href, preview] });
             const old = dexieDB.transaction;
             dexieDB.transaction = () => Promise.reject(new Error('fixture save failure'));
@@ -69,14 +82,45 @@ async function run() {
             finally { dexieDB.transaction = old; }
             const rolledBack = !chat.moments.some(post => post.content === '失败后不显示') && chat.momentChatCards.length === 3;
             const recovered = await publish({ content: '失败重试成功', submissionId: 'retry-after-failure' });
-            return { same: cover.id === retry.id, preview, coverId: cover.id, failed, rolledBack, recovered: !!recovered };
+            return { same: cover.id === retry.id, preview, dark, coverId: cover.id, failed, rolledBack, recovered: !!recovered };
         });
         assert.deepEqual([outcomes.same, outcomes.failed, outcomes.rolledBack, outcomes.recovered], [true, true, true, true]);
         assert.equal(await card.count(), 4);
         const covered = cardWith('真实首图');
-        await covered.locator('.uvu-moment-card-cover').evaluate(async el => { await el.decode(); });
+        await covered.locator('xpath=self::*[contains(@class, "uvu-moment-card-light-cover")]').waitFor();
         assert.equal(await covered.locator('.uvu-moment-card-cover').getAttribute('src'), outcomes.preview);
+        assert.deepEqual(await colors(covered), fallback);
+        async function setCover(images) {
+            await page.evaluate(async ({ id, images }) => {
+                await UvUMoments.updatePost(db.characters[0], id, { images });
+            }, { id: outcomes.coverId, images });
+        }
+        await setCover([outcomes.dark, outcomes.preview]);
+        await page.locator('.uvu-moment-card-has-cover').filter({ hasText: '真实首图' }).waitFor();
         assert.deepEqual((await colors(covered)).slice(1), ['rgb(255, 255, 255)', '15px']);
+        const remoteLight = Buffer.from(outcomes.preview.split(',')[1], 'base64');
+        const remoteRequests = [];
+        imageServer = http.createServer((req, res) => {
+            remoteRequests.push([req.url, req.headers['sec-fetch-mode']]);
+            if (req.url === '/missing') return res.writeHead(404).end();
+            if (req.url === '/readable') res.setHeader('Access-Control-Allow-Origin', '*');
+            res.setHeader('Content-Type', 'image/png');
+            res.end(remoteLight);
+        });
+        await new Promise(resolve => imageServer.listen(0, '127.0.0.1', resolve));
+        const remote = 'http://127.0.0.1:' + imageServer.address().port + '/';
+        await page.route(remote + '**', route => route.continue());
+        await setCover([remote + 'readable']);
+        await page.locator('.uvu-moment-card-light-cover').filter({ hasText: '真实首图' }).waitFor();
+        await setCover([remote + 'display-only']);
+        await page.locator('.uvu-moment-card-has-cover').filter({ hasText: '真实首图' }).waitFor();
+        assert.deepEqual((await colors(covered)).slice(1), ['rgb(255, 255, 255)', '15px'], JSON.stringify(remoteRequests));
+        assert.deepEqual(remoteRequests.filter(([url]) => url.endsWith('/display-only')).map(([, mode]) => mode), ['cors', 'no-cors']);
+        await setCover([remote + 'missing', outcomes.preview]);
+        await covered.locator('.uvu-moment-card-cover').waitFor({ state: 'detached' });
+        assert.deepEqual(await colors(covered), fallback);
+        await setCover([outcomes.preview, outcomes.dark]);
+        await page.locator('.uvu-moment-card-light-cover').filter({ hasText: '真实首图' }).waitFor();
         const broken = cardWith('首图已失效');
         await broken.locator('.uvu-moment-card-cover').waitFor({ state: 'detached' });
         assert.deepEqual(await colors(broken), fallback);
@@ -94,10 +138,63 @@ async function run() {
         await detail.waitFor();
         assert.match(await detail.textContent(), /小满/);
         assert.equal(await detail.getByAltText('动态配图').count(), 2);
+        await detail.getByText('还没有评论').waitFor();
+        const input = detail.getByRole('textbox', { name: '写评论' });
+        const send = detail.getByRole('button', { name: '发送评论' });
+        for (const width of [320, 390]) {
+            await page.setViewportSize({ width, height: 740 });
+            const [editor, action] = await Promise.all([input.boundingBox(), send.boundingBox()]);
+            assert.ok(editor.width >= width - 135, 'editor takes the available width');
+            assert.ok(action.width >= 68 && action.height >= 44);
+            assert.ok(editor.x + editor.width < action.x);
+            assert.equal(await send.evaluate(el => getComputedStyle(el).whiteSpace), 'nowrap');
+        }
+        assert.equal(await detail.getByRole('button', { name: '取消回复' }).count(), 0);
+        await page.setViewportSize({ width: 320, height: 740 });
         await page.screenshot({ path: path.join(evidence, 'detail-320.png') });
         await page.keyboard.press('Escape');
         await detail.waitFor({ state: 'detached' });
         assert.equal(await covered.evaluate(el => el === document.activeElement), true);
+        await covered.click();
+        await detail.waitFor();
+        const detailElement = await detail.elementHandle();
+        await input.fill('第一条测试评论');
+        await send.click();
+        const firstComment = detail.locator('.ms-comment').filter({ hasText: '第一条测试评论' });
+        await firstComment.waitFor();
+        assert.equal(await input.inputValue(), '');
+        await firstComment.getByRole('button', { name: '回复', exact: true }).click();
+        const cancelReply = detail.getByRole('button', { name: '取消回复' });
+        const reply = detail.getByRole('textbox', { name: '写回复' });
+        await reply.fill('一条回复草稿');
+        await cancelReply.click();
+        assert.equal(await input.inputValue(), '一条回复草稿');
+        assert.equal(await cancelReply.count(), 0);
+        await firstComment.getByRole('button', { name: '回复', exact: true }).click();
+        await page.evaluate(() => {
+            const original = dexieDB.transaction;
+            dexieDB.transaction = () => {
+                dexieDB.transaction = original;
+                return Promise.reject(new Error('fixture comment save failure'));
+            };
+        });
+        await reply.press('Enter');
+        await send.waitFor();
+        await page.waitForFunction(() => {
+            const send = document.querySelector('.ms-moment-card-detail .ms-send');
+            return send && !send.disabled;
+        });
+        assert.equal(await reply.inputValue(), '一条回复草稿');
+        assert.equal(await detail.getByText('一条回复草稿', { exact: true }).count(), 0);
+        await send.click();
+        await detail.getByText('一条回复草稿', { exact: true }).waitFor();
+        assert.equal(await input.inputValue(), '');
+        assert.equal(await detailElement.evaluate(el => el.isConnected), true);
+        const comments = await page.evaluate(id => db.characters[0].moments.find(post => post.id === id).comments, outcomes.coverId);
+        assert.equal(comments.length, 2);
+        assert.equal(comments[1].replyToCommentId, comments[0].id);
+        await page.keyboard.press('Escape');
+        await detail.waitFor({ state: 'detached' });
 
         await page.evaluate(async () => {
             const chat = db.characters[0];
@@ -139,6 +236,8 @@ async function run() {
 
         await role.click();
         await detail.waitFor();
+        await detail.getByText('查看配图').click();
+        await detail.getByText('山间清晨', { exact: true }).waitFor();
         await page.evaluate(async () => {
             const chat = db.characters[0], post = chat.moments.find(item => item.content.includes('走了一圈'));
             await UvUMoments.updatePost(chat, post.id, { content: '已限制可见', audience: [{ kind: 'character', id: chat.id }] });
@@ -240,9 +339,10 @@ async function run() {
         await page.getByRole('button', { name: '加载更早的消息' }).click();
         await cardWith('切档期间发布').waitFor();
         assert.deepEqual(errors, []);
-        console.log('PASS moment cards settings, first image, fallback, 15px, rollback, dedup, detail, permissions, layout, 1900 request equality, pagination, archive isolation, and .ee restore.');
+        console.log('PASS moment cards settings, first image, fallback, 15px, rollback, dedup, detail, comment and reply, permissions, layout, 1900 request equality, pagination, archive isolation, and .ee restore.');
     } finally {
         await app.close();
+        if (imageServer) await new Promise(resolve => imageServer.close(resolve));
     }
 }
 

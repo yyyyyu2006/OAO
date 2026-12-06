@@ -127,6 +127,30 @@
         return [authorName, root.UvUMomentsUI.safeImage(author?.avatar), summary, cover];
     }
 
+    function hasLightCover(image, card) {
+        const canvas = document.createElement('canvas');
+        canvas.width = 16;
+        canvas.height = 8;
+        const context = canvas.getContext('2d');
+        if (!context) return false;
+        const ratio = card.clientWidth / Math.max(1, card.clientHeight) || 2.8;
+        const width = Math.min(image.naturalWidth, image.naturalHeight * ratio);
+        const height = Math.min(image.naturalHeight, image.naturalWidth / ratio);
+        try {
+            context.fillStyle = '#fff';
+            context.fillRect(0, 0, canvas.width, canvas.height);
+            context.drawImage(image, (image.naturalWidth - width) / 2, (image.naturalHeight - height) / 2,
+                width, height, 0, 0, canvas.width, canvas.height);
+            const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
+            const linear = value => value <= 10 ? value / 3294.6 : ((value / 255 + 0.055) / 1.055) ** 2.4;
+            let luminance = 0;
+            for (let i = 0; i < pixels.length; i += 4) {
+                luminance += 0.2126 * linear(pixels[i]) + 0.7152 * linear(pixels[i + 1]) + 0.0722 * linear(pixels[i + 2]);
+            }
+            return luminance / (pixels.length / 4) >= 0.179;
+        } catch (_) { return false; }
+    }
+
     function makeCard([authorName, avatarSrc, summary, cover], onOpen) {
         const button = node('button', 'uvu-moment-card');
         button.type = 'button';
@@ -150,10 +174,21 @@
             image.alt = '';
             image.loading = 'lazy';
             image.referrerPolicy = 'no-referrer';
-            image.onload = () => button.classList.add('uvu-moment-card-has-cover');
+            let canSample = true;
+            if (/^https?:/i.test(cover)) image.crossOrigin = 'anonymous';
+            image.onload = () => {
+                button.classList.toggle('uvu-moment-card-light-cover', canSample && hasLightCover(image, button));
+                button.classList.add('uvu-moment-card-has-cover');
+            };
             image.onerror = () => {
+                if (image.hasAttribute('crossorigin')) {
+                    // Some hosts allow the image to display but withhold permission to read its pixels.
+                    canSample = false;
+                    image.removeAttribute('crossorigin');
+                    return;
+                }
                 image.remove();
-                button.classList.remove('uvu-moment-card-has-cover');
+                button.classList.remove('uvu-moment-card-has-cover', 'uvu-moment-card-light-cover');
             };
             button.prepend(image);
             image.src = cover;
