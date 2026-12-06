@@ -143,6 +143,8 @@ function resetArchiveRuntime(data) {
 }
 
 function resetArchiveDerivedRuntime(data) {
+    delete data.momentChatCards;
+    delete data.momentChatCardsEnabled;
     const users = (data.history || []).filter(message => message.role === 'user' && !message.isContextDisabled && !message.relationshipDelivery && !message.isWithdrawn);
     if (data.avatarAutonomy) {
         const settings = data.avatarAutonomy;

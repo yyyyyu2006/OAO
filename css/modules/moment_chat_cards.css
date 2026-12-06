@@ -1,0 +1,151 @@
+#message-area .uvu-moment-card-row {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 5px;
+    margin-block: 8px;
+}
+
+#message-area .uvu-moment-card-notice > .system-notification-bubble {
+    display: none;
+}
+
+#message-area .uvu-moment-card-time {
+    font-size: 12px;
+    color: #777;
+}
+
+#message-area .uvu-moment-card {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 5px;
+    isolation: isolate;
+    overflow: hidden;
+    width: min(65%, 352px);
+    min-width: min(200px, 100%);
+    max-width: 100%;
+    min-height: 94px;
+    margin-inline: auto;
+    padding: 10px 12px;
+    box-sizing: border-box;
+    border: 1px solid #dedee3;
+    border-radius: 9px;
+    background: #fff;
+    color: #000;
+    font: inherit;
+    font-size: 15px;
+    line-height: 1.3;
+    text-align: start;
+    cursor: pointer;
+}
+
+#message-area .uvu-moment-card-has-cover {
+    color: #fff;
+    background: #333;
+    border-color: transparent;
+}
+
+#message-area .uvu-moment-card-cover,
+#message-area .uvu-moment-card-has-cover::before {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+}
+
+#message-area .uvu-moment-card-cover {
+    z-index: -2;
+    object-fit: cover;
+    visibility: hidden;
+}
+
+#message-area .uvu-moment-card-has-cover .uvu-moment-card-cover {
+    visibility: visible;
+}
+
+#message-area .uvu-moment-card-has-cover::before {
+    content: '';
+    z-index: -1;
+    background: linear-gradient(#0009, #000b);
+}
+
+#message-area .uvu-moment-card-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+#message-area .uvu-moment-card-avatar {
+    position: relative;
+    display: grid;
+    place-items: center;
+    flex: 0 0 23px;
+    height: 23px;
+    overflow: hidden;
+    border-radius: 50%;
+    background: #edeaf2;
+    color: #242128;
+}
+
+#message-area .uvu-moment-card-avatar img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+#message-area .uvu-moment-card-mark {
+    margin-inline-start: auto;
+    color: #826000;
+}
+
+#message-area .uvu-moment-card-has-cover .uvu-moment-card-mark {
+    color: #ffdb78;
+}
+
+#message-area .uvu-moment-card-summary {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    font-weight: 650;
+}
+
+#message-area .uvu-moment-card:focus-visible,
+#message-area .uvu-moment-card-more:focus-visible {
+    outline: 2px solid #5d39c9;
+    outline-offset: 2px;
+}
+
+#message-area .uvu-moment-card-unavailable,
+#message-area .uvu-moment-card-more {
+    align-self: center;
+    margin-inline: auto;
+    padding: 5px 10px;
+    border: 1px solid #dedee3;
+    border-radius: 8px;
+    background: #fff;
+    color: #000;
+    font-size: 15px;
+}
+
+.ms-moment-card-detail .ms-picture-list img {
+    max-width: 100%;
+    object-fit: contain;
+}
+
+.ms-moment-card-detail .ms-moment-detail-header {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.ms-moment-card-detail .ms-moment-detail-header time {
+    opacity: .75;
+}

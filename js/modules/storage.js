@@ -411,13 +411,20 @@ function setupStorageAnalysisScreen() {
 
 // 将设定和运行数据分开；存档也遵循同一勾选范围。
 const STORAGE_CHAT_KEYS = ['history', 'callHistory', 'memoryJournals', 'characterMemos', 'memoryVectorIndex', 'lastUserMessageTimestamp', 'realReply',
-    'status', 'peekData', 'privateSessions', 'gossipSessions', 'friendRelationship', 'avatarAutonomy', 'environmentProfile', 'sceneMode', 'sceneDraft'];
+    'status', 'peekData', 'privateSessions', 'gossipSessions', 'friendRelationship', 'avatarAutonomy', 'environmentProfile', 'sceneMode', 'sceneDraft',
+    'momentChatCardsEnabled', 'momentChatCards'];
 const STORAGE_STATUS_KEYS = ['currentStatusRaw', 'currentStatusHtml', 'history'];
 const STORAGE_CACHE_TABLES = ['workshopHistory', 'workshopVibeGroups', 'characterPhotos', 'reader_books', 'reader_chapters', 'reader_comments'];
 const storageClone = value => value === undefined ? undefined : (typeof structuredClone === 'function' ? structuredClone(value) : JSON.parse(JSON.stringify(value)));
 function storageRuntimeData(chat, options = {}) {
     const result = {};
     STORAGE_CHAT_KEYS.forEach(key => { if (chat[key] !== undefined && !(key === 'memoryVectorIndex' && options.includeVectorIndex === false)) result[key] = storageClone(chat[key]); });
+    if (options.includeMomentCards !== true || result.momentChatCardsEnabled !== true) delete result.momentChatCardsEnabled;
+    if (result.momentChatCards !== undefined) {
+        const cards = options.includeMomentCards === true && globalThis.UvUMomentChatCards?.validEntries(result.momentChatCards, options.archiveId);
+        if (cards?.length) result.momentChatCards = cards;
+        else delete result.momentChatCards;
+    }
     if (chat.statusPanel) {
         result.statusPanel = {};
         STORAGE_STATUS_KEYS.forEach(key => { if (chat.statusPanel[key] !== undefined) result.statusPanel[key] = storageClone(chat.statusPanel[key]); });
@@ -447,21 +454,23 @@ function storageContactData(chat, options = {}) {
     return result;
 }
 function storageExportChat(chat, contacts, chats, options = {}) {
+    const chatOptions = { ...options, includeMomentCards: contacts && chats, archiveId: chat.activeArchiveId };
     const result = contacts ? storageContactData(chat, options) : { id: chat.id, name: chat.name };
     if (chats) {
-        Object.assign(result, storageRuntimeData(chat, options));
+        Object.assign(result, storageRuntimeData(chat, chatOptions));
         if (contacts && chat.statusPanel) result.statusPanel = storageClone(chat.statusPanel);
         result.activeArchiveId = chat.activeArchiveId;
         result.archives = (chat.archives || []).map((archive, index) => {
             const metadata = {};
             Object.keys(archive).forEach(key => { if (key !== 'data') metadata[key] = storageClone(archive[key]); });
-            return { ...metadata, data: contacts ? { ...storageContactData(archive.data || {}, { ...options, archive: true, path: `${options.path || '角色'}.archives[${index}].data` }), ...storageRuntimeData(archive.data || {}, options) } : storageRuntimeData(archive.data || {}, options) };
+            const runtime = storageRuntimeData(archive.data || {}, { ...chatOptions, archiveId: archive.id });
+            return { ...metadata, data: contacts ? { ...storageContactData(archive.data || {}, { ...options, archive: true, path: `${options.path || '角色'}.archives[${index}].data` }), ...runtime } : runtime };
         });
         result.archives.forEach(archive => {
             if (contacts && archive.data.statusPanel && chat.archives.find(item => item.id === archive.id)?.data?.statusPanel) {
                 archive.data.statusPanel = storageClone(chat.archives.find(item => item.id === archive.id).data.statusPanel);
             }
-            if (archive.id === chat.activeArchiveId) archive.data = { ...archive.data, ...storageRuntimeData(chat, options),
+            if (archive.id === chat.activeArchiveId) archive.data = { ...archive.data, ...storageRuntimeData(chat, chatOptions),
                 ...(contacts && chat.statusPanel ? { statusPanel: storageClone(chat.statusPanel) } : {}) };
         });
     }
@@ -1061,12 +1070,14 @@ function storageMergeChats(targets, incoming, contacts, chats) {
             Object.assign(target, contact);
         }
         if (!chats) return;
-        const applyRuntime = (destination, source) => {
-            const data = storageRuntimeData(source);
+        const applyRuntime = (destination, source, archiveId) => {
+            const data = storageRuntimeData(source, { includeMomentCards: contacts && chats && !!archiveId, archiveId });
             // An old restored history must not inherit the previous local scene.
             if (source.history !== undefined) {
                 if (source.sceneMode === undefined) delete destination.sceneMode;
                 if (source.sceneDraft === undefined) delete destination.sceneDraft;
+                if (data.momentChatCards === undefined) delete destination.momentChatCards;
+                if (data.momentChatCardsEnabled === undefined) delete destination.momentChatCardsEnabled;
             }
             if (Array.isArray(data.memoryJournals)) data.memoryJournals = data.memoryJournals.map(journal =>
                 journal.range ? journal : { ...journal, range: { start: 0, end: 0 } });
@@ -1082,7 +1093,7 @@ function storageMergeChats(targets, incoming, contacts, chats) {
                 const existing = previous.find(item => item.id === archive.id);
                 const data = contacts ? storageContactData(archive.data || {}, { archive: true }) :
                     { ...storageContactData(target, { archive: true }), ...storageContactData(existing?.data || {}, { archive: true }) };
-                applyRuntime(data, archive.data || {});
+                applyRuntime(data, archive.data || {}, archive.id);
                 if (contacts && archive.data?.statusPanel) data.statusPanel = storageClone(archive.data.statusPanel);
                 if (existing?.data?.gallery) data.gallery = existing.data.gallery;
                 return { ...storageClone(archive), data };
@@ -1090,9 +1101,9 @@ function storageMergeChats(targets, incoming, contacts, chats) {
             previous.forEach(archive => { if (!archives.some(item => item.id === archive.id)) archives.push(archive); });
             target.archives = archives;
             target.activeArchiveId = archives.some(item => item.id === imported.activeArchiveId) ? imported.activeArchiveId : archives[0].id;
-            applyRuntime(target, archives.find(item => item.id === target.activeArchiveId).data);
+            applyRuntime(target, archives.find(item => item.id === target.activeArchiveId).data, target.activeArchiveId);
         }
-        applyRuntime(target, imported);
+        applyRuntime(target, imported, target.activeArchiveId === imported.activeArchiveId ? imported.activeArchiveId : undefined);
     });
 }
 async function storageExportFonts(fontRows) {

@@ -871,6 +871,9 @@ async function handleAiReplyContent(fullResponse, chat, targetChatId, targetChat
     const musicResponse = documentSources.length ? documentReply.text : fullResponse;
     if (musicPlan?.invitations?.length && window.UvUMusicChat) fullResponse = window.UvUMusicChat.extractActions(musicResponse, musicPlan.invitations).text;
     else if (documentSources.length) fullResponse = documentReply.text;
+    const momentCards = targetChatType === 'private' && window.UvUMomentChatCards;
+    const showMomentCards = momentCards?.enabled?.(chat);
+    const momentCardEntries = [];
     let mutation = beginChatMutation(chat, targetChatType, [], ['moments', 'momentsSignature']);
     const ownedMessages = new Map(), removedMessages = new Set();
     let replyThinkingId = null;
@@ -892,7 +895,9 @@ async function handleAiReplyContent(fullResponse, chat, targetChatId, targetChat
     };
     const savePendingReply = async () => {
         rebaseReplyMutation();
+        const finishCards = momentCardEntries.length && momentCards.stage(chat, momentCardEntries.splice(0));
         const saved = await saveChatMutation(mutation, '回复保存失败，已恢复未保存内容，请检查存储空间后重试');
+        if (finishCards) finishCards(saved);
         if (saved) {
             try { if(globalThis.UvUWalletStorage?.state?.().pending?.length)await globalThis.UvUWalletStorage.reconcile(); }
             catch(error) { console.warn('钱包待处理账务同步失败:', error?.name || 'Error'); }
@@ -986,6 +991,7 @@ async function handleAiReplyContent(fullResponse, chat, targetChatId, targetChat
 
             let isMomentAction = false;
             let sourceMomentRecord = null;
+            let momentNotice = null;
 
             if (momentPostWithImageMatch) {
                 isMomentAction = true;
@@ -1018,6 +1024,7 @@ async function handleAiReplyContent(fullResponse, chat, targetChatId, targetChat
                 };
                 appendReplyMessage(notificationMsg);
                 addMessageBubble(notificationMsg, targetChatId, targetChatType);
+                momentNotice = notificationMsg;
             }
             else if (momentPostMatch && !momentPostWithImageMatch) { // 确保不重复匹配
                 isMomentAction = true;
@@ -1048,6 +1055,7 @@ async function handleAiReplyContent(fullResponse, chat, targetChatId, targetChat
                 };
                 appendReplyMessage(notificationMsg);
                 addMessageBubble(notificationMsg, targetChatId, targetChatType);
+                momentNotice = notificationMsg;
             } 
             else if (momentCommentMatch) {
                 // The opt-in social engine owns comments; never execute the same interaction twice.
@@ -1114,6 +1122,10 @@ async function handleAiReplyContent(fullResponse, chat, targetChatId, targetChat
                     isContextDisabled: false
                 };
                 if (sourceMomentRecord) sourceMomentRecord.sourceMessageId = originalCmdMsg.id;
+                if (showMomentCards && sourceMomentRecord && momentNotice) {
+                    const entry = momentCards.roleEntry(chat, sourceMomentRecord, momentNotice);
+                    if (entry) momentCardEntries.push(entry);
+                }
                 appendReplyMessage(originalCmdMsg);
                 addMessageBubble(originalCmdMsg, targetChatId, targetChatType);
             } else {

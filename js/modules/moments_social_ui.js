@@ -97,6 +97,9 @@
         for (const [key, label] of [['enabled', '开启动态互动'], ['charReplies', '角色自动回复'], ['npcsEnabled', 'NPC 参与'], ['npcThreads', 'NPC 相互回复']]) {
             const item = check(label, config[key]); inputs[key] = item.input; d.body.append(item.row);
         }
+        const cards = check('聊天内动态卡片', root.UvUMomentChatCards.enabled(chat));
+        inputs.momentChatCardsEnabled = cards.input;
+        d.body.append(cards.row);
         const limits = node('div', 'ms-pair'), count = field('每次最多', String(config.maxReplies)), cooldown = field('间隔 / 秒', String(config.cooldown));
         for (const [input, min, max] of [[count.input, 1, 8], [cooldown.input, 5, 3600]]) { input.type = 'number'; input.min = min; input.max = max; input.step = 1; }
         limits.append(count.row, cooldown.row); d.body.append(limits);
@@ -130,6 +133,7 @@
         d.foot.append(command('保存', e => work(e.currentTarget, async () => {
             guard(d.t); const patch = { publicFacts: facts.input.value, maxReplies: Number(count.input.value), cooldown: Number(cooldown.input.value) };
             for (const key of Object.keys(inputs)) patch[key] = inputs[key].checked;
+            if (patch.momentChatCardsEnabled === root.UvUMomentChatCards.enabled(chat)) delete patch.momentChatCardsEnabled;
             await M().configure(chat, patch); if (!patch.enabled) AI().cancel(chat); d.close(); if (current() === chat) renderMomentsScreen();
         }), 'ms-button ms-primary'));
         root.UvUGeminiPanels?.social({d,chat,config,inputs,count:count.input,cooldown:cooldown.input,list,help,npcs:()=>M().settings(chat).npcs,editNpc:npc=>openNpc(chat,npc,redrawList),onRedraw:fn=>{refreshPresentation=fn;}});
@@ -221,10 +225,75 @@
         d.body.append(command('编辑动态', () => { d.close(); publishDialog(chat, post); }));
         d.body.append(command('删除动态', e => work(e.currentTarget, async () => { guard(d.t); if (!confirm('删除这条动态及其评论？')) return; await M().removePost(chat, post.id); d.close(); }), 'ms-button ms-danger'));
     }
-    function detail(chat, post, focusCommentId = null) {
+    function detail(chat, post, focusCommentId = null, fromCard = null) {
         post = M().view(chat).find(item => item.id === post.id);
         if (!post || !M().canSee(chat, post, { kind: 'user', id: chat.id })) { toast('动态已不存在或不在可见范围'); return; }
-        const d = dialog('评论', chat); d.overlay.classList.add('ms-comment-detail');d.body.append(node('p', 'ms-detail-post', post.content));
+        const d = dialog(fromCard ? '动态详情' : '评论', chat);
+        d.overlay.classList.add('ms-comment-detail');
+        const body = node('p', 'ms-detail-post', post.content);
+        const header = node('div', 'ms-moment-detail-header');
+        const gallery = node('div', 'ms-picture-list');
+        if (fromCard) {
+            d.overlay.classList.add('ms-moment-card-detail');
+            d.body.append(header, body, gallery);
+            fillOriginal();
+            const panel = d.body.parentElement;
+            panel.setAttribute('role', 'dialog');
+            panel.setAttribute('aria-modal', 'true');
+            panel.setAttribute('aria-label', '动态详情');
+            const close = panel.querySelector('[data-action="close"]');
+            const { area, trigger } = fromCard;
+            const screen = area.closest('.screen');
+            const scroll = area.scrollTop;
+            close?.focus({ preventScroll: true });
+            document.addEventListener('keydown', event => {
+                if ([...document.querySelectorAll('.ms-overlay')].at(-1) !== d.overlay) return;
+                if (event.key === 'Escape') {
+                    event.preventDefault();
+                    d.close();
+                } else if (event.key === 'Tab') {
+                    const controls = [...panel.querySelectorAll('button, textarea, input, select, a[href]')]
+                        .filter(control => !control.disabled && control.getClientRects().length);
+                    const edge = event.shiftKey ? controls[0] : controls.at(-1);
+                    if (document.activeElement === edge || !panel.contains(document.activeElement)) {
+                        event.preventDefault();
+                        (event.shiftKey ? controls.at(-1) : controls[0])?.focus();
+                    }
+                }
+            }, { signal: d.signal });
+            const sameChat = () => valid(d.t) && currentChatType === 'private' && currentChatId === chat.id &&
+                screen?.classList.contains('active');
+            const observer = new MutationObserver(() => {
+                if (!sameChat() || !root.UvUMomentChatCards.enabled(chat)) d.close();
+            });
+            observer.observe(area, { childList: true });
+            if (screen) observer.observe(screen, { attributes: true, attributeFilter: ['class'] });
+            d.signal.addEventListener('abort', () => {
+                observer.disconnect();
+                if (sameChat() && !document.querySelector('.ms-moment-card-detail')) {
+                    area.scrollTop = scroll;
+                    if (trigger.isConnected) trigger.focus({ preventScroll: true });
+                }
+            }, { once: true });
+        } else d.body.append(body);
+        function fillOriginal() {
+            const person = M().actor(chat, post.authorRef) || { name: post.author || '动态发布者' };
+            header.replaceChildren(avatar(person), node('strong', '', person.name),
+                node('time', '', new Date(post.timestamp).toLocaleString()));
+            body.textContent = post.content;
+            gallery.replaceChildren();
+            for (const url of post.images || []) {
+                const src = safeImage(url);
+                if (!src) continue;
+                const image = node('img', '');
+                image.alt = '动态配图';
+                image.loading = 'lazy';
+                image.referrerPolicy = 'no-referrer';
+                image.onerror = () => image.remove();
+                image.src = src;
+                gallery.append(image);
+            }
+        }
         const comments = node('div', 'ms-thread-page'), more = command('加载更多评论', () => appendPage(), 'ms-more'); d.body.append(comments, more);
         let shown = 0;
         function appendPage() {
@@ -238,13 +307,17 @@
             while (shown <= index) appendPage();
             [...comments.children].find(row => row.dataset.commentId === focusCommentId)?.scrollIntoView({ block: 'nearest' });
         }
-        function reply(parentId=null,focus=true){const state=draft(chat);state.postId=post.id;state.parentId=parentId;saveDraft(chat);renderComposer(chat,d.foot,()=>{d.close();detail(chat,post);});if(focus)d.foot.querySelector('.ms-composer textarea')?.focus();}
+        function reply(parentId=null,focus=true){const state=draft(chat);state.postId=post.id;state.parentId=parentId;saveDraft(chat);renderComposer(chat,d.foot,()=>{d.close();detail(chat,post,null,fromCard);});if(focus)d.foot.querySelector('.ms-composer textarea')?.focus();}
         reply(null,false);
         document.addEventListener('uvu-moments-change', event => {
             if(event.detail.chatId!==chat.id||event.detail.archiveId!==d.t.archive||!valid(d.t))return;
+            if (fromCard && (!root.UvUMomentChatCards.enabled(chat) || chat.moments?.filter(item => item.id === post.id).length !== 1)) {
+                d.close(); return;
+            }
             const latest=M().view(chat).find(item=>item.id===post.id);
             if(!latest||!M().canSee(chat,latest,{kind:'user',id:chat.id})){d.close();return;}
             const limit=Math.max(shown,50),scroll=d.body.scrollTop;post=latest;comments.replaceChildren();shown=0;
+            if (fromCard) fillOriginal();
             do{appendPage();}while(shown<Math.min(limit,post.comments.length));d.body.scrollTop=scroll;
         },{signal:d.signal});
         if (post.comments.some(comment => comment.read === false)) M().markRead(chat, post.id).catch(error => toast(error.message));
@@ -261,6 +334,7 @@
     }
     function publishDialog(chat, original = null) {
         const d = dialog(original ? '编辑动态' : '发动态', chat), content = field('正文', original?.content || '', true), by = field('发布者'), select = node('select'), people = M().actors(chat).filter(item => item.ref.kind !== 'npc' || item.enabled);
+        const submissionId = original ? undefined : M().id('moment_submit');
         content.input.maxLength = 10000; content.input.rows = 5;
         people.forEach((person, index) => { const option = node('option', '', person.name + (person.ref.kind === 'user' ? ' · 我' : person.ref.kind === 'character' ? ' · 角色' : ' · NPC')); option.value = String(index); select.append(option); });
         if (original) select.value = String(Math.max(0, people.findIndex(person => M().same(person.ref, original.authorRef))));
@@ -284,7 +358,7 @@
         d.foot.append(command(original ? '保存' : '发布', e => work(e.currentTarget, async () => {
             guard(d.t); const selected = audienceInputs.filter(item => item.input.checked).map(item => item.ref);
             if (original) await M().updatePost(chat, original.id, { content: content.input.value, images, audience: selected });
-            else { const post = await M().publish(chat, { content: content.input.value, images, authorRef: people[Number(select.value)].ref, audience: selected }); guard(d.t); AI().generate(chat, post.id, { automatic: true, triggerId: post.id }).catch(error => { if (visible(chat)) toast(error.message); }); }
+            else { const post = await M().publish(chat, { content: content.input.value, images, authorRef: people[Number(select.value)].ref, audience: selected, submissionId }); guard(d.t); AI().generate(chat, post.id, { automatic: true, triggerId: post.id }).catch(error => { if (visible(chat)) toast(error.message); }); }
             d.close();
         }), 'ms-button ms-primary'));
     }
@@ -338,6 +412,6 @@
         const el = document.querySelector('#moments-screen .ms-status'); if (el) el.textContent = event.detail.message;
         const stop = document.querySelector('#moments-screen .ms-feed-tools button[aria-label="停止互动"]'); if (stop) stop.hidden = !event.detail.busy;
     });
-    root.UvUMomentsUI = { render, settings, publish: publishDialog, notifications, detail };
+    root.UvUMomentsUI = { render, settings, publish: publishDialog, notifications, detail, safeImage };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mount, { once: true }); else mount();
 })(window);

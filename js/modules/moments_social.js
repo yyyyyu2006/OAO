@@ -174,11 +174,15 @@
             validateData({ momentsSocial: config, moments: posts });
             const mutation = beginChatMutation(chat, 'private', messageEdits, ['moments', 'momentsSocial', ...extra]);
             chat.momentsSocial = validateConfig(config); chat.moments = posts; chat.history.push(...history);
+            if (next.cardEnabled !== undefined) chat.momentChatCardsEnabled = next.cardEnabled;
+            const finishCard = (next.card || next.removedPostId) &&
+                root.UvUMomentChatCards?.stage(chat, next.card ? [next.card] : [], next.removedPostId);
             messageEdits.forEach(message => { message.isContextDisabled = true; message.momentSuperseded = true; });
             if (next.journals) chat.memoryJournals = next.journals;
             const appliedPosts = clone(posts);
             const ownedFields = extra.map(key => ({ key, before: mutation.fields.find(field => field.key === key)?.before, applied: chat[key] === undefined ? undefined : clone(chat[key]) }));
-            if (!await saveChatMutation(mutation, '动态保存失败，已恢复本次操作')) {
+            const saved = await saveChatMutation(mutation, '动态保存失败，已恢复本次操作');
+            if (!saved) {
                 const destinations = new Set([chat.activeArchiveId === mutation.archiveId ? chat : null, chat.archives?.find(item => item.id === mutation.archiveId)?.data]);
                 for (const data of destinations) if (data) {
                     if (Array.isArray(data.moments)) data.moments = undoOwned(beforePosts, appliedPosts, data.moments);
@@ -187,18 +191,22 @@
                         if (value === undefined) delete data[field.key]; else data[field.key] = value;
                     }
                 }
+                if (finishCard) finishCard(false);
                 throw new Error('动态保存失败，已恢复本次操作');
             }
+            if (finishCard) finishCard(true);
             root.document?.dispatchEvent(new root.CustomEvent('uvu-moments-change', { detail: { chatId: chat.id, archiveId: mutation.archiveId } }));
             return result;
         } finally { saving.delete(chat); }
     }
     function configure(chat, patch) {
+        const cardEnabled = typeof patch.momentChatCardsEnabled === 'boolean' ? patch.momentChatCardsEnabled : undefined;
         return mutate(chat, next => {
             const allowed = ['enabled', 'charReplies', 'npcsEnabled', 'npcThreads', 'maxReplies', 'cooldown', 'publicFacts'];
             for (const key of allowed) if (Object.hasOwn(patch, key)) next.config[key] = patch[key];
             validateConfig(next.config);
-        });
+            next.cardEnabled = cardEnabled;
+        }, cardEnabled === undefined ? [] : ['momentChatCardsEnabled']);
     }
     async function saveNpc(chat, input) {
         return mutate(chat, next => {
@@ -244,12 +252,20 @@
         const content = text(input.content || '', 10000, '动态');
         const images = validateImages(input.images || []);
         if (!content && !images.length) throw new Error('请输入动态内容或选择图片');
+        const cards = root.UvUMomentChatCards;
+        const cardEnabled = cards?.enabled(chat);
         return mutate(chat, next => {
             ensureEnabled(next.config); const ref = input.authorRef || { kind: 'user', id: chat.id }, author = actor(chat, ref);
             if (!author || ref.kind === 'npc' && !author.enabled) throw new Error('发布人物身份无效');
+            const prior = cardEnabled && cards.findSubmission(chat, input.submissionId);
+            if (prior) {
+                const previousPost = next.posts.find(post => post.id === prior.postId);
+                if (previousPost) return previousPost;
+            }
             const post = { id: id('moment'), authorRef: clone(ref), author: author.name, content, images: images.slice(), timestamp: Date.now(), comments: [], likes: [], likeActors: [],
                 audience: input.audience === undefined ? actors(chat).map(item => item.ref) : clone(input.audience) };
             if (!Array.isArray(post.audience) || post.audience.some(item => !actor(chat, item))) throw new Error('可见人物无效');
+            if (cardEnabled && ref.kind !== 'npc') next.card = cards.manualEntry(chat, post, input.submissionId);
             next.posts.unshift(post); return post;
         });
     }
@@ -266,7 +282,12 @@
         });
     }
     async function removePost(chat, postId) {
-        return mutate(chat, next => { const post = requirePost(next.posts, postId); next.posts.splice(next.posts.indexOf(post), 1); next.messageEdits.push(...chat.history.filter(message => message.momentSource?.postId === postId)); });
+        return mutate(chat, next => {
+            const post = requirePost(next.posts, postId);
+            next.posts.splice(next.posts.indexOf(post), 1);
+            next.removedPostId = postId;
+            next.messageEdits.push(...chat.history.filter(message => message.momentSource?.postId === postId));
+        });
     }
     async function editComment(chat, postId, commentId, content) {
         content = text(content, 2000, '评论', false);
