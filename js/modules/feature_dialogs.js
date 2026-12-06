@@ -10,8 +10,9 @@
     const isolated = new Map();
     let isolationRoot = null, syncing = false;
     // The native rescue window must remain interactive above a derived dialog.
+    const nativeWeather = '#uvu-weather-forecast:modal';
     const overlaySelector = '.feature-dialog,.message-forward-overlay,#char-status-overlay.visible,#global-rescue-panel,' + inlineSelector;
-    const topDialog = () => [...document.querySelectorAll(overlaySelector)]
+    const topDialog = () => document.querySelector(nativeWeather) || [...document.querySelectorAll(overlaySelector)]
         .filter(el => el.getClientRects().length).pop() || null;
     function restoreBackground() {
         for (const [element, before] of isolated) {
@@ -61,13 +62,14 @@
                 });
             }
         }
-        isolateBackground(top);
+        // The weather dialog already isolates its background through showModal().
+        if (top && !top.matches(nativeWeather)) isolateBackground(top);
         } finally { syncing = false; }
     }
     document.addEventListener('focusin', event => {
         if (syncing) return;
         sync(); const root = topDialog();
-        if (root && !root.contains(event.target)) (focusable(root)[0] || root.querySelector('[role=dialog]') || root).focus({ preventScroll: true });
+        if (root && !root.matches(nativeWeather) && !root.contains(event.target)) (focusable(root)[0] || root.querySelector('[role=dialog]') || root).focus({ preventScroll: true });
     }, true);
     document.addEventListener('keydown', event => {
         if (event.isComposing || !['Tab', 'Escape'].includes(event.key)) return;

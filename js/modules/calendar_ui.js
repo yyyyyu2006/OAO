@@ -268,7 +268,15 @@ function calendarDayWatcher(readDay, changed) {
         if (typeof view.month === 'string') { try { C().date(view.month + '-01'); month = view.month; } catch (_) {} }
         if (typeof view.date === 'string') { try { selected = C().date(view.date); span = C().range(selected); } catch (_) {} }
         side.value = [...side.options].some(o => o.value === view.side) ? view.side : 'user';
-        const clock = node('p', '', 'environment-clock calendar-clock'), weather = node('p', '', 'calendar-weather'); body.append(clock, weather);
+        const clock = node('p', '', 'environment-clock calendar-clock');
+        const forecastEntry = button('', () => {
+            if (valid()) root.UvUWeatherForecastUI.open({ opener: forecastEntry, chat, archiveId, signal: life.signal });
+        }, 'calendar-forecast-entry');
+        forecastEntry.setAttribute('aria-label', '天气预报');
+        forecastEntry.setAttribute('aria-haspopup', 'dialog');
+        const weather = node('span', '', 'calendar-weather');
+        forecastEntry.append(root.UvUWeatherForecastUI.entryIcon(), weather, root.UvUWeatherForecastUI.arrowIcon());
+        body.append(clock, forecastEntry);
         const monthCard = node('section', undefined, 'calendar-month-card'), nav = node('div', undefined, 'calendar-month-nav'), title = node('h2');
         const previous = button('‹', () => shiftMonth(-1)), next = button('›', () => shiftMonth(1)), todayButton = button('今天', () => { selected = currentDay(); span = C().range(selected); rangeAnchor = null; month = selected.slice(0, 7); paint(); loadWeather(); });
         previous.setAttribute('aria-label', '上月'); next.setAttribute('aria-label', '下月'); nav.append(title, todayButton, previous, next); monthCard.append(nav);
@@ -291,12 +299,13 @@ function calendarDayWatcher(readDay, changed) {
         function updateClock() { const loc = place(), settings = getEnvironmentSettings(), p = getChatEnvironmentProfile(chat), user = settings.userLocation, now = new Date(); clock.textContent = loc ? loc.name + ' · ' + environmentClock(loc, now) + ' · ' + loc.timezone : '本机日历'; if (chat && loc && user && p.remoteEnabled) { const minutes = environmentTimezoneOffset(loc.timezone, now) - environmentTimezoneOffset(user.timezone, now), name = chat.remarkName || chat.realName || chat.name || '角色'; clock.textContent += ` · 我 ${environmentClock(user, now)} · ${name} ${environmentClock(loc, now)} · ${environmentTimeDifferenceLabel(minutes, name)}`; } }
         async function loadWeather() {
             weatherController?.abort(); weatherController = new AbortController(); const signal = weatherController.signal, serial = ++paintId, loc = place(); updateClock(); holidayData = null; paintDays();
-            if (!loc) { weather.textContent = ''; metadata.textContent = ''; source.textContent = ''; return; }
+            forecastEntry.hidden = !getEnvironmentSettings().enabled;
+            if (!loc) { weather.textContent = '天气预报'; metadata.textContent = ''; source.textContent = ''; return; }
             weather.textContent = '正在获取天气…'; const year = +month.slice(0, 4), config = getEnvironmentSettings();
             const result = await Promise.allSettled([getEnvironmentWeather(loc, config, signal, { allowStale: true }), getEnvironmentHolidays(loc, year, config, signal, { allowStale: true })]);
             if (!valid() || serial !== paintId || signal.aborted) return;
             const [w, h] = result;
-            weather.textContent = w.status === 'fulfilled' ? (w.value.stale ? '上次天气（已过期）· ' : '') + w.value.text + ' · ' + environmentTemperature(w.value.temperature) + (Number.isFinite(w.value.feelsLike) ? ' · 体感 ' + environmentTemperature(w.value.feelsLike) : '') + (Number.isFinite(w.value.next12Hours?.precipitationProbabilityMax) ? ' · 未来12小时降水概率最高 ' + w.value.next12Hours.precipitationProbabilityMax + '%' : '') : '天气暂不可用';
+            weather.textContent = w.status === 'fulfilled' ? (loc.name ? loc.name + ' · ' : '') + (w.value.stale ? '上次天气（已过期）· ' : '') + w.value.text + ' · ' + environmentTemperature(w.value.temperature) + (Number.isFinite(w.value.feelsLike) ? ' · 体感 ' + environmentTemperature(w.value.feelsLike) : '') + (Number.isFinite(w.value.next12Hours?.precipitationProbabilityMax) ? ' · 未来12小时降水概率最高 ' + w.value.next12Hours.precipitationProbabilityMax + '%' : '') : '天气暂不可用';
             metadata.textContent = w.status === 'fulfilled' ? environmentDataStatus(w.value, { kind: 'weather', location: loc }).text : '天气获取失败，可点击刷新';
             if (h.status === 'fulfilled') { holidayData = h.value; source.textContent = environmentDataStatus(h.value, { kind: 'holidays', year, location: loc }).text + ' · ' + (h.value.regionalNote || ''); }
             else source.textContent = '节假日暂未获取，不代表当天没有节日'; paintDays(); paintAnnotation();

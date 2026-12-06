@@ -1,0 +1,105 @@
+#uvu-weather-forecast {
+    --paper: #fff;
+    --soft: #F4F7F8;
+    --blue: #CEE4F1;
+    --accent: #A6C6E3;
+    --ink: #181818;
+    --muted: #6A6A6A;
+    --weather: #365B74;
+    box-sizing: border-box;
+    position: fixed;
+    inset: 0;
+    width: min(340px, calc(100% - 32px));
+    height: min(668px, calc(100dvh - 32px));
+    max-width: none;
+    max-height: none;
+    margin: auto;
+    padding: 0;
+    border: 0;
+    border-radius: 32px;
+    overflow: hidden;
+    background: var(--paper);
+    color: var(--ink);
+    font: 400 14px/1.5 UvUGeist, "Microsoft YaHei", sans-serif;
+    text-align: left;
+}
+#uvu-weather-forecast:modal { display: flex; flex-direction: column; overscroll-behavior: contain; }
+#uvu-weather-forecast::backdrop { background: #E5EDED; overflow: hidden; overscroll-behavior: contain; }
+#uvu-weather-forecast * { box-sizing: border-box; }
+#uvu-weather-forecast [hidden] { display: none !important; }
+#uvu-weather-forecast .head {display:grid;grid-template-columns:36px minmax(0,1fr) 36px;align-items:center;gap:12px;padding:16px 20px 12px}
+#uvu-weather-forecast h1, #uvu-weather-forecast h2, #uvu-weather-forecast p {margin:0}
+#uvu-weather-forecast h1, #uvu-weather-forecast h2 {font-size:18px;font-weight:600;line-height:1.35}
+#uvu-weather-forecast button {font:inherit;color:inherit;border:0;cursor:pointer}
+#uvu-weather-forecast button:focus-visible, #uvu-weather-forecast [tabindex]:focus-visible {outline:2px solid var(--weather);outline-offset:2px}
+#uvu-weather-forecast .round {width:36px;height:36px;display:grid;place-items:center;border-radius:50%;background:var(--soft);padding:0}
+#uvu-weather-forecast .icon {width:24px;height:24px;display:inline-grid;place-items:center;flex:none}
+#uvu-weather-forecast .icon svg {width:18px;height:18px}
+#uvu-weather-forecast .scroll {overflow-y:auto;min-height:0;padding:4px 20px 24px;scrollbar-width:thin;scrollbar-color:#C8D4DC transparent}
+#uvu-weather-forecast .segment {display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;background:var(--soft);border-radius:12px;margin-bottom:20px}
+#uvu-weather-forecast .segment button {min-height:36px;border-radius:8px;background:transparent;padding:4px 8px;white-space:nowrap;font-weight:500}
+#uvu-weather-forecast .segment button[aria-pressed=true] {background:var(--blue)}
+#uvu-weather-forecast .current {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:12px;padding:0 4px 16px}
+#uvu-weather-forecast .city {font-size:18px;font-weight:600}
+#uvu-weather-forecast .local-time, #uvu-weather-forecast .meta, #uvu-weather-forecast .hour-time, #uvu-weather-forecast .low, #uvu-weather-forecast .chance {color:var(--muted)}
+#uvu-weather-forecast .local-time, #uvu-weather-forecast .meta, #uvu-weather-forecast .hour-time, #uvu-weather-forecast .chance {font-size:14px}
+#uvu-weather-forecast .temp {display:block;font-size:64px;line-height:1;letter-spacing:-.06em;font-weight:500;margin:8px 0}
+#uvu-weather-forecast .summary {font-size:16px}
+#uvu-weather-forecast .weather-big {width:72px;height:72px;display:grid;place-items:center;color:var(--weather)}
+#uvu-weather-forecast .weather-big svg {width:64px;height:64px}
+#uvu-weather-forecast section + section {margin-top:24px}
+#uvu-weather-forecast .section-head {display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px;min-height:36px}
+#uvu-weather-forecast .arrows {display:flex;gap:4px}
+#uvu-weather-forecast .round:disabled {opacity:.35;cursor:default}
+#uvu-weather-forecast .hourly {display:grid;grid-auto-flow:column;grid-auto-columns:calc((100% - 16px) / 5);gap:4px;overflow:auto;scrollbar-width:thin;scrollbar-color:#C8D4DC transparent;padding:4px 0 8px;border-radius:12px;scroll-snap-type:x proximity;overflow-anchor:none}
+#uvu-weather-forecast .hour {display:grid;justify-items:center;align-content:start;gap:4px;padding:8px 0;scroll-snap-align:start;font-variant-numeric:tabular-nums}
+#uvu-weather-forecast .hour:first-child {background:var(--soft);border-radius:12px}
+#uvu-weather-forecast .hour strong {font-weight:600;font-size:16px}
+#uvu-weather-forecast .rain {font-size:14px;color:var(--weather)}
+#uvu-weather-forecast .daily {list-style:none;padding:0;margin:8px 0 0;display:grid;gap:4px}
+#uvu-weather-forecast .daily li {min-height:40px;display:grid;grid-template-columns:44px 24px 44px 24px minmax(20px,1fr) 24px;gap:4px;align-items:center;font-variant-numeric:tabular-nums}
+#uvu-weather-forecast .daily li.wide-temperature { grid-template-columns:44px 24px 44px 36px minmax(20px,1fr) 36px; }
+#uvu-weather-forecast .daily .chance {text-align:center}
+#uvu-weather-forecast .daily .low {text-align:right}
+#uvu-weather-forecast .daily .high {text-align:right;font-weight:600}
+#uvu-weather-forecast .track {height:4px;background:var(--soft);border-radius:8px;position:relative}
+#uvu-weather-forecast .track span {position:absolute;top:0;height:100%;border-radius:inherit;background:var(--accent)}
+#uvu-weather-forecast .source {display:flex;flex-wrap:wrap;gap:4px 8px;margin-top:16px}
+#uvu-weather-forecast .source a {color:inherit;text-underline-offset:3px}
+#uvu-weather-forecast .help {padding:4px 4px 8px}
+#uvu-weather-forecast .help p {margin:0 0 20px;font-size:16px}
+#uvu-weather-forecast .head { flex-shrink: 0; }
+#uvu-weather-forecast .scroll { min-width: 0; overscroll-behavior: contain; }
+#uvu-weather-forecast .city { overflow-wrap: anywhere; }
+#uvu-weather-forecast .current:not([data-loaded]) { grid-template-columns: minmax(0, 1fr); justify-items: start; }
+#uvu-weather-forecast button.retry { background: var(--soft); border-radius: 8px; min-height: 36px; padding: 4px 12px; }
+#uvu-weather-forecast .local-time, #uvu-weather-forecast .hour-time { white-space: nowrap; }
+#uvu-weather-forecast .source a { text-decoration: underline; }
+#uvu-weather-forecast .daily li .day[data-today] { font-weight: 600; }
+
+@media (max-width: 340px) {
+    #uvu-weather-forecast { width: min(340px, calc(100% - 24px)); height: min(668px, calc(100dvh - 24px)); }
+    #uvu-weather-forecast .head, #uvu-weather-forecast .scroll { padding-inline: 16px; }
+    #uvu-weather-forecast .weather-big { width: 64px; }
+    #uvu-weather-forecast .hourly { grid-auto-columns: calc((100% - 12px) / 4); }
+}
+.uvu-calendar .calendar-forecast-entry:not([hidden]) {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+    width: 100%;
+    min-height: 48px;
+    padding: 12px;
+    border: 0;
+    border-radius: 12px;
+    background: #F4F7F8;
+    color: #181818;
+    text-align: left;
+    cursor: pointer;
+}
+.uvu-calendar .calendar-forecast-entry[hidden] { display: none; }
+.uvu-calendar .calendar-forecast-entry > .icon { width: 24px; height: 24px; flex: none; display: grid; place-items: center; }
+.uvu-calendar .calendar-forecast-entry > .icon:last-child { margin-left: auto; }
+.uvu-calendar .calendar-forecast-entry > .icon svg { width: 18px; height: 18px; }
+.uvu-calendar .calendar-forecast-entry > .calendar-weather { margin: 0; min-width: 0; flex-shrink: 1; overflow-wrap: anywhere; }
