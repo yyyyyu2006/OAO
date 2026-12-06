@@ -637,7 +637,7 @@ function setupDesktopPet() {
     }
     function renderMenu() {
         stopQuickRead();
-        menu.innerHTML = `<div class="uvu-pet-head"><h2>切换 API</h2><button type="button" data-help class="uvu-pet-icon" aria-label="使用说明">${desktopPetIcon('help')}</button><button type="button" data-close class="uvu-pet-icon" aria-label="收起 API 快捷菜单">${desktopPetIcon('close')}</button></div>
+        menu.innerHTML = `<div class="uvu-pet-head"><h2>切换 API</h2><button type="button" data-play-entry>互动</button><button type="button" data-help class="uvu-pet-icon" aria-label="使用说明">${desktopPetIcon('help')}</button><button type="button" data-close class="uvu-pet-icon" aria-label="收起 API 快捷菜单">${desktopPetIcon('close')}</button></div>
           <div class="uvu-pet-scopes" role="group" aria-label="API 生效范围"><button type="button" data-scope="default" aria-pressed="${scope === 'default'}">聊天默认</button><button type="button" data-scope="session" aria-pressed="${scope === 'session'}" ${menuTarget ? '' : 'disabled'}>当前会话</button></div>
           <form class="uvu-pet-quick"><fieldset aria-label="模型与温度">
             <label for="uvu-pet-quick-model">模型</label>
@@ -647,7 +647,7 @@ function setupDesktopPet() {
             <button class="uvu-pet-primary">保存模型和温度</button>
           </fieldset><p class="uvu-pet-status" role="status"></p></form>
           <p class="uvu-pet-status" role="status"></p><div class="uvu-pet-list"></div>
-          <div class="uvu-pet-actions"><button type="button" data-new class="uvu-pet-text">${desktopPetIcon('plus')}新建 API</button><button type="button" data-play-entry>互动</button><button type="button" data-settings class="uvu-pet-icon" aria-label="桌宠设置">${desktopPetIcon('settings')}</button></div>`;
+          <div class="uvu-pet-actions"><button type="button" data-new class="uvu-pet-text">${desktopPetIcon('plus')}新建 API</button><button type="button" data-settings class="uvu-pet-icon" aria-label="桌宠设置">${desktopPetIcon('settings')}</button></div>`;
         const status = menu.querySelector(':scope > [role=status]'), list = menu.querySelector('.uvu-pet-list');
         const session = scope === 'session' && menuTarget, presets = _getApiPresets().filter(p => p && typeof p.name === 'string' && p.name.trim());
         setupQuickForm(session || null);
