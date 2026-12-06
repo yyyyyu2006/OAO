@@ -24,7 +24,7 @@
     text-align: left;
 }
 #uvu-weather-forecast:modal { display: flex; flex-direction: column; overscroll-behavior: contain; }
-#uvu-weather-forecast::backdrop { background: #E5EDED; overflow: hidden; overscroll-behavior: contain; }
+#uvu-weather-forecast::backdrop { background: transparent; overflow: hidden; overscroll-behavior: contain; }
 #uvu-weather-forecast * { box-sizing: border-box; }
 #uvu-weather-forecast [hidden] { display: none !important; }
 #uvu-weather-forecast .head {display:grid;grid-template-columns:36px minmax(0,1fr) 36px;align-items:center;gap:12px;padding:16px 20px 12px}
@@ -102,7 +102,4 @@
 .uvu-calendar .calendar-forecast-entry > .icon { width: 24px; height: 24px; flex: none; display: grid; place-items: center; }
 .uvu-calendar .calendar-forecast-entry > .icon:last-child { margin-left: auto; }
 .uvu-calendar .calendar-forecast-entry > .icon svg { width: 18px; height: 18px; }
-.uvu-calendar .calendar-forecast-text { display: grid; min-width: 0; gap: 4px; }
-.uvu-calendar .calendar-forecast-label { font-weight: 600; }
-.uvu-calendar .calendar-forecast-text > .calendar-weather { margin: 0; min-width: 0; overflow-wrap: anywhere; }
-.uvu-calendar .calendar-forecast-text > .calendar-weather:empty { display: none; }
+.uvu-calendar .calendar-forecast-label { font-weight: 600; white-space: nowrap; }

@@ -40,11 +40,11 @@ try{
  await page.getByLabel('回复修改方向',{exact:true}).fill('保留刚才的地点');await page.screenshot({path:path.join(out,'reroll.png')});
  await reroll.locator('[data-action=reroll]').tap();assert.equal(await page.evaluate(()=>pendingReroll),'保留刚才的地点');
 
- await page.evaluate(()=>{openEnvironmentCalendar();});await page.locator('.calendar-weather').evaluate(el=>{el.textContent='武汉市 · 多云 · 12.6°C';});
+ await page.evaluate(()=>{openEnvironmentCalendar();});
  for(const width of [390,320]){
   await page.setViewportSize({width,height:740});
-  const weather=await page.locator('.calendar-weather').evaluate(el=>{const r=el.getBoundingClientRect(),body=el.closest('.calendar-body').getBoundingClientRect();return{y:r.y,h:r.height,top:body.top,line:parseFloat(getComputedStyle(el).lineHeight)};});
-  assert.ok(weather.y>=weather.top&&weather.h>=weather.line,'weather has a complete visible line');
+  const weather=await page.locator('.calendar-forecast-label').evaluate(el=>{const r=el.getBoundingClientRect(),body=el.closest('.calendar-body').getBoundingClientRect();return{y:r.y,h:r.height,top:body.top,line:parseFloat(getComputedStyle(el).lineHeight)};});
+  assert.ok(weather.y>=weather.top&&weather.h>=weather.line,'weather forecast label has a complete visible line');
  }
  await page.screenshot({path:path.join(out,'calendar.png')});await page.locator('.uvu-calendar .sheet-close').tap();
  await page.evaluate(()=>openEnvironmentSettings(true));await page.locator('#environment-settings .uvu-sheet-v2').waitFor();
