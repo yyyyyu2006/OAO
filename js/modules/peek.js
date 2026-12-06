@@ -550,7 +550,7 @@ function renderMomentsScreen() {
         if (moment.imageDescription) {
             const randomPlaceholder = MOMENT_PLACEHOLDER_IMAGES[Math.floor(Math.random() * MOMENT_PLACEHOLDER_IMAGES.length)];
             // 使用 pre-wrap 来保留换行和空格
-            const descriptionHtml = `<div class="moment-image-description-text" style="white-space: pre-wrap;">${moment.imageDescription}</div>`;
+            const descriptionHtml = `<div class="moment-image-description-text" style="white-space: pre-wrap;">${escapeDisplayHtml(moment.imageDescription)}</div>`;
             imagesHtml = `
                 <div class="moment-images single">
                     <div class="moment-image-wrapper">
@@ -566,7 +566,7 @@ function renderMomentsScreen() {
             const isSingle = moment.images.length === 1;
             imagesHtml = `<div class="moment-images ${isSingle ? 'single' : ''}">`;
             moment.images.forEach(img => {
-                imagesHtml += `<img src="${img}" class="moment-img" alt="配图">`;
+                imagesHtml += `<img src="${escapeDisplayHtml(safeDisplayImageUrl(img))}" class="moment-img" alt="配图">`;
             });
             imagesHtml += `</div>`;
         }
@@ -577,7 +577,7 @@ function renderMomentsScreen() {
             likesHtml = `
                 <div class="moment-likes">
                     <svg viewBox="0 0 24 24"><path d="M12,21.35L10.55,20.03C5.4,15.36,2,12.27,2,8.5C2,5.42,4.42,3,7.5,3c1.74,0,3.41,0.81,4.5,2.09C13.09,3.81,14.76,3,16.5,3C19.58,3,22,5.42,22,8.5c0,3.78-3.4,6.86-8.55,11.54L12,21.35z"></path></svg>
-                    ${moment.likes.join(', ')}
+                    ${escapeDisplayHtml(moment.likes.join(', '))}
                 </div>
             `;
         }
@@ -589,11 +589,9 @@ function renderMomentsScreen() {
             moment.comments.forEach(comment => {
                 // 确保评论有 ID，如果没有则生成一个临时的（兼容旧数据）
                 const commentId = comment.id || `comment_${Math.random().toString(36).substr(2, 9)}`;
-                if (comment.replyTo) {
-                    commentsHtml += `<div class="moment-comment" data-comment-id="${commentId}"><span class="moment-comment-name">${comment.author}</span> 回复 <span class="moment-comment-name">${comment.replyTo}</span>: <span class="moment-comment-text">${comment.content}</span></div>`;
-                } else {
-                    commentsHtml += `<div class="moment-comment" data-comment-id="${commentId}"><span class="moment-comment-name">${comment.author}</span>: <span class="moment-comment-text">${comment.content}</span></div>`;
-                }
+                const author = escapeDisplayHtml(comment.author);
+                const reply = comment.replyTo ? ` 回复 <span class="moment-comment-name">${escapeDisplayHtml(comment.replyTo)}</span>` : '';
+                commentsHtml += `<div class="moment-comment" data-comment-id="${escapeDisplayHtml(commentId)}"><span class="moment-comment-name">${author}</span>${reply}: <span class="moment-comment-text">${escapeDisplayHtml(comment.content)}</span></div>`;
             });
             commentsHtml += '</div>';
         }
@@ -613,11 +611,11 @@ function renderMomentsScreen() {
         const timeStr = formatMomentTime(moment.timestamp);
 
         html += `
-            <div class="moment-item" data-id="${moment.id}">
-                <img src="${char.avatar}" class="moment-avatar" alt="Avatar">
+            <div class="moment-item" data-id="${escapeDisplayHtml(moment.id)}">
+                <img src="${escapeDisplayHtml(safeDisplayImageUrl(char.avatar))}" class="moment-avatar" alt="Avatar">
                 <div class="moment-main">
-                    <div class="moment-name">${(char.remarkName && char.remarkName.trim()) || char.realName || 'Character'}</div>
-                    <div class="moment-text">${moment.content.replace(/\n/g, '<br>')}</div>
+                    <div class="moment-name">${escapeDisplayHtml((char.remarkName && char.remarkName.trim()) || char.realName || 'Character')}</div>
+                    <div class="moment-text">${escapeDisplayHtml(moment.content).replace(/\n/g, '<br>')}</div>
                     ${imagesHtml}
                     <div class="moment-footer">
                         <span class="moment-time">${timeStr}</span>
@@ -849,13 +847,13 @@ function renderPeekSettings() {
             item.className = 'peek-settings-item';
             item.innerHTML = `
                 <div class="peek-settings-item-icon">
-                    <img src="${appData.url}" style="width: 20px; height: 20px; border-radius: 4px;">
+                    <img src="${escapeDisplayHtml(safeDisplayImageUrl(appData.url))}" style="width: 20px; height: 20px; border-radius: 4px;">
                 </div>
                 <div class="peek-settings-item-info">
-                    <div class="peek-settings-item-name">${appData.name}</div>
+                    <div class="peek-settings-item-name">${escapeDisplayHtml(appData.name)}</div>
                 </div>
                 <div class="peek-settings-item-control">
-                    <input type="number" data-app-id="${appId}" value="${count}" min="1" max="20">
+                    <input type="number" data-app-id="${escapeDisplayHtml(appId)}" value="${escapeDisplayHtml(count)}" min="1" max="20">
                 </div>
             `;
             container.appendChild(item);
@@ -944,12 +942,12 @@ function renderPeekUnlock(data) {
                     <div class="unlock-post-card-header">
                         <img src="${fixedAvatar}" alt="Profile Avatar">
                         <div class="unlock-post-card-author-info">
-                            <span class="username">${nickname}</span>
-                            <span class="timestamp">${post.timestamp}</span>
+                            <span class="username">${escapeDisplayHtml(nickname)}</span>
+                            <span class="timestamp">${escapeDisplayHtml(post.timestamp)}</span>
                         </div>
                     </div>
                     <div class="unlock-post-card-content">
-                        ${post.content.replace(/\n/g, '<br>')}
+                        ${escapeDisplayHtml(post.content).replace(/\n/g, '<br>')}
                     </div>
                     <div class="unlock-post-card-actions">
                         <div class="action"><svg viewBox="0 0 24 24"><path d="M18,16.08C17.24,16.08 16.56,16.38 16.04,16.85L8.91,12.7C8.96,12.47 9,12.24 9,12C9,11.76 8.96,11.53 8.91,11.3L16.04,7.15C16.56,7.62 17.24,7.92 18,7.92C19.66,7.92 21,6.58 21,5C21,3.42 19.66,2 18,2C16.34,2 15,3.42 15,5C15,5.24 15.04,5.47 15.09,5.7L7.96,9.85C7.44,9.38 6.76,9.08 6,9.08C4.34,9.08 3,10.42 3,12C3,13.58 4.34,14.92 6,14.92C6.76,14.92 7.44,14.62 7.96,14.15L15.09,18.3C15.04,18.53 15,18.76 15,19C15,20.58 16.34,22 18,22C19.66,22 21,20.58 21,19C21,17.42 19.66,16.08 18,16.08Z"></path></svg> <span>分享</span></div>
@@ -965,7 +963,7 @@ function renderPeekUnlock(data) {
         <header class="app-header">
             <button class="back-btn" data-target="peek-screen">‹</button>
             <div class="title-container">
-                <h1 class="title">${nickname}</h1>
+                <h1 class="title">${escapeDisplayHtml(nickname)}</h1>
             </div>
             <button class="action-btn" id="refresh-unlock-btn"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" width="22" height="22"><path d="M17.65 6.35C16.2 4.9 14.21 4 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08c-.82 2.33-3.04 4-5.65 4-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"></path></svg></button>
         </header>
@@ -973,12 +971,12 @@ function renderPeekUnlock(data) {
             <div class="unlock-profile-header">
                 <img src="${fixedAvatar}" alt="Profile Avatar" class="unlock-profile-avatar">
                 <div class="unlock-profile-info">
-                    <h2 class="unlock-profile-username">${nickname}</h2>
-                    <p class="unlock-profile-handle">${handle}</p>
+                    <h2 class="unlock-profile-username">${escapeDisplayHtml(nickname)}</h2>
+                    <p class="unlock-profile-handle">${escapeDisplayHtml(handle)}</p>
                 </div>
             </div>
             <div class="unlock-profile-bio">
-                <p>${bio.replace(/\n/g, '<br>')}</p>
+                <p>${escapeDisplayHtml(bio).replace(/\n/g, '<br>')}</p>
             </div>
             <div class="unlock-profile-stats">
                 <div class="unlock-profile-stat">
@@ -1079,8 +1077,8 @@ function renderPeekScreen() {
         const customIconUrl = peekSettings.customIcons?.[id];
         const iconUrl = customIconUrl || iconData.url;
         iconEl.innerHTML = `
-            <img src="${iconUrl}" alt="${iconData.name}" class="icon-img">
-            <span class="app-name">${iconData.name}</span>
+            <img src="${escapeDisplayHtml(safeDisplayImageUrl(iconUrl))}" alt="${escapeDisplayHtml(iconData.name)}" class="icon-img">
+            <span class="app-name">${escapeDisplayHtml(iconData.name)}</span>
         `;
         iconEl.addEventListener('click', (e) => {
             e.preventDefault();
@@ -1128,11 +1126,11 @@ function renderPeekChatList(conversations = []) {
         const avatarUrl = 'https://i.postimg.cc/Y96LPskq/o-o-2.jpg';
 
         li.innerHTML = `
-            <img src="${avatarUrl}" alt="${convo.partnerName}" class="chat-avatar">
+            <img src="${escapeDisplayHtml(safeDisplayImageUrl(avatarUrl))}" alt="${escapeDisplayHtml(convo.partnerName)}" class="chat-avatar">
             <div class="item-details">
-                <div class="item-details-row"><div class="item-name">${convo.partnerName}</div></div>
+                <div class="item-details-row"><div class="item-name">${escapeDisplayHtml(convo.partnerName)}</div></div>
                 <div class="item-preview-wrapper">
-                    <div class="item-preview">${lastMessageText}</div>
+                    <div class="item-preview">${escapeDisplayHtml(lastMessageText)}</div>
                 </div>
             </div>`;
         container.appendChild(li);
@@ -1148,9 +1146,9 @@ function renderMemosList(memos) {
         memos.forEach(memo => {
             const firstLine = memo.content.split('\n')[0];
             listHtml += `
-                <li class="memo-item" data-id="${memo.id}">
-                    <h3 class="memo-item-title">${memo.title}</h3>
-                    <p class="memo-item-preview">${firstLine}</p>
+                <li class="memo-item" data-id="${escapeDisplayHtml(memo.id)}">
+                    <h3 class="memo-item-title">${escapeDisplayHtml(memo.title)}</h3>
+                    <p class="memo-item-preview">${escapeDisplayHtml(firstLine)}</p>
                 </li>
             `;
         });
@@ -1184,11 +1182,11 @@ function renderMemosList(memos) {
 function renderMemoDetail(memo) {
     const screen = document.getElementById('peek-memo-detail-screen');
     if (!memo) return;
-    const contentHtml = memo.content.replace(/\n/g, '<br>');
+    const contentHtml = escapeDisplayHtml(memo.content).replace(/\n/g, '<br>');
     screen.innerHTML = `
         <header class="app-header">
             <button class="back-btn" data-target="peek-memos-screen">‹</button>
-            <div class="title-container"><h1 class="title">${memo.title}</h1></div>
+            <div class="title-container"><h1 class="title">${escapeDisplayHtml(memo.title)}</h1></div>
             <button class="action-btn"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" width="22" height="22"><path d="M17.65 6.35C16.2 4.9 14.21 4 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08c-.82 2.33-3.04 4-5.65 4-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"></path></svg></button>
         </header>
         <main class="content" style="padding: 20px; line-height: 1.6;">${contentHtml}</main>
@@ -1205,12 +1203,12 @@ function renderPeekCart(items) {
     } else {
         items.forEach(item => {
             itemsHtml += `
-                <li class="cart-item" data-id="${item.id}">
-                    <img src="https://i.postimg.cc/wMbSMvR9/export202509181930036600.png" class="cart-item-image" alt="${item.title}">
+                <li class="cart-item" data-id="${escapeDisplayHtml(item.id)}">
+                    <img src="https://i.postimg.cc/wMbSMvR9/export202509181930036600.png" class="cart-item-image" alt="${escapeDisplayHtml(item.title)}">
                     <div class="cart-item-details">
-                        <h3 class="cart-item-title">${item.title}</h3>
-                        <p class="cart-item-spec">规格：${item.spec}</p>
-                        <p class="cart-item-price">¥${item.price}</p>
+                        <h3 class="cart-item-title">${escapeDisplayHtml(item.title)}</h3>
+                        <p class="cart-item-spec">规格：${escapeDisplayHtml(item.spec)}</p>
+                        <p class="cart-item-price">¥${escapeDisplayHtml(item.price)}</p>
                     </div>
                 </li>
             `;
@@ -1313,7 +1311,7 @@ function renderPeekTransferStation(entries) {
             messagesHtml += `
                 <div class="message-wrapper sent">
                     <div class="message-bubble-row">
-                        <div class="message-bubble sent" style="background-color: #98E165; color: #000;">${entry}</div>
+                        <div class="message-bubble sent" style="background-color: #98E165; color: #000;">${escapeDisplayHtml(entry)}</div>
                     </div>
                 </div>
             `;
@@ -1360,9 +1358,9 @@ function renderPeekBrowser(historyItems) {
         historyItems.forEach(item => {
             itemsHtml += `
                 <li class="browser-history-item">
-                    <h3 class="history-item-title">${item.title}</h3>
-                    <p class="history-item-url">${item.url}</p>
-                    <div class="history-item-annotation">${item.annotation}</div>
+                    <h3 class="history-item-title">${escapeDisplayHtml(item.title)}</h3>
+                    <p class="history-item-url">${escapeDisplayHtml(item.url)}</p>
+                    <div class="history-item-annotation">${escapeDisplayHtml(item.annotation)}</div>
                 </li>
             `;
         });
@@ -1422,17 +1420,15 @@ function renderPeekDrafts(drafts) {
     const items = [drafts[drafts.length - 1], ...drafts, drafts[0]];
     
     items.forEach((draft) => {
-        // 处理换行并允许 HTML 标签（如删除线）
-        // 同时对每一行进行 trim() 处理，消除 AI 产生的多余缩进空格
-        const formattedContent = (draft.content || '')
-            .split('\n')
-            .map(line => line.trim())
-            .join('<br>');
+        // 草稿只保留原有换行和删除线，其他内容按文字显示。
+        const formattedContent = escapeDisplayHtml(String(draft.content || '').split('\n').map(line => line.trim()).join('\n'))
+            .replace(/&lt;(\/?)(?:s|del|strike)&gt;/gi, (_, close) => `<${close}s>`)
+            .replace(/&lt;br\s*\/?&gt;|\n/gi, '<br>');
             
         html += `
             <div class="draft-slide">
                 <div class="draft-paper">
-                    <div class="draft-to">To: ${draft.to}</div>
+                    <div class="draft-to">To: ${escapeDisplayHtml(draft.to)}</div>
                     <div class="draft-content">${formattedContent}</div>
                 </div>
             </div>`;
@@ -2054,7 +2050,7 @@ function renderPeekBag(data) {
                       <path d="M6.5 1A1.5 1.5 0 0 0 5 2.5V3H1.5A1.5 1.5 0 0 0 0 4.5v8A1.5 1.5 0 0 0 1.5 14h13a1.5 1.5 0 0 0 1.5-1.5v-8A1.5 1.5 0 0 0 14.5 3H11v-.5A1.5 1.5 0 0 0 9.5 1h-3zm0 1h3a.5.5 0 0 1 .5.5V3H6v-.5a.5.5 0 0 1 .5-.5zm1.886 6.914L15 7.151V12.5a.5.5 0 0 1-.5.5h-13a.5.5 0 0 1-.5-.5V7.15l6.614 1.764a1.5 1.5 0 0 0 .772 0zM1.5 4h13a.5.5 0 0 1 .5.5v1.616L8.129 7.948a.5.5 0 0 1-.258 0L1 6.116V4.5a.5.5 0 0 1 .5-.5z"/>
                     </svg>
                 </div>
-                <div class="bag-name-highlight">[${bagName}]</div>
+                <div class="bag-name-highlight">[${escapeDisplayHtml(bagName)}]</div>
                 <div class="bag-hint-text" id="bag-hint-text">点击包包开始翻找...</div>
             </div>
             
@@ -2091,11 +2087,11 @@ function renderPeekBag(data) {
             itemCard.className = 'bag-item-card show';
             itemCard.innerHTML = `
                 <div class="bag-item-header">
-                    <span class="bag-item-location">📍 ${item.location}</span>
+                    <span class="bag-item-location">📍 ${escapeDisplayHtml(item.location)}</span>
                     <span class="bag-item-progress">${currentItemIndex + 1}/${items.length}</span>
                 </div>
-                <div class="bag-item-name">${item.name}</div>
-                <div class="bag-item-annotation">“${item.annotation}”</div>
+                <div class="bag-item-name">${escapeDisplayHtml(item.name)}</div>
+                <div class="bag-item-annotation">“${escapeDisplayHtml(item.annotation)}”</div>
             `;
             
             itemsList.appendChild(itemCard);

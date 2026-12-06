@@ -49,6 +49,7 @@ for (const bad of ['null', '[]', '1', 'true', '"text"']) {
     test('widget editor rejects non-object variables: ' + bad, async () => {
         const ids = ['widget-editor-modal', 'widget-editor-form', 'widget-editor-cancel-btn', 'widget-edit-id', 'widget-edit-name', 'widget-edit-size', 'widget-edit-html', 'widget-edit-css', 'widget-edit-js', 'widget-edit-vars'];
         const nodes = new Map(ids.map(id => [id, node()]));
+        nodes.get('widget-edit-size').value = '2x2';
         nodes.get('widget-edit-vars').value = bad; nodes.get('widget-edit-id').value = 'fixture';
         const ready = [], notices = []; let saved = 0;
         const c = vm.createContext({ window: {}, db: { widgetTemplates: [] }, document: { addEventListener: (type, fn) => ready.push(fn), getElementById: id => nodes.get(id), querySelectorAll: () => [] },

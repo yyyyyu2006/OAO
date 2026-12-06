@@ -807,7 +807,7 @@ async function saveSettingsFromSidebar() {
             if (e.history && e.history.length > 0) {
                 e.history.forEach(msg => {
                     if (msg.content) {
-                        msg.content = msg.content.replace(nameRegex, newRealName);
+                        msg.content = msg.content.replace(nameRegex, () => newRealName);
                     }
                 });
             }

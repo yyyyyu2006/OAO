@@ -1309,6 +1309,9 @@
     font-size: 14px !important;
     color: #6A6A6A !important;
 }
+#shared-link-dialog .shared-link-body :is(input:not([type=search]), textarea) {
+    border: 1px solid #e4e7ec !important;
+}
 .shared-link-dialog .shared-link-body :is(input, textarea) {
     width: 100% !important;
     min-height: 48px !important;
@@ -1838,8 +1841,15 @@
     .uvu-lenso-panel.uvu-sheet-v2.uvu-mono-panel.mono-page:not(.screen, .panel-artwork-dialog),
     .uvu-music-sheet.um-tools .um-sheet-card)
     :is(input:not([type=checkbox], [type=radio], [type=range], [type=file], [type=color], [type=button], [type=submit]), select, textarea):focus-visible {
-    outline: 2px solid #527488 !important;
-    outline-offset: 2px;
+    outline: none !important;
+}
+#mcp-service-editor .mcp-settings :is(input:not([type=checkbox], [type=radio], [type=search], [type=hidden], [type=file], [type=range]), textarea),
+#mcp-tool-call .mcp-settings :is(input:not([type=checkbox], [type=radio], [type=search], [type=hidden], [type=file], [type=range]), textarea),
+#mcp-memory-review .mcp-settings textarea {
+    border: 1px solid #dce3eb !important;
+}
+#auto-memory-modal .uvu-am-dialog .vector-refinement-fields :is(input:not([type=checkbox], [type=search]), textarea) {
+    border: 1px solid #e4e7ec !important;
 }
 .memory-library > .feature-dialog-card .panel-library-search:focus-within {
     background: #E5EDED !important;
@@ -1848,6 +1858,10 @@
     background: transparent !important;
 }
 .memory-library > .feature-dialog-card .panel-library-search input:focus-visible {
-    outline: 2px solid #527488 !important;
-    outline-offset: 2px;
+    outline: none !important;
+}
+#expanded-text-editor .editor-search .editor-find {
+    border-color: transparent !important;
+    outline: none !important;
+    box-shadow: none !important;
 }

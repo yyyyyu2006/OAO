@@ -125,7 +125,7 @@ function openStickerSemanticLibrary() {
             status.textContent = (result.stopped ? '已暂停。' : '扫描结束。') + '成功 ' + result.completed + '，失败 ' + result.failed + '，暂停 ' + result.paused + '，跳过 ' + result.skipped +
                 (result.reused ? '，其中 ' + result.reused + ' 张复用同图结果' : '') + '。';
         } catch (error) { status.textContent = error.message; }
-        finally { running = null; if (dialog.isConnected) refresh(); }
+        finally { running = null; document.dispatchEvent(new Event('uvu:sticker-batch-settled')); }
     }
     find('[data-run]').onclick = () => run(false);
     find('[data-retry]').onclick = () => run(true);
@@ -137,7 +137,12 @@ function openStickerSemanticLibrary() {
     }
     find('[data-close]').onclick = close;
     dialog.addEventListener('cancel', event => { event.preventDefault(); close(event); });
-    dialog.addEventListener('close', () => { running?.abort(); dialog.remove(); });
+    document.addEventListener('uvu:sticker-batch-settled', refresh);
+    dialog.addEventListener('close', () => {
+        document.removeEventListener('uvu:sticker-batch-settled', refresh);
+        running?.abort();
+        dialog.remove();
+    });
     document.body.append(dialog);
     window.UvUGeminiPanels?.stickers({dialog,body:find('.sticker-semantic-body'),picker,editor,choices:()=>choices,onRefresh:fn=>{refreshPresentation=fn;}});
     refresh();

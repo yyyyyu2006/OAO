@@ -80,7 +80,18 @@
         const length = Number(response.headers?.get('content-length'));
         if (length > maxBytes) { await response.body?.cancel?.(); throw new Error('语音响应过大，已停止读取'); }
         const sse = /^text\/event-stream(?:;|$)/i.test(response.headers?.get('content-type') || '');
-        if (!response.body?.getReader) return wait(response.json(), signal); // Compatibility with existing adapters.
+        if (!response.body?.getReader) {
+            const tooLarge = () => new Error('语音响应过大，已停止读取');
+            if (typeof response.arrayBuffer === 'function') {
+                const bytes = await wait(response.arrayBuffer(), signal);
+                if (bytes.byteLength > maxBytes) throw tooLarge();
+                return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+            }
+            // Some local adapters expose parsed JSON only.
+            const value = await wait(response.json(), signal);
+            if (new Blob([JSON.stringify(value)]).size > maxBytes) throw tooLarge();
+            return value;
+        }
         const reader = response.body.getReader(), decoder = new TextDecoder('utf-8', { fatal: true });
         let bytes = 0, text = '', final = null, pieces = [], hexBytes = 0, activeSubtitleSegment = '0';
         const subtitlesBySegment = new Map();

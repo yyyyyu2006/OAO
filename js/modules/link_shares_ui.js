@@ -21,8 +21,8 @@ function openSharedLinkDialog(message = null, chat = null) {
     body.append(targetInfo);
 
     const url = sharedLinkNode('input'); url.type = 'url'; url.placeholder = 'https://…'; url.autocomplete = 'url'; url.maxLength = 2048; url.setAttribute('aria-label', '分享网址');
-    const title = sharedLinkNode('input'); title.maxLength = SHARED_LINK_TITLE_LIMIT; title.placeholder = '网页或视频标题'; title.setAttribute('aria-label', '标题');
-    const author = sharedLinkNode('input'); author.maxLength = SHARED_LINK_AUTHOR_LIMIT; author.placeholder = '作者（可选）'; author.setAttribute('aria-label', '作者');
+    const title = sharedLinkNode('input'); title.type = 'text'; title.maxLength = SHARED_LINK_TITLE_LIMIT; title.placeholder = '网页或视频标题'; title.setAttribute('aria-label', '标题');
+    const author = sharedLinkNode('input'); author.type = 'text'; author.maxLength = SHARED_LINK_AUTHOR_LIMIT; author.placeholder = '作者（可选）'; author.setAttribute('aria-label', '作者');
     const description = sharedLinkNode('textarea'); description.rows = 3; description.maxLength = SHARED_LINK_DESCRIPTION_LIMIT; description.placeholder = '粘贴网页简介或视频文案'; description.setAttribute('aria-label', '简介');
     const readableText = sharedLinkNode('textarea'); readableText.rows = 7; readableText.maxLength = SHARED_LINK_TEXT_LIMIT; readableText.placeholder = '粘贴正文、字幕或你希望角色读到的内容'; readableText.setAttribute('aria-label', '角色可读正文或字幕');
     const meta = message?.linkShare;

@@ -1,6 +1,9 @@
 async function clearChatHistory(chat, type, archiveId = chat.activeArchiveId) {
     if (!(type === "private" ? db.characters : db.groups).includes(chat) || chat.activeArchiveId !== archiveId) return false;
-    const mutation = beginChatMutation(chat, type, [], ["memoryJournals", "memoryVectorIndex", "callHistory", "lastUserMessageTimestamp", "peekData", "privateSessions", "gossipSessions"]);
+    const mutation = beginChatMutation(chat, type, [], ["memoryJournals", "memoryVectorIndex", "callHistory", "lastUserMessageTimestamp", "peekData", "privateSessions", "gossipSessions", ...(type === 'private' && chat.friendRelationship?.autonomy?.lastCheckUserCount ? ['friendRelationship'] : [])]);
+    if (type === 'private' && chat.friendRelationship?.autonomy?.lastCheckUserCount) {
+        chat.friendRelationship = { ...chat.friendRelationship, autonomy: { ...chat.friendRelationship.autonomy, lastCheckUserCount: 0 } };
+    }
     chat.history = [];
     chat.memoryJournals = [];
     chat.memoryVectorIndex = {};

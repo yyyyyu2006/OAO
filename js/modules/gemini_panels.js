@@ -104,9 +104,10 @@
     }
     function tabs(names, change, initial = 0) {
         const nav = node('nav', 'gp-tabs'); nav.setAttribute('role','tablist'); const buttons = [];
-        const select = (i, focus) => { buttons.forEach((b, k) => { b.setAttribute('aria-selected',String(k===i)); b.tabIndex=k===i?0:-1; }); change(i); if(focus)buttons[i].focus(); };
+        const mark = i => buttons.forEach((b, k) => { b.setAttribute('aria-selected',String(k===i)); b.tabIndex=k===i?0:-1; });
+        const select = (i, focus) => { mark(i); change(i); if(focus)buttons[i].focus(); };
         names.forEach((text, i) => { const b = node('button', '', text); b.type='button';b.setAttribute('role','tab');b.onclick=()=>select(i); b.onkeydown=e=>{const j={ArrowRight:(i+1)%names.length,ArrowLeft:(i+names.length-1)%names.length,Home:0,End:names.length-1}[e.key];if(j!==undefined){e.preventDefault();select(j,true);}};buttons.push(b);nav.append(b); });
-        buttons.forEach((b,i)=>{b.setAttribute('aria-selected',String(i===initial));b.tabIndex=i===initial?0:-1;}); return {nav,select};
+        mark(initial); return {nav,select,mark};
     }
     function memo(ctx) {
         const { panel, body, chat, main, settingsPage, tools, tabs:oldTabs, filter, search, add, run, done, showSettings, edit, quickSave } = ctx;
@@ -116,7 +117,8 @@
         oldTabs.hidden=true;
         const nav=tabs(['最近记住','待审核','整理设置'],i=>{showSettings(i===2);s.heading.textContent='角色备忘录';s.footer.hidden=i!==2;if(i<2){filter.value=i===1?'pending':'active';filter.dispatchEvent(new Event('change'));}});
         body.prepend(nav.nav);s.head.querySelector('[aria-label="备忘录设置"]')?.remove();
-        const chips=node('div','gp-chips'); for(const [value,label]of [['active','全部'],['计划','角色计划'],['沟通','沟通偏好'],['事实','重要事实']]){const b=node('button','',label);b.type='button';b.onclick=()=>{filter.value=value;filter.dispatchEvent(new Event('change'));for(const other of chips.children)other.setAttribute('aria-pressed',String(other===b));};b.setAttribute('aria-pressed',String(value==='active'));chips.append(b);}tools.append(chips);
+        const chips=node('div','gp-chips'); for(const [value,label]of [['active','全部'],['计划','角色计划'],['沟通','沟通偏好'],['事实','重要事实']]){const b=node('button','',label);b.type='button';b.dataset.memoCategory=value;b.onclick=()=>{nav.mark(0);filter.value=value;filter.dispatchEvent(new Event('change'));};b.setAttribute('aria-pressed',String(value===filter.value));chips.append(b);}tools.append(chips);
+        filter.addEventListener('change',()=>{for(const chip of chips.children)chip.setAttribute('aria-pressed',String(chip.dataset.memoCategory===filter.value));});
         const batch=q(main,'.memo-batch');if(batch)settingsPage.append(batch);
         const quick=node('form','gp-memo-quick'),input=node('input');input.placeholder='记一件事…';input.setAttribute('aria-label','记一件事');input.maxLength=400;const plus=button('添加备忘','Add');plus.type='submit';quick.append(input,plus);main.append(quick);
         quick.onsubmit=async e=>{e.preventDefault();const value=input.value.trim();if(!value)return;plus.disabled=true;try{if(await quickSave(value))input.value='';}finally{plus.disabled=false;}};

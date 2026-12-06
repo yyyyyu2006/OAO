@@ -79,7 +79,7 @@
         d.body.append(node('p', '地址须由 MCP 服务提供者给出，不是聊天模型 API 地址。更改地址、认证或协议后须重新测试和授权。浏览器存储并非加密保险箱，同源脚本仍可读取凭据。', 'mcp-help'));
         d.body.append(button('保存', () => d.run(async () => {
             if (m().stamp() !== originalStamp) throw new Error('配置已在别处变化，请关闭并重新打开');
-            const next = m().settings(), value = { id: previous?.id || crypto.randomUUID(), name: name.value.trim(), url: url.value.trim(), protocol: protocol.value, auth: auth.value,
+            const next = m().settings(), value = { id: previous?.id || globalThis.crypto?.randomUUID?.() || generateUUID(), name: name.value.trim(), url: url.value.trim(), protocol: protocol.value, auth: auth.value,
                 enabled: enabled.checked, timeoutMs: Math.round(Number(timeout.value) * 1000), tools: {}, oauth: { clientId: clientId.value.trim(), scope: oauthScope.value.trim(),issuer:issuer.value.trim() } };
             const normalized = m().normalize({ services: [value] }).services[0];
             const sameEndpoint = previous && previous.url === normalized.url && previous.auth === normalized.auth && previous.protocol === normalized.protocol && JSON.stringify(previous.oauth) === JSON.stringify(normalized.oauth);

@@ -1290,6 +1290,7 @@ function initHomeSortables() {
     };
     homeDragCleanup = cleanupDrag;
     let dragLayoutSnapshot = null, dragGrabOffset = [0, 0];
+    let temporaryDropPage = null;
     let activeDragItemId = null;
 
     gridLayouts.forEach(layout => {
@@ -1334,6 +1335,8 @@ function initHomeSortables() {
                 newPage.className = 'home-screen-page';
                 newPage.innerHTML = `<div class="home-grid-layout edit-mode" id="home-grid-layout-${newPageIdx}" style="min-height: 500px;"></div>`;
                 swiper.appendChild(newPage);
+                temporaryDropPage = newPage;
+                dragLayoutSnapshot.push({ grid: newPage.firstElementChild, items: [] });
                 
                 // This page is only a measured drop target; the source sortable keeps item DOM in place.
                 // 更新指示器
@@ -1386,12 +1389,10 @@ function initHomeSortables() {
                 const source = snapshot?.find(page => page.items.some(item => item.id === evt.item.dataset.id));
                 const moving = source?.items.find(item => item.id === evt.item.dataset.id);
                 const slot = target && point ? homeGridSlotAt(target, point.clientX, point.clientY) : -1;
-                const extraPage = snapshot && snapshot.length > (db.homeLayoutPages?.length || 0);
-                let extraPageRemoved = false;
                 const removeExtraPage = () => {
-                    if (!extraPage || extraPageRemoved) return;
-                    extraPageRemoved = true;
-                    snapshot.at(-1)?.grid.closest('.home-screen-page')?.remove();
+                    if (!temporaryDropPage) return;
+                    temporaryDropPage.remove();
+                    temporaryDropPage = null;
                     document.querySelector('.page-indicator')?.lastElementChild?.remove();
                 };
                 let restoreAttempted = false;
@@ -1421,7 +1422,7 @@ function initHomeSortables() {
                             snapshot.forEach(page=>page.items.forEach(item=>{nextSlots[item.id]=item.slot;}));
                             moves.forEach(({item,to,slot})=>{nextPages[snapshot.indexOf(to)].push(item.id);nextSlots[item.id]=slot;});
                             previous = { pages: db.homeLayoutPages, order: db.homeLayoutOrder, slots: db.homeLayoutSlots };
-                            const targetPageIndex = nextPages.slice(0, targetIndex).filter(page => page.length).length;
+                            const targetPageIndex = nextPages.slice(0, targetIndex).filter((page, index) => page.length || index === 0).length;
                             db.homeLayoutPages = nextPages.filter((page, index) => page.length || index === 0);
                             db.homeLayoutOrder = db.homeLayoutPages.flat(); db.homeLayoutSlots = nextSlots;
                             removeExtraPage();
@@ -1471,6 +1472,7 @@ function initHomeSortables() {
 
 function enterHomeEditMode() {
     isHomeEditMode = true;
+    if (!Object.keys(db.homeLayoutSlots || {}).length) window.UvUDefaultHome?.releasePositions(homeScreen);
     const gridLayouts = document.querySelectorAll('.home-grid-layout');
     
     gridLayouts.forEach(layout => {

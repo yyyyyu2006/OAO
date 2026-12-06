@@ -7,20 +7,25 @@ function setupWallpaperApp() {
         t.textContent = '';
     }
     if (e) {
-        e.addEventListener('change', async (a) => {
-            const n = a.target.files[0];
-            if (n) {
-                try {
-                    const r = await compressImage(n, {quality: 0.85, maxWidth: 1080, maxHeight: 1920});
-                    db.wallpaper = r;
-                    applyWallpaper(r);
-                    if (t) t.style.backgroundImage = `url(${r})`;
-                    await saveData();
-                    showToast('壁纸已更新');
-                } catch (error) {
-                    showToast('壁纸压缩失败');
-                }
+        let wallpaperSelection = 0;
+        e.addEventListener('change', async (event) => {
+            const file = event.target.files[0];
+            if (!file) return;
+            const selection = ++wallpaperSelection;
+            const settings = db;
+            let wallpaper;
+            try {
+                wallpaper = await compressImage(file, {quality: 0.85, maxWidth: 1080, maxHeight: 1920});
+            } catch (error) {
+                if (selection === wallpaperSelection) showToast('壁纸压缩失败');
+                return;
             }
+            if (selection !== wallpaperSelection || settings !== db) return;
+            if (!await saveLocalSettingsFields([{ target: settings, values: { wallpaper } }])) return;
+            if (settings !== db || settings.wallpaper !== wallpaper) return;
+            applyWallpaper(wallpaper);
+            if (t) t.style.backgroundImage = `url(${wallpaper})`;
+            showToast('壁纸已更新');
         });
     }
 }

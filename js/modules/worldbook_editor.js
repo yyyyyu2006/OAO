@@ -19,7 +19,7 @@ function setupWorldBookDocumentTools() {
             const dialog = createMessageForwardDialog('使用说明', 'panel-explanation-dialog', () => queueMicrotask(() => { if (help.isConnected) help.focus({ preventScroll: true }); }));
             dialog.panel.classList.add('derived-settings');
             const text = document.createElement('p'); text.className = 'feature-help';
-            text.textContent = '世界书沿用1900原版：绑定后按四类原位置加入提示词，插入深度仅用于排序，数值越小越靠前；0按原版视为100。没有关键词、概率或历史深度触发。导入的上游规则仅保留备份，不执行；不支持的位置需在条目中手动选择原版位置并保存后才能使用。';
+            text.textContent = '世界书沿用1900原版：私聊绑定后按四类原位置加入提示词；1900 原群聊流程不读取“破限”位置。插入深度仅用于排序，数值越小越靠前；0按原版视为100。没有关键词、概率或历史深度触发。导入的上游规则仅保留备份，不执行；不支持的位置需在条目中手动选择原版位置并保存后才能使用。';
             dialog.panel.append(text);
             // The panel decorator replaces the header; focus its final close control.
             requestAnimationFrame(() => {

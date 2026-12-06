@@ -642,6 +642,12 @@ function renderWidgetList(container, templates, isModal = false, isTemplateLibra
             baseWidth = 340; baseHeight = 160;
         } else if (template.size === '4x4') {
             baseWidth = 340; baseHeight = 340;
+        } else if (/^[1-6]x[1-4]$/.test(template.size) && template.size !== '2x2') {
+            const [rows, columns] = template.size.split('x').map(Number);
+            const axis = cells => cells === 1 ? 80 : cells * 90 - 20;
+            baseWidth = axis(columns);
+            baseHeight = axis(rows);
+            aspectRatio = `${columns} / ${rows}`;
         }
         
         previewCanvas.style.aspectRatio = aspectRatio;
@@ -930,6 +936,14 @@ function openWidgetEditor(template = null) {
     const idInput = document.getElementById('widget-edit-id');
     const nameInput = document.getElementById('widget-edit-name');
     const sizeSelect = document.getElementById('widget-edit-size');
+    for (let rows = 1; rows <= 6; rows++) {
+        for (let columns = 1; columns <= 4; columns++) {
+            const size = `${rows}x${columns}`;
+            if (![...sizeSelect.options].some(option => option.value === size)) {
+                sizeSelect.add(new Option(`${rows} 行 × ${columns} 列`, size));
+            }
+        }
+    }
     const htmlInput = document.getElementById('widget-edit-html');
     const cssInput = document.getElementById('widget-edit-css');
     const jsInput = document.getElementById('widget-edit-js');
@@ -1080,6 +1094,10 @@ document.addEventListener('DOMContentLoaded', () => {
             const id = document.getElementById('widget-edit-id').value || `custom-${Date.now()}`;
             const name = document.getElementById('widget-edit-name').value;
             const size = document.getElementById('widget-edit-size').value;
+            if (!/^[1-6]x[1-4]$/.test(size)) {
+                showToast('请选择有效的小组件尺寸');
+                return;
+            }
             const html = document.getElementById('widget-edit-html').value;
             const css = document.getElementById('widget-edit-css').value;
             const js = document.getElementById('widget-edit-js').value;

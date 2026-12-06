@@ -59,7 +59,7 @@ function importWorldBookJson(value, parentId) {
             .filter(key => Object.hasOwn(e, key) || Object.hasOwn(ext, key));
         const importCompatibility = { supported: ['正文', '原版四类位置与 depth 排序'], ignored: ['关键词', '启停规则', '概率', '扫描范围', '高级顺序', '历史深度与角色'], preservedOnly };
         if (preservedOnly.length) warnings.push(`${e.comment || e.name || index + 1}：仅保留 ${preservedOnly.join('、')}，未执行其上游生命周期、递归或预算语义`);
-        return { id: 'wb_' + crypto.randomUUID(), parentId, type: 'entry', name: e.comment || e.name || `条目 ${index + 1}`, content: e.content, position, depth: Number.isFinite(portable?.depth) ? portable.depth : (e.depth ?? 100), rules, importSource: e, importCompatibility };
+        return { id: 'wb_' + (globalThis.crypto?.randomUUID?.() || generateUUID()), parentId, type: 'entry', name: e.comment || e.name || `条目 ${index + 1}`, content: e.content, position, depth: Number.isFinite(portable?.depth) ? portable.depth : (e.depth ?? 100), rules, importSource: e, importCompatibility };
     });
     if (!books.length) throw new Error('没有可导入的世界书内容');
     return { books, warnings };

@@ -674,15 +674,22 @@ async function buildNovelAIPayload(settings, customCharacterPrompt = null) {
                     }
                     
                     if (b64.startsWith('/9j/')) {
-                        b64 = await new Promise((resolve) => {
+                        b64 = await new Promise((resolve, reject) => {
                             const img = new Image();
+                            img.onerror = () => reject(new Error('无法解码参考图片'));
                             img.onload = () => {
-                                const canvas = document.createElement('canvas');
-                                canvas.width = img.width;
-                                canvas.height = img.height;
-                                const ctx = canvas.getContext('2d');
-                                ctx.drawImage(img, 0, 0);
-                                resolve(canvas.toDataURL('image/png').split(',')[1]);
+                                try {
+                                    const canvas = document.createElement('canvas');
+                                    canvas.width = img.width;
+                                    canvas.height = img.height;
+                                    const ctx = canvas.getContext('2d');
+                                    ctx.drawImage(img, 0, 0);
+                                    const encoded = canvas.toDataURL('image/png').split(',')[1];
+                                    if (!encoded) throw new Error('无法转换参考图片');
+                                    resolve(encoded);
+                                } catch (error) {
+                                    reject(error);
+                                }
                             };
                             img.src = 'data:image/jpeg;base64,' + b64;
                         });

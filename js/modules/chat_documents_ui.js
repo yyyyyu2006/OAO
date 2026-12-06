@@ -49,7 +49,7 @@ function openSharedDocumentDialog(message, chat) {
     const edit = documentNode('button', '编辑副本'); edit.type = 'button'; edit.dataset.icon = 'pencil'; edit.hidden = !message; previewHeading.append(edit);
     const text = documentNode('textarea'); text.setAttribute('aria-label', '文件正文'); text.rows = 8; text.maxLength = SHARED_DOCUMENT_LIMIT; text.readOnly = Boolean(message);
     const editorKey = id => 'uvu:expanded-editor-scroll:shared-document:' + encodeURIComponent(JSON.stringify([target.chatId, target.archiveId || '', id]));
-    text.scrollKey = editorKey(message?.id || crypto.randomUUID());
+    text.scrollKey = editorKey(message?.id || globalThis.crypto?.randomUUID?.() || generateUUID());
     const fileHeader = documentNode('div', undefined, 'shared-document-file-header');
     const fileIcon = documentNode('span', undefined, 'shared-document-file-icon');
     fileIcon.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v5h4M9 12h6M9 15h6M9 18h4"/></svg>';
@@ -164,7 +164,7 @@ function openSharedDocumentDialog(message, chat) {
             if (!isChatSendTargetValid(target)) throw new Error('角色或存档已变化，请重新打开');
             file = validateSharedDocument({ ...parsed, originalData, originalName: parsed.name });
             encoding.hidden = !/\.(txt|md|markdown|csv|tsv)$/i.test(picked.name);
-            text.scrollKey = editorKey(crypto.randomUUID());
+            text.scrollKey = editorKey(globalThis.crypto?.randomUUID?.() || generateUUID());
             refresh();
         } catch (error) { if (!controller.signal.aborted) { file = null; refresh(); status.textContent = error.message; } }
         finally { reading = false; if (!controller.signal.aborted) { upload.disabled = input.disabled = encoding.disabled = false; [original, txt, docx, send].forEach(button => button.disabled = !file); refreshPresentation(); } }

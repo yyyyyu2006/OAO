@@ -279,7 +279,7 @@ const { fullApp } = require('./helpers/full_app_browser.cjs');
                 dexieDB.characters.hook('updating',fail);
                 VideoCallModule.state.currentChat=chat;
                 const element=document.createElement('div');document.body.append(element);
-                await VideoCallModule.deleteCallRecord('call-a',element);
+                await VideoCallModule.deleteCallRecord('call-a', element, { chat, chatType: 'private', ownsHistory: () => true });
                 return {rejected,invited,records:chat.callHistory.map(x=>x.id),history:chat.history.map(x=>x.id),attached:element.isConnected};
             });
             assert.deepEqual(result.rejected,{history:0,retry:true,visible:true});

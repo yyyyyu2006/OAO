@@ -1523,10 +1523,10 @@ node setup-server-plugin.js</code></pre>
             <div id="scene-help" tabindex="-1" hidden><p>角色说的话保留原气泡，动作以灰色斜体居中显示。正常发送后，长按用户文字消息，在原编辑面板勾选“改为旁白”，也能取消勾选恢复。</p><p>开启后使用当前聊天API，使用从1900线上两套复制出的独立旁白提示词，保留所选人物规则与思考预设。旁白不等于见面：面对面按现场描写，异地按实际通信渠道描写角色自己一侧；动作只进旁白，不代替你行动。直接沿用角色原有异地开关：开启就按异地旁白，不会因旧剧情自动切成见面；关闭后再按有效剧情判断。不依赖天气开关。关闭后恢复线上聊天，已有旁白保留。首版仅私聊，不自动配音、生图或在后台推进剧情。酒馆占用和通话保护仍有效。</p><p>格式错误或停止时，已收到的原文保存在此处，可复制找回；不会自动付费重试。</p><button id="scene-help-back" type="button">返回设置</button></div>
             <form id="scene-mode-form" aria-labelledby="scene-mode-heading">
                 <label class="scene-switch" for="scene-enabled"><span>旁白模式</span><input id="scene-enabled" name="enabled" type="checkbox"></label>
-                <label class="scene-field" for="scene-name">场景名称<input id="scene-name" name="name" maxlength="40" placeholder="未命名场景"></label>
+                <label class="scene-field" for="scene-name">场景名称<input id="scene-name" name="name" type="text" maxlength="40" placeholder="未命名场景"></label>
                 <div class="scene-pair">
-                    <label class="scene-field" for="scene-place">地点<input id="scene-place" name="place" maxlength="60"></label>
-                    <label class="scene-field" for="scene-time">剧情时间<input id="scene-time" name="time" maxlength="60"></label>
+                    <label class="scene-field" for="scene-place">地点<input id="scene-place" name="place" type="text" maxlength="60"></label>
+                    <label class="scene-field" for="scene-time">剧情时间<input id="scene-time" name="time" type="text" maxlength="60"></label>
                 </div>
                 <label class="scene-field" for="scene-background">开场背景（选填）<textarea id="scene-background" name="background" rows="3" maxlength="4000"></textarea></label>
                 <div class="scene-pair">
@@ -3159,7 +3159,7 @@ node setup-server-plugin.js</code></pre>
 <script src="js/modules/character_card_export.js?v=20261122-worldbook-1900"></script>
 <script src="js/modules/character_card_export_ui.js?v=20261108-author-signature"></script>
 <script src="js/modules/character_import.js?v=20261115-data-integrity"></script>
-<link rel="stylesheet" href="css/modules/chat_relationship.css?v=20261104-autonomous-block"></script>
+<link rel="stylesheet" href="css/modules/chat_relationship.css?v=20261104-autonomous-block">
 <link rel="stylesheet" href="css/modules/chat_pat_pat.css?v=20261203-pat-pat-icon-controls">
 <script src="js/modules/chat_relationship.js?v=20261111-review-notification-guards"></script>
 <script src="js/modules/chat_scene.js?v=20261203-pat-pat-autonomy"></script>

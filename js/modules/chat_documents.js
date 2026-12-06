@@ -26,7 +26,7 @@ function documentMessage(file, role = 'user') {
     validateSharedDocument(file);
     // Keep filenames in metadata: legacy status/payment readers scan message content.
     const content = `【分享文件】${file.text.length} 字符${file.parentId ? ' · 修改副本' : ''}`;
-    return { id: 'msg_' + crypto.randomUUID(), role, type: 'document', document: file, content,
+    return { id: 'msg_' + (globalThis.crypto?.randomUUID?.() || generateUUID()), role, type: 'document', document: file, content,
         parts: [{ type: 'text', text: content }], timestamp: Date.now() };
 }
 function documentHistoryForRequest(history) {

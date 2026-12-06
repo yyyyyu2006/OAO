@@ -163,7 +163,7 @@ function setupApiSettingsApp() {
             return showToast('副 API 站点已被屏蔽，无法保存！');
         }
         if (primaryDraftConflict && !confirm('桌宠已经切换主 API。要用本页草稿覆盖当前主 API 吗？')) return;
-        db.apiSettings = {
+        const apiSettings = {
             provider: n.value,
             url: r.value,
             key: s.value,
@@ -176,8 +176,9 @@ function setupApiSettingsApp() {
             temperature: parseFloat(document.getElementById('temperature-slider').value),
             secondary
         };
-        await saveData();
-        loadedPrimaryDraft = primaryDraft(); primaryDraftConflict = false;
+        const submittedDraft = primaryDraft();
+        if (!await saveLocalSettingsFields([{ target: db, values: { apiSettings } }])) return;
+        loadedPrimaryDraft = submittedDraft; primaryDraftConflict = false;
         showToast('API设置已保存！')
     })
 }

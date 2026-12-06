@@ -179,8 +179,7 @@ async function updateStatusBarPreview() {
     }
 
     try {
-        const parts = regexStr.match(/^\/(.*?)\/([a-z]*)$/);
-        const pattern = parts ? parts[1] : regexStr, flags = parts?.[2] || '';
+        const { pattern, flags } = parseStatusBarPreviewPattern(regexStr);
         await prepareStatusRegexJobs([{source: pattern, flags, text: testText}]);
         if (revision !== statusBarPreviewRevision) return;
         const match = createStatusRegex(pattern, flags).exec(testText);
@@ -274,6 +273,11 @@ function importStatusBarPreset(e) {
     e.target.value = ''; // 重置 input
 }
 
+function parseStatusBarPreviewPattern(value) {
+    const parts = value.match(/^\/(.*?)\/([a-z]*)$/);
+    return { pattern: parts ? parts[1] : value, flags: parts?.[2] || '' };
+}
+
 // 保存预设
 async function saveStatusBarPreset() {
     const id = document.getElementById('sb-preset-id').value;
@@ -289,7 +293,8 @@ async function saveStatusBarPreset() {
 
     // 校验正则有效性
     try {
-        new RegExp(regexPattern);
+        const { pattern, flags } = parseStatusBarPreviewPattern(regexPattern);
+        new RegExp(pattern, flags);
     } catch (e) {
         showToast('正则表达式无效，请检查');
         return;

@@ -453,10 +453,12 @@ function initPromptPresets() {
     renderPresets();
 
     // 选择预设时填充
+    let appliedPresetId = presetSelect.value;
     presetSelect.addEventListener('change', async (e) => {
         const presetId = e.target.value;
         
         if (!presetId) {
+            appliedPresetId = '';
             if (updateBtn) updateBtn.style.display = 'none';
             if (deleteBtn) deleteBtn.style.display = 'none';
             return;
@@ -474,13 +476,17 @@ function initPromptPresets() {
             const settings = db.workshopSettings;
             if (!await saveLocalSettingsFields([{target:settings,values:{positivePrompt:preset.positive,
                 characterPrompt:preset.character || '',negativePrompt:preset.negative}}])) {
-                if (db.workshopSettings === settings) {
+                if (db.workshopSettings === settings && presetSelect.value === presetId) {
+                    presetSelect.value = appliedPresetId;
+                    if (updateBtn) updateBtn.style.display = presetSelect.value ? 'block' : 'none';
+                    if (deleteBtn) deleteBtn.style.display = presetSelect.value ? 'block' : 'none';
                     positiveInput.value = settings.positivePrompt || '';
                     if (characterInput) characterInput.value = settings.characterPrompt || '';
                     negativeInput.value = settings.negativePrompt || '';
                 }
                 return;
             }
+            if (presetSelect.value === presetId) appliedPresetId = presetId;
             showToast('已应用预设: ' + preset.name);
         }
     });

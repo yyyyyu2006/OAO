@@ -549,17 +549,23 @@ function createNewPersona() {
     }, 100);
 }
 
-function deleteCurrentPersona() {
+async function deleteCurrentPersona() {
     if (db.myPersonaPresets.length <= 1) {
         showToast('至少保留一个档案');
         return;
     }
     
     if (confirm('确定删除当前人设档案吗？')) {
-        db.myPersonaPresets.splice(currentPersonaIndex, 1);
-        saveData();
-        
-        currentPersonaIndex = Math.max(0, currentPersonaIndex - 1);
+        const deletedIndex = currentPersonaIndex;
+        const deleted = db.myPersonaPresets[deletedIndex];
+        if (!deleted) return;
+        const myPersonaPresets = db.myPersonaPresets.filter((_, index) => index !== deletedIndex);
+        const nextIndex = Math.max(0, deletedIndex - 1);
+        const values = { myPersonaPresets };
+        if (deleted.id === db.activePersonaId) values.activePersonaId = myPersonaPresets[nextIndex].id;
+        if (!await saveLocalSettingsFields([{ target: db, values }])) return;
+
+        currentPersonaIndex = nextIndex;
         renderPersonaCarousel();
         
         setTimeout(() => {

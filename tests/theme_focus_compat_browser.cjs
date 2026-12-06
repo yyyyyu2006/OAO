@@ -76,7 +76,7 @@ async function iconSnapshot(reply) {
         const find = page.locator('.editor-find'); await find.focus();
         const focus = await find.evaluate(n => { const c = getComputedStyle(n); return { outline: c.outlineStyle, shadow: c.boxShadow }; });
         assert.equal(focus.outline, 'none', 'editor has no dark outer frame');
-        assert.match(focus.shadow, /201, 234, 248/, 'soft blue focus remains visible');
+        assert.equal(focus.shadow, 'none', 'editor search keeps the perimeter clear on focus');
         await page.screenshot({ path: path.join(out, 'editor-focus.png'), animations: 'disabled' });
         // Old chat input keeps the supplied/native theme; derivative focus styles do not reach it.
         await page.locator('#expanded-text-editor [data-action=cancel]').click();
@@ -86,9 +86,9 @@ async function iconSnapshot(reply) {
         await stableUI(page, '#auto-memory-modal .auto-memory-dialog');
         const memoryCount = page.locator('[name=keepRecent]'); await memoryCount.focus();
         assert.equal(await memoryCount.evaluate(n => getComputedStyle(n).outlineStyle), 'none', 'memory inputs have no dark frame');
-        assert.match(await memoryCount.evaluate(n => getComputedStyle(n).boxShadow), /201, 234, 248/);
+        assert.equal(await memoryCount.evaluate(n => getComputedStyle(n).boxShadow), 'none', 'memory count has no extra focus shadow');
         await page.locator('#auto-memory-close').click();
         assert.deepEqual(errors, []);
-        console.log('PASS themed reply geometry, default stop icon, soft editor focus and original chat isolation');
+        console.log('PASS themed reply geometry, default stop icon, borderless editor search and original chat isolation');
     } finally { await app.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

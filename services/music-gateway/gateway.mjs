@@ -281,8 +281,13 @@ export async function createGateway(options = {}) {
                 } else if (method === 'GET' && parts.length === 2 && parts[0] === 'qr') {
                     const qr = session.qrs.get(parts[1]);
                     if (!qr || qr.provider !== provider) throw error(404, 'qr_not_found');
-                    if (qr.status === 'authorized') body = { status: 'authorized', ...(qr.user ? { user: qr.user } : {}) };
-                    else if (qr.status === 'expired' || qr.expiresAt <= now() || qr.generation !== account.generation) { retireQR(qr); body = { status: 'expired' }; }
+                    if (qr.status === 'authorized') {
+                        if (qr.needsSave && !qr.pending) {
+                            qr.pending = save().then(() => { qr.needsSave = false; }).finally(() => { qr.pending = null; });
+                        }
+                        await qr.pending;
+                        body = qr.status === 'authorized' ? { status: 'authorized', ...(qr.user ? { user: qr.user } : {}) } : { status: 'expired' };
+                    } else if (qr.status === 'expired' || qr.expiresAt <= now() || qr.generation !== account.generation) { retireQR(qr); body = { status: 'expired' }; }
                     else {
                         if (!qr.pending) qr.pending = (async () => {
                             const result = await bounded(async () => (await qr.adapter).pollQR(qr.state));
@@ -301,7 +306,10 @@ export async function createGateway(options = {}) {
                                 qr.status = 'authorized'; qr.state = ''; qr.user = account.user;
                                 qr.adapter = null;
                                 if (previous !== authorizedAdapter) void closeAdapter(previous);
+                                qr.needsSave = session.remember;
                                 await save();
+                                qr.needsSave = false;
+                                if (qr.status === 'expired') return { status: 'expired' };
                             } else if (status === 'expired') retireQR(qr);
                             else qr.status = status;
                             return { status, ...(status === 'authorized' && account.user ? { user: account.user } : {}) };

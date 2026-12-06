@@ -1022,6 +1022,7 @@ function openCartDeliveryModal() {
 // 确认购买
 function confirmPurchase() {
     if (shopState.cart.length === 0) return;
+    if (typeof isGenerating !== 'undefined' && isGenerating) return showToast('角色正在回复，请稍后再下单');
 
     // 获取当前角色信息
     const chat = db.characters.find(c => c.id === currentChatId);

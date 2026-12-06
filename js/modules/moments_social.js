@@ -244,8 +244,10 @@
             comment.sourceMessageId = event.id; post.comments.push(comment); next.history.push(event); return comment;
         });
     }
-    function validateImages(images) {
-        if (!Array.isArray(images) || images.length > 9 || images.some(url => typeof url !== 'string' || !/^(https?:\/\/|data:image\/(?:png|jpeg|webp);base64,)/i.test(url))) throw new Error('动态图片无效');
+    function validateImages(images, existing = []) {
+        if (!Array.isArray(images) || images.length > 9 || images.some(url => typeof url !== 'string' ||
+            (!/^(https?:\/\/|data:image\/(?:png|jpeg|webp);base64,)/i.test(url) &&
+                !(/^data:image\/gif;base64,/i.test(url) && existing.includes(url))))) throw new Error('动态图片无效');
         return images.slice();
     }
     async function publish(chat, input) {
@@ -273,7 +275,7 @@
         return mutate(chat, next => {
             const post = requirePost(next.posts, postId);
             if (patch.content !== undefined) post.content = text(patch.content, 10000, '动态');
-            if (patch.images !== undefined) post.images = validateImages(patch.images);
+            if (patch.images !== undefined) post.images = validateImages(patch.images, post.images || []);
             if (!post.content && !post.images?.length) throw new Error('请输入动态内容或选择图片');
             if (patch.audience !== undefined) {
                 if (!Array.isArray(patch.audience) || patch.audience.some(ref => !actor(chat, ref))) throw new Error('可见人物无效');

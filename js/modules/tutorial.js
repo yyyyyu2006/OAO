@@ -650,7 +650,12 @@ async function importBackupData(data) {
 }
 async function tutorialImportFile(event) {
     const input=event.target,file=input.files?.[0];
-    if (!file || loadingBtn || GitHubMgr.inFlight) return;
+    if (!file) return;
+    if (loadingBtn || GitHubMgr.inFlight) {
+        input.value = '';
+        showToast('备份任务正在运行，请稍后重选文件');
+        return;
+    }
     loadingBtn=true;
     const controller=new AbortController();
     GitHubMgr.controller=controller;

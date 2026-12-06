@@ -255,8 +255,8 @@
                 const claim = { key, id, owner, name, startedAt: now, expires: now + 300000 };
                 localStorage.setItem(key, JSON.stringify(claim));
                 return readJSON(localStorage, key)?.id === id ? claim : null;
-            } catch (error) { record('task-claim', error); return null; }
-        }).catch(error => { record('task-claim', error); return null; });
+            } catch (error) { record('task-claim', error); return undefined; }
+        }).catch(error => { record('task-claim', error); return undefined; });
     }
     function releaseTask(claim) {
         if (!claim) return;
@@ -294,7 +294,7 @@
                 saved.history?.length === current.history?.length && saved.history?.at(-1)?.id === target.last;
         });
     }
-    function invokeTask(name, fn, token) {
+    function invokeTask(name, fn, token, { periodic = false, coordinated = true } = {}) {
         if (!valid(token) || typeof fn !== 'function' || tasks.has(name)) return tasks.get(name) || Promise.resolve(false);
         let claim;
         const task = Promise.resolve().then(async () => {
@@ -302,19 +302,23 @@
             if (name === 'autoReply' && navigator.onLine === false) { onlineCheckPending = true; return; }
             // Existing requests keep their role/archive ownership; never replay or cancel them.
             if (name === 'autoReply' && typeof chatGenerationRequests !== 'undefined' && chatGenerationRequests.size) return;
-            claim = await claimTask(name, token);
-            if (!claim) return;
-            taskClaims.set(claim.id, claim);
+            claim = coordinated ? await claimTask(name, token) : undefined;
+            if (!claim && !(periodic && claim === undefined)) return;
+            if (claim) taskClaims.set(claim.id, claim);
             if (!valid(token)) return;
             if (name === 'autoReply' && !await autoReplyDataIsCurrent(token)) {
                 record('stale-tab', { name: 'ReloadRequired' }); return;
             }
-            if (!valid(token) || !visible() || readJSON(localStorage, claim.key)?.id !== claim.id) return;
+            if (!valid(token) || !visible()) return;
+            if (claim) {
+                try { if (readJSON(localStorage, claim.key)?.id !== claim.id) return; }
+                catch (error) { if (!periodic) throw error; record('task-claim', error); }
+            }
             if (name === 'autoReply') {
                 if (navigator.onLine === false) { onlineCheckPending = true; return; }
                 onlineCheckPending = false;
             }
-            claim.checkedAt = Date.now();
+            if (claim) claim.checkedAt = Date.now();
             return fn();
         }).catch(error => record(name, error)).finally(() => {
             releaseTask(claim);
@@ -327,8 +331,10 @@
     async function scheduled(name, fn) {
         if (!enabled) return fn(); // The disabled path retains the original scheduling behavior.
         const token = generation;
-        if (!await claimCoordinator(token) || !valid(token)) return;
-        return invokeTask(name, fn, token);
+        const coordinated = await claimCoordinator(token);
+        if (!valid(token) || (!coordinated && storageAvailable)) return;
+        // Keep the original periodic callback available when shared coordination fails.
+        return invokeTask(name, fn, token, { periodic: true, coordinated });
     }
     function recover(reason = 'manual') {
         if (!enabled || !visible()) return Promise.resolve();

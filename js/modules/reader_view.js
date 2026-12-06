@@ -660,6 +660,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const paragraph = currentCommentParagraph;
         const book = currentBook;
         const chapterIndex = currentChapterIndex;
+        const panelVersion = commentLoadVersion;
         
         try {
             // 保存到数据库
@@ -671,8 +672,9 @@ document.addEventListener('DOMContentLoaded', () => {
                 timestamp: Date.now()
             });
             
-            if (currentBook !== book || currentChapterIndex !== chapterIndex || currentCommentParagraph !== paragraph) return;
-            if (commentInput.value.trim() === text) commentInput.value = '';
+            if (currentBook !== book || currentChapterIndex !== chapterIndex || !paragraph.isConnected) return;
+            const originalPanel = commentOverlay.classList.contains('active') && currentCommentParagraph === paragraph && commentLoadVersion === panelVersion;
+            if (originalPanel && commentInput.value.trim() === text) commentInput.value = '';
             if (typeof showToast === 'function') showToast("发送成功");
             
             // 更新 UI：添加或更新图标数字
@@ -693,8 +695,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 });
             }
             
-            // 刷新当前面板的评论列表
-            openCommentPanel(paragraph);
+            // 仅刷新当前打开的同一段落。用户关闭后仍保留正文角标。
+            if (commentOverlay.classList.contains('active') && currentCommentParagraph === paragraph) openCommentPanel(paragraph);
             
         } catch (error) {
             console.error("保存评论失败:", error);

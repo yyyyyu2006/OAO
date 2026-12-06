@@ -231,7 +231,9 @@ function setupStickerAssist() {
             button.addEventListener('click', async () => {
                 if (chat.id !== currentChatId || chat.activeArchiveId !== selectedArchive || isInMultiSelectMode) return;
                 button.disabled = true;
-                try { await sendSticker(sticker); clear(); } catch (error) { showToast('发送失败：' + error.message); button.disabled = false; }
+                try { if (await sendSticker(sticker)) clear(); }
+                catch (error) { showToast('发送失败：' + error.message); }
+                finally { button.disabled = false; }
             }); bar.appendChild(button);
         }
         rendered = Math.min(rendered + 24, activeSuggestions.length);

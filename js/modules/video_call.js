@@ -1452,7 +1452,9 @@ const VideoCallModule = {
                     
                     pressTimer = setTimeout(() => {
                         if (typeof navigator.vibrate === 'function') navigator.vibrate(50);
-                        this.showDeleteConfirm(record.id, container);
+                        if (ownsHistory() && container.isConnected) {
+                            this.showDeleteConfirm(record.id, container, { chat, chatType, ownsHistory });
+                        }
                     }, 600);
                 };
                 
@@ -1477,7 +1479,7 @@ const VideoCallModule = {
         modal.classList.add('visible');
     },
 
-    showDeleteConfirm: function(recordId, domElement) {
+    showDeleteConfirm: function(recordId, domElement, scope) {
         // 复用 vc-type-modal 结构，但临时修改内容
         const modal = document.getElementById('vc-type-modal');
         const sheet = modal.querySelector('.vc-type-sheet');
@@ -1500,7 +1502,7 @@ const VideoCallModule = {
         
         // 绑定事件
         const handleDelete = () => {
-            this.deleteCallRecord(recordId, domElement);
+            this.deleteCallRecord(recordId, domElement, scope);
             this.hideCallTypeModal(); // 关闭确认弹窗
         };
         
@@ -1516,12 +1518,14 @@ const VideoCallModule = {
         modal.classList.add('visible');
     },
 
-    deleteCallRecord: async function(recordId, domElement) {
-        if (!this.state.currentChat) return;
-        const chat = this.state.currentChat;
+    deleteCallRecord: async function(recordId, domElement, { chat, chatType, ownsHistory }) {
+        if (!ownsHistory() || !domElement.isConnected) {
+            showToast('角色或存档已变化，请重新打开通话记录');
+            return;
+        }
         const callHistory = chat.callHistory;
         if (!Array.isArray(callHistory)) return;
-        const mutation = beginChatMutation(chat, db.characters.includes(chat) ? 'private' : 'group');
+        const mutation = beginChatMutation(chat, chatType);
 
         // 1. 从数据中移除
         const index = callHistory.findIndex(r => r.id === recordId);
@@ -1542,7 +1546,7 @@ const VideoCallModule = {
                 if (archivedRecords && archivedRecords !== callHistory && !archivedRecords.some(record => record.id === recordId)) archivedRecords.splice(Math.min(index, archivedRecords.length), 0, removedRecord);
                 return;
             }
-            if (this.state.currentChat !== chat || chat.activeArchiveId !== mutation.archiveId) return;
+            if (!ownsHistory()) return;
             
             // 3. 移除 DOM
             domElement.style.height = domElement.offsetHeight + 'px';
@@ -1552,6 +1556,7 @@ const VideoCallModule = {
                 domElement.style.opacity = '0';
             });
             setTimeout(() => {
+                if (!domElement.isConnected) return;
                 domElement.remove();
                 // 如果列表空了，显示提示
                 const listContainer = document.getElementById('vc-history-list');
@@ -1561,7 +1566,7 @@ const VideoCallModule = {
             }, 300);
 
             // 刷新聊天界面
-            if (typeof renderMessages === 'function' && currentChatId === this.state.currentChat.id) {
+            if (typeof renderMessages === 'function' && currentChatId === chat.id && currentChatType === chatType) {
                 renderMessages(false, false);
             }
         }

@@ -81,9 +81,9 @@ window.showRedPacketDetails = function(message, chat) {
             itemDiv.className = 'red-packet-detail-item';
             itemDiv.innerHTML = `
                 <div class="red-packet-detail-user">
-                    <img src="${avatar}" class="red-packet-detail-avatar">
+                    <img class="red-packet-detail-avatar">
                     <div class="red-packet-detail-name-time">
-                        <span class="red-packet-detail-name">${name}</span>
+                        <span class="red-packet-detail-name"></span>
                         <span class="red-packet-detail-time">${timeStr}</span>
                     </div>
                 </div>
@@ -92,6 +92,8 @@ window.showRedPacketDetails = function(message, chat) {
                     ${isLucky ? '<span class="red-packet-detail-luck"><svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor"><path d="M12 2L15.09 8.26L22 9.27L17 14.14L18.18 21.02L12 17.77L5.82 21.02L7 14.14L2 9.27L8.91 8.26L12 2Z"/></svg>运气王</span>' : ''}
                 </div>
             `;
+            itemDiv.querySelector('.red-packet-detail-avatar').src = safeDisplayImageUrl(avatar);
+            itemDiv.querySelector('.red-packet-detail-name').textContent = name;
             listElem.appendChild(itemDiv);
         });
     }

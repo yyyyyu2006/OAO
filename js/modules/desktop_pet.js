@@ -164,10 +164,10 @@ function setupDesktopPet() {
         <dialog id="uvu-pet-api-dialog" class="uvu-pet-panel uvu-pet-dialog" aria-labelledby="uvu-pet-api-title">
           <form><div class="uvu-pet-head"><h2 id="uvu-pet-api-title">新建 API</h2><button type="button" data-help class="uvu-pet-icon" aria-label="使用说明">${desktopPetIcon('help')}</button><button type="button" data-close class="uvu-pet-icon" aria-label="取消新建 API">${desktopPetIcon('close')}</button></div>
           <p class="uvu-pet-status" data-destination></p>
-          <label>预设名称<input name="label" required maxlength="80" autocomplete="off"></label>
+          <label>预设名称<input name="label" type="text" required maxlength="80" autocomplete="off"></label>
           <label>服务商<select name="provider"></select></label>
           <label>API 地址<input name="apiUrl" type="url" required maxlength="2048" autocomplete="off" placeholder="https://"></label>
-          <label>模型<input name="model" list="uvu-pet-models" required maxlength="256" autocomplete="off"></label><datalist id="uvu-pet-models"></datalist>
+          <label>模型<input name="model" type="text" list="uvu-pet-models" required maxlength="256" autocomplete="off"></label><datalist id="uvu-pet-models"></datalist>
           <label>API 密钥<input name="apiKey" type="password" required autocomplete="new-password" maxlength="8192"></label>
           <p class="uvu-pet-status" role="status"></p>
           <button type="button" data-api-test>测试连接并读取模型</button>

@@ -899,7 +899,7 @@
         if (!host?.replaceChildren) return;
         const current = selectedBridgeChat();
         const receiptOutput = document.getElementById('uvu-bridge-handoff-receipt');
-        const receipt = Object.values(settings().handoffReceipts).filter(item => item.characterKey === String(current?.id)).sort((a,b) => (Number(b.at)||0)-(Number(a.at)||0))[0];
+        const receipt = Object.values(settings().handoffReceipts).filter(item => item.characterKey === String(current?.id) && String(item.archiveId || 'default') === String(current?.activeArchiveId || 'default')).sort((a,b) => (Number(b.at)||0)-(Number(a.at)||0))[0];
         if (current && typeof receiptOutput?.querySelector === 'function' && receiptOutput.querySelector('summary')) {
             const summary = receiptOutput.querySelector('summary'), detail = receiptOutput.querySelector('.uvu-bridge-handoff-detail-body');
             if (receipt) {

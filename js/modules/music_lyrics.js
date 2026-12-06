@@ -34,7 +34,19 @@
     function normalize(raw){raw=raw&&typeof raw==='object'?raw:{};const entries={};let budget=2000000;for(const[k,v]of Object.entries(raw.entries||{}).slice(0,200)){if(!v||typeof v!=='object'||k.length>2000||['__proto__','constructor','prototype'].includes(k))continue;const lyric=text(v.lyric),translation=text(v.translation);budget-=lyric.length+translation.length;if(budget<0)break;entries[k]={offsetMs:clamp(v.offsetMs,-60000,60000),bound:v.bound===true,lyric,translation,source:text(v.source).slice(0,300),updatedAt:Math.max(0,Number(v.updatedAt)||0)};}return{offsetEnabled:raw.offsetEnabled===true,bilingual:raw.bilingual===true,wordTiming:raw.wordTiming===true,clickSeek:raw.clickSeek===true,lrclib:raw.lrclib===true,entries};}
     const music=()=>root.UvUMusic,preferences=()=>normalize(music()?.library?.()?.tools?.lyrics);
     function versionKey(track,resolvedKey){return JSON.stringify([text(track?.provider).slice(0,80),text(String(track?.id||'')).slice(0,300),text(resolvedKey||track?.resolvedKey||'').slice(0,1000)]);}
-    async function change(fn){if(!music()?.mutateLibrary)throw Error('音乐资料库暂不可写');return music().mutateLibrary(library=>{library.tools||={};const prefs=normalize(library.tools.lyrics);fn(prefs);library.tools.lyrics=normalize(prefs);});}
+    async function change(fn) {
+        if (!music()?.mutateLibrary) throw Error('音乐资料库暂不可写');
+        return music().mutateLibrary(library => {
+            library.tools ||= {};
+            const prefs = normalize(library.tools.lyrics);
+            fn(prefs);
+            const next = normalize(prefs);
+            if (Object.keys(next.entries).length !== Object.keys(prefs.entries).length) {
+                throw Error('歌词设置已达容量上限，本次修改未保存');
+            }
+            library.tools.lyrics = next;
+        });
+    }
     async function setPreferences(values){return change(p=>{for(const n of ['offsetEnabled','bilingual','wordTiming','clickSeek','lrclib'])if(typeof values?.[n]==='boolean')p[n]=values[n];});}
     async function setOffset(track,offsetMs,resolvedKey){return change(p=>{const k=versionKey(track,resolvedKey);p.entries[k]={...(p.entries[k]||{}),offsetMs:clamp(offsetMs,-60000,60000)};p.offsetEnabled=true;});}
     async function bind(track,value,resolvedKey){if(!value||typeof value.lyric!=='string')throw Error('请选择有效歌词');return change(p=>{const k=versionKey(track,resolvedKey);p.entries[k]={...p.entries[k],lyric:text(value.lyric),translation:text(value.translation),source:text(value.source||'手选歌词').slice(0,300),bound:true,updatedAt:Date.now()};});}

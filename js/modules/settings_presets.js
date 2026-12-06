@@ -342,16 +342,29 @@ async function applyMyPersonaPresetToCurrentChat(presetName) {
 
     const personaEl = document.getElementById('setting-my-persona');
     const avatarEl = document.getElementById('setting-my-avatar-preview');
-    if (personaEl) personaEl.value = p.persona || '';
-    if (avatarEl) avatarEl.src = p.avatar || '';
+    const previousPersona = personaEl?.value;
+    const previousAvatar = avatarEl?.getAttribute('src');
+    const appliedPersona = p.persona || '';
+    const appliedAvatar = p.avatar || '';
+    if (personaEl) personaEl.value = appliedPersona;
+    if (avatarEl) avatarEl.src = appliedAvatar;
 
     try {
         if (currentChatType === 'private') {
             const e = db.characters.find(c => c.id === currentChatId);
             if (e) {
-                e.myPersona = p.persona || '';
-                e.myAvatar = p.avatar || '';
-                await saveData();
+                const target = captureChatSendTarget();
+                if (!await saveLocalSettingsFields([{ target: e, values: { myPersona: appliedPersona, myAvatar: appliedAvatar } }])) {
+                    if (isChatTargetVisible(target)) {
+                        if (personaEl?.value === appliedPersona) personaEl.value = previousPersona;
+                        if (avatarEl?.getAttribute('src') === appliedAvatar) {
+                            if (previousAvatar == null) avatarEl.removeAttribute('src');
+                            else avatarEl.setAttribute('src', previousAvatar);
+                        }
+                    }
+                    return;
+                }
+                if (!isChatTargetVisible(target)) return;
                 showToast('预设已应用并保存到当前聊天');
                 if (typeof loadSettingsToSidebar === 'function') try{ loadSettingsToSidebar(); }catch(e){}
                 if (typeof renderChatList === 'function') try{ renderChatList(); }catch(e){}

@@ -211,7 +211,7 @@ async function materializeCharacterFromData(data, avatar) {
                 let parentId = folderId;
                 for (const name of groupPath) {
                     let group = db.worldBooks.find(item => item.type === 'folder' && item.parentId === parentId && item.name === name);
-                    if (!group) { group = { id: 'wb_f_' + crypto.randomUUID(), parentId, type: 'folder', name }; addBook(group); }
+                    if (!group) { group = { id: 'wb_f_' + (globalThis.crypto?.randomUUID?.() || generateUUID()), parentId, type: 'folder', name }; addBook(group); }
                     parentId = group.id;
                 }
                 book.parentId = parentId;

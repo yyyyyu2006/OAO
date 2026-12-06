@@ -4,6 +4,12 @@ const SearchSystem = {
     currentScope: 'all', // 'all' or chatId
     currentResults: [],
     searchTimer: null,
+    searchController: null,
+    cancelPendingSearch() {
+        clearTimeout(this.searchTimer);
+        this.searchController?.abort();
+        this.searchController = null;
+    },
     
     // 初始化
     init() {
@@ -27,7 +33,7 @@ const SearchSystem = {
         if (input) {
             input.addEventListener('input', (e) => {
                 // 防抖
-                if (this.searchTimer) clearTimeout(this.searchTimer);
+                this.cancelPendingSearch();
                 this.searchTimer = setTimeout(() => {
                     this.performSearch(e.target.value.trim());
                 }, 300);
@@ -63,6 +69,7 @@ const SearchSystem = {
 
     // 打开搜索界面
     open() {
+        this.cancelPendingSearch();
         // 重置状态
         this.currentScope = 'all';
         this.updateScopeUI();
@@ -85,13 +92,19 @@ const SearchSystem = {
     },
 
     closeSearchScreen() {
+        this.cancelPendingSearch();
         switchScreen('more-screen'); // 返回上一个屏幕
     },
 
     // 执行搜索
-    performSearch(keyword) {
+    async performSearch(keyword) {
+        this.cancelPendingSearch();
+        const controller = new AbortController();
+        this.searchController = controller;
+        const isCurrent = () => !controller.signal.aborted && this.searchController === controller && document.getElementById('search-history-screen')?.classList.contains('active');
         const container = document.getElementById('search-results-container');
         if (!keyword) {
+            this.currentResults = [];
             container.innerHTML = '';
             return;
         }
@@ -118,88 +131,43 @@ const SearchSystem = {
         // 2. 遍历搜索
         let totalCount = 0;
         
-        targets.forEach(chat => {
-            if (!chat.history || chat.history.length === 0) return;
+        for (const chat of targets) {
+            if (!chat.history || chat.history.length === 0) continue;
 
-            // 获取该聊天的清理正则（如果是私聊）
-            let statusRegex = null;
-            if (ignoreStatus && chat.type === 'private' && chat.statusPanel && chat.statusPanel.regexPattern) {
+            const scopeRegex = ignoreStatus && chat.type === 'private' ? chat.statusPanel?.regexPattern : null;
+            const matches = [];
+            const history = chat.history.slice();
+            for (let offset = 0; offset < history.length; offset += 100) {
+                if (!isCurrent()) return;
+                const batch = history.slice(offset, offset + 100).filter(msg =>
+                    typeof msg.content === 'string' && msg.content && !this.isSpecialMessage(msg.content, msg) && !(ignoreStatus && msg.isStatusUpdate));
+                const jobs = ignoreStatus ? batch.flatMap(msg => {
+                    const source = msg.statusSnapshot?.regex || scopeRegex;
+                    return source ? [{ source, flags: 'g', text: msg.content }] : [];
+                }) : [];
                 try {
-                    statusRegex = new RegExp(chat.statusPanel.regexPattern, 'g');
-                } catch (e) {
-                    console.error('Invalid status regex:', e);
+                    if (jobs.length) await prepareStatusRegexJobs(jobs, controller.signal);
+                } catch (error) {
+                    if (error.name === 'AbortError') return;
+                    console.error('状态栏搜索处理失败:', error);
+                }
+                if (!isCurrent()) return;
+                for (const msg of batch) {
+                    const source = ignoreStatus ? (msg.statusSnapshot?.regex || scopeRegex) : null;
+                    let content = msg.content;
+                    if (source) {
+                        try { content = content.replace(createStatusRegex(source, 'g'), ''); }
+                        catch (error) { console.error('Invalid status regex:', error); }
+                    }
+                    const displayContent = this.parseMessageContent(content, msg);
+                    if (!displayContent.toLowerCase().includes(keyword.toLowerCase())) continue;
+                    matches.push({
+                        ...msg, content: displayContent, originalContent: msg.content,
+                        chatId: chat.id, chatType: chat.type,
+                        chatName: chat.type === 'private' ? chat.remarkName : chat.name, chatAvatar: chat.avatar
+                    });
                 }
             }
-
-            const matches = chat.history.filter(msg => {
-                // 排除系统消息、撤回消息等（简单处理：只要 content 包含关键词且非空）
-                if (!msg.content) return false;
-
-                // 过滤特殊消息（互动、表情包、图片等）
-                if (this.isSpecialMessage(msg.content, msg)) return false;
-                
-                // 如果开启忽略状态栏，且消息标记为状态更新，直接排除
-                if (ignoreStatus && msg.isStatusUpdate) return false;
-
-                let contentToSearch = msg.content;
-                
-                // 如果开启忽略状态栏，尝试清理内容
-                if (ignoreStatus) {
-                    let regexToUse = null;
-                    // 优先使用消息快照中的正则
-                    if (msg.statusSnapshot && msg.statusSnapshot.regex) {
-                        try {
-                            regexToUse = new RegExp(msg.statusSnapshot.regex, 'g');
-                        } catch (e) {
-                            console.error('Invalid snapshot regex:', e);
-                        }
-                    } else {
-                        // 否则使用当前聊天的正则
-                        regexToUse = statusRegex;
-                    }
-
-                    if (regexToUse) {
-                        contentToSearch = contentToSearch.replace(regexToUse, '');
-                    }
-                }
-
-                // 解析为纯文本进行搜索，避免匹配到发送者名字
-                const textToSearch = this.parseMessageContent(contentToSearch, msg);
-                return textToSearch.toLowerCase().includes(keyword.toLowerCase());
-            }).map(msg => {
-                // 在 map 阶段就处理好显示内容，避免重复计算正则
-                let displayContent = msg.content;
-                
-                if (ignoreStatus) {
-                    let regexToUse = null;
-                    if (msg.statusSnapshot && msg.statusSnapshot.regex) {
-                        try {
-                            regexToUse = new RegExp(msg.statusSnapshot.regex, 'g');
-                        } catch (e) {
-                            console.error('Invalid snapshot regex:', e);
-                        }
-                    } else {
-                        regexToUse = statusRegex;
-                    }
-
-                    if (regexToUse) {
-                        displayContent = displayContent.replace(regexToUse, '');
-                    }
-                }
-                
-                // 解析为纯文本
-                displayContent = this.parseMessageContent(displayContent, msg);
-
-                return {
-                    ...msg,
-                    content: displayContent, // 使用处理后的内容用于展示
-                    originalContent: msg.content, // 保留原始内容（可选）
-                    chatId: chat.id,
-                    chatType: chat.type,
-                    chatName: chat.type === 'private' ? chat.remarkName : chat.name,
-                    chatAvatar: chat.avatar
-                };
-            });
 
             if (matches.length > 0) {
                 // 按时间倒序
@@ -216,8 +184,9 @@ const SearchSystem = {
                 });
                 totalCount += matches.length;
             }
-        });
+        }
 
+        if (!isCurrent()) return;
         // 3. 渲染结果
         if (totalCount === 0) {
             container.innerHTML = `

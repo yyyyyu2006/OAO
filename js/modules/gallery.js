@@ -109,24 +109,25 @@ function setupGalleryManagement() {
             if (!name || !url) return showToast('请填写完整信息');
             
             // 检查重名 (编辑模式下排除自己)
-            if (!char.gallery) char.gallery = [];
-            const exists = char.gallery.some(p => p.name === name && p.id !== id);
+            const gallery = [...(char.gallery || [])];
+            const exists = gallery.some(p => p.name === name && p.id !== id);
             if (exists) return showToast('图片名称已存在，请更换');
 
             if (id) {
-                const index = char.gallery.findIndex(p => p.id === id);
+                const index = gallery.findIndex(p => p.id === id);
                 if (index > -1) {
-                    char.gallery[index] = { ...char.gallery[index], name, url };
+                    gallery[index] = { ...gallery[index], name, url };
                 }
             } else {
-                char.gallery.push({
+                gallery.push({
                     id: `pic_${Date.now()}`,
                     name,
                     url
                 });
             }
             
-            await saveData();
+            if (!await saveLocalSettingsFields([{ target: char, values: { gallery } }])) return;
+            if (currentChatId !== char.id) return;
             renderGalleryList(char);
             itemModal.classList.remove('visible');
             showToast('保存成功');
@@ -193,7 +194,7 @@ function setupGalleryManagement() {
         
         const char = db.characters.find(c => c.id === currentChatId);
         if (!char) return;
-        if (!char.gallery) char.gallery = [];
+        const gallery = [...(char.gallery || [])];
 
         const lines = text.split('\n');
         let count = 0;
@@ -206,8 +207,8 @@ function setupGalleryManagement() {
                 // 剩下的部分重新组合作为URL (防止URL中有冒号)
                 const url = parts.slice(1).join(':').trim(); 
                 
-                if (name && url && !char.gallery.some(p => p.name === name)) {
-                    char.gallery.push({
+                if (name && url && !gallery.some(p => p.name === name)) {
+                    gallery.push({
                         id: `pic_${Date.now()}_${Math.random().toString(36).substr(2, 5)}`,
                         name,
                         url
@@ -217,7 +218,8 @@ function setupGalleryManagement() {
             }
         });
 
-        await saveData();
+        if (!await saveLocalSettingsFields([{ target: char, values: { gallery } }])) return;
+        if (currentChatId !== char.id) return;
         renderGalleryList(char);
         batchModal.classList.remove('visible');
         showToast(`成功导入 ${count} 张图片`);
@@ -244,15 +246,12 @@ function setupGalleryManagement() {
         const char = db.characters.find(c => c.id === currentChatId);
         if (!char) return;
 
-        if (!db.galleryPresets) db.galleryPresets = [];
-        
-        db.galleryPresets.push({
+        const galleryPresets = [...(db.galleryPresets || []), {
             id: `preset_${Date.now()}`,
             name: name,
             items: JSON.parse(JSON.stringify(char.gallery)) // 深拷贝
-        });
-        
-        await saveData();
+        }];
+        if (!await saveLocalSettingsFields([{ target: db, values: { galleryPresets } }])) return;
         savePresetModal.classList.remove('visible');
         showToast('预设保存成功');
     });
@@ -302,9 +301,9 @@ function renderGalleryList(char) {
         el.querySelector('.delete-btn').addEventListener('click', async (e) => {
             e.stopPropagation();
             if (confirm(`确定删除图片“${item.name}”吗？`)) {
-                char.gallery = char.gallery.filter(p => p.id !== item.id);
-                await saveData();
-                renderGalleryList(char);
+                const gallery = (char.gallery || []).filter(p => p.id !== item.id);
+                if (!await saveLocalSettingsFields([{ target: char, values: { gallery } }])) return;
+                if (currentChatId === char.id) renderGalleryList(char);
             }
         });
 
@@ -359,13 +358,13 @@ function renderGalleryPresets() {
             if (confirm(`确定加载预设“${preset.name}”吗？`)) {
                 const char = db.characters.find(c => c.id === currentChatId);
                 if (!char) return;
-                if (!char.gallery) char.gallery = [];
+                const gallery = [...(char.gallery || [])];
                 
                 let count = 0;
                 preset.items.forEach(item => {
                     // 去重：检查名称是否已存在
-                    if (!char.gallery.some(p => p.name === item.name)) {
-                        char.gallery.push({
+                    if (!gallery.some(p => p.name === item.name)) {
+                        gallery.push({
                             ...item,
                             id: `pic_${Date.now()}_${Math.random().toString(36).substr(2, 5)}` // 重新生成ID
                         });
@@ -373,7 +372,8 @@ function renderGalleryPresets() {
                     }
                 });
                 
-                await saveData();
+                if (!await saveLocalSettingsFields([{ target: char, values: { gallery } }])) return;
+                if (currentChatId !== char.id) return;
                 renderGalleryList(char);
                 document.getElementById('gallery-presets-modal').classList.remove('visible');
                 showToast(`成功导入 ${count} 张图片`);
@@ -382,8 +382,8 @@ function renderGalleryPresets() {
 
         el.querySelector('.delete-btn').addEventListener('click', async () => {
             if (confirm(`确定删除预设“${preset.name}”吗？`)) {
-                db.galleryPresets = db.galleryPresets.filter(p => p.id !== preset.id);
-                await saveData();
+                const galleryPresets = db.galleryPresets.filter(p => p.id !== preset.id);
+                if (!await saveLocalSettingsFields([{ target: db, values: { galleryPresets } }])) return;
                 renderGalleryPresets();
             }
         });

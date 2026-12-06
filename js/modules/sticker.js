@@ -259,7 +259,7 @@ async function setupStickerSystem() {
         const group = stickerGroupInput.value.trim();
         const id = stickerEditIdInput.value;
         const previewImg = stickerPreview.querySelector('img');
-        const data = previewImg ? previewImg.src : null;
+        const data = previewImg?.getAttribute('src')?.trim();
         if (!name || !data) return showToast('请填写完整');
         if (typeof validStickerImage === 'function' && !validStickerImage(data)) return showToast('请选择有效图片或 HTTP(S) 图片链接');
         
@@ -311,7 +311,13 @@ async function setupStickerSystem() {
     stickerUrlInput.addEventListener('input', (e) => {
         imageRevision++;
         stickerPreview.replaceChildren();
-        const image = document.createElement('img'); image.src = e.target.value; image.alt = '预览'; stickerPreview.appendChild(image);
+        const url = e.target.value.trim();
+        if (url) {
+            const image = document.createElement('img');
+            image.src = url;
+            image.alt = '预览';
+            stickerPreview.appendChild(image);
+        }
         stickerFileUpload.value = '';
     });
     stickerFileUpload.addEventListener('change', async (e) => {
@@ -502,4 +508,5 @@ async function sendSticker(sticker) {
     renderChatList();
     
     if (isChatTargetVisible(target)) showPanel('none');
+    return true;
 }

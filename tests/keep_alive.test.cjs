@@ -361,11 +361,15 @@ test('discard recovery rebuilds capabilities without replaying a possibly interr
     await h.manager.setEnabled(false);
 });
 
-test('unavailable shared storage prevents extra requests and reports the degraded state', async () => {
+test('unavailable shared storage preserves periodic checks without extra recovery requests', async () => {
     const h = harness(); h.context.localStorage.setItem = () => { throw Object.assign(Error(), { name: 'SecurityError' }); };
     await h.manager.init(true);
     await h.manager.scheduled('autoReply', () => { h.autoChecks++; });
-    assert.equal(h.autoChecks, 0); assert.equal(h.manager.getDiagnostics().coordinationAvailable, false);
+    await h.manager.scheduled('backup', () => { h.backupChecks++; });
+    assert.equal(h.autoChecks, 1); assert.equal(h.backupChecks, 1);
+    h.advance(180000); await h.manager.recover('discarded');
+    assert.equal(h.autoChecks, 1); assert.equal(h.backupChecks, 1);
+    assert.equal(h.manager.getDiagnostics().coordinationAvailable, false);
     assert.equal(h.status.dataset.state, 'limited');
     await h.manager.setEnabled(false);
 });
@@ -383,7 +387,7 @@ test('synchronous Web Locks denial is contained and cannot leak a scheduler reje
     const h = harness(); h.navigator.locks = { request() { throw Object.assign(Error(), { name: 'SecurityError' }); } };
     await h.manager.init(true);
     await assert.doesNotReject(() => h.manager.scheduled('autoReply', () => { h.autoChecks++; }));
-    assert.equal(h.autoChecks, 0); assert.equal(h.manager.getDiagnostics().coordinationAvailable, false);
+    assert.equal(h.autoChecks, 1); assert.equal(h.manager.getDiagnostics().coordinationAvailable, false);
     await h.manager.setEnabled(false);
 });
 
