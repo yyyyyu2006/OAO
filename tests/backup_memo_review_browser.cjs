@@ -53,7 +53,7 @@ try{
    await saveData();switchScreen('chat-room-screen');openCharacterMemos(chat);
   });
   const detail=page.locator('#character-memo-detail');
-  const openNote=async fact=>{await page.locator('.memo-card').filter({has:page.getByRole('heading',{name:fact,exact:true})}).getByRole('button',{name:'审核',exact:true}).tap();await detail.waitFor();};
+  const openNote=async fact=>{await page.getByRole('tab',{name:/待审核/}).tap();await page.locator('.memo-card').filter({has:page.getByRole('heading',{name:fact,exact:true})}).getByRole('button',{name:'审核',exact:true}).tap();await detail.waitFor();};
   await openNote('喜欢不加糖');
   assert.equal(await detail.getByRole('button',{name:'删除',exact:true}).count(),1,'Pending review needs a direct delete action');
   for(const [width,height]of [[320,740],[390,844],[402,420]]){

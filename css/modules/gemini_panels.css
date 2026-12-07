@@ -59,10 +59,10 @@ dialog.gp-panel:not([open]){display:none!important}dialog.gp-panel::backdrop{bac
 .gp-panel .gp-chips>button[aria-pressed=true]{background:var(--gp-blue)!important;color:#181818!important}
 .gp-panel .memo-list{display:grid!important;gap:12px!important}.gp-panel .gp-memo-time-row{display:grid;grid-template-columns:48px minmax(0,1fr);gap:12px;align-items:start}
 .gp-panel .gp-memo-time{padding-top:16px;color:var(--gp-muted);font-size:14px;font-variant-numeric:tabular-nums}
-.gp-panel .gp-memo-fact{position:relative;background:var(--gp-soft)!important;padding:48px 16px 16px!important;border:0!important;box-shadow:none!important;border-radius:24px!important;margin:0!important;min-width:0}
+.gp-panel .gp-memo-fact{position:relative;background:var(--gp-soft)!important;padding:14px 16px!important;border:0!important;box-shadow:none!important;border-radius:24px!important;margin:0 10px 0 0!important;min-width:0}
 .gp-panel .gp-memo-fact.gp-pinned{background:var(--gp-blue)!important}.gp-panel .gp-memo-fact>h3{font-size:15px!important;line-height:1.6!important;font-weight:400!important;margin:0 0 12px!important;overflow-wrap:anywhere}
-.gp-panel .gp-memo-fact .memo-card-head{display:flex;align-items:center;justify-content:flex-end;gap:4px;position:absolute;left:8px;right:8px;top:8px;z-index:2;min-height:32px;padding-left:20px}
-.gp-panel .gp-memo-fact .memo-card-head input{position:absolute;left:0;top:8px;width:16px;height:16px;appearance:auto!important;min-width:16px}.gp-panel .memo-card-head>input,.gp-panel .memo-card-head>.memo-more,.gp-panel .memo-card-head>.memo-card-view{opacity:0}
+.gp-panel .gp-memo-fact .memo-card-head{display:flex;align-items:center;justify-content:space-between;gap:8px;position:relative;inset:auto;z-index:2;min-height:32px;padding:0;margin:0 0 8px!important}
+.gp-panel .gp-memo-fact .memo-card-head input{position:static;left:auto;top:auto;width:16px;height:16px;appearance:auto!important;min-width:16px}.gp-panel .memo-card-head>input,.gp-panel .memo-card-head>.memo-more,.gp-panel .memo-card-head>.memo-card-view{opacity:0}
 .gp-panel .gp-memo-fact:is(:hover,:focus-within) .memo-card-head>input,.gp-panel .gp-memo-fact:is(:hover,:focus-within) .memo-more,.gp-panel .gp-memo-fact:is(:hover,:focus-within) .memo-card-view{opacity:1}
 .gp-panel .gp-memo-fact .memo-card-view{display:grid!important;place-items:center;width:28px!important;min-width:28px!important;height:28px!important;min-height:28px!important;padding:0!important;border:0!important;border-radius:50%!important;background:transparent!important;color:var(--gp-muted)!important;font-size:0!important}
 .gp-panel .gp-memo-fact .memo-card-view .derived-icon{width:18px;height:18px}
@@ -70,7 +70,7 @@ dialog.gp-panel:not([open]){display:none!important}dialog.gp-panel::backdrop{bac
 .gp-panel .memo-more>div{position:absolute;top:32px;right:0;width:200px;max-height:300px;overflow:auto;padding:12px;background:white;border-radius:16px}
 .gp-panel .memo-card-actions{display:flex;justify-content:space-between;align-items:center;gap:8px;color:var(--gp-muted);min-height:24px;margin:0!important;padding:0!important;border:0!important}
 .gp-panel .memo-card-actions>button{background:transparent!important;min-height:24px!important;height:24px!important;width:24px!important;min-width:24px!important;padding:0!important}
-.gp-panel .gp-memo-quick{position:sticky;bottom:-20px;display:flex;gap:8px;align-items:center;padding:12px 0 0;margin:16px 0 0;background:white;width:100%}
+.gp-panel .gp-memo-quick{position:static;display:flex;gap:8px;align-items:center;padding:8px 0 8px;margin:0;background:white;width:100%}
 .gp-panel .gp-memo-quick>input{flex:1!important;min-width:0!important;width:0!important;min-height:44px!important;border-radius:24px!important;background:var(--gp-soft)!important;padding-inline:16px!important}
 .gp-panel .gp-memo-quick>button{width:44px!important;min-width:44px!important;height:44px!important;border-radius:50%!important;background:var(--gp-accent)!important}
 .gp-panel[data-gemini-panel=memo] .gp-foot:has(>.gp-foot-spacer):not(:has(button:not([hidden]))){display:none!important}
@@ -149,7 +149,7 @@ dialog.gp-panel:not([open]){display:none!important}dialog.gp-panel::backdrop{bac
 .gp-panel .gp-body{display:block!important;gap:0!important}
 .gp-panel[data-gemini-panel=memo] .gp-body{display:flex!important;flex-direction:column!important}
 .gp-panel[data-gemini-panel=memo] .memo-main{display:flex!important;flex-direction:column;flex:1;min-height:0}
-.gp-panel[data-gemini-panel=memo] .memo-main>*{flex-shrink:0}.gp-panel[data-gemini-panel=memo] .gp-memo-quick{margin-top:auto;padding-top:24px}
+.gp-panel[data-gemini-panel=memo] .memo-main>*{flex-shrink:0}
 .gp-panel.gp-panel .avatar-autonomy-body{display:flex!important;flex-direction:column!important}
 .gp-panel.gp-panel .gp-foot>button.panel-primary{max-width:none!important;width:100%!important;background:var(--gp-accent)!important}
 .gp-panel[data-gemini-panel=accounts]:has(.um-settings-tabs>button:last-child[aria-selected=true])>.gp-foot{display:none!important}
@@ -208,3 +208,30 @@ dialog.gp-panel:not([open]){display:none!important}dialog.gp-panel::backdrop{bac
 #auto-memory-modal .uvu-am-detail>summary{padding-block:12px!important}
 .gp-panel.gp-panel .gp-cache-row>label{color:#181818!important}
 .uvu-music-sheet.um-tools :is(.umt-audio-batch,.umt-audio-migration)>input[type=file],.uvu-music-sheet.um-tools :is(.umt-audio-batch,.umt-audio-migration)>input[type=file]+.um-button{margin-top:8px!important}
+
+/* Character memo panel: one primary tab row and a persistent, padded input footer. */
+.gp-panel[data-gemini-panel=memo]>.gp-head{flex-wrap:wrap!important;row-gap:0!important}
+.gp-panel[data-gemini-panel=memo]>.gp-memo-nav{flex:0 0 auto!important;width:100%!important;min-width:0!important;margin:8px 0 0!important}
+.gp-panel[data-gemini-panel=memo]>.gp-head>.gp-memo-nav>button{min-height:36px!important;padding:6px 3px!important;font-size:12px!important;white-space:nowrap!important}
+.gp-panel[data-gemini-panel=memo] .gp-memo-pending-count{margin-left:3px;font-size:10px;font-variant-numeric:tabular-nums}
+.gp-panel[data-gemini-panel=memo] .gp-memo-pending-count:empty{display:none}
+.gp-panel[data-gemini-panel=memo] .gp-foot:has(.gp-memo-quick:not([hidden])){display:flex!important;flex-direction:column!important;align-items:stretch!important;gap:0!important;padding:4px 20px 18px!important}
+.gp-panel[data-gemini-panel=memo] .gp-foot .gp-memo-quick:not([hidden]){flex:none!important;min-height:60px;padding:8px 0 10px!important;margin:0!important}
+.gp-panel[data-gemini-panel=memo] .gp-memo-fact .memo-card-head-left,.gp-panel[data-gemini-panel=memo] .gp-memo-fact .memo-card-head-right{display:flex;align-items:center;gap:8px;min-width:0}
+.gp-panel[data-gemini-panel=memo] .gp-memo-fact .memo-card-head-right{margin-left:auto}
+.gp-panel[data-gemini-panel=memo] .memo-pinned-label{font-size:11px;color:var(--gp-muted)}
+.gp-panel[data-gemini-panel=memo] .memo-card-actions .memo-category{margin-right:auto;color:var(--gp-muted);font-size:12px}
+.gp-panel[data-gemini-panel=memo] .memo-records{position:relative}
+.gp-panel[data-gemini-panel=memo] .memo-batch:not([hidden]){position:sticky;bottom:8px;z-index:4;padding:10px 12px!important;margin:0 0 8px!important;border-radius:16px!important;background:rgba(255,255,255,.96)!important;box-shadow:0 4px 18px rgba(40,50,60,.12)!important}
+.gp-panel[data-gemini-panel=memo] .memo-batch-actions{display:flex;flex-wrap:wrap;gap:6px}
+.gp-panel[data-gemini-panel=memo] .memo-selection-count{font-size:12px;color:var(--gp-muted)}
+.gp-panel[data-gemini-panel=memo] .memo-review-quote{margin:10px 0;padding:10px 12px;border-left:2px solid var(--gp-accent);white-space:pre-wrap}
+.gp-panel[data-gemini-panel=memo] .memo-review-actions{display:flex;gap:8px;flex-wrap:wrap}
+.gp-panel[data-gemini-panel=memo] .memo-review-actions>button{flex:1}
+.gp-panel[data-gemini-panel=memo] .autonomous-memo-context{display:flex;align-items:center;justify-content:space-between;gap:12px;position:sticky;top:0;z-index:3;padding:8px 12px;border-radius:14px;background:var(--gp-blue)}
+.gp-panel[data-gemini-panel=memo] .memo-fact-settings,.gp-panel[data-gemini-panel=memo] .memo-autonomous-settings,.gp-panel[data-gemini-panel=memo] .memo-management-settings{display:flex;flex-direction:column;gap:12px}
+@media(max-width:480px){.gp-panel[data-gemini-panel=memo] .gp-foot:has(.gp-memo-quick:not([hidden])){padding-inline:16px!important}}
+@media(max-width:360px){.gp-panel[data-gemini-panel=memo] .gp-memo-fact{padding:12px!important;margin-right:10px!important}}
+
+
+.gp-panel[data-gemini-panel=memo] .memo-card-head-right .memo-more summary>span{display:grid;place-items:center;width:28px;height:28px;font-size:22px;line-height:1;color:var(--gp-muted)}

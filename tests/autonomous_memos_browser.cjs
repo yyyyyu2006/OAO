@@ -15,7 +15,7 @@ const server=http.createServer((req,res)=>{const file=path.resolve(root,'.'+(req
   await page.evaluate(async()=>{db.characters=[{id:'memo-test',realName:'林间来信',remarkName:'林间来信',myName:'我',myPersona:'读书',maxMemory:20,worldBookIds:[],activeArchiveId:'archive-a',history:[{id:'u',role:'user',content:'今天雨停了。'},{id:'a',role:'assistant',content:'窗边的绿灯还亮着。'}],memoryJournals:[],autonomousMemos:{version:1,settings:{enabled:true,automatic:false,apiSource:'journal',cadence:10,maxPerDay:2},triggers:[],entries:[{id:'sealed-1',title:'雨后的旧书店',content:'店主把营业时间写在纸上。',theme:'雨天',visibility:'hidden',revealed:false,favorite:false,createdAt:Date.now()}]}}];db.groups=[];db.worldBooks=[];db.backupReminderSettings={enabled:false};await saveData();openChatRoom('memo-test','private');});
   await page.evaluate(()=>openCharacterMemos(db.characters[0]));
   await page.locator('#character-memos-dialog .character-memos-panel').waitFor();
-  await page.getByRole('button',{name:'AI 自主手记',exact:true}).tap();
+  await page.getByRole('tab',{name:'AI 手记',exact:true}).tap();
   assert.equal(await page.locator('[data-autonomous-memo-id="sealed-1"]').getByText('这页手记仍处于封存状态').count(),1);
   assert.equal(await page.locator('[data-autonomous-memo-id="sealed-1"]').getByText('店主把营业时间写在纸上。').count(),0,'sealed content stays absent from the DOM');
   await page.locator('[data-autonomous-memo-id="sealed-1"]').getByRole('button',{name:'揭晓',exact:true}).tap();
@@ -33,14 +33,14 @@ const server=http.createServer((req,res)=>{const file=path.resolve(root,'.'+(req
   await page.getByLabel('整理上下文长度').selectOption('compact');
   await page.getByLabel('带入聊天有效轮数').fill('5');
   await page.getByLabel('带入聊天有效时长').selectOption('15');
-  await page.getByRole('tab',{name:'最近记住',exact:true}).tap();
+  await page.getByRole('tab',{name:'AI 手记',exact:true}).tap();
   await page.evaluate(()=>{fetchAiResponse=async()=>JSON.stringify({decision:'write',title:'雨停后的灯',content:'店主重新写了一张营业时间表。',theme:'书店',visibility:'hidden'});resolveAutoMemoryApi=()=>({url:'https://mock.invalid',key:'fake',model:'mock'});});
   await page.getByRole('button',{name:'写一页',exact:true}).tap();
   await page.waitForFunction(()=>document.querySelector('#character-memos-dialog .memo-feedback')?.textContent.includes('已写下一页'));
   assert.equal(await page.evaluate(()=>db.characters[0].autonomousMemos.entries.length),2);
   await page.locator('[data-autonomous-memo-id="sealed-1"]').getByRole('button',{name:'带入聊天',exact:true}).tap();
   assert.equal(await page.evaluate(()=>db.characters[0].autonomousMemoContext.remainingTurns),5);
-  await page.locator('#character-memos-dialog .memo-feedback').getByRole('button',{name:'取消带入',exact:true}).tap();
+  await page.locator('#character-memos-dialog .autonomous-memo-context').getByRole('button',{name:'取消带入',exact:true}).tap();
   assert.equal(await page.evaluate(()=>db.characters[0].autonomousMemoContext),undefined);
   await page.setViewportSize({width:320,height:740});
   const panel=page.locator('#character-memos-dialog .character-memos-panel');
