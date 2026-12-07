@@ -100,6 +100,71 @@
 .derived-icon { display: inline-block; width: 16px; height: 16px; flex: 0 0 auto; vertical-align: middle; stroke-width: 1.75; pointer-events: none; }
 .derived-icon-button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 
+/* Keep second-edition utility icon controls aligned with the legacy magnifier. */
+:is(.pat-pat-dialog,.shared-document-dialog,.mcp-settings,.memory-library,.derived-settings,.environment-calendar,.minimax-tts-settings,.relationship-dialog,.resource-health,.text-editor-card,#auto-memory-modal,#uvu-story-bridge-screen,#sticker-description-settings) button.derived-icon-button:has(> .derived-icon:only-child),
+.document-edit-tools > .document-edit-expand,
+.document-edit-tools > button:not(.document-edit-expand),
+.textarea-edit-toolbar :is(.toolbar-toggle-btn,.toolbar-prev-btn,.toolbar-next-btn,.toolbar-expand-replace-btn,.toolbar-replace-btn,.toolbar-replace-all-btn) {
+    box-sizing: border-box;
+    display: inline-flex;
+    flex: 0 0 32px;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    min-width: 32px;
+    height: 32px;
+    min-height: 32px;
+    margin: 0;
+    padding: 0;
+    border: 1px solid #eee;
+    border-radius: 8px;
+    background: #fff;
+    color: #666;
+    line-height: 1;
+    cursor: pointer;
+    transition: background 0.2s, transform 0.2s;
+}
+:is(.pat-pat-dialog,.shared-document-dialog,.mcp-settings,.memory-library,.derived-settings,.environment-calendar,.minimax-tts-settings,.relationship-dialog,.resource-health,.text-editor-card,#auto-memory-modal,#uvu-story-bridge-screen,#sticker-description-settings) button.derived-icon-button:has(> .derived-icon:only-child) > .derived-icon,
+.document-edit-tools > button:not(.document-edit-expand) > .derived-icon,
+.textarea-edit-toolbar :is(.toolbar-toggle-btn,.toolbar-prev-btn,.toolbar-next-btn,.toolbar-expand-replace-btn,.toolbar-replace-btn,.toolbar-replace-all-btn) > svg {
+    width: 16px;
+    height: 16px;
+    flex: 0 0 16px;
+}
+:is(.pat-pat-dialog,.shared-document-dialog,.mcp-settings,.memory-library,.derived-settings,.environment-calendar,.minimax-tts-settings,.relationship-dialog,.resource-health,.text-editor-card,#auto-memory-modal,#uvu-story-bridge-screen,#sticker-description-settings) button.derived-icon-button:has(> .derived-icon:only-child):active,
+.document-edit-tools > .document-edit-expand:active,
+.document-edit-tools > button:not(.document-edit-expand):active,
+.textarea-edit-toolbar :is(.toolbar-toggle-btn,.toolbar-prev-btn,.toolbar-next-btn,.toolbar-expand-replace-btn,.toolbar-replace-btn,.toolbar-replace-all-btn):active {
+    background: #f0f0f0;
+    transform: scale(0.95);
+}
+.global-css-document-tools > .btn:not(.global-css-export-menu),
+.global-css-document-tools .global-css-export-menu > .btn {
+    box-sizing: border-box;
+    height: 32px;
+    min-height: 32px;
+    padding: 0 8px;
+    border: 1px solid #eee;
+    border-radius: 8px;
+    background: #fff;
+    color: #666;
+}
+.global-css-document-tools > .btn:not(.global-css-export-menu):active,
+.global-css-document-tools .global-css-export-menu > .btn:active {
+    background: #f0f0f0;
+    transform: scale(0.95);
+}
+@media (prefers-color-scheme: dark) {
+    :is(.feature-dialog,.derived-settings,.mcp-settings,.resource-health) button.derived-icon-button:has(> .derived-icon:only-child) {
+        background: #25343d !important;
+        border-color: #53646f !important;
+        color: #edf2f5 !important;
+    }
+    :is(.feature-dialog,.derived-settings,.mcp-settings,.resource-health) button.derived-icon-button:has(> .derived-icon:only-child):active {
+        background: #334650;
+    }
+}
+
 /* File sharing: one choice, a readable document, and one primary action. */
 .shared-document-dialog .shared-document-body { gap: 16px; }
 .shared-document-dialog .shared-document-recipient[hidden],.shared-document-dialog [hidden] { display: none !important; }
@@ -111,10 +176,9 @@
 .message-wrapper .shared-document-card { background: #fff; border-color: #e8eaee; border-radius: 20px; color: #1b1d21; box-shadow: 0 3px 10px #171b2407; }
 .shared-document-card-header { margin-bottom: 8px; }
 .shared-document-card-footer { padding-top: 8px; }
-.document-edit-tools { gap: 8px; margin: 8px 0; }
-.document-edit-tools > button:not(:where(.document-edit-expand)) { box-sizing:border-box; flex:0 0 32px; width:32px; height:32px; min-width:32px; min-height:32px; padding:7px; margin:0; font-size:12px; line-height:1; border-radius:10px; }
+.document-edit-tools { gap: 6px; margin: 8px 0; }
 .document-edit-tools > button > .derived-icon { display:block; width:16px; height:16px; flex:0 0 16px; }
-.global-css-document-tools { gap: 8px; }
+.global-css-document-tools { gap: 6px; }
 
 /* Summary and vector memory share a shell, with separate modes retained. */
 #auto-memory-modal .auto-memory-dialog { padding: 24px; background: #f6f7f9; }
