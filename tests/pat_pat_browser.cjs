@@ -140,6 +140,8 @@ const { fullApp, root, stableUI } = require('./helpers/full_app_browser.cjs');
         await page.locator('[data-open-pat-pat]').click();
         await stableUI(page, '#pat-pat-dialog');
         await page.locator('#pat-pat-dialog .pat-pat-scroll').evaluate(element => { element.scrollTop = 0; });
+        await page.locator('#pat-pat-dialog .pat-pat-switch').first().evaluate(toggle => { toggle.checked = true; });
+        await page.waitForFunction(() => getComputedStyle(document.querySelector('#pat-pat-dialog .pat-pat-switch')).backgroundColor === 'rgb(111, 168, 210)');
         const visualState = await page.evaluate(() => {
             const toggle = document.querySelector('#pat-pat-dialog .pat-pat-switch');
             const label = document.querySelector('#pat-pat-dialog .pat-pat-row-title');
@@ -147,18 +149,25 @@ const { fullApp, root, stableUI } = require('./helpers/full_app_browser.cjs');
             const save = document.querySelector('#pat-pat-dialog .pat-pat-save');
             return {
                 toggle: { width: getComputedStyle(toggle).width, height: getComputedStyle(toggle).height },
+                checked: toggle.checked,
+                checkedColor: getComputedStyle(toggle).backgroundColor,
                 labelSize: getComputedStyle(label).fontSize,
                 fieldBorder: getComputedStyle(field).borderWidth,
                 saveText: save.textContent.trim(),
+                saveDisplay: getComputedStyle(save).display,
+                saveWritingMode: getComputedStyle(save).writingMode,
                 saveIconDisplay: getComputedStyle(save.querySelector('svg')).display,
                 nestedCardBorders: [...document.querySelectorAll('#pat-pat-dialog .pat-pat-section')]
                     .map(section => getComputedStyle(section).borderWidth)
             };
         });
         assert.deepEqual(visualState.toggle, { width: '48px', height: '28px' });
+        assert.equal(visualState.checkedColor, 'rgb(111, 168, 210)', 'selected toggles use the blue accent: '+JSON.stringify(visualState));
         assert.equal(visualState.labelSize, '16px');
         assert.equal(visualState.fieldBorder, '0px');
         assert.equal(visualState.saveText, '保存');
+        assert.equal(visualState.saveDisplay, 'flex');
+        assert.equal(visualState.saveWritingMode, 'horizontal-tb');
         assert.equal(visualState.saveIconDisplay, 'none');
         assert(visualState.nestedCardBorders.every(border => border === '0px'), 'panel sections stay flat without card borders');
         await page.screenshot({ path: path.join(output, 'settings-390x844.png'), animations: 'disabled' });

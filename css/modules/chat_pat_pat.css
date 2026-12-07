@@ -37,14 +37,14 @@
 .pat-pat-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 52px; padding: 8px 0; }
 #pat-pat-dialog .pat-pat-row-title { color: #181818; font-size: 16px; font-weight: 500; line-height: 1.4; cursor: pointer; }
 #pat-pat-dialog input.pat-pat-switch { appearance: none; display: block; position: relative; flex: 0 0 48px; width: 48px; min-width: 48px; height: 28px; min-height: 28px; margin: 0; padding: 0; border: 0; border-radius: 16px; background: #D6DFE1; cursor: pointer; transition: background .16s ease; }
-.pat-pat-switch:checked { background: #A6C6E3; }
+#pat-pat-dialog input.pat-pat-switch:checked { background: #6FA8D2 !important; }
 .pat-pat-switch::before { position: absolute; top: 4px; left: 4px; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px #1f31351f; content: ""; transition: transform .16s ease; }
 .pat-pat-switch:checked::before { transform: translateX(20px); }
 .pat-pat-segmented { display: flex; gap: 4px; padding: 4px; border-radius: 20px; background: #F4F7F8; }
 .pat-pat-segmented button { flex: 1; min-width: 0; min-height: 40px; padding: 4px 8px; border: 0; border-radius: 16px; background: transparent; color: #6A6A6A; font: 500 14px/1.4 "Geist", "UvUGeist", "Microsoft YaHei", sans-serif; cursor: pointer; }
 .pat-pat-segmented button[aria-pressed="true"] { background: #CEE4F1; color: #181818; }
 .pat-pat-dialog .pat-pat-footer { display: block; flex: 0 0 auto; position: sticky; bottom: 0; width: 100%; padding: 12px 24px 20px; background: #fff; }
-.pat-pat-dialog .pat-pat-footer .pat-pat-save { display: block; flex: none; width: 100%; height: 48px; margin: 0; padding: 0 16px; border: 0; border-radius: 16px; background: #A6C6E3; color: #181818; font: 600 16px/1.4 "Geist", "UvUGeist", "Microsoft YaHei", sans-serif; cursor: pointer; }
+.pat-pat-dialog .pat-pat-footer .pat-pat-save { display: flex !important; flex: 1 0 100% !important; align-items: center !important; justify-content: center !important; flex-direction: row !important; writing-mode: horizontal-tb !important; text-orientation: mixed !important; white-space: nowrap !important; box-sizing: border-box; width: 100% !important; max-width: none !important; min-width: 0; height: 48px !important; min-height: 48px !important; margin: 0; padding: 0 16px; border: 0 !important; border-radius: 16px !important; background: #A6C6E3 !important; color: #181818 !important; font: 600 16px/1.4 "Geist", "UvUGeist", "Microsoft YaHei", sans-serif; cursor: pointer; }
 #pat-pat-dialog .pat-pat-save > .derived-icon { display: none; }
 .pat-pat-save:disabled { opacity: .6; cursor: wait; }
 .pat-pat-help { position: sticky; top: 0; z-index: 2; margin: -4px 0 16px; padding: 16px; border-radius: 16px; background: #F4F7F8; color: #6A6A6A; font-size: 14px; line-height: 1.6; }

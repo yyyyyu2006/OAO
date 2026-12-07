@@ -55,8 +55,12 @@ const server = http.createServer((req, res) => {
         await page.locator('.memo-more > summary').click();
         await page.waitForFunction(()=>document.querySelector('#character-memos-dialog .memo-glass-shape')?.getAnimations().length>0);
         assert.equal(await page.locator('.memo-more > summary').getAttribute('aria-expanded'),'true');
+        const memoTools=await page.locator('.memo-card-head').evaluate(head=>{const pick=head.querySelector('input'),view=head.querySelector('.memo-card-view'),more=head.querySelector('.memo-more');return{pick:pick.getBoundingClientRect().left,view:view.getBoundingClientRect().left,more:more.getBoundingClientRect().left,viewIcon:!!view.querySelector('svg')}});
+        assert.ok(memoTools.pick<memoTools.view&&memoTools.view<memoTools.more&&memoTools.viewIcon,'selection sits left; eye icon and more button align on the right');
         assert.equal(await page.locator('.memo-glass-menu-open > button').first().locator('.memo-glass-label').textContent(),'编辑');
         assert.ok(await page.locator('.memo-glass-menu-open > button').first().evaluate(b=>b.getBoundingClientRect().width>180),'action items span the glass menu width');
+        const menuBox=await page.locator('.memo-glass-menu-open').evaluate(el=>({height:el.clientHeight,scroll:el.scrollHeight,overflow:getComputedStyle(el).overflowY}));
+        assert.ok(menuBox.height<=200&&menuBox.scroll>menuBox.height&&menuBox.overflow==='auto','menu shows four rows and scrolls for remaining actions: '+JSON.stringify(menuBox));
         await page.waitForFunction(()=>getComputedStyle(document.querySelector('.memo-glass-menu-open')).clipPath==='inset(0px round 20px)');
         assert.equal(await page.locator('.memo-glass-menu-open > button').first().evaluate(el=>getComputedStyle(el).gap),'4px','memo menu icon and text spacing matches the approved draft');
         await page.locator('.memo-glass-menu-open').evaluate(el=>Promise.all(el.getAnimations().map(animation=>animation.finished.catch(()=>{}))));
