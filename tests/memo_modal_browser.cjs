@@ -56,9 +56,13 @@ const server = http.createServer((req, res) => {
         assert.ok(quickGeometry.visible&&quickGeometry.gap>=12,'quick entry sits inside a padded fixed footer');
 
         await page.getByRole('button',{name:'详细新建',exact:true}).click();
-        await page.getByLabel('记住的事情',{exact:true}).fill('喜欢喝绿茶');await page.getByLabel('角色的便签',{exact:true}).fill('下次记得泡一杯茶。');
+        await page.getByLabel('记住的事情',{exact:true}).fill('喜欢喝绿茶');await page.getByLabel('角色的便签',{exact:true}).fill('下次记得泡一杯茶。'.repeat(28));
         await page.getByRole('button',{name:'保存',exact:true}).click();await page.locator('#character-memo-editor').waitFor({state:'detached'});
         assert.equal(await page.evaluate(()=>db.characters[0].characterMemos.notes[0].fact),'喜欢喝绿茶');
+        const factCard=page.locator('.gp-memo-fact.memo-card-fixed');
+        const factGeometry=await factCard.evaluate(card=>{const r=card.getBoundingClientRect(),copy=card.querySelector('.memo-card-copy');return{height:r.height,width:r.width,copyClient:copy.clientHeight,copyScroll:copy.scrollHeight,overflow:getComputedStyle(copy).overflowY};});
+        assert.equal(factGeometry.height,152,'fact card keeps the screenshot-based fixed height: '+JSON.stringify(factGeometry));
+        assert.ok(factGeometry.copyScroll>factGeometry.copyClient&&factGeometry.overflow==='auto','long fact text scrolls inside its fixed card: '+JSON.stringify(factGeometry));
         assert.equal(await page.evaluate(()=>getCharacterMemoContext(db.characters[0])),'','disabled settings do not inject manual notes');
         await page.evaluate(()=>{const details=document.querySelector('.memo-more'),sources=document.createElement('details'),summary=document.createElement('summary'),text=document.createElement('p');sources.className='memo-sources';summary.textContent='来源';text.textContent='你 · 原消息\n喜欢绿茶。';sources.append(summary,text);details.querySelector('.memo-more-menu').append(sources);});
         await page.locator('.memo-more > summary').click();
@@ -67,11 +71,15 @@ const server = http.createServer((req, res) => {
         const memoTools=await page.locator('.memo-card-head').evaluate(head=>{const pick=head.querySelector('input'),left=head.querySelector('.memo-card-head-left'),right=head.querySelector('.memo-card-head-right'),view=head.querySelector('.memo-card-view'),more=head.querySelector('.memo-more'),card=head.closest('.gp-memo-fact');return{pick:pick.getBoundingClientRect().left,rightStart:right.getBoundingClientRect().left,view:view.getBoundingClientRect().left,more:more.getBoundingClientRect().left,viewIcon:!!view.querySelector('svg'),cardMargin:getComputedStyle(card).marginRight};});
         assert.ok(memoTools.pick<memoTools.rightStart&&memoTools.view<memoTools.more&&memoTools.viewIcon&&memoTools.cardMargin==='10px','selection stays left while view/more controls align on the right with a 10px inset');
         assert.equal(await page.locator('.memo-glass-menu-open > button').first().locator('.memo-glass-label').textContent(),'编辑');
-        assert.ok(await page.locator('.memo-glass-menu-open > button').first().evaluate(b=>b.getBoundingClientRect().width>180),'action items span the glass menu width');
-        const menuBox=await page.locator('.memo-glass-menu-open').evaluate(el=>({height:el.clientHeight,scroll:el.scrollHeight,overflow:getComputedStyle(el).overflowY}));
-        assert.ok(menuBox.height===menuBox.scroll&&menuBox.overflow==='auto','regular-height menu shows all actions without internal scrolling: '+JSON.stringify(menuBox));
+        assert.ok(await page.locator('.memo-glass-menu-open').evaluate(el=>el.getBoundingClientRect().width<=184),'action menu is narrowed to 184px');
+        const menuBox=await page.locator('.memo-glass-menu-open').evaluate(el=>({height:el.clientHeight,scroll:el.scrollHeight,overflow:getComputedStyle(el).overflowY,row:parseFloat(getComputedStyle(el.querySelector('button')).minHeight)}));
+        const visibleRows=Math.floor((menuBox.height+2)/(menuBox.row+2));
+        assert.equal(visibleRows,4,'menu shows four full rows: '+JSON.stringify(menuBox));
+        assert.ok(menuBox.scroll>menuBox.height&&menuBox.overflow==='auto','extra menu options scroll inside the four-row viewport: '+JSON.stringify(menuBox));
         await page.waitForFunction(()=>getComputedStyle(document.querySelector('.memo-glass-menu-open')).clipPath==='inset(0px round 20px)');
         assert.equal(await page.locator('.memo-glass-menu-open > button').first().evaluate(el=>getComputedStyle(el).gap),'4px','memo menu icon and text spacing matches the approved draft');
+        const menuEdge=await page.locator('.memo-glass-menu-open').evaluate(el=>{const r=el.getBoundingClientRect(),g=document.querySelector('.memo-glass-shape').getBoundingClientRect();return{menu:{x:r.x,y:r.y,w:r.width,h:r.height},glass:{x:g.x,y:g.y,w:g.width,h:g.height}};});
+        for(const key of ['x','y','w','h'])assert.ok(Math.abs(menuEdge.menu[key]-menuEdge.glass[key])<2,'menu and glass align '+JSON.stringify(menuEdge));
         await page.locator('.memo-glass-menu-open').evaluate(el=>Promise.all(el.getAnimations().map(animation=>animation.finished.catch(()=>{}))));
         await page.locator('.memo-glass-shape').first().evaluate(el=>Promise.all(el.getAnimations().map(animation=>animation.finished.catch(()=>{}))));
         await page.screenshot({path:path.join(out,'memo-liquid-glass-open.png')});

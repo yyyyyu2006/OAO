@@ -59,6 +59,15 @@ function installCharacterMemoGlassMenu(panel) {
         await motion;
         const focusTarget=restore?trigger:null; cleanup(); focusTarget?.focus({preventScroll:true});
     };
+    const focusMenuItem = item => {
+        if (!item || !menu) return;
+        item.focus({preventScroll:true});
+        const itemBox = item.getBoundingClientRect();
+        const top = menu.getBoundingClientRect().top + menu.clientTop;
+        const bottom = top + menu.clientHeight;
+        if (itemBox.top < top) menu.scrollTop += itemBox.top - top;
+        else if (itemBox.bottom > bottom) menu.scrollTop += itemBox.bottom - bottom;
+    };
     const open = async (summary, keyboard=false) => {
         if(trigger===summary){close(true);return;}
         if(trigger)await close();
@@ -68,14 +77,19 @@ function installCharacterMemoGlassMenu(panel) {
         const from=rect(trigger);triggerPosition={x:from.x,y:from.y};details.open=true;details.dataset.glassOpen='true';trigger.setAttribute('aria-expanded','true');
         placeholder=document.createComment('memo menu position');menu.parentNode.insertBefore(placeholder,menu);layer.hidden=false;layer.dataset.open='';layer.append(menu);menu.removeAttribute('data-glass-closing');menu.classList.add('memo-glass-menu-open');
         menu.setAttribute('role','menu');menu.querySelectorAll(':scope > button,.memo-sources > summary').forEach(item=>{item.setAttribute('role','menuitem');item.setAttribute('aria-hidden','false');});
-        const vw=window.innerWidth,vh=window.innerHeight,w=Math.min(248,vw-24),natural=Math.max(menu.scrollHeight,menu.getBoundingClientRect().height,180);
-        const below=vh-from.y-from.height-12,above=from.y-12,down=below>=above,h=Math.min(natural,520,vh-48,Math.max(120,down?below:above));
+        // Use the rendered four-row cap for both the menu and its glass shape.
+        const {width:w, height:menuHeight} = rect(menu);
+        const vw = window.innerWidth, vh = window.innerHeight;
+        const below = vh - from.y - from.height - 12, above = from.y - 12;
+        const down = below >= above;
+        const h = Math.min(menuHeight, Math.max(120, (down ? below : above) - 8));
         const to={x:Math.max(12,Math.min(from.x+from.width-w,vw-w-12)),y:down?Math.min(vh-h-12,from.y+from.height+8):Math.max(12,from.y-h-8),width:w,height:h,radius:'20px'};
         menu.style.cssText='position:absolute;left:'+to.x+'px;top:'+to.y+'px;width:'+w+'px;height:'+h+'px;';
         move(shape,from);shape.style.borderRadius=from.radius;
         motion=animate(shape,from,to,false,590);menu.removeAttribute('inert');
         if(!reduced.matches){const clipFrom=`inset(${Math.max(0,from.y-to.y)}px ${Math.max(0,to.x+w-from.x-from.width)}px ${Math.max(0,to.y+h-from.y-from.height)}px ${Math.max(0,from.x-to.x)}px round ${from.radius})`;menuMotion=menu.animate([{clipPath:clipFrom,opacity:0},{clipPath:'inset(0 0 0 0 round 20px)',opacity:1}],{duration:590,easing:'cubic-bezier(.22,.85,.28,1)',fill:'forwards'});}
-        if(keyboard)menu.querySelector('button:not(:disabled)')?.focus({preventScroll:true});
+        menu.scrollTop = 0;
+        if (keyboard) focusMenuItem(menu.querySelector('button:not(:disabled)'));
         await motion;if(trigger!==summary||!menu)return;menuMotion?.cancel();menuMotion=null;menu.style.clipPath='inset(0 0 0 0 round 20px)';menu.style.opacity='1';
     };
     const showSources = async (summary) => {
@@ -121,12 +135,12 @@ function installCharacterMemoGlassMenu(panel) {
         if(!trigger)return;
         if(event.key==='Escape'){event.preventDefault();event.stopImmediatePropagation();if(!child.hidden)closeChild(true);else close(true);}
         else if(event.key==='Tab'){menu?.setAttribute('inert','');close();}
-        else if((event.key==='ArrowDown'||event.key==='ArrowUp')&&event.target===trigger){event.preventDefault();const items=menu?.querySelectorAll('[role="menuitem"]');(event.key==='ArrowDown'?items?.[0]:items?.[items.length-1])?.focus({preventScroll:true});}
+        else if((event.key==='ArrowDown'||event.key==='ArrowUp')&&event.target===trigger){event.preventDefault();const items=menu?.querySelectorAll('[role="menuitem"]');focusMenuItem(event.key==='ArrowDown'?items?.[0]:items?.[items.length-1]);}
         else if(event.key==='ArrowRight'&&event.target.closest('.memo-sources > summary')){event.preventDefault();showSources(event.target.closest('.memo-sources > summary'));}
         else if(event.key==='ArrowLeft'&&!child.hidden)closeChild(true);
         else if(['ArrowDown','ArrowUp','Home','End'].includes(event.key)&&menu.contains(event.target)){
             const items=[...menu.querySelectorAll('[role="menuitem"]')].filter(item=>!item.disabled),index=items.indexOf(event.target),next=event.key==='Home'?0:event.key==='End'?items.length-1:event.key==='ArrowDown'?(index+1)%items.length:(index+items.length-1)%items.length;
-            if(items.length){event.preventDefault();items[next].focus({preventScroll:true});}
+            if(items.length){event.preventDefault();focusMenuItem(items[next]);}
         }
     },true);
     const closeOnScroll=event=>{if(!trigger||event.target.closest?.('.memo-glass-layer,.memo-glass-menu-open'))return;requestAnimationFrame(()=>{if(!trigger||!triggerPosition)return;const current=rect(trigger);if(Math.abs(current.x-triggerPosition.x)>1||Math.abs(current.y-triggerPosition.y)>1)close();});};
@@ -224,12 +238,12 @@ function openCharacterMemos(target) {
         else generateAndRenderPeekContent('memos',{forceRefresh:true});
     });
     let activeView=0,listView=0,category='active',favoritesOnly=false,editingEntryId=null;
-    const autonomousPanel=node('section','memo-main autonomous-memo-main'),autonomousToolbar=node('div','memo-toolbar');
+    const autonomousPanel=node('section','memo-main autonomous-memo-main'),autonomousToolbar=node('div','memo-toolbar autonomous-memo-toolbar');
     const autonomousIdentity=node('div','memo-identity');autonomousIdentity.append(node('span','draft-avatar',(chat.remarkName||chat.realName||'角').slice(0,1)),node('span','',chat.remarkName||chat.realName),node('small','',chat.archives?.find(a=>a.id===owner.archive)?.name||'当前存档'));
-    const autonomousFilter=node('div','memo-tabs'),allEntries=node('button','','全部'),favoriteEntries=node('button','','已收藏');allEntries.type=favoriteEntries.type='button';autonomousFilter.append(allEntries,favoriteEntries);
+    const autonomousFilter=node('div','memo-tabs autonomous-memo-filters'),allEntries=node('button','','全部'),favoriteEntries=node('button','','已收藏');allEntries.type=favoriteEntries.type='button';autonomousFilter.append(allEntries,favoriteEntries);
     const autonomousStatus=node('div','memo-feedback autonomous-memo-status'),autonomousList=node('div','memo-list');
     const temporaryStatus=node('div','autonomous-memo-context');temporaryStatus.hidden=true;
-    const autonomousRun=button('写一页',async()=>{const result=await window.UvUAutonomousMemos.run(chat,{force:true});feedback.textContent=result.decision==='skip'?'这次先不写':result.added?'已写下一页':result.reason==='daily-limit'?'今天的手记数量已达到上限':'没有新增手记';});
+    const autonomousRun=button('写一页',async()=>{const result=await window.UvUAutonomousMemos.run(chat,{force:true});feedback.textContent=result.decision==='skip'?'这次先不写':result.added?'已写下一页':result.reason==='daily-limit'?'今天的手记数量已达到上限':'没有新增手记';},'panel-primary');
     const autoSettings=node('section','memo-settings draft-card');
     async function saveAutonomous(next){guard();const previous=chat.autonomousMemos;chat.autonomousMemos=next;try{await saveData();}catch(error){if(characterMemoCurrent(owner)&&chat.autonomousMemos===next){if(previous===undefined)delete chat.autonomousMemos;else chat.autonomousMemos=previous;}throw error;}}
     const autoToggle=(field,label)=>{const row=node('label','memo-switch-row'),input=node('input','panel-switch');input.type='checkbox';input.setAttribute('role','switch');input.setAttribute('aria-label',label);row.append(node('span','',label),input);autoSettings.append(row);input.onchange=()=>execute(async()=>{const next=window.UvUAutonomousMemos.state(chat);next.settings[field]=input.checked;await saveAutonomous(next);});return input;};
@@ -356,8 +370,20 @@ function openCharacterMemos(target) {
             const left=node('div','memo-card-head-left'),right=node('div','memo-card-head-right');
             left.append(pick);
             if(note.pinned)left.append(node('span','memo-pinned-label','置顶'));
-            top.append(left,right);card.append(top,node('h3','',note.fact));
-            if(note.content&&note.content!==note.fact)card.append(node('p','memo-note',note.content));
+            top.append(left,right);
+            const title = node('h3','',note.fact);
+            const content = note.content && note.content !== note.fact ? node('p','memo-note',note.content) : null;
+            card.append(top);
+            if (listView === 2) {
+                card.append(title);
+                if (content) card.append(content);
+            } else {
+                const text = node('div','memo-card-copy');
+                text.append(title);
+                if (content) text.append(content);
+                card.classList.add('memo-card-fixed');
+                card.append(text);
+            }
             if(listView===2&&sourceStatus.valid&&note.sources?.[0]?.quote){
                 card.append(node('blockquote','memo-review-quote',note.sources[0].quote));
             }

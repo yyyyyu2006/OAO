@@ -16,6 +16,11 @@ const server=http.createServer((req,res)=>{const file=path.resolve(root,'.'+(req
   await page.evaluate(()=>openCharacterMemos(db.characters[0]));
   await page.locator('#character-memos-dialog .character-memos-panel').waitFor();
   await page.getByRole('tab',{name:'AI 手记',exact:true}).tap();
+  const autoControls=await page.locator('#character-memos-dialog .autonomous-memo-toolbar').evaluate(row=>{const buttons=[...row.querySelectorAll('button')],filter=row.querySelector('.autonomous-memo-filters'),buttonsRect=buttons.map(b=>b.getBoundingClientRect()),gap=buttonsRect[1].left-buttonsRect[0].right;return{count:buttons.length,oneRow:buttonsRect.every(b=>Math.abs(b.top-buttonsRect[0].top)<1),gap,primary:getComputedStyle(buttons[0]).backgroundColor,filterGap:getComputedStyle(filter).gap,active:getComputedStyle(filter.querySelector('[aria-pressed=true]')).backgroundColor};});
+  assert.equal(autoControls.count,3,'write and both filters appear as three controls');
+  assert.ok(autoControls.oneRow&&Math.abs(autoControls.gap-8)<1&&autoControls.filterGap==='8px','memo actions share the panel 8px button spacing: '+JSON.stringify(autoControls));
+  assert.equal(autoControls.primary,'rgb(166, 198, 227)','write action uses the panel primary color');
+  assert.equal(autoControls.active,'rgb(206, 228, 241)','selected filter uses the panel secondary color');
   assert.equal(await page.locator('[data-autonomous-memo-id="sealed-1"]').getByText('这页手记仍处于封存状态').count(),1);
   assert.equal(await page.locator('[data-autonomous-memo-id="sealed-1"]').getByText('店主把营业时间写在纸上。').count(),0,'sealed content stays absent from the DOM');
   await page.locator('[data-autonomous-memo-id="sealed-1"]').getByRole('button',{name:'揭晓',exact:true}).tap();
@@ -43,6 +48,8 @@ const server=http.createServer((req,res)=>{const file=path.resolve(root,'.'+(req
   await page.locator('#character-memos-dialog .autonomous-memo-context').getByRole('button',{name:'取消带入',exact:true}).tap();
   assert.equal(await page.evaluate(()=>db.characters[0].autonomousMemoContext),undefined);
   await page.setViewportSize({width:320,height:740});
+  const narrowControls=await page.locator('#character-memos-dialog .autonomous-memo-toolbar').evaluate(row=>{const width=row.getBoundingClientRect().width,buttons=[...row.querySelectorAll('button')].map(b=>{const r=b.getBoundingClientRect();return{x:r.x,right:r.right}});return{width,buttons};});
+  assert.ok(narrowControls.buttons.every(b=>b.x>=-1&&b.right<=narrowControls.width+1),'memo toolbar controls remain within the narrow layout: '+JSON.stringify(narrowControls));
   const panel=page.locator('#character-memos-dialog .character-memos-panel');
   assert.equal(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+1),true,'memo sheet stays within a narrow viewport');
   assert.deepEqual(errors,[]);await page.screenshot({path:path.join(out,'autonomous-memo-320.png')});

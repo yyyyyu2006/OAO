@@ -60,7 +60,7 @@ dialog.gp-panel:not([open]){display:none!important}dialog.gp-panel::backdrop{bac
 .gp-panel .memo-list{display:grid!important;gap:12px!important}.gp-panel .gp-memo-time-row{display:grid;grid-template-columns:48px minmax(0,1fr);gap:12px;align-items:start}
 .gp-panel .gp-memo-time{padding-top:16px;color:var(--gp-muted);font-size:14px;font-variant-numeric:tabular-nums}
 .gp-panel .gp-memo-fact{position:relative;background:var(--gp-soft)!important;padding:14px 16px!important;border:0!important;box-shadow:none!important;border-radius:24px!important;margin:0 10px 0 0!important;min-width:0}
-.gp-panel .gp-memo-fact.gp-pinned{background:var(--gp-blue)!important}.gp-panel .gp-memo-fact>h3{font-size:15px!important;line-height:1.6!important;font-weight:400!important;margin:0 0 12px!important;overflow-wrap:anywhere}
+.gp-panel .gp-memo-fact.gp-pinned{background:var(--gp-blue)!important}.gp-panel .gp-memo-fact>h3,.gp-panel .memo-card-copy>h3{font-size:15px!important;line-height:1.6!important;font-weight:400!important;margin:0 0 12px!important;overflow-wrap:anywhere}
 .gp-panel .gp-memo-fact .memo-card-head{display:flex;align-items:center;justify-content:space-between;gap:8px;position:relative;inset:auto;z-index:2;min-height:32px;padding:0;margin:0 0 8px!important}
 .gp-panel .gp-memo-fact .memo-card-head input{position:static;left:auto;top:auto;width:16px;height:16px;appearance:auto!important;min-width:16px}.gp-panel .memo-card-head>input,.gp-panel .memo-card-head>.memo-more,.gp-panel .memo-card-head>.memo-card-view{opacity:0}
 .gp-panel .gp-memo-fact:is(:hover,:focus-within) .memo-card-head>input,.gp-panel .gp-memo-fact:is(:hover,:focus-within) .memo-more,.gp-panel .gp-memo-fact:is(:hover,:focus-within) .memo-card-view{opacity:1}
@@ -171,7 +171,7 @@ dialog.gp-panel:not([open]){display:none!important}dialog.gp-panel::backdrop{bac
 .gp-panel[data-gemini-panel=memo] summary,.gp-panel[data-gemini-panel=memo] summary::marker{color:#6A6A6A!important;font-size:14px!important;font-weight:400!important}
 .gp-panel[data-gemini-panel=memo] .memo-card-head>input.gp-selection{display:inline-block!important}
 .gp-panel[data-gemini-panel=memo] .memo-card-head>.memo-more{display:block!important}
-.gp-panel.gp-panel[data-gemini-panel=memo] .gp-memo-fact>h3{font-size:16px!important;font-weight:400!important}
+.gp-panel.gp-panel[data-gemini-panel=memo] .gp-memo-fact>h3,.gp-panel.gp-panel[data-gemini-panel=memo] .memo-card-copy>h3{font-size:16px!important;font-weight:400!important}
 .gp-panel.gp-panel .gp-cache-row{display:flex!important;align-items:center!important;gap:12px!important;padding-block:12px!important}
 .gp-panel.gp-panel .gp-cache-row>label{flex:1!important;min-width:0!important;margin:0!important;padding:0!important;font-size:14px!important}
 .gp-panel.gp-panel .gp-cache-row>.gp-icon-button{margin:0!important;order:0!important;width:38px!important;min-width:38px!important;max-width:38px!important;height:38px!important;min-height:38px!important;padding:4px!important}
@@ -219,6 +219,23 @@ dialog.gp-panel:not([open]){display:none!important}dialog.gp-panel::backdrop{bac
 .gp-panel[data-gemini-panel=memo] .gp-foot .gp-memo-quick:not([hidden]){flex:none!important;min-height:60px;padding:8px 0 10px!important;margin:0!important}
 .gp-panel[data-gemini-panel=memo] .gp-memo-fact .memo-card-head-left,.gp-panel[data-gemini-panel=memo] .gp-memo-fact .memo-card-head-right{display:flex;align-items:center;gap:8px;min-width:0}
 .gp-panel[data-gemini-panel=memo] .gp-memo-fact .memo-card-head-right{margin-left:auto}
+.gp-panel[data-gemini-panel=memo] .gp-memo-fact.memo-card-fixed {
+    display:grid;
+    grid-template-rows:auto minmax(0,1fr) auto;
+    gap:4px;
+    max-width:240px;
+    height:152px;
+}
+.gp-panel[data-gemini-panel=memo] .memo-card-fixed>.memo-card-head { margin:0!important }
+.gp-panel[data-gemini-panel=memo] .memo-card-copy {
+    min-height:0;
+    overflow-y:auto;
+    overscroll-behavior-y:contain;
+    scrollbar-width:thin;
+    overflow-wrap:anywhere;
+}
+.gp-panel[data-gemini-panel=memo] .memo-card-copy>h3 { margin:0 0 4px!important }
+.gp-panel[data-gemini-panel=memo] .memo-card-copy>.memo-note { margin:0 }
 .gp-panel[data-gemini-panel=memo] .memo-pinned-label{font-size:11px;color:var(--gp-muted)}
 .gp-panel[data-gemini-panel=memo] .memo-card-actions .memo-category{margin-right:auto;color:var(--gp-muted);font-size:12px}
 .gp-panel[data-gemini-panel=memo] .memo-records{position:relative}
