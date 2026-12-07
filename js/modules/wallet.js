@@ -5,6 +5,7 @@
     const byId = id => document.getElementById(id);
     const backdrop = byId('wallet-entry-prompt'), pinSheet = byId('wallet-pin-prompt');
     let staged = null, pinResolve = null, busy = false, selectedCard = 0, flipped = new Set();
+    const billFilters = { month: '', direction: 'all', category: 'all', role: 'all' };
     let homeFocus = null;
     const activeWalletChat = () => {
         if (!currentChatId || !['private','group'].includes(currentChatType)) return null;
@@ -90,6 +91,7 @@
         showToast('密码连续错误，请稍后重试');return null;
     }
     function amountField(value='') { return {id:'amount',label:'金额（元）',type:'number',placeholder:value || '0.00'}; }
+    function noteField() { return {id:'note',label:'备注（选填）',placeholder:'写点说明',maxLength:120}; }
     function sourceOptions(state, purpose) {
         const options=[];
         if (purpose !== 'recharge') options.push({value:'balance',label:'零钱 · ¥ '+money(state.balance)});
@@ -103,7 +105,7 @@
         catch(error){showToast(error.message || '钱包操作未完成，请重试');return false;}
         finally{busy=false;}
     }
-    function renderRows(target, rows, limit=Infinity) {
+    function renderRows(target, rows, limit=Infinity, detailed=false) {
         target.replaceChildren();
         const visible=rows.slice().sort((a,b)=>b.time-a.time).slice(0,limit);
         if (!visible.length) { const empty=document.createElement('div');empty.className='wallet-muted';empty.textContent='暂无账单';target.append(empty);return; }
@@ -112,7 +114,8 @@
             const icon=document.createElement('span');icon.className='wallet-row-icon';icon.textContent=row.amount<0?'↗':'↙';
             const main=document.createElement('div');main.className='wallet-row-main';
             const title=document.createElement('div');title.className='wallet-row-title';title.textContent=row.title;
-            const time=document.createElement('div');time.className='wallet-row-time';time.textContent=new Date(row.time).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'});
+            const time=document.createElement('div');time.className='wallet-row-time';
+            time.textContent=new Date(row.time).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})+(detailed?' · '+(row.category||legacyCategory(row))+(row.note?' · '+row.note:''):'');
             main.append(title,time);
             const value=document.createElement('div');value.className='wallet-row-amount'+(row.amount>0?' is-credit':'');
             value.textContent=(row.amount>0?'+ ':'− ')+'¥ '+money(Math.abs(row.amount));
@@ -236,10 +239,73 @@
     }
     function renderFamily(){
         const state=currentState(),list=byId('wallet-family-list');list.replaceChildren();
-        state.family.forEach(card=>{const row=document.createElement('div');row.className='wallet-list-item';const icon=document.createElement('span');icon.className='wallet-row-icon';icon.textContent='♡';const meta=document.createElement('div');meta.className='wallet-list-meta';const name=document.createElement('div');name.className='wallet-list-title';name.textContent=card.name;const sub=document.createElement('div');sub.className='wallet-list-sub';sub.textContent=(card.active?'可用额度 ¥ '+money(card.limit-card.used):'已停用');meta.append(name,sub);row.append(icon,meta);if(card.active){const controls=document.createElement('div');controls.className='wallet-card-controls';const spend=document.createElement('button');spend.type='button';spend.textContent='记消费';spend.addEventListener('click',()=>entry('记录亲属卡消费',[amountField()],async values=>{const amount=ledger.cents(values.amount);if(!amount)return showToast('请输入有效金额，最多两位小数');const pin=await getPin();if(pin&&await pay({kind:'family-spend',cardId:card.id,amount,id:ledger.id()},currentState().pin))setSheet(backdrop,false);}));const stop=document.createElement('button');stop.type='button';stop.textContent='停用';stop.addEventListener('click',async()=>{const pin=await getPin();if(pin)await pay({kind:'close-family',cardId:card.id,id:ledger.id()},currentState().pin);});controls.append(spend,stop);row.append(controls);}list.append(row);});
+        state.family.forEach(card=>{const row=document.createElement('div');row.className='wallet-list-item';const icon=document.createElement('span');icon.className='wallet-row-icon';icon.textContent='♡';const meta=document.createElement('div');meta.className='wallet-list-meta';const name=document.createElement('div');name.className='wallet-list-title';name.textContent=card.name;const sub=document.createElement('div');sub.className='wallet-list-sub';sub.textContent=(card.active?'可用额度 ¥ '+money(card.limit-card.used):'已停用');meta.append(name,sub);row.append(icon,meta);if(card.active){const controls=document.createElement('div');controls.className='wallet-card-controls';const spend=document.createElement('button');spend.type='button';spend.textContent='记消费';spend.addEventListener('click',()=>entry('记录亲属卡消费',[amountField(),noteField()],async values=>{const amount=ledger.cents(values.amount);if(!amount)return showToast('请输入有效金额，最多两位小数');const pin=await getPin();if(pin&&await pay({kind:'family-spend',cardId:card.id,amount,note:values.note,id:ledger.id()},currentState().pin))setSheet(backdrop,false);}));const stop=document.createElement('button');stop.type='button';stop.textContent='停用';stop.addEventListener('click',async()=>{const pin=await getPin();if(pin)await pay({kind:'close-family',cardId:card.id,id:ledger.id()},currentState().pin);});controls.append(spend,stop);row.append(controls);}list.append(row);});
         if(!state.family.length){const empty=document.createElement('p');empty.className='wallet-muted';empty.textContent='还没有亲属卡';list.append(empty);}
     }
-    function renderBills(){renderRows(byId('wallet-bills-list'),currentState().rows);}
+    function monthKey(time) {
+        const date = new Date(time);
+        return `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}`;
+    }
+    function legacyCategory(row) {
+        if (row.category) return row.category;
+        if (/红包/.test(row.title)) return '红包';
+        if (/亲属卡/.test(row.title)) return '亲属卡';
+        if (/银行卡/.test(row.title)) return '银行卡';
+        if (/转账/.test(row.title)) return '转账';
+        return row.amount > 0 ? '收款' : '其他';
+    }
+    function legacyFlow(row) {
+        if (row.flow) return row.flow;
+        if (/存入虚拟银行卡|转回零钱/.test(row.title)) return 'transfer';
+        if (/开通亲属卡|亲属卡停用/.test(row.title)) return 'adjustment';
+        return row.amount > 0 ? 'income' : 'expense';
+    }
+    function populateBillSelect(id, options, selected) {
+        const select=byId(id);select.replaceChildren();
+        options.forEach(option=>{const node=document.createElement('option');node.value=option.value;node.textContent=option.label;select.append(node);});
+        if(options.some(option=>option.value===selected))select.value=selected;
+        else select.value=options[0]?.value||'all';
+    }
+    function renderBills() {
+        const rows=currentState().rows, months=[...new Set(rows.map(row=>monthKey(row.time)))].sort().reverse();
+        populateBillSelect('wallet-bill-month',[{value:'all',label:'全部月份'},...months.map(value=>({value,label:value}))],billFilters.month||months[0]||'all');
+        billFilters.month=byId('wallet-bill-month').value;
+        populateBillSelect('wallet-bill-direction',[{value:'all',label:'全部收支'},{value:'expense',label:'支出'},{value:'income',label:'收入'}],billFilters.direction);
+        populateBillSelect('wallet-bill-category',[{value:'all',label:'全部分类'},...ledger.categories.map(value=>({value,label:value}))],billFilters.category);
+        const roleOptions=[{value:'all',label:'全部角色'}];
+        const roleNames=new Map();
+        (db.characters||[]).forEach(chat=>{if(chat?.id)roleNames.set(chat.id,chat.remarkName||chat.realName||'角色');});
+        rows.forEach(row=>{if(row.roleId&&!roleNames.has(row.roleId))roleNames.set(row.roleId,'角色');});
+        [...roleNames].forEach(([value,label])=>roleOptions.push({value,label}));
+        populateBillSelect('wallet-bill-role',roleOptions,billFilters.role);
+        const filtered=rows.filter(row=>(billFilters.month==='all'||monthKey(row.time)===billFilters.month)&&
+            (billFilters.direction==='all'||legacyFlow(row)===billFilters.direction)&&
+            (billFilters.category==='all'||legacyCategory(row)===billFilters.category)&&
+            (billFilters.role==='all'||row.roleId===billFilters.role));
+        const counted=filtered.filter(row=>['income','expense'].includes(legacyFlow(row)));
+        const income=counted.reduce((sum,row)=>sum+(legacyFlow(row)==='income'?Math.max(0,row.amount):0),0);
+        const expense=counted.reduce((sum,row)=>sum+(legacyFlow(row)==='expense'?Math.max(0,-row.amount):0),0);
+        const summary=byId('wallet-bills-summary');summary.replaceChildren();
+        const totals=document.createElement('div');totals.className='wallet-bill-totals';
+        for(const [label,value,className] of [['收入',income,'income'],['支出',expense,'expense'],['结余',income-expense,'net']]){
+            const cell=document.createElement('div');cell.className='wallet-bill-total '+className;
+            const caption=document.createElement('span');caption.textContent=label;
+            const amount=document.createElement('strong');amount.textContent='¥ '+money(Math.abs(value));
+            if(label==='结余'&&value<0)amount.textContent='− ¥ '+money(Math.abs(value));
+            cell.append(caption,amount);totals.append(cell);
+        }
+        const chart=document.createElement('div');chart.className='wallet-bill-bars';chart.setAttribute('aria-label','收入与支出对比');
+        const max=Math.max(income,expense,1);
+        for(const [label,value,className] of [['收入',income,'income'],['支出',expense,'expense']]){
+            const line=document.createElement('div');line.className='wallet-bill-bar-row';
+            const caption=document.createElement('span');caption.textContent=label;
+            const track=document.createElement('div');track.className='wallet-bill-bar-track';
+            const bar=document.createElement('i');bar.className=className;bar.style.width=`${Math.max(value?3:0,value/max*100)}%`;track.append(bar);
+            line.append(caption,track);chart.append(line);
+        }
+        summary.append(totals,chart);
+        renderRows(byId('wallet-bills-list'),filtered,Infinity,true);
+    }
     function renderAll(){if(pageFor('#wallet-screen')?.classList.contains('active'))renderHome();if(pageFor('#wallet-cards-screen')?.classList.contains('active'))renderCards();if(pageFor('#wallet-family-screen')?.classList.contains('active'))renderFamily();if(pageFor('#wallet-bills-screen')?.classList.contains('active'))renderBills();}
     async function action(type){
         const target=activeWalletChat();
@@ -253,10 +319,10 @@
         if(type==='transfer'&&target.type==='group'){
             if(typeof currentGroupAction!=='undefined')currentGroupAction.type='transfer';closeScreen();switchScreen('chat-room-screen');renderGroupRecipientSelectionList('转账给');byId('group-recipient-selection-modal').classList.add('visible');return;
         }
-        if(type==='receive')return entry('收款', [amountField()], async values=>{
+        if(type==='receive')return entry('收款', [amountField(),noteField()], async values=>{
             const amount=ledger.cents(values.amount);if(!amount)return showToast('请输入有效金额，最多两位小数');
             const pin=await getPin();if(!pin)return;
-            if(await pay({kind:'receive',amount,id:ledger.id(),title:'模拟收款'},currentState().pin))setSheet(backdrop,false);
+            if(await pay({kind:'receive',amount,id:ledger.id(),title:'模拟收款',note:values.note},currentState().pin))setSheet(backdrop,false);
         });
         if(type==='recharge'||type==='withdraw')return entry(type==='withdraw'?'存入虚拟银行卡':'转回零钱',[amountField(),{id:'source',label:'选择虚拟卡',options:type==='withdraw'?sourceOptions(state,type).filter(item=>item.value!=='balance'):sourceOptions(state,type)}],async values=>{
             const amount=ledger.cents(values.amount);if(!amount)return showToast('请输入有效金额，最多两位小数');
@@ -278,6 +344,9 @@
         document.querySelectorAll('.wallet-screen [data-wallet-back]').forEach(button=>button.addEventListener('click',()=>openScreen('#wallet-screen')));
         document.querySelectorAll('.wallet-screen [data-target="more-screen"]').forEach(button=>button.addEventListener('click',()=>{closeScreen();switchScreen('more-screen');}));
         byId('wallet-ledger-all').addEventListener('click',()=>openScreen('#wallet-bills-screen'));
+        for(const [id,key] of [['wallet-bill-month','month'],['wallet-bill-direction','direction'],['wallet-bill-category','category'],['wallet-bill-role','role']]){
+            byId(id).addEventListener('change',event=>{billFilters[key]=event.target.value;renderBills();});
+        }
         byId('wallet-add-card').addEventListener('click',()=>entry('添加虚拟银行卡',[{id:'name',label:'卡片名称',placeholder:'日常储蓄卡'}],async values=>{
             if(!values.name.trim())return showToast('请输入卡片名称');const pin=await getPin();if(!pin)return;
             if(await pay({kind:'add-card',id:ledger.id(),name:values.name},currentState().pin))setSheet(backdrop,false);
@@ -339,13 +408,14 @@
         if(typeof relationshipCanChat==='function'&&!relationshipCanChat(target.chat))return showToast('请先恢复好友关系，再处理转账');
         const match=message.content.match(/的转账[：:]\s*(\d{1,9}(?:\.\d{1,2})?)元；备注：/);
         const amount=match?ledger.cents(match[1]):0;
+        const noteMatch=message.content.match(/备注：([^\]]*)/);
         if(!amount)return showToast('这笔转账金额无效，无法记入钱包');
         // Incoming acceptance credits the local wallet; returning only changes transfer status.
         // Neither action spends the user's balance, so do not request or create a payment PIN.
         const state=currentState();
         const chat=target.chat, contextText=actionName==='received'?'['+chat.myName+'接收'+chat.realName+'的转账]':'['+chat.myName+'退回'+chat.realName+'的转账]';
         const context={id:'msg_'+ledger.id(),role:'user',content:contextText,parts:[{type:'text',text:contextText}],timestamp:Date.now()};
-        const source=message.content,op=actionName==='received'?{kind:'receive',amount,id:'incoming:'+message.id,title:'收到 '+(chat.remarkName||chat.realName)+' 的转账'}:null;
+        const source=message.content,op=actionName==='received'?{kind:'receive',amount,id:'incoming:'+message.id,title:'收到 '+(chat.remarkName||chat.realName)+' 的转账',note:noteMatch?.[1],roleId:chat.id}:null;
         const ok=await store.commit(op,state.pin,()=>{
             if(!target.history.includes(message)||message.transferStatus!=='pending'||message.content!==source||message.isWithdrawn)throw new Error('这笔转账已变化，请重试');
             message.transferStatus=actionName;chat.history.push(context);
@@ -374,8 +444,8 @@
                 byId('send-transfer-modal').classList.remove('visible');
                 entry('确认群转账',[{id:'source',label:'付款方式',options:sources}],async values=>{
                     const pin=await getPin();if(!pin)return;
-                    const messages=recipients.map(recipient=>{const paymentId=ledger.id(),content='['+target.chat.me.nickname+' 向 '+recipient.realName+' 转账：'+money(amount)+'元；备注：'+remark+']';return {message:{id:'msg_'+paymentId,role:'user',content,parts:[{type:'text',text:content}],timestamp:Date.now(),senderId:'user_me',walletPaymentId:paymentId},link:{id:paymentId,chatId:target.chatId,archiveId:target.archiveId||null,messageId:'msg_'+paymentId,kind:'transfer'}};});
-                    const ok=await pay({kind:'pay-batch',amount,source:values.source,title:'群转账',links:messages.map(item=>item.link)},currentState().pin,()=>store.stageChat(target,messages.map(item=>item.message)));
+                    const messages=recipients.map(recipient=>{const paymentId=ledger.id(),content='['+target.chat.me.nickname+' 向 '+recipient.realName+' 转账：'+money(amount)+'元；备注：'+remark+']';return {message:{id:'msg_'+paymentId,role:'user',content,parts:[{type:'text',text:content}],timestamp:Date.now(),senderId:'user_me',walletPaymentId:paymentId},link:{id:paymentId,chatId:target.chatId,recipientId:recipient.id,archiveId:target.archiveId||null,messageId:'msg_'+paymentId,kind:'transfer'}};});
+                    const ok=await pay({kind:'pay-batch',amount,source:values.source,title:'群转账',note:remark,links:messages.map(item=>item.link)},currentState().pin,()=>store.stageChat(target,messages.map(item=>item.message)));
                     if(ok){setSheet(backdrop,false);renderChatList();}
                 });
                 return;
@@ -390,7 +460,7 @@
                 const source=values.source;const pin=await getPin();if(!pin)return;
                 const id=ledger.id(), content='['+target.chat.myName+'给你转账：'+money(amount)+'元；备注：'+remark+']';
                 const message={id:'msg_'+id,role:'user',content,parts:[{type:'text',text:content}],timestamp:Date.now(),transferStatus:'pending',walletPaymentId:id};
-                const ok=await pay({kind:'pay',id,amount,source,title:'转账给 '+target.chat.remarkName,links:[{chatId:target.chatId,archiveId:target.archiveId||null,messageId:message.id,kind:'transfer'}]},currentState().pin,()=>store.stageChat(target,[message]));
+                const ok=await pay({kind:'pay',id,amount,source,title:'转账给 '+target.chat.remarkName,note:remark,roleId:target.chatId,links:[{chatId:target.chatId,archiveId:target.archiveId||null,messageId:message.id,kind:'transfer'}]},currentState().pin,()=>store.stageChat(target,[message]));
                 if(ok)setSheet(backdrop,false);
             });
         },true);
@@ -409,7 +479,7 @@
                 const amountNumber=amount/100,pool=distributeRedPacket(amountNumber,count);const id=ledger.id();
                 const content='['+target.chat.me.nickname+'发出了一个拼手气红包：'+money(amount)+'元；个数：'+count+'个；留言：'+remark+']';
                 const message={id:'msg_'+id,role:'user',type:'red-packet',content,totalAmount:amountNumber,count,remark,pool,distributions:{},isRevealed:false,timestamp:Date.now(),senderId:'user_me',walletPaymentId:id};
-                const ok=await pay({kind:'pay',id,amount,source:values.source,title:'发出群红包',links:[{chatId:target.chatId,archiveId:target.archiveId||null,messageId:message.id,kind:'packet'}]},currentState().pin,()=>{
+                const ok=await pay({kind:'pay',id,amount,source:values.source,title:'发出群红包',category:'红包',note:remark,links:[{chatId:target.chatId,archiveId:target.archiveId||null,messageId:message.id,kind:'packet'}]},currentState().pin,()=>{
                     if(!isChatSendTargetValid(target))throw new Error('群聊已切换，请重试');
                     target.history.push(message);
                     if(isChatTargetVisible(target))addMessageBubble(message,target.chatId,'group');

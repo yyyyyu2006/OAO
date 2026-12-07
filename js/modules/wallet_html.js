@@ -45,7 +45,16 @@
     </section>
     <section id="wallet-bills-screen" class="screen wallet-screen" aria-labelledby="wallet-bills-title">
       <header class="app-header wallet-header"><button class="back-btn" data-wallet-back aria-label="返回钱包">‹</button><h1 id="wallet-bills-title" class="title">账单</h1><span></span></header>
-      <main id="wallet-bills-content" class="wallet-content wallet-sub-content"><div id="wallet-bills-list" class="wallet-rows"></div></main>
+      <main id="wallet-bills-content" class="wallet-content wallet-sub-content">
+        <div class="wallet-bill-filters" aria-label="账单筛选">
+          <label>月份<select id="wallet-bill-month" aria-label="按月份筛选"></select></label>
+          <label>收支<select id="wallet-bill-direction" aria-label="按收支筛选"><option value="all">全部</option><option value="expense">支出</option><option value="income">收入</option></select></label>
+          <label>分类<select id="wallet-bill-category" aria-label="按分类筛选"></select></label>
+          <label>角色<select id="wallet-bill-role" aria-label="按角色筛选"></select></label>
+        </div>
+        <section id="wallet-bills-summary" class="wallet-bills-summary" aria-live="polite"></section>
+        <div id="wallet-bills-list" class="wallet-rows"></div>
+      </main>
     </section>
     <div id="wallet-entry-prompt" class="wallet-backdrop" hidden><div class="wallet-sheet wallet-entry-sheet" role="dialog" aria-modal="true" aria-labelledby="wallet-entry-title"><button class="wallet-sheet-close" data-wallet-close aria-label="关闭">×</button><h2 id="wallet-entry-title"></h2><div id="wallet-entry-body"></div><div class="wallet-entry-actions"><button data-wallet-cancel>取消</button><button class="wallet-primary" data-wallet-continue>继续</button></div></div></div>
     <div id="wallet-pin-prompt" class="wallet-backdrop wallet-pin-backdrop" hidden><section class="wallet-sheet wallet-pin-sheet" role="dialog" aria-modal="true" aria-labelledby="wallet-pin-title"><div class="wallet-sheet-grab"></div><button class="wallet-sheet-close" data-wallet-close aria-label="关闭">×</button><h2 id="wallet-pin-title">请输入支付密码</h2><div id="wallet-pin-purpose" class="wallet-pin-purpose"></div><div id="wallet-pin-dots" class="wallet-pin-dots" aria-hidden="true"></div><div id="wallet-pin-error" class="wallet-pin-error" aria-live="polite"></div><div id="wallet-pin-keypad" class="wallet-pin-keypad"></div><button class="wallet-pin-cancel" data-wallet-close>取消</button></section></div>`;

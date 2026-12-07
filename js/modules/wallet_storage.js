@@ -60,6 +60,9 @@
             const message = history?.find(item => item.id === payment.messageId);
             if (!message || message.role !== 'user') continue;
             const op = { kind: 'settle', id: payment.id, amount: 0, title: '转账退回' };
+            op.category = group ? '红包' : '转账';
+            if (payment.recipientId) op.roleId = payment.recipientId;
+            else if (!group) op.roleId = payment.chatId;
             if (group) {
                 if (message.type !== 'red-packet') continue;
                 const share = model.cents(message.distributions?.user_me);

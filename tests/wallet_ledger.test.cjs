@@ -25,6 +25,30 @@ test('virtual card transfers and ledger rows conserve cents', () => {
     assert.equal(ledger.validate(state), true);
 });
 
+test('version 1 legacy bills remain readable and new bill metadata is validated', () => {
+    const legacy = {...ledger.initial(),balance:1200,rows:[{id:'old-row',title:'旧版收款',amount:1200,source:'balance',time:1700000000000}]};
+    assert.equal(ledger.validate(legacy),true);
+    let state=ledger.apply(legacy,{kind:'receive',id:'new-row',amount:300,title:'测试收款',note:'午餐补款',roleId:'character-a',time:1700000001000});
+    assert.equal(state.rows[1].category,'收款');
+    assert.equal(state.rows[1].flow,'income');
+    assert.equal(state.rows[1].note,'午餐补款');
+    assert.equal(state.rows[1].roleId,'character-a');
+    assert.equal(ledger.validate(state),true);
+    assert.equal(ledger.validate({...state,rows:[...state.rows,{id:'bad-category',title:'错误',amount:1,source:'balance',time:1,category:'真实付款'}]}),false);
+    assert.equal(ledger.validate({...state,rows:[...state.rows,{id:'bad-flow',title:'错误',amount:1,source:'balance',time:1,flow:'unknown'}]}),false);
+});
+
+test('internal transfers and family reservations are excluded from spend flow', () => {
+    let state=ledger.apply(ledger.initial(),{kind:'receive',id:'flow-seed',amount:5000,title:'收款'});
+    state=ledger.apply(state,{kind:'add-card',id:'card-flow',name:'储蓄卡'});
+    state=ledger.apply(state,{kind:'withdraw',id:'flow-card-move',source:'card-flow',amount:1000});
+    state=ledger.apply(state,{kind:'open-family',id:'flow-family-open',recipientId:'character-flow',name:'测试角色',amount:500});
+    state=ledger.apply(state,{kind:'family-spend',id:'flow-family-spend',cardId:'flow-family-open',amount:200});
+    assert.deepEqual(state.rows.map(row=>row.flow),['income','transfer','adjustment','expense']);
+    assert.equal(state.rows[3].roleId,'character-flow');
+    assert.equal(ledger.validate(state),true);
+});
+
 test('insufficient balance, malformed states, duplicate operations and family limits are rejected atomically', () => {
     let state = ledger.initial();
     state = ledger.apply(state, {kind:'receive',id:'receive-a',amount:2000,title:'模拟收款'});

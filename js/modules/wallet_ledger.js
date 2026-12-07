@@ -7,6 +7,7 @@
     'use strict';
     const MAX = 99999999999;
     const ITERATIONS = 310000;
+    const categories = Object.freeze(['餐饮', '购物', '交通', '娱乐', '礼物', '转账', '红包', '亲属卡', '银行卡', '收款', '其他']);
     const own = (record, key) => Object.prototype.hasOwnProperty.call(record, key);
     const initial = () => ({ version: 1, balance: 0, cards: [], family: [], rows: [], pending: [], pin: null });
     const error = text => { throw new Error(text); };
@@ -32,12 +33,16 @@
             validMoney(c.limit) && validMoney(c.used, true) && c.used <= c.limit && typeof c.active === 'boolean');
         const rows = s.rows.every(r => r && validKey(r.id) && typeof r.title === 'string' && Number.isFinite(r.time)
             && Number.isSafeInteger(r.amount) && Math.abs(r.amount) <= MAX &&
-            (r.source === 'balance' || validKey(r.source)));
+            (r.source === 'balance' || validKey(r.source)) &&
+            (r.category === undefined || categories.includes(r.category)) &&
+            (r.note === undefined || (typeof r.note === 'string' && r.note.length <= 120)) &&
+            (r.roleId === undefined || validKey(r.roleId)) &&
+            (r.flow === undefined || ['income', 'expense', 'transfer', 'adjustment'].includes(r.flow)));
         const distinct = items => new Set(items.map(item => item.id)).size === items.length;
         const rowIds = new Set(s.rows.map(r => r.id));
         return cards && family && rows && distinct(s.cards) && distinct(s.family) && distinct(s.rows) && distinct(s.pending.filter(Boolean)) &&
             s.pending.every(p => p && rowIds.has(p.id) && validKey(p.chatId) && validKey(p.messageId) &&
-                (p.archiveId == null || validKey(p.archiveId)) && ['transfer', 'packet'].includes(p.kind)
+                (p.archiveId == null || validKey(p.archiveId)) && (p.recipientId === undefined || validKey(p.recipientId)) && ['transfer', 'packet'].includes(p.kind)
                 && validMoney(p.amount) && (p.source === 'balance' || s.cards.some(c => c.id === p.source)));
     }
     function checked(raw) {
@@ -57,9 +62,32 @@
             if (!validMoney(next, true)) error('余额已达到钱包上限');
             obj[field] = next;
         };
-        const row = (key, title, amount, source = 'balance') => {
+        const inferredCategory = () => {
+            if (op.category && categories.includes(op.category)) return op.category;
+            if (op.kind === 'open-family' || op.kind === 'family-spend' || op.kind === 'close-family') return '亲属卡';
+            if (op.kind === 'pay' || op.kind === 'pay-batch') return op.category === '红包' ? '红包' : '转账';
+            if (op.kind === 'receive' || op.kind === 'fund') return '收款';
+            if (op.kind === 'withdraw' || op.kind === 'recharge') return '银行卡';
+            return '其他';
+        };
+        const row = (key, title, amount, source = 'balance', details = {}) => {
             if (!validKey(key) || state.rows.some(item => item.id === key)) error('这笔交易已经处理');
-            state.rows.push({ id: key, title: label(title), amount, source, time: Number.isFinite(op.time) ? op.time : Date.now() });
+            const category = details.category || inferredCategory();
+            if (!categories.includes(category)) error('账单分类无效');
+            const flow = ['withdraw', 'recharge'].includes(op.kind) ? 'transfer' :
+                ['open-family', 'close-family'].includes(op.kind) ? 'adjustment' :
+                ['pay', 'pay-batch', 'family-spend'].includes(op.kind) ? 'expense' :
+                ['receive', 'fund', 'settle'].includes(op.kind) ? 'income' :
+                amount > 0 ? 'income' : 'expense';
+            const item = { id: key, title: label(title), amount, source, time: Number.isFinite(op.time) ? op.time : Date.now(), category, flow };
+            const note = String(details.note ?? op.note ?? '').trim().slice(0, 120);
+            const roleId = details.roleId ?? op.roleId;
+            if (note) item.note = note;
+            if (roleId != null) {
+                if (!validKey(roleId)) error('账单角色无效');
+                item.roleId = roleId;
+            }
+            state.rows.push(item);
         };
         const amount = op.amount;
         const amountRequired = () => { if (!validMoney(amount)) error('请输入有效金额，最多两位小数'); };
@@ -108,7 +136,7 @@
                 const target = family(op.cardId);
                 if (!target.active || amount > target.limit - target.used) error('亲属卡额度不足或已停用');
                 target.used += amount;
-                row(op.id, '亲属卡消费 · ' + target.name, -amount, 'family');
+                row(op.id, '亲属卡消费 · ' + target.name, -amount, 'family', { roleId: target.recipientId });
                 break;
             }
             case 'close-family': {
@@ -125,9 +153,10 @@
                 if (!Array.isArray(op.links) || op.links.length > 1) error('付款记录无效');
                 if (op.links.some(link => !link || !validKey(link.chatId) || !validKey(link.messageId) ||
                     !['transfer', 'packet'].includes(link.kind) ||
-                    (link.archiveId != null && !validKey(link.archiveId)))) error('付款记录无效');
+                    (link.archiveId != null && !validKey(link.archiveId)) ||
+                    (link.recipientId != null && !validKey(link.recipientId)))) error('付款记录无效');
                 move(op.source, -amount);
-                row(op.id, op.title, -amount, op.source);
+                row(op.id, op.title, -amount, op.source, { category: op.category, note: op.note, roleId: op.roleId });
                 for (const link of op.links) {if(state.pending.length>=1000)error('待处理账单过多，请先处理旧账单');state.pending.push({ ...link, id: op.id, source: op.source, amount });}
                 break;
             }
@@ -137,10 +166,10 @@
                 if(!['balance',...state.cards.map(item=>item.id)].includes(op.source))error('付款方式无效');
                 if(state.pending.length+op.links.length>1000)error('待处理账单过多，请先处理旧账单');
                 for(const link of op.links){
-                    if(!link||!validKey(link.id)||!validKey(link.chatId)||!validKey(link.messageId)||
+                    if(!link||!validKey(link.id)||!validKey(link.chatId)||!validKey(link.messageId)||(link.recipientId!=null&&!validKey(link.recipientId))||
                         link.kind!=='transfer'||(link.archiveId!=null&&!validKey(link.archiveId))||state.rows.some(item=>item.id===link.id)||state.pending.some(item=>item.id===link.id))error('付款记录无效');
                     move(op.source,-amount);
-                    row(link.id,op.title, -amount,op.source);
+                    row(link.id,op.title, -amount,op.source,{category:op.category,note:op.note,roleId:link.recipientId||op.roleId});
                     state.pending.push({...link,source:op.source,amount});
                 }
                 break;
@@ -184,5 +213,5 @@
         for (let i = 0; i < hash.length; i++) mismatch |= hash.charCodeAt(i) ^ record.hash.charCodeAt(i);
         return mismatch === 0;
     }
-    return Object.freeze({ initial, checked, validate, cents, money, id, apply, createPin, verifyPin, own });
+    return Object.freeze({ initial, checked, validate, cents, money, id, apply, createPin, verifyPin, own, categories });
 });
