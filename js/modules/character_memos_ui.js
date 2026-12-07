@@ -52,8 +52,8 @@ function installCharacterMemoGlassMenu(panel) {
         if(trigger!==closingTrigger||!menu)return;
         const from=rect(trigger),to=rect(shape),menuBox=rect(menu);
         menu?.setAttribute('inert','');menu?.setAttribute('data-glass-closing','');
-        motion=animate(shape,from,to,true);
-        if(menu&&!reduced.matches){const clipFrom=`inset(${Math.max(0,from.y-menuBox.y)}px ${Math.max(0,menuBox.x+menuBox.width-from.x-from.width)}px ${Math.max(0,menuBox.y+menuBox.height-from.y-from.height)}px ${Math.max(0,from.x-menuBox.x)}px round ${from.radius})`,clipTo='inset(0 0 0 0 round 20px)';menuMotion=menu.animate([{clipPath:clipTo,opacity:1},{clipPath:clipFrom,opacity:0}],{duration:520,easing:'cubic-bezier(.22,.85,.28,1)',fill:'forwards'});}
+        motion=animate(shape,from,to,true,420);
+        if(menu&&!reduced.matches){const clipFrom=`inset(${Math.max(0,from.y-menuBox.y)}px ${Math.max(0,menuBox.x+menuBox.width-from.x-from.width)}px ${Math.max(0,menuBox.y+menuBox.height-from.y-from.height)}px ${Math.max(0,from.x-menuBox.x)}px round ${from.radius})`,clipTo='inset(0 0 0 0 round 20px)';menuMotion=menu.animate([{clipPath:clipTo,opacity:1},{clipPath:clipFrom,opacity:0}],{duration:420,easing:'cubic-bezier(.22,.85,.28,1)',fill:'forwards'});}
         await motion;
         const focusTarget=restore?trigger:null; cleanup(); focusTarget?.focus({preventScroll:true});
     };
@@ -71,8 +71,8 @@ function installCharacterMemoGlassMenu(panel) {
         const to={x:Math.max(12,Math.min(from.x+from.width-w,vw-w-12)),y:down?Math.min(vh-h-12,from.y+from.height+8):Math.max(12,from.y-h-8),width:w,height:h,radius:'20px'};
         menu.style.cssText='position:absolute;left:'+to.x+'px;top:'+to.y+'px;width:'+w+'px;height:'+h+'px;';
         move(shape,from);shape.style.borderRadius=from.radius;
-        motion=animate(shape,from,to,false);menu.removeAttribute('inert');
-        if(!reduced.matches){const clipFrom=`inset(${Math.max(0,from.y-to.y)}px ${Math.max(0,to.x+w-from.x-from.width)}px ${Math.max(0,to.y+h-from.y-from.height)}px ${Math.max(0,from.x-to.x)}px round ${from.radius})`;menuMotion=menu.animate([{clipPath:clipFrom,opacity:0},{clipPath:'inset(0 0 0 0 round 20px)',opacity:1}],{duration:520,easing:'cubic-bezier(.22,.85,.28,1)',fill:'forwards'});}
+        motion=animate(shape,from,to,false,590);menu.removeAttribute('inert');
+        if(!reduced.matches){const clipFrom=`inset(${Math.max(0,from.y-to.y)}px ${Math.max(0,to.x+w-from.x-from.width)}px ${Math.max(0,to.y+h-from.y-from.height)}px ${Math.max(0,from.x-to.x)}px round ${from.radius})`;menuMotion=menu.animate([{clipPath:clipFrom,opacity:0},{clipPath:'inset(0 0 0 0 round 20px)',opacity:1}],{duration:420,easing:'cubic-bezier(.22,.85,.28,1)',fill:'forwards'});}
         if(keyboard)menu.querySelector('button:not(:disabled)')?.focus({preventScroll:true});
         await motion;menuMotion?.cancel();menuMotion=null;menu.style.clipPath='inset(0 0 0 0 round 20px)';menu.style.opacity='1';
     };
