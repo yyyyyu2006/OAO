@@ -5,15 +5,145 @@ function characterMemoLocalInput(timestamp) {
     if(!Number.isFinite(date.getTime()))return '';
     return `${date.getFullYear()}-${pad(date.getMonth()+1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
+
+function installCharacterMemoGlassMenu(panel) {
+    if (panel.dataset.memoGlassBound) return;
+    panel.dataset.memoGlassBound = 'true';
+    const overlay = panel.closest('.message-forward-overlay');
+    if (!overlay) return;
+    const layer = document.createElement('div');
+    layer.className = 'memo-glass-layer'; layer.hidden = true; layer.setAttribute('aria-live', 'off');
+    const shape = document.createElement('span'); shape.className = 'memo-glass-shape'; shape.setAttribute('aria-hidden', 'true');
+    const child = document.createElement('section'); child.className = 'memo-glass-source'; child.hidden = true; child.setAttribute('aria-label', '备忘录来源');
+    const childShape = document.createElement('span'); childShape.className = 'memo-glass-shape'; childShape.setAttribute('aria-hidden', 'true');
+    const childContent = document.createElement('div'); childContent.className = 'memo-glass-source-content'; child.append(childShape, childContent);
+    layer.append(shape, child); panel.append(layer);
+    let trigger = null, details = null, menu = null, placeholder=null, motion = null, menuMotion = null, childMotion = null, submenuTrigger = null, childFrom = null, childTo = null, openTimer=null,closeTimer=null,bridge=null,previousX=0;
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)'),fine=matchMedia('(hover: hover) and (pointer:fine)');
+    const rect = element => { const r = element.getBoundingClientRect(); return { x:r.left, y:r.top, width:r.width, height:r.height, radius:getComputedStyle(element).borderRadius }; };
+    const move = (node, box) => { Object.assign(node.style, { left:box.x+'px', top:box.y+'px', width:box.width+'px', height:box.height+'px', borderRadius:box.radius }); };
+    const animate = (node, from, to, reverse, duration=520) => {
+        node.getAnimations().forEach(a=>a.cancel());
+        move(node, reverse ? to : from);
+        if (reduced.matches) { move(node, reverse ? from : to); return Promise.resolve(); }
+        const frames = reverse ? [to,from] : [from,to];
+        const animation = node.animate(frames.map(box=>({left:box.x+'px',top:box.y+'px',width:box.width+'px',height:box.height+'px',borderRadius:box.radius})), {duration,easing:'cubic-bezier(.22,.85,.28,1)',fill:'forwards'});
+        return animation.finished.catch(()=>{}).then(()=>move(node,reverse?from:to));
+    };
+    const cleanup = () => {
+        clearTimeout(openTimer);clearTimeout(closeTimer);bridge=null;
+        [shape,childShape,menu].filter(Boolean).forEach(element=>element.getAnimations().forEach(animation=>animation.cancel()));motion=menuMotion=childMotion=null;
+        child.hidden=true; childContent.replaceChildren(); childFrom=childTo=null;
+        if(menu){if(placeholder?.parentNode){placeholder.parentNode.insertBefore(menu,placeholder);placeholder.remove();}else menu.remove();menu.removeAttribute('style');menu.removeAttribute('role');menu.classList.remove('memo-glass-menu-open');menu.querySelectorAll('[role="menuitem"]').forEach(item=>{item.removeAttribute('role');item.removeAttribute('aria-hidden');});}
+        if(details){details.open=false;details.removeAttribute('data-glass-open');}
+        if(trigger){trigger.setAttribute('aria-expanded','false');}
+        trigger=details=menu=placeholder=submenuTrigger=null;layer.hidden=true;
+    };
+    const closeChild = async (restore=false) => {
+        if(child.hidden)return;
+        childShape.getAnimations().forEach(animation=>animation.cancel()); childMotion=animate(childShape,childFrom,childTo,true,260); child.hidden=false;
+        await childMotion; child.hidden=true; childContent.replaceChildren(); submenuTrigger?.setAttribute('aria-expanded','false');
+        if(restore)submenuTrigger?.focus({preventScroll:true}); submenuTrigger=null;childFrom=childTo=null;
+    };
+    const close = async (restore=false) => {
+        if(!trigger)return;
+        const closingTrigger=trigger;
+        await closeChild();
+        if(trigger!==closingTrigger||!menu)return;
+        const from=rect(trigger),to=rect(shape),menuBox=rect(menu);
+        menu?.setAttribute('inert','');menu?.setAttribute('data-glass-closing','');
+        motion=animate(shape,from,to,true);
+        if(menu&&!reduced.matches){const clipFrom=`inset(${Math.max(0,from.y-menuBox.y)}px ${Math.max(0,menuBox.x+menuBox.width-from.x-from.width)}px ${Math.max(0,menuBox.y+menuBox.height-from.y-from.height)}px ${Math.max(0,from.x-menuBox.x)}px round ${from.radius})`,clipTo='inset(0 0 0 0 round 20px)';menuMotion=menu.animate([{clipPath:clipTo,opacity:1},{clipPath:clipFrom,opacity:0}],{duration:520,easing:'cubic-bezier(.22,.85,.28,1)',fill:'forwards'});}
+        await motion;
+        const focusTarget=restore?trigger:null; cleanup(); focusTarget?.focus({preventScroll:true});
+    };
+    const open = async (summary, keyboard=false) => {
+        if(trigger===summary){close(true);return;}
+        if(trigger)await close();
+        const owner=summary.closest('details.memo-more'), content=owner?.querySelector(':scope > .memo-more-menu');
+        if(!owner||!content)return;
+        trigger=summary;details=owner;menu=content;
+        const from=rect(trigger);details.open=true;details.dataset.glassOpen='true';trigger.setAttribute('aria-expanded','true');
+        placeholder=document.createComment('memo menu position');menu.parentNode.insertBefore(placeholder,menu);layer.hidden=false;layer.dataset.open='';layer.append(menu);menu.removeAttribute('data-glass-closing');menu.classList.add('memo-glass-menu-open');
+        menu.setAttribute('role','menu');menu.querySelectorAll(':scope > button,.memo-sources > summary').forEach(item=>{item.setAttribute('role','menuitem');item.setAttribute('aria-hidden','false');});
+        const vw=window.innerWidth,vh=window.innerHeight,w=Math.min(248,vw-24),natural=Math.max(menu.scrollHeight,menu.getBoundingClientRect().height,180);
+        const below=vh-from.y-from.height-12,above=from.y-12,down=below>=above,h=Math.min(natural,vh-32,Math.max(120,down?below:above));
+        const to={x:Math.max(12,Math.min(from.x+from.width-w,vw-w-12)),y:down?Math.min(vh-h-12,from.y+from.height+8):Math.max(12,from.y-h-8),width:w,height:h,radius:'20px'};
+        menu.style.cssText='position:absolute;left:'+to.x+'px;top:'+to.y+'px;width:'+w+'px;height:'+h+'px;';
+        move(shape,from);shape.style.borderRadius=from.radius;
+        motion=animate(shape,from,to,false);menu.removeAttribute('inert');
+        if(!reduced.matches){const clipFrom=`inset(${Math.max(0,from.y-to.y)}px ${Math.max(0,to.x+w-from.x-from.width)}px ${Math.max(0,to.y+h-from.y-from.height)}px ${Math.max(0,from.x-to.x)}px round ${from.radius})`;menuMotion=menu.animate([{clipPath:clipFrom,opacity:0},{clipPath:'inset(0 0 0 0 round 20px)',opacity:1}],{duration:520,easing:'cubic-bezier(.22,.85,.28,1)',fill:'forwards'});}
+        if(keyboard)menu.querySelector('button:not(:disabled)')?.focus({preventScroll:true});
+        await motion;menuMotion?.cancel();menuMotion=null;menu.style.clipPath='inset(0 0 0 0 round 20px)';menu.style.opacity='1';
+    };
+    const showSources = async (summary) => {
+        submenuTrigger=summary;summary.setAttribute('aria-expanded','true');childContent.replaceChildren();
+        const back=document.createElement('button');back.type='button';back.className='memo-glass-back';back.innerHTML=(window.UvULucide?.['arrow-left']||'')+'<span>返回</span>';back.onclick=()=>closeChild(true);childContent.append(back);
+        const source=summary.closest('details.memo-sources');
+        for(const p of source?.querySelectorAll(':scope > p')||[]){const row=document.createElement('p');row.textContent=p.textContent;childContent.append(row);}
+        const parentRect=rect(shape),vw=innerWidth,vh=innerHeight,w=Math.min(260,vw-24),h=Math.min(Math.max(childContent.scrollHeight+24,140),vh-32),right=parentRect.x+parentRect.width+8,left=parentRect.x-w-8;
+        const x=right+w<=vw-12?right:left>=12?left:Math.max(12,Math.min(parentRect.x,vw-w-12));
+        const from=rect(summary),to={x,y:Math.max(12,Math.min(from.y,vh-h-12)),width:w,height:h,radius:'20px'};
+        childFrom=from;childTo=to;child.hidden=false;move(childShape,to);childMotion=animate(childShape,from,to,false,320);
+        child.classList.add('memo-glass-source-open');await childMotion;
+    };
+    panel.addEventListener('click',event=>{
+        const summary=event.target.closest('.memo-more > summary');
+        if(summary){event.preventDefault();event.stopPropagation();open(summary,event.detail===0);return;}
+        const source=event.target.closest('.memo-glass-menu-open .memo-sources > summary');
+        if(source){event.preventDefault();event.stopPropagation();showSources(source);return;}
+        if(event.target.closest('.memo-glass-menu-open > button')) close();
+    },true);
+    const closeChildSoon=()=>{clearTimeout(closeTimer);closeTimer=setTimeout(()=>{bridge=null;closeChild();},240);};
+    panel.addEventListener('pointerover',event=>{
+        if(!fine.matches||event.pointerType!=='mouse')return;
+        const summary=event.target.closest('.memo-glass-menu-open .memo-sources > summary');if(!summary)return;
+        clearTimeout(closeTimer);clearTimeout(openTimer);openTimer=setTimeout(()=>{if(child.hidden)showSources(summary);},160);
+    });
+    panel.addEventListener('pointerout',event=>{
+        if(!fine.matches||event.pointerType!=='mouse')return;
+        const summary=event.target.closest('.memo-glass-menu-open .memo-sources > summary');if(!summary||summary!==submenuTrigger||summary.contains(event.relatedTarget)||child.contains(event.relatedTarget))return;
+        clearTimeout(openTimer);const r=rect(childShape),parent=rect(shape),toRight=r.x>=parent.x+parent.width;
+        bridge={x0:event.clientX,y0:event.clientY,x:toRight?r.x:r.x+r.width,y1:r.y-6,y2:r.y+r.height+6,dir:toRight?1:-1};previousX=event.clientX;closeChildSoon();
+    });
+    child.addEventListener('pointerenter',()=>{clearTimeout(closeTimer);bridge=null;});
+    child.addEventListener('pointerleave',event=>{if(event.pointerType==='mouse'&&!child.contains(event.relatedTarget))closeChildSoon();});
+    layer.addEventListener('pointermove',event=>{
+        if(!bridge||event.pointerType!=='mouse'||child.contains(event.target))return;
+        const b=bridge,t=(event.clientX-b.x0)/(b.x-b.x0),toward=(event.clientX-previousX)*b.dir>=-1;previousX=event.clientX;
+        if(!toward||t<0||t>1||event.clientY<(b.y0-6)+(b.y1-(b.y0-6))*t||event.clientY>(b.y0+6)+(b.y2-(b.y0+6))*t){bridge=null;closeChildSoon();}
+        else{clearTimeout(closeTimer);closeTimer=setTimeout(()=>{bridge=null;closeChild();},300);}
+    });
+    document.addEventListener('pointerdown',event=>{if(trigger&&!menu.contains(event.target)&&!trigger.contains(event.target)&&!child.contains(event.target))close();},true);
+    window.addEventListener('keydown',event=>{
+        if(!trigger)return;
+        if(event.key==='Escape'){event.preventDefault();event.stopImmediatePropagation();if(!child.hidden)closeChild(true);else close(true);}
+        else if(event.key==='Tab'){menu?.setAttribute('inert','');close();}
+        else if((event.key==='ArrowDown'||event.key==='ArrowUp')&&event.target===trigger){event.preventDefault();const items=menu?.querySelectorAll('[role="menuitem"]');(event.key==='ArrowDown'?items?.[0]:items?.[items.length-1])?.focus({preventScroll:true});}
+        else if(event.key==='ArrowRight'&&event.target.closest('.memo-sources > summary')){event.preventDefault();showSources(event.target.closest('.memo-sources > summary'));}
+        else if(event.key==='ArrowLeft'&&!child.hidden)closeChild(true);
+        else if(['ArrowDown','ArrowUp','Home','End'].includes(event.key)&&menu.contains(event.target)){
+            const items=[...menu.querySelectorAll('[role="menuitem"]')].filter(item=>!item.disabled),index=items.indexOf(event.target),next=event.key==='Home'?0:event.key==='End'?items.length-1:event.key==='ArrowDown'?(index+1)%items.length:(index+items.length-1)%items.length;
+            if(items.length){event.preventDefault();items[next].focus({preventScroll:true});}
+        }
+    },true);
+    const closeOnScroll=event=>{if(trigger&&!event.target.closest?.('.memo-glass-layer,.memo-glass-menu-open'))close();};
+    panel.addEventListener('scroll',closeOnScroll,true);
+    window.addEventListener('resize',()=>trigger&&close(),{passive:true});
+    const observer=new MutationObserver(()=>{if(trigger&&!trigger.isConnected)cleanup();});observer.observe(panel,{childList:true,subtree:true});
+    return cleanup;
+}
 function openCharacterMemos(target) {
     const chat=target || (typeof currentChatType!=='undefined'&&currentChatType==='private' ? db.characters.find(c=>c.id===currentChatId) : null);
     if(!chat)return showToast('请先打开角色私聊');
-    let semanticController;
-    const owner=characterMemoOwner(chat), d=createMessageForwardDialog('他的备忘录','character-memos-dialog',()=>semanticController?.abort());
+    let semanticController,closeGlassMenu=()=>{};
+    const owner=characterMemoOwner(chat), d=createMessageForwardDialog('他的备忘录','character-memos-dialog',()=>{semanticController?.abort();closeGlassMenu();});
     d.panel.classList.add('derived-settings','character-memos-panel');
+    d.panel.classList.add('uvu-memo-glass-enabled');
     d.panel.dataset.panelCharacterId=String(chat.id);
     const node=(tag,cls,text)=>messageForwardNode(tag,cls,text);
     const body=node('div','derived-body'), feedback=node('p','memo-feedback');feedback.setAttribute('aria-live','polite');
+    closeGlassMenu=installCharacterMemoGlassMenu(d.panel);
     const guard=()=>{if(!characterMemoCurrent(owner))throw new Error('当前角色、存档或用户已改变，请重新打开备忘录');};
     const impactConfirm=(note,action)=>{const impact=characterMemoImpact(chat,note.id);return !impact.linked||confirm(`${action}将同时停用 ${impact.linked} 篇关联日记／合并记忆的召回。聊天原文保留，是否继续？`);};
     let busy=false,undo=null;
@@ -139,13 +269,24 @@ function openCharacterMemos(target) {
             if(status!=='已确认')top.append(node('small','memo-status',status));card.append(top,node('h3','',note.fact));
             if(note.content&&note.content!==note.fact)card.append(node('p','memo-note',note.content));
             const recorded=new Date(note.createdAt||Date.now()),buttons=node('div','memo-card-actions'),date=node('time','',recorded.toDateString()===new Date().toDateString()?'今天':recorded.toLocaleDateString('zh-CN',{month:'numeric',day:'numeric'}));buttons.append(date,button(note.status==='pending'?'审核':'查看',()=>view(note)));
-            const more=node('details','memo-more'),menu=node('div'),caption=node('summary','','更多');caption.setAttribute('aria-label','更多操作');const moreIcon=node('img');moreIcon.src='assets/icons/lucide-ellipsis.svg';moreIcon.alt='';caption.replaceChildren(moreIcon);more.append(caption,menu);top.append(more);menu.append(button('编辑',()=>edit(note)));
+            const more=node('details','memo-more'),menu=node('div','memo-more-menu'),caption=node('summary','','更多');caption.setAttribute('aria-label','更多操作');caption.setAttribute('aria-expanded','false');menu.id='memo-actions-'+String(note.id).replace(/[^a-zA-Z0-9_-]/g,'-');caption.setAttribute('aria-controls',menu.id);const moreIcon=node('img');moreIcon.src='assets/icons/lucide-ellipsis.svg';moreIcon.alt='';caption.replaceChildren(moreIcon);more.append(caption,menu);top.append(more);menu.append(button('编辑',()=>edit(note)));
             if(note.status==='approved')menu.append(button(note.pinned?'取消置顶':'置顶',()=>changeCharacterMemo(chat,note.id,{pinned:!note.pinned})),button(note.locked?'解锁':'锁定',()=>changeCharacterMemo(chat,note.id,{locked:!note.locked})),button(note.useContext===false?'用于对话':'暂停使用',()=>changeCharacterMemo(chat,note.id,{useContext:note.useContext===false})),button('完成',()=>changeCharacterMemo(chat,note.id,{status:'done'})));
             const remove=async(suppress)=>{if(!impactConfirm(note,suppress?'不再记录':'删除'))return;const n=await deleteCharacterMemo(chat,note.id,suppress);if(n)undo={note:n,block:suppress?characterMemoState(chat).blocked.at(-1):null};selection.delete(note.id);};
             menu.append(button('删除',()=>remove(false)),button('不再记这件事',()=>remove(true)));card.append(buttons);
-            const sources=node('details','memo-sources');sources.append(node('summary','','来源'));for(const source of note.sources||[]){const m=chat.history.find(m=>m.id===source.id);sources.append(node('p','',`${m?.role==='user'?'你':'角色'} · ${source.timestamp?new Date(source.timestamp).toLocaleString():'原消息'}\n${source.quote}`));}if(note.manual)sources.append(node('p','','手动记录'));menu.append(sources);list.append(card);
+            const sources=node('details','memo-sources'),sourceSummary=node('summary','','来源');sourceSummary.setAttribute('aria-haspopup','menu');sourceSummary.setAttribute('aria-expanded','false');sources.append(sourceSummary);for(const source of note.sources||[]){const m=chat.history.find(m=>m.id===source.id);sources.append(node('p','',`${m?.role==='user'?'你':'角色'} · ${source.timestamp?new Date(source.timestamp).toLocaleString():'原消息'}\n${source.quote}`));}if(note.manual)sources.append(node('p','','手动记录'));menu.append(sources);list.append(card);
         }
         window.UvUGeminiPanels?.memoRows(list,chat);
+        for(const action of list.querySelectorAll('.memo-more-menu > button')){
+            if(action.querySelector('.gp-icon')&&!action.querySelector('.memo-glass-label'))action.append(node('span','memo-glass-label',action.getAttribute('aria-label')||action.title||''));
+            if(!action.querySelector('.gp-icon')){
+                const label=action.getAttribute('aria-label')||action.textContent.trim(),paths={
+                    '锁定':'<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
+                    '解锁':'<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/>',
+                    '暂停使用':'<rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/>'
+                };
+                if(paths[label]){const icon=node('span','gp-icon');icon.setAttribute('aria-hidden','true');icon.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">'+paths[label]+'</svg>';action.prepend(icon);action.setAttribute('aria-label',label);action.title=label;}
+            }
+        }
         const report=inspectCharacterMemos(chat);capacity.textContent=`当前身份 ${report.current} 条 · 本存档 ${report.total}/${report.limit} 条`+(report.invalid?` · 已隔离 ${report.invalid} 条异常记录，请先导出完整备份后修复`:report.remaining<=50?' · 可导出后整理已完成或到期记录':'');
         const vector=typeof getVectorMemoryDiagnostics==='function'?getVectorMemoryDiagnostics(chat):{};
         const vectorChars=(vector.selected||[]).reduce((count,item)=>count+String(item.content||'').length,0);

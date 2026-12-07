@@ -27,7 +27,7 @@ try{
  await main.getByLabel('缓存语义召回',{exact:true}).check();assert.equal(await page.evaluate(()=>db.characters[0].characterMemos.settings.semanticRecall),true);
  for(const [width,height]of [[320,740],[390,844],[402,420]]){await page.setViewportSize({width,height});assert.equal(await main.locator('.message-forward-dialog').evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);await page.screenshot({path:path.join(out,'memo-tools-'+width+'.png')});}
  await page.setViewportSize({width:390,height:844});await main.getByRole('button',{name:'完成',exact:true}).tap();
- await card('用户喜欢喝茶').locator('.memo-more > summary').tap();await card('用户喜欢喝茶').getByRole('button',{name:'删除',exact:true}).tap();assert.equal(await page.evaluate(()=>db.characters[0].characterMemos.trash.length),1);
+ await card('用户喜欢喝茶').locator('.memo-more > summary').tap();await page.locator('.memo-glass-menu-open').getByRole('menuitem',{name:'删除',exact:true}).tap();assert.equal(await page.evaluate(()=>db.characters[0].characterMemos.trash.length),1);
  await main.locator('.sheet-close').tap();await page.reload({waitUntil:'domcontentloaded'});await page.waitForFunction(()=>document.getElementById('message-area')?.dataset.replyGesturesBound==='true');await page.evaluate(()=>{openChatRoom('sheet-char','private');openCharacterMemos(db.characters[0]);});
  await main.getByRole('button',{name:'备忘录设置',exact:true}).tap();await main.getByText('回收站',{exact:true}).tap();await main.getByRole('button',{name:'恢复',exact:true}).tap();
  assert.equal(await page.evaluate(()=>db.characters[0].characterMemos.notes.some(n=>n.fact==='用户喜欢喝茶')),true);await main.locator('.sheet-close').tap();
