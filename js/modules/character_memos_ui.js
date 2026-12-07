@@ -72,7 +72,7 @@ function installCharacterMemoGlassMenu(panel) {
         menu.style.cssText='position:absolute;left:'+to.x+'px;top:'+to.y+'px;width:'+w+'px;height:'+h+'px;';
         move(shape,from);shape.style.borderRadius=from.radius;
         motion=animate(shape,from,to,false,590);menu.removeAttribute('inert');
-        if(!reduced.matches){const clipFrom=`inset(${Math.max(0,from.y-to.y)}px ${Math.max(0,to.x+w-from.x-from.width)}px ${Math.max(0,to.y+h-from.y-from.height)}px ${Math.max(0,from.x-to.x)}px round ${from.radius})`;menuMotion=menu.animate([{clipPath:clipFrom,opacity:0},{clipPath:'inset(0 0 0 0 round 20px)',opacity:1}],{duration:420,easing:'cubic-bezier(.22,.85,.28,1)',fill:'forwards'});}
+        if(!reduced.matches){const clipFrom=`inset(${Math.max(0,from.y-to.y)}px ${Math.max(0,to.x+w-from.x-from.width)}px ${Math.max(0,to.y+h-from.y-from.height)}px ${Math.max(0,from.x-to.x)}px round ${from.radius})`;menuMotion=menu.animate([{clipPath:clipFrom,opacity:0},{clipPath:'inset(0 0 0 0 round 20px)',opacity:1}],{duration:590,easing:'cubic-bezier(.22,.85,.28,1)',fill:'forwards'});}
         if(keyboard)menu.querySelector('button:not(:disabled)')?.focus({preventScroll:true});
         await motion;menuMotion?.cancel();menuMotion=null;menu.style.clipPath='inset(0 0 0 0 round 20px)';menu.style.opacity='1';
     };
