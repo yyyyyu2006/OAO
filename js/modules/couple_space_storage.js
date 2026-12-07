@@ -46,6 +46,15 @@
         const now = new Date();
         return { occurredAt: now.toISOString(), localDate: localDay(now), timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC' };
     }
+    function validSpaceImage(value, maxLength) {
+        return typeof value === 'string' && value.length <= maxLength && /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(value);
+    }
+    function validateSpaceImageChanges(changes) {
+        const limits = { userAvatarOverride: 700000, characterAvatarOverride: 700000, tapeBackground: 1100000 };
+        for (const [field, limit] of Object.entries(limits)) {
+            if (Object.hasOwn(changes, field) && changes[field] !== '' && !validSpaceImage(changes[field], limit)) throw new Error('图片格式无效或文件过大，请选择较小的 PNG、JPG 或 WebP 图片');
+        }
+    }
 
     async function getSpace(characterId, archiveId) {
         const db = await open();
@@ -79,7 +88,9 @@
     async function updateSpace(space, changes) {
         const db = await open();
         if (changes.startDate && (!isLocalDate(changes.startDate) || changes.startDate > localDay())) throw new Error('开始日期无效');
-        const next = { ...space, ...changes, updatedAt: new Date().toISOString(), revision: (space.revision || 0) + 1 };
+        validateSpaceImageChanges(changes);
+        const latest = await db.spaces.get(space.id) || space;
+        const next = { ...latest, ...changes, updatedAt: new Date().toISOString(), revision: (latest.revision || 0) + 1 };
         await db.transaction('rw', db.spaces, db.requests, async () => {
             await db.spaces.put(next);
             const stopPending = changes.status === 'archived' || changes.settings?.roleParticipationEnabled === false;
@@ -321,6 +332,13 @@
         const collectionKeys = ['events', 'ledger', 'wishes', 'anniversaries', 'letters'];
         if (!String(characterId || '') || !String(archiveId || '') || !data || data.format !== 'uvu-couple-space' || data.version !== 1 || !data.space || !data.space.id || !data.space.startDate || !collectionKeys.every(key => Array.isArray(data[key]) && data[key].length <= 50000) || data.requests !== undefined && (!Array.isArray(data.requests) || data.requests.length > 50000)) throw new Error('文件不是有效的情侣空间备份');
         if (!isLocalDate(data.space.startDate)) throw new Error('备份中的恋爱开始日无效');
+        const spaceImages = {};
+        for (const [field, limit] of Object.entries({ userAvatarOverride: 700000, characterAvatarOverride: 700000, tapeBackground: 1100000 })) {
+            const value = data.space[field];
+            if (value == null || value === '') continue;
+            if (!validSpaceImage(value, limit)) throw new Error('备份中的情侣空间图片无效或过大');
+            spaceImages[field] = value;
+        }
         const allowed = {
             events: ['kind', 'actor', 'visibility', 'title', 'content', 'mood', 'occurredAt', 'localDate', 'timeZone', 'likedByUser', 'comments'],
             ledger: ['opId', 'resource', 'amount', 'sourceKind', 'occurredAt', 'localDate', 'timeZone'],
@@ -337,7 +355,7 @@
         if (data.wishes.some(row => !row.id || typeof row.title !== 'string' || row.title.length > 120 || !['open', 'done'].includes(row.status))) throw new Error('备份中的心愿无效');
         if (data.anniversaries.some(row => !row.id || typeof row.title !== 'string' || row.title.length > 80 || !isLocalDate(row.date))) throw new Error('备份中的纪念日无效');
         if (data.letters.some(row => !row.id || typeof row.content !== 'string' || row.content.length > 8000 || !['sealed', 'delivered'].includes(row.status) || !Number.isFinite(new Date(row.openAtUtc).getTime()))) throw new Error('备份中的信件无效');
-        const db = await open(), space = { ...data.space, id: id(), characterId: String(characterId), archiveId: String(archiveId), status: 'active', settings: { ...data.space.settings, roleParticipationEnabled: false, allowCharacterDiary: false, allowCharacterLetters: false, publishMode: 'review' }, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), revision: 1 };
+        const db = await open(), space = { ...data.space, ...spaceImages, id: id(), characterId: String(characterId), archiveId: String(archiveId), status: 'active', settings: { ...data.space.settings, roleParticipationEnabled: false, allowCharacterDiary: false, allowCharacterLetters: false, publishMode: 'review' }, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), revision: 1 };
         const tables = [['events', data.events], ['ledger', data.ledger], ['wishes', data.wishes], ['anniversaries', data.anniversaries], ['letters', data.letters]];
         const requestRows = Array.isArray(data.requests) ? data.requests : [];
         const idMap = new Map();

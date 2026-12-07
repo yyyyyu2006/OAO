@@ -43,8 +43,81 @@
     function ensureHost() {
         if (host?.isConnected) return host;
         host = document.createElement('div'); host.id = 'uvu-couple-space-root';
-        host.innerHTML = '<div class="cs-overlay" data-cs-backdrop hidden><section class="cs-panel" role="dialog" aria-modal="true" aria-label="情侣空间"></section></div>';
+        host.innerHTML = '<input class="cs-image-input" data-cs-image-input="avatar" type="file" accept="image/png,image/jpeg,image/webp" aria-label="选择头像图片"><input class="cs-image-input" data-cs-image-input="background" type="file" accept="image/png,image/jpeg,image/webp" aria-label="选择磁带背景图片"><div class="cs-overlay" data-cs-backdrop hidden><section class="cs-panel" role="dialog" aria-modal="true" aria-label="情侣空间"></section></div>';
         document.body.append(host); return host;
+    }
+
+    function allowedImageData(value) {
+        return typeof value === 'string' && /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(value);
+    }
+
+    function reelAvatar(actor, name, chatSource) {
+        const field = actor === 'user' ? 'userAvatarOverride' : 'characterAvatarOverride';
+        const custom = currentSpace[field], source = allowedImageData(custom) ? custom : chatSource;
+        const initials = esc(String(name || '?').slice(0, 1));
+        return `<span class="cs-reel-avatar-control"><button type="button" class="cs-reel-avatar ${actor}" data-cs-avatar-change="${actor}" aria-label="更换${actor === 'user' ? '我的' : '角色'}头像">${source ? `<img src="${esc(source)}" alt="">` : initials}</button>${custom ? `<button type="button" class="cs-avatar-reset" data-cs-avatar-reset="${actor}" aria-label="恢复${actor === 'user' ? '我的' : '角色'}聊天头像">${icon('close', 12)}</button>` : ''}</span>`;
+    }
+
+    function chooseSpaceImage(kind) {
+        if (!currentSpace || currentSpace.status !== 'active') { toast('归档空间不能更改图片'); return; }
+        const input = host.querySelector(`[data-cs-image-input="${kind === 'background' ? 'background' : 'avatar'}"]`);
+        if (!input) return;
+        input.dataset.spaceId = currentSpace.id;
+        input.dataset.imageTarget = kind;
+        input.value = '';
+        input.click();
+    }
+
+    async function readImageFile(file, maxWidth, maxHeight, maxBytes) {
+        if (!file || !/^image\/(?:png|jpeg|webp)$/.test(file.type) || file.size > 15 * 1024 * 1024) throw new Error('请选择 15MB 以内的 PNG、JPG 或 WebP 图片');
+        let image, release = () => {};
+        if (typeof createImageBitmap === 'function') {
+            image = await createImageBitmap(file);
+            release = () => image.close?.();
+        } else {
+            const url = URL.createObjectURL(file), element = new Image();
+            release = () => URL.revokeObjectURL(url);
+            element.src = url;
+            if (element.decode) await element.decode();
+            else await new Promise((resolve, reject) => { element.onload = resolve; element.onerror = () => reject(new Error('图片无法读取')); });
+            image = element;
+        }
+        try {
+            if (!image.width || !image.height) throw new Error('图片无法读取');
+            const scale = Math.min(1, maxWidth / image.width, maxHeight / image.height);
+            let width = Math.max(1, Math.round(image.width * scale)), height = Math.max(1, Math.round(image.height * scale));
+            for (let attempt = 0; attempt < 8; attempt++) {
+                const canvas = document.createElement('canvas'); canvas.width = width; canvas.height = height;
+                const context = canvas.getContext('2d');
+                if (!context) throw new Error('图片处理暂不可用');
+                context.drawImage(image, 0, 0, width, height);
+                const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/webp', Math.max(.58, .88 - attempt * .05)));
+                if (!blob) throw new Error('图片压缩失败');
+                if (blob.size <= maxBytes) {
+                    const dataUrl = await new Promise((resolve, reject) => {
+                        const reader = new FileReader(); reader.onload = () => resolve(reader.result); reader.onerror = () => reject(new Error('图片读取失败')); reader.readAsDataURL(blob);
+                    });
+                    return dataUrl;
+                }
+                width = Math.max(1, Math.round(width * .78)); height = Math.max(1, Math.round(height * .78));
+            }
+            throw new Error('图片压缩后仍过大，请选择较小的图片');
+        } finally { release(); }
+    }
+
+    async function saveSpaceImage(input) {
+        const file = input.files?.[0], spaceId = input.dataset.spaceId, target = input.dataset.imageTarget;
+        if (!file || !currentSpace || currentSpace.id !== spaceId || !['user', 'character', 'background'].includes(target)) return;
+        try {
+            const isBackground = target === 'background';
+            const image = await readImageFile(file, isBackground ? 1280 : 512, isBackground ? 900 : 512, isBackground ? 820000 : 480000);
+            if (!currentSpace || currentSpace.id !== spaceId) return;
+            const field = isBackground ? 'tapeBackground' : target === 'user' ? 'userAvatarOverride' : 'characterAvatarOverride';
+            currentSpace = await S().updateSpace(currentSpace, { [field]: image });
+            await render();
+            toast(isBackground ? '磁带背景已更换' : '情侣空间头像已更换');
+        } catch (error) { toast(error.message || '图片更换失败'); }
+        finally { input.value = ''; delete input.dataset.spaceId; delete input.dataset.imageTarget; }
     }
 
     async function open() {
@@ -165,7 +238,8 @@
         const upcoming = anniversaries.filter(item => item.yearly || item.date >= today).sort((a, b) => a.date.localeCompare(b.date))[0];
         const recent = events.find(item => item.kind === 'diary' && item.visibility === 'public');
         const cassetteTheme = currentSpace.theme === 'rose' ? 'rose' : currentSpace.theme === 'night' ? 'night' : 'moon';
-        return `<section class="cs-cassette-shell"><span class="cs-tape-screw tl" aria-hidden="true"></span><span class="cs-tape-screw tr" aria-hidden="true"></span><span class="cs-tape-screw bl" aria-hidden="true"></span><span class="cs-tape-screw br" aria-hidden="true"></span><span class="cs-tape-grip left" aria-hidden="true"></span><span class="cs-tape-grip right" aria-hidden="true"></span><div class="cs-tape-label bg-${cassetteTheme}"><div class="cs-tape-top-row"><span class="cs-tape-side-tag"><span class="cs-tape-star">✦</span>SIDE A · OUR TAPE</span><span class="cs-start-date">${esc(currentSpace.startDate)}</span></div><div class="cs-reels-row"><span class="cs-reel-avatar user">${esc(currentSpace.userName.slice(0, 1))}</span><span class="cs-ecg-bridge"><svg viewBox="0 0 120 30" aria-label="心动连线"><path d="M2 16 L28 16 L35 16 L40 7 L46 25 L53 4 L60 22 L65 14 L70 16 L118 16"/></svg><span>♡ · ♡ · ♡</span></span><span class="cs-reel-avatar character">${esc(currentSpace.characterName.slice(0, 1))}</span></div><div class="cs-tape-caption">连续打卡 ${checkin ? '1' : '0'} 天 · 今日想你 ${miss} 次</div></div><div class="cs-cassette-plate"><span class="cs-trap-hole" aria-hidden="true"></span><span class="cs-trap-copy">纪念日 · 已相爱 <b>${days}</b> 天<small>${esc(currentSpace.startDate)} — ${esc(S().localDay())}</small></span><span class="cs-trap-hole" aria-hidden="true"></span></div></section>
+        const chat = activeChat(), customBackground = allowedImageData(currentSpace.tapeBackground);
+        return `<section class="cs-cassette-shell"><span class="cs-tape-screw tl" aria-hidden="true"></span><span class="cs-tape-screw tr" aria-hidden="true"></span><span class="cs-tape-screw bl" aria-hidden="true"></span><span class="cs-tape-screw br" aria-hidden="true"></span><span class="cs-tape-grip left" aria-hidden="true"></span><span class="cs-tape-grip right" aria-hidden="true"></span><div class="cs-tape-label bg-${cassetteTheme}${customBackground ? ' has-custom-background' : ''}"><button type="button" class="cs-tape-background-trigger" data-cs-background-change aria-label="更换磁带背景图片"></button>${customBackground ? `<img class="cs-tape-background-image" src="${esc(currentSpace.tapeBackground)}" alt="" aria-hidden="true">` : ''}<div class="cs-tape-top-row"><span class="cs-tape-side-tag"><span class="cs-tape-star">✦</span>SIDE A · OUR TAPE</span><span class="cs-start-date">${esc(currentSpace.startDate)}</span>${customBackground ? `<button type="button" class="cs-background-reset" data-cs-background-reset aria-label="恢复默认蓝色背景">${icon('close', 12)}</button>` : ''}</div><div class="cs-reels-row">${reelAvatar('user', currentSpace.userName, chat?.myAvatar || chat?.me?.avatar || '')}<span class="cs-ecg-bridge"><svg viewBox="0 0 120 30" aria-label="心动连线"><path d="M2 16 L28 16 L35 16 L40 7 L46 25 L53 4 L60 22 L65 14 L70 16 L118 16"/></svg><span>♡ · ♡ · ♡</span></span>${reelAvatar('character', currentSpace.characterName, chat?.avatar || '')}</div><div class="cs-tape-caption">连续打卡 ${checkin ? '1' : '0'} 天 · 今日想你 ${miss} 次</div></div><div class="cs-cassette-plate"><span class="cs-trap-hole" aria-hidden="true"></span><span class="cs-trap-copy">纪念日 · 已相爱 <b>${days}</b> 天<small>${esc(currentSpace.startDate)} — ${esc(S().localDay())}</small></span><span class="cs-trap-hole" aria-hidden="true"></span></div></section>
             <div class="cs-quick-actions">${currentSpace.status === 'active' ? `<button type="button" data-cs-action="miss">${icon('heart')}想你</button><button type="button" data-cs-action="checkin" ${checkin ? 'disabled' : ''}>${icon('check')}打卡</button><button type="button" data-cs-compose="letter">${icon('mail-heart')}写信</button>` : ''}<button type="button" data-cs-more>${icon('sparkle')}更多</button></div>
             <div class="cs-shortcuts"><button data-cs-view="dates">${icon('calendar-heart')}<span>纪念日</span></button><button data-cs-view="wishes">${icon('list-checks')}<span>恋爱清单</span></button><button data-cs-view="diary">${icon('book-heart')}<span>恩爱日记</span></button><button data-cs-view="letters">${icon('mail-heart')}<span>秘密信箱</span></button></div>
             <button class="cs-tree-card" type="button" data-cs-view="tree"><span class="cs-tree-icon">${icon('tree', 32)}</span><span class="cs-tree-copy"><strong>爱情树</strong><small>${tree.stage} · Lv.${tree.level}</small><span class="cs-progress"><i style="width:${tree.progress}%"></i></span></span><span class="cs-tree-water">${icon('water', 16)} ${totals.water}</span></button>
@@ -400,6 +474,18 @@
             if (event.target.matches('[data-cs-backdrop]')) { close(); return; }
             if (event.target.matches('.cs-form-shade')) { event.target.remove(); formKind = ''; return; }
             if (event.target.matches('.cs-menu-shade')) { event.target.remove(); return; }
+            const avatarChange = event.target.closest('[data-cs-avatar-change]');
+            if (avatarChange) { chooseSpaceImage(avatarChange.dataset.csAvatarChange); return; }
+            if (event.target.closest('[data-cs-avatar-reset]')) {
+                const reset = event.target.closest('[data-cs-avatar-reset]'), field = reset.dataset.csAvatarReset === 'user' ? 'userAvatarOverride' : 'characterAvatarOverride';
+                try { currentSpace = await S().updateSpace(currentSpace, { [field]: '' }); await render(); toast('已恢复聊天头像'); } catch (error) { toast(error.message || '恢复失败'); }
+                return;
+            }
+            if (event.target.closest('[data-cs-background-change]')) { chooseSpaceImage('background'); return; }
+            if (event.target.closest('[data-cs-background-reset]')) {
+                try { currentSpace = await S().updateSpace(currentSpace, { tapeBackground: '' }); await render(); toast('已恢复默认蓝色背景'); } catch (error) { toast(error.message || '恢复失败'); }
+                return;
+            }
             const target = event.target.closest('button,[data-cs-action],[data-cs-view],[data-cs-filter],[data-cs-open-letter]');
             if (!target) return;
             if (target.matches('[data-cs-close]')) { close(); return; }
@@ -469,6 +555,8 @@
         document.addEventListener('change', async event => {
             const wish = event.target.closest('#uvu-couple-space-root [data-cs-wish]');
             if (wish) { try { await S().setWishStatus(wish.dataset.csWish, wish.checked ? 'done' : 'open'); await render(); } catch (error) { toast(error.message); } }
+            const imageInput = event.target.closest('#uvu-couple-space-root [data-cs-image-input]');
+            if (imageInput) await saveSpaceImage(imageInput);
         });
         document.addEventListener('keydown', event => {
             if (event.key === 'Escape' && host && !host.querySelector('.cs-overlay').hidden) {
