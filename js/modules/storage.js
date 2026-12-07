@@ -410,7 +410,7 @@ function setupStorageAnalysisScreen() {
 }
 
 // 将设定和运行数据分开；存档也遵循同一勾选范围。
-const STORAGE_CHAT_KEYS = ['history', 'callHistory', 'memoryJournals', 'characterMemos', 'memoryVectorIndex', 'lastUserMessageTimestamp', 'realReply',
+const STORAGE_CHAT_KEYS = ['history', 'callHistory', 'memoryJournals', 'characterMemos', 'autonomousMemos', 'autonomousMemoContext', 'memoryVectorIndex', 'lastUserMessageTimestamp', 'realReply',
     'status', 'peekData', 'privateSessions', 'gossipSessions', 'friendRelationship', 'avatarAutonomy', 'environmentProfile', 'sceneMode', 'sceneDraft',
     'momentChatCardsEnabled', 'momentChatCards'];
 const STORAGE_STATUS_KEYS = ['currentStatusRaw', 'currentStatusHtml', 'history'];
@@ -731,6 +731,43 @@ function storageValidateModules(modules) {
             timestamp(draft.createdAt, path + '.sceneDraft.createdAt');
         }
         if (item.characterMemos !== undefined) memoState(item.characterMemos, path + '.characterMemos');
+        if (item.autonomousMemos !== undefined) {
+            const state = item.autonomousMemos, prefix = path + '.autonomousMemos';
+            object(state, prefix);
+            if (state.version !== undefined && state.version !== 1) fail(prefix + '.version', '受支持的版本');
+            if (state.entries !== undefined && (!Array.isArray(state.entries) || state.entries.length > 500)) fail(prefix + '.entries', '最多 500 项的列表');
+            list(state.entries, prefix + '.entries', (entry, entryPath) => {
+                for (const key of ['id', 'title', 'content', 'theme']) optional(entry[key], entryPath + '.' + key, 'string');
+                if (typeof entry.id !== 'string' || typeof entry.title !== 'string' || typeof entry.content !== 'string' || entry.content.length > 2400) fail(entryPath, '有效的自主手记');
+                if (!['public', 'hidden'].includes(entry.visibility) || typeof entry.revealed !== 'boolean' || typeof entry.favorite !== 'boolean') fail(entryPath, '有效的手记状态');
+                timestamp(entry.createdAt, entryPath + '.createdAt');
+            });
+            if (state.settings !== undefined) {
+                object(state.settings, prefix + '.settings');
+                optional(state.settings.enabled, prefix + '.settings.enabled', 'boolean');
+                optional(state.settings.automatic, prefix + '.settings.automatic', 'boolean');
+                optional(state.settings.apiSource, prefix + '.settings.apiSource', 'string');
+                optional(state.settings.cadence, prefix + '.settings.cadence', 'number');
+                optional(state.settings.maxPerDay, prefix + '.settings.maxPerDay', 'number');
+                optional(state.settings.contextBudget, prefix + '.settings.contextBudget', 'string');
+                optional(state.settings.contextTurns, prefix + '.settings.contextTurns', 'number');
+                optional(state.settings.contextTtlMinutes, prefix + '.settings.contextTtlMinutes', 'number');
+                if (state.settings.contextBudget !== undefined && !['compact', 'standard', 'expanded'].includes(state.settings.contextBudget)) fail(prefix + '.settings.contextBudget', '支持的上下文长度选项');
+                if (state.settings.contextTurns !== undefined && (!Number.isInteger(state.settings.contextTurns) || state.settings.contextTurns < 1 || state.settings.contextTurns > 8)) fail(prefix + '.settings.contextTurns', '1 到 8 轮');
+                if (state.settings.contextTtlMinutes !== undefined && ![15, 45, 120].includes(state.settings.contextTtlMinutes)) fail(prefix + '.settings.contextTtlMinutes', '15、45 或 120 分钟');
+                if (state.settings.apiSource !== undefined && !['journal', 'memory', 'primary', 'secondary'].includes(state.settings.apiSource)) fail(prefix + '.settings.apiSource', '支持的整理 API');
+                if (state.settings.cadence !== undefined && (!Number.isInteger(state.settings.cadence) || state.settings.cadence < 2 || state.settings.cadence > 60)) fail(prefix + '.settings.cadence', '2 到 60 条新消息');
+                if (state.settings.maxPerDay !== undefined && (!Number.isInteger(state.settings.maxPerDay) || state.settings.maxPerDay < 1 || state.settings.maxPerDay > 5)) fail(prefix + '.settings.maxPerDay', '每天 1 到 5 页');
+            }
+            if (state.triggers !== undefined && (!Array.isArray(state.triggers) || state.triggers.length > 100 || state.triggers.some(trigger => typeof trigger !== 'string'))) fail(prefix + '.triggers', '有界文本列表');
+            timestamp(state.lastRun, prefix + '.lastRun');
+        }
+        if (item.autonomousMemoContext !== undefined) {
+            object(item.autonomousMemoContext, path + '.autonomousMemoContext');
+            for (const key of ['entryId', 'archive']) if (typeof item.autonomousMemoContext[key] !== 'string') fail(path + '.autonomousMemoContext.' + key, '文本标识');
+            timestamp(item.autonomousMemoContext.expiresAt, path + '.autonomousMemoContext.expiresAt');
+            if (!Number.isInteger(item.autonomousMemoContext.remainingTurns) || item.autonomousMemoContext.remainingTurns < 1 || item.autonomousMemoContext.remainingTurns > 8) fail(path + '.autonomousMemoContext.remainingTurns', '1 到 8 轮');
+        }
         list(item.history, path + '.history', message);
         list(item.callHistory, path + '.callHistory', (call, location) => {
             optional(call.summary, location + '.summary', 'string');

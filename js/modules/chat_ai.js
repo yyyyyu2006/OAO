@@ -246,7 +246,7 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
         messageArea.scrollTop = messageArea.scrollHeight;
     }
 
-    let replyDelivered = false, mcpLease = null, requestDiagnosticTicket = null, patPatNoResponse = false;
+    let replyDelivered = false, mcpLease = null, requestDiagnosticTicket = null, patPatNoResponse = false, autonomousMemoContextUsed = false;
     try {
         const memoryArchiveId = chat.activeArchiveId;
         const relationshipRevision = chat.friendRelationship?.revision;
@@ -338,6 +338,11 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
         if (chatType === 'private' && typeof getCharacterMemoContext === 'function') {
             try { const memoContext = getCharacterMemoContext(chat, systemPrompt); systemPrompt += memoContext; if (requestDiagnostic) requestDiagnostic.blocks.memo = memoContext; }
             catch (_) { console.warn('Optional character memo reference unavailable; continuing reply'); }
+        }
+
+        if (chatType === 'private' && !sceneToken && typeof window !== 'undefined' && window.UvUAutonomousMemos) {
+            const memoContext = window.UvUAutonomousMemos.temporaryContext(chat);
+            if (memoContext) { systemPrompt += memoContext; autonomousMemoContextUsed = true; }
         }
 
         if (!sceneToken && typeof getStickerDescriptionContext === 'function') { const stickerContext = getStickerDescriptionContext(chat); systemPrompt += stickerContext; if (requestDiagnostic) requestDiagnostic.blocks.sticker = stickerContext; }
@@ -821,6 +826,10 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
         refreshChatGenerationUI();
         if (!patPatNoResponse && typeof scheduleAutoMemory === 'function') scheduleAutoMemory(chatId, chatType);
         if (replyDelivered && !patPatNoResponse && !generationController?.signal.aborted && chatType === 'private' && chat.activeArchiveId === generationRequest.archiveId && chat.history === generationRequest.history && typeof scheduleCharacterMemos === 'function') scheduleCharacterMemos(chat);
+        if (replyDelivered && !patPatNoResponse && !generationController?.signal.aborted && chatType === 'private' && chat.activeArchiveId === generationRequest.archiveId && chat.history === generationRequest.history && typeof window !== 'undefined' && window.UvUAutonomousMemos) window.UvUAutonomousMemos.schedule(chat);
+        if (autonomousMemoContextUsed && replyDelivered && chatType === 'private' && chat.activeArchiveId === generationRequest.archiveId && chat.history === generationRequest.history && typeof window !== 'undefined' && window.UvUAutonomousMemos) {
+            try { await window.UvUAutonomousMemos.consumeTemporaryContext(chat); } catch (_) { console.warn('Temporary memo context could not be updated'); }
+        }
         if (!sceneToken && replyDelivered && !patPatNoResponse && !generationController?.signal.aborted && chatType === 'private' && chat.activeArchiveId === generationRequest.archiveId && chat.history === generationRequest.history && typeof window !== 'undefined' && window.UvUCalendarAI) {
             window.UvUCalendarAI.afterReply(chat).catch(() => console.warn('Optional calendar planning did not change the reply'));
         }
