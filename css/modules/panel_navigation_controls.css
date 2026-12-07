@@ -52,10 +52,17 @@
 
 /* The extra action keeps its slot but has no browser border or icon tile. */
 #pat-pat-action,
+#couple-space-action,
 #pat-pat-action .expansion-item-icon {
     border: 0 !important;
     background: transparent !important;
     box-shadow: none !important;
+}
+#couple-space-action {
+    appearance: none;
+    padding: 0;
+    color: inherit;
+    font: inherit;
 }
 /* Pat-pat sheet controls override the shared 44px derived-settings defaults. */
 #pat-pat-dialog .pat-pat-toolbar > .pat-pat-toolgroup > .pat-pat-icon-button {

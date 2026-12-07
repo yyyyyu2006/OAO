@@ -1658,10 +1658,8 @@ function showPanel(type) {
         panelFunctionArea.style.display = 'flex';
         panelStickerArea.style.display = 'none';
         
-        // 初始化功能面板的分页滑动
-        if (!document.querySelector('.function-swiper-wrapper')) {
-            setupFunctionPanelSwiper();
-        }
+        // Refresh pagination from the actions visible for the current chat.
+        setupFunctionPanelSwiper();
 
         if (toggleExpansionBtn) toggleExpansionBtn.classList.add('rotate-45');
 
@@ -1789,12 +1787,25 @@ function setupPhoneScreen() {
 
 function setupFunctionPanelSwiper() {
     const panelArea = document.getElementById('panel-function-area');
+    if (!panelArea) return;
+    const oldSwiper = panelArea.querySelector('.function-swiper-container');
     const originalGrid = panelArea.querySelector('.expansion-grid');
-    if (!originalGrid) return; 
+    const source = oldSwiper || originalGrid;
+    if (!source) return;
 
-    // 获取所有 expansion-item
-    const items = Array.from(originalGrid.querySelectorAll('.expansion-item'));
+    const items = Array.from(source.querySelectorAll('.expansion-item'));
     if (items.length === 0) return;
+    items.forEach((item, index) => {
+        if (!item.hasAttribute('data-function-order')) item.dataset.functionOrder = String(index);
+    });
+    items.sort((a, b) => Number(a.dataset.functionOrder) - Number(b.dataset.functionOrder));
+
+    const visibilitySignature = items.map(item => `${item.id}:${item.hidden ? 1 : 0}:${getComputedStyle(item).display}`).join('|');
+    if (oldSwiper && panelArea.dataset.functionVisibilitySignature === visibilitySignature) return;
+    const oldWrapper = oldSwiper?.querySelector('.function-swiper-wrapper');
+    const previousPage = oldWrapper
+        ? Math.round(oldWrapper.scrollLeft / Math.max(1, oldWrapper.clientWidth))
+        : 0;
 
     // 创建新结构
     const swiperContainer = document.createElement('div');
@@ -1807,30 +1818,35 @@ function setupFunctionPanelSwiper() {
     pagination.className = 'function-pagination';
 
     const itemsPerPage = 8;
-
-    let itemOffset = 0;
-    while (itemOffset < items.length) {
-        let pageEnd = Math.min(itemOffset + itemsPerPage, items.length);
-        // Keep the couple-space shortcut beside pat-pat if a page boundary
-        // would otherwise separate the two adjacent actions.
-        if (items[pageEnd - 1]?.id === 'pat-pat-action' && items[pageEnd]?.id === 'couple-space-action') pageEnd--;
-        const slide = document.createElement('div');
+    let slide, visibleCount = 0;
+    const isVisible = item => !item.hidden && getComputedStyle(item).display !== 'none';
+    const startSlide = () => {
+        slide = document.createElement('div');
         slide.className = 'function-slide';
-        
-        const pageItems = items.slice(itemOffset, pageEnd);
-        pageItems.forEach(item => slide.appendChild(item));
-        itemOffset = pageEnd;
-        
         wrapper.appendChild(slide);
+        visibleCount = 0;
+    };
 
+    items.forEach((item, index) => {
+        const visible = isVisible(item);
+        const next = items[index + 1];
+        const keepPatPatPairTogether = item.id === 'pat-pat-action' && next?.id === 'couple-space-action'
+            && visible && isVisible(next) && visibleCount >= itemsPerPage - 1;
+        if (!slide || visible && (visibleCount >= itemsPerPage || keepPatPatPairTogether)) startSlide();
+        slide.appendChild(item);
+        if (visible) visibleCount++;
+    });
+
+    if (!slide) startSlide();
+    const pageCount = wrapper.children.length;
+    for (let index = 0; index < pageCount; index++) {
         const dot = document.createElement('span');
-        dot.className = `dot ${wrapper.children.length === 1 ? 'active' : ''}`;
+        dot.className = `dot ${index === 0 ? 'active' : ''}`;
         pagination.appendChild(dot);
     }
-    const pageCount = wrapper.children.length;
 
-    // 移除旧 grid
-    originalGrid.remove();
+    if (oldSwiper) oldSwiper.remove();
+    if (originalGrid) originalGrid.remove();
 
     swiperContainer.appendChild(wrapper);
     // 只有多页时才显示 pagination
@@ -1839,14 +1855,17 @@ function setupFunctionPanelSwiper() {
     }
     
     panelArea.appendChild(swiperContainer);
+    panelArea.dataset.functionVisibilitySignature = visibilitySignature;
 
-    // 绑定滚动事件更新 pagination
-    wrapper.addEventListener('scroll', () => {
+    const updatePagination = () => {
         const width = wrapper.offsetWidth;
         if (width > 0) {
             const index = Math.round(wrapper.scrollLeft / width);
             const dots = pagination.querySelectorAll('.dot');
             dots.forEach((d, i) => d.classList.toggle('active', i === index));
         }
-    });
+    };
+    wrapper.addEventListener('scroll', updatePagination);
+    wrapper.scrollLeft = Math.min(previousPage, pageCount - 1) * wrapper.clientWidth;
+    updatePagination();
 }
