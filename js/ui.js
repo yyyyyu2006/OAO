@@ -1807,21 +1807,27 @@ function setupFunctionPanelSwiper() {
     pagination.className = 'function-pagination';
 
     const itemsPerPage = 8;
-    const pageCount = Math.ceil(items.length / itemsPerPage);
 
-    for (let i = 0; i < pageCount; i++) {
+    let itemOffset = 0;
+    while (itemOffset < items.length) {
+        let pageEnd = Math.min(itemOffset + itemsPerPage, items.length);
+        // Keep the couple-space shortcut beside pat-pat if a page boundary
+        // would otherwise separate the two adjacent actions.
+        if (items[pageEnd - 1]?.id === 'pat-pat-action' && items[pageEnd]?.id === 'couple-space-action') pageEnd--;
         const slide = document.createElement('div');
         slide.className = 'function-slide';
         
-        const pageItems = items.slice(i * itemsPerPage, (i + 1) * itemsPerPage);
+        const pageItems = items.slice(itemOffset, pageEnd);
         pageItems.forEach(item => slide.appendChild(item));
+        itemOffset = pageEnd;
         
         wrapper.appendChild(slide);
 
         const dot = document.createElement('span');
-        dot.className = `dot ${i === 0 ? 'active' : ''}`;
+        dot.className = `dot ${wrapper.children.length === 1 ? 'active' : ''}`;
         pagination.appendChild(dot);
     }
+    const pageCount = wrapper.children.length;
 
     // 移除旧 grid
     originalGrid.remove();

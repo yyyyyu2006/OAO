@@ -1,0 +1,211 @@
+const http = require('node:http');
+const path = require('node:path');
+const fs = require('node:fs');
+const { chromium } = require('playwright');
+
+const root = path.resolve(__dirname, '..');
+const html = '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/css/chat.css"><link rel="stylesheet" href="/css/modules/couple_space.css"><div class="expansion-grid"><button class="expansion-item" id="pat-pat-action">拍一拍</button><button class="expansion-item" id="couple-space-action" hidden>情侣空间</button></div><div id="chat-expansion-panel"></div>';
+
+async function main() {
+    const server = http.createServer((req, res) => {
+        const file = req.url === '/' ? null : path.resolve(root, `.${decodeURIComponent(req.url.split('?')[0])}`);
+        if (!file) { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); res.end(html); return; }
+        if (!file.startsWith(root + path.sep) || !fs.existsSync(file)) { res.writeHead(404).end(); return; }
+        res.writeHead(200, { 'content-type': file.endsWith('.css') ? 'text/css; charset=utf-8' : 'text/javascript; charset=utf-8' }); fs.createReadStream(file).pipe(res);
+    });
+    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+    const url = `http://127.0.0.1:${server.address().port}/`;
+    const browser = await chromium.launch({ headless: true });
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const page = await context.newPage();
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    page.on('dialog', dialog => dialog.accept());
+    try {
+        await page.goto(url);
+        await page.addScriptTag({ path: path.join(root, 'node_modules/dexie/dist/dexie.js') });
+        await page.evaluate(() => {
+            window.showToast = message => { window.__toast = message; };
+            window.currentChatType = 'private'; window.currentChatId = 'char-1';
+            window.db = { characters: [{ id: 'char-1', activeArchiveId: 'archive-1', myName: 'Mina', remarkName: 'Ren', realName: 'Ren', memoryJournals: [] }] };
+        });
+        await page.addScriptTag({ path: path.join(root, 'js/modules/couple_space_storage.js') });
+        await page.addScriptTag({ path: path.join(root, 'js/modules/couple_space.js') });
+        const entry = page.locator('#couple-space-action');
+        await page.evaluate(() => window.UvUCoupleSpace.setActionVisibility());
+        if (await entry.isHidden()) throw new Error('Private chat entry should be visible');
+        await entry.click();
+        await page.locator('[data-cs-form="setup"] input[name="startDate"]').fill(await page.evaluate(() => window.UvUCoupleSpaceStorage.localDay()));
+        await page.locator('[data-cs-form="setup"] button[type="submit"]').click();
+        await page.getByText('SIDE A · OUR TAPE').waitFor();
+        await page.locator('[data-cs-action="checkin"]').click();
+        await page.locator('[data-cs-view="tree"]').click();
+        await page.locator('[data-cs-action="water-tree"]').click();
+        await page.locator('[data-cs-back]').click();
+        await page.locator('.cs-tab[data-cs-view="diary"]').click();
+        await page.locator('[data-cs-compose="diary"]').click();
+        await page.locator('[data-cs-form="diary"] textarea').fill('今天一起散步');
+        await page.locator('[data-cs-form="diary"] button[type="submit"]').click();
+        await page.getByText('今天一起散步').waitFor();
+        await page.locator('.cs-tab[data-cs-view="wishes"]').click();
+        await page.locator('[data-cs-compose="wish"]').click();
+        await page.locator('[data-cs-form="wish"] input[name="title"]').fill('一起看海');
+        await page.locator('[data-cs-form="wish"] button[type="submit"]').click();
+        await page.getByText('一起看海').waitFor();
+        await page.locator('[data-cs-wish]').check();
+        await page.locator('.cs-tab[data-cs-view="dates"]').click();
+        await page.locator('[data-cs-compose="date"]').click();
+        await page.locator('[data-cs-form="date"] input[name="title"]').fill('相识日');
+        await page.locator('[data-cs-form="date"] input[name="date"]').fill(await page.evaluate(() => window.UvUCoupleSpaceStorage.localDay()));
+        await page.locator('[data-cs-form="date"] button[type="submit"]').click();
+        await page.getByText('相识日').waitFor();
+        await page.locator('[data-cs-edit-date]').click();
+        await page.locator('[data-cs-form="editDate"] input[name="title"]').fill('初见日');
+        await page.locator('[data-cs-form="editDate"] button[type="submit"]').click();
+        await page.getByText('初见日').waitFor();
+        await page.locator('[data-cs-delete-date]').click();
+        await page.getByText('记录属于你们的重要日子').waitFor();
+        await page.locator('[data-cs-compose="date"]').click();
+        await page.locator('[data-cs-form="date"] input[name="title"]').fill('相识日');
+        await page.locator('[data-cs-form="date"] input[name="date"]').fill(await page.evaluate(() => window.UvUCoupleSpaceStorage.localDay()));
+        await page.locator('[data-cs-form="date"] button[type="submit"]').click();
+        await page.getByText('相识日').waitFor();
+        await page.locator('[data-cs-view="letters"]').click();
+        await page.locator('[data-cs-compose="letter"]').click();
+        await page.locator('[data-cs-form="letter"] textarea').fill('未来再读');
+        await page.locator('[data-cs-form="letter"] input[name="openAt"]').fill(await page.evaluate(() => new Date(Date.now() + 86400000).toISOString().slice(0, 16)));
+        await page.locator('[data-cs-form="letter"] button[type="submit"]').click();
+        await page.getByText('未开启').waitFor();
+        await page.locator('.cs-tab[data-cs-view="home"]').click();
+        await page.locator('.cs-header [data-cs-more]').click();
+        const menuVisible = await page.locator('.cs-menu-shade').count();
+        await page.locator('[data-cs-theme="rose"]').click();
+        await page.locator('.cs-panel[data-theme="rose"]').waitFor({ timeout: 5000 });
+        const theme = await page.locator('.cs-panel').getAttribute('data-theme');
+        if (theme !== 'rose') throw new Error(`Theme selection did not persist: ${theme}; menu=${menuVisible}; toast=${await page.evaluate(() => window.__toast || '')}; errors=${errors.join('|')}`);
+        await page.locator('.cs-header [data-cs-more]').click();
+        await page.locator('[data-cs-role-settings]').click();
+        await page.locator('[data-cs-form="roleSettings"] input[name="enabled"]').check();
+        await page.locator('[data-cs-form="roleSettings"] input[name="allowDiary"]').check();
+        await page.locator('[data-cs-form="roleSettings"] input[name="allowLetters"]').check();
+        await page.locator('[data-cs-form="roleSettings"] button[type="submit"]').click();
+        await page.locator('.cs-tab[data-cs-view="diary"]').click();
+        await page.locator('[data-cs-compose="diary"]').click();
+        await page.locator('[data-cs-form="diary"] textarea').fill('这条记录允许角色阅读');
+        await page.locator('[data-cs-form="diary"] input[name="shareWithCharacter"]').check();
+        await page.locator('[data-cs-form="diary"] button[type="submit"]').click();
+        await page.getByText('这条记录允许角色阅读').waitFor();
+        await page.evaluate(() => {
+            window.db.characters[0].history = [{ role: 'user', content: '不得进入情侣空间请求的秘密聊天文本' }];
+            window.resolveAutoMemoryApi = options => { window.__roleApiSource = options.apiSource; return { url: 'https://example.test/v1', key: 'test-key', model: 'test-model', provider: 'newapi' }; };
+            window.buildChatApiRequest = (_config, messages) => { window.__roleMessages = messages; return { requestBody: {}, headers: {}, endpoint: 'https://example.test/v1/chat/completions' }; };
+            window.fetchAiResponse = async () => JSON.stringify({ action: 'diary', title: 'TA 的时光', content: '我读到了你的分享，想把这段留在我们的空间。' });
+        });
+        await page.locator('[data-cs-role-generate]').click();
+        await page.locator('[data-cs-role-approve]').waitFor();
+        const isolation = await page.evaluate(() => ({ source: window.__roleApiSource, messages: JSON.stringify(window.__roleMessages) }));
+        if (isolation.source !== 'primary' || isolation.messages.includes('不得进入情侣空间请求的秘密聊天文本')) throw new Error('Couple-space role request used the wrong API source or included ordinary chat history');
+        await page.locator('[data-cs-role-approve]').click();
+        await page.getByText('我读到了你的分享，想把这段留在我们的空间。').waitFor();
+        await page.evaluate(() => {
+            window.captureJournalTarget = chat => ({ chat, chatId: chat.id, chatType: 'private', archiveId: chat.activeArchiveId, history: chat.history, journals: chat.memoryJournals });
+            window.saveGeneratedJournal = async (target, journal) => { target.chat.memoryJournals ||= []; target.chat.memoryJournals.push(journal); window.__promotedJournal = journal; };
+        });
+        await page.locator('[data-cs-promote-memory]').click();
+        await page.waitForFunction(() => window.db.characters[0].memoryJournals.length === 1);
+        const promotion = await page.evaluate(() => ({ count: window.db.characters[0].memoryJournals.length, source: window.db.characters[0].memoryJournals[0].source, link: window.db.characters[0].memoryJournals[0].coupleSpaceSource?.eventId }));
+        if (promotion.count !== 1 || promotion.source !== 'couple-space' || !promotion.link) throw new Error(`Role diary did not retain its explicit source link: ${JSON.stringify(promotion)}`);
+        await page.locator('[data-cs-compose="diary"]').click();
+        await page.locator('[data-cs-form="diary"] textarea').fill('角色可以选择不回应');
+        await page.locator('[data-cs-form="diary"] input[name="shareWithCharacter"]').check();
+        await page.evaluate(() => { window.fetchAiResponse = async () => JSON.stringify({ action: 'no_action', title: '', content: '' }); });
+        await page.locator('[data-cs-form="diary"] button[type="submit"]').click();
+        await page.getByText('角色可以选择不回应').waitFor();
+        await page.waitForFunction(async () => {
+            const space = await window.UvUCoupleSpaceStorage.getSpace('char-1', 'archive-1');
+            return (await window.UvUCoupleSpaceStorage.list('requests', space.id)).some(item => item.status === 'done' && item.outcome === 'no_action');
+        });
+        await page.waitForFunction(() => String(window.__toast || '').includes('暂不回应'));
+        if (await page.locator('[data-cs-role-approve],[data-cs-role-reject]').count()) throw new Error('A no-action result should not be shown as a publishable draft');
+        await page.evaluate(() => {
+            window.prompt = () => '我也很喜欢这段分享';
+            window.fetchAiResponse = async () => JSON.stringify({ action: 'comment', title: '', content: '我也很喜欢这段分享。' });
+        });
+        await page.locator('.cs-entry:has-text("角色可以选择不回应") [data-cs-comment]').click();
+        await page.waitForFunction(async () => {
+            const space = await window.UvUCoupleSpaceStorage.getSpace('char-1', 'archive-1');
+            return (await window.UvUCoupleSpaceStorage.list('requests', space.id)).some(item => item.status === 'draft' && item.draft?.action === 'comment');
+        });
+        await page.locator('.cs-tab[data-cs-view="letters"]').click();
+        await page.locator('[data-cs-role-approve]').click();
+        await page.waitForFunction(async () => {
+            const space = await window.UvUCoupleSpaceStorage.getSpace('char-1', 'archive-1');
+            const event = (await window.UvUCoupleSpaceStorage.list('events', space.id)).find(item => item.content === '角色可以选择不回应');
+            return event?.comments?.some(comment => comment.actor === 'character' && comment.content === '我也很喜欢这段分享。');
+        });
+        await page.locator('.cs-tab[data-cs-view="diary"]').click();
+        await page.evaluate(() => {
+            window.fetchAiResponse = (_config, _body, _headers, _endpoint, _stream, options) => new Promise((_resolve, reject) => {
+                window.__abortSignal = options.signal;
+                options.signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')), { once: true });
+            });
+        });
+        await page.locator('[data-cs-compose="diary"]').click();
+        await page.locator('[data-cs-form="diary"] textarea').fill('切换角色时要取消的互动');
+        await page.locator('[data-cs-form="diary"] input[name="shareWithCharacter"]').check();
+        await page.locator('[data-cs-form="diary"] button[type="submit"]').click();
+        await page.waitForFunction(async () => {
+            const space = await window.UvUCoupleSpaceStorage.getSpace('char-1', 'archive-1');
+            return (await window.UvUCoupleSpaceStorage.list('requests', space.id)).some(item => item.status === 'processing');
+        });
+        await page.evaluate(() => { window.currentChatId = 'char-2'; window.currentChatType = 'private'; window.UvUCoupleSpace.setActionVisibility(); });
+        await page.waitForFunction(async () => {
+            const space = await window.UvUCoupleSpaceStorage.getSpace('char-1', 'archive-1');
+            return (await window.UvUCoupleSpaceStorage.list('requests', space.id)).some(item => item.status === 'cancelled' && item.sourceId && window.__abortSignal?.aborted);
+        });
+        await page.evaluate(() => { window.currentChatId = 'char-1'; window.currentChatType = 'private'; window.UvUCoupleSpace.setActionVisibility(); });
+        const metrics = [];
+        for (const viewport of [{ width: 320, height: 740 }, { width: 390, height: 844 }, { width: 768, height: 1024 }]) {
+            await page.setViewportSize(viewport);
+            const measured = await page.evaluate(() => ({ width: document.querySelector('.cs-panel').getBoundingClientRect().width, height: document.querySelector('.cs-panel').getBoundingClientRect().height, scrollWidth: document.querySelector('.cs-panel').scrollWidth, clientWidth: document.querySelector('.cs-panel').clientWidth }));
+            metrics.push({ viewport: `${viewport.width}x${viewport.height}`, ...measured });
+            if (measured.width > viewport.width || measured.scrollWidth > measured.clientWidth) throw new Error(`${viewport.width}px viewport overflow: ${JSON.stringify(measured)}`);
+        }
+        await page.screenshot({ path: path.join(require('node:os').tmpdir(), 'uvu-couple-space-home.png'), fullPage: false });
+        await page.evaluate(() => { window.currentChatType = 'group'; window.UvUCoupleSpace.setActionVisibility(); });
+        if (!(await entry.isHidden())) throw new Error('Group chat entry should be hidden');
+        await page.evaluate(() => { window.currentChatType = 'private'; window.UvUCoupleSpace.setActionVisibility(); });
+        if (errors.length) throw new Error(`Browser errors: ${errors.join('; ')}`);
+        await page.locator('.cs-tab[data-cs-view="home"]').click();
+        await page.locator('.cs-header [data-cs-more]').click();
+        await page.locator('[data-cs-archive]').click();
+        await page.locator('.cs-overlay').waitFor({ state: 'hidden' });
+        await entry.click();
+        await page.locator('.cs-archive-banner').waitFor();
+        if (await page.locator('[data-cs-compose]').count()) throw new Error('Archived space should not expose write actions');
+        await page.locator('[data-cs-restore]').click();
+        await page.locator('.cs-archive-banner').waitFor({ state: 'detached' });
+        const currentPair = await page.evaluate(async () => {
+            const space = await window.UvUCoupleSpaceStorage.getSpace('char-1', 'archive-1');
+            window.__activeCoupleSpaceId = space.id;
+            return space.id;
+        });
+        const activeBackup = await page.evaluate(id => window.UvUCoupleSpaceStorage.exportSpace(id), currentPair);
+        await page.locator('.cs-header [data-cs-more]').click();
+        const fileChooserPromise = page.waitForEvent('filechooser');
+        await page.locator('[data-cs-import]').click();
+        const fileChooser = await fileChooserPromise;
+        await fileChooser.setFiles({ name: 'couple-space.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(activeBackup)) });
+        await page.getByText('SIDE A · OUR TAPE').waitFor();
+        if (await page.locator('.cs-archive-banner').count()) throw new Error('Imported copy should become the active space');
+        const importedState = await page.evaluate(async () => {
+            const space = await window.UvUCoupleSpaceStorage.getSpace('char-1', 'archive-1');
+            return { id: space.id, status: space.status, participation: space.settings.roleParticipationEnabled };
+        });
+        if (importedState.status !== 'active' || importedState.participation !== false) throw new Error(`Import did not apply safe active defaults: ${JSON.stringify(importedState)}`);
+        console.log(JSON.stringify({ ok: true, metrics, checks: ['entry', 'setup', 'check-in', 'tree action', 'diary', 'wish completion', 'anniversary add/edit/delete', 'future letter lock', 'theme persistence', 'role opt-in/share', 'isolated role-generation request', 'reviewed character diary', 'explicit memory-journal promotion', 'valid no-action response', 'shared public comment queues character action', 'reviewed character comment', 'chat switch cancels an in-flight role request', 'archive readonly/restore', 'backup import with previous version archived'], errors }, null, 2));
+    } finally {
+        await context.close(); await browser.close(); await new Promise(resolve => server.close(resolve));
+    }
+}
+main().catch(error => { console.error(error); process.exitCode = 1; });

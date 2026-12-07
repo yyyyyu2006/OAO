@@ -73,6 +73,7 @@ const { fullApp, root, stableUI } = require('./helpers/full_app_browser.cjs');
 
         await page.locator('#toggle-expansion-btn').click();
         await page.locator('#chat-expansion-panel.visible').waitFor({ state: 'visible' });
+        await page.locator('#pat-pat-action').evaluate(el => { const wrapper = el.closest('.function-swiper-wrapper'); wrapper.scrollLeft = el.closest('.function-slide').offsetLeft; });
         await page.locator('#pat-pat-action').click({ force: true });
         await page.waitForFunction(() => db.characters[0].history.some(message => message.isPatPatEvent && message.patPat?.direction === 'user-to-char'));
         const sentEvent = await page.evaluate(() => {
@@ -102,6 +103,7 @@ const { fullApp, root, stableUI } = require('./helpers/full_app_browser.cjs');
         });
         await page.locator('#toggle-expansion-btn').click();
         await page.locator('#chat-expansion-panel.visible').waitFor({ state: 'visible' });
+        await page.locator('#pat-pat-action').evaluate(el => { const wrapper = el.closest('.function-swiper-wrapper'); wrapper.scrollLeft = el.closest('.function-slide').offsetLeft; });
         await page.locator('#pat-pat-action').click({ force: true });
         await page.waitForFunction(() => window.__patPatImmediateCalls.length === 1);
         const trigger = await page.evaluate(() => window.__patPatImmediateCalls[0]);

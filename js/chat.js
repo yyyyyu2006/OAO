@@ -744,6 +744,7 @@ function openChatRoom(chatId, type) {
     currentChatId = chatId;
     currentChatType = type;
     window.UvUPatPat?.setActionVisibility?.();
+    window.UvUCoupleSpace?.setActionVisibility?.();
     globalThis.UvUScene?.refresh();
     cancelQuoteReply();
 

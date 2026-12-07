@@ -197,6 +197,7 @@ const chatRoomHtml = `
                     <button class="expansion-item" id="scene-mode-btn" type="button" hidden><span class="expansion-item-icon">✦</span><span class="expansion-item-name">旁白</span></button>
                     <button class="expansion-item" id="scene-failed-entry" type="button" hidden><span class="expansion-item-icon">↺</span><span class="expansion-item-name">回复草稿</span></button>
                     <button class="expansion-item" id="pat-pat-action" type="button" hidden aria-label="拍一拍角色"><span class="expansion-item-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 12V6a2 2 0 0 1 4 0v5-7a2 2 0 0 1 4 0v8-5a2 2 0 0 1 4 0v7a8 8 0 0 1-8 8h-1a8 8 0 0 1-6-3l-2-3a2 2 0 0 1 3-3l2 2"/></svg></span><span class="expansion-item-name">拍一拍</span></button>
+                    <button class="expansion-item" id="couple-space-action" type="button" hidden aria-label="情侣空间"><span class="expansion-item-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8l1.1 1.1L12 21l7.8-7.5 1.1-1.1a5.5 5.5 0 0 0-.1-7.8Z"/><path d="M4 12h4l2-3 3.2 6 1.8-3H20"/></svg></span><span class="expansion-item-name">情侣空间</span></button>
                 </div>
             </div>
 
