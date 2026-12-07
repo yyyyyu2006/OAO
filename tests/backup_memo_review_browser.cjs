@@ -89,11 +89,11 @@ try{
   await page.evaluate(()=>{dexieDB.transaction=window.savedMemoTransaction;db.characters[0].characterMemos.notes.find(n=>n.id==='pending').content='newer edit';});
   await detail.getByRole('button',{name:'删除',exact:true}).tap();await detail.getByText('记录已变化，请重新打开后审核',{exact:true}).waitFor();
   assert.equal(await page.evaluate(()=>db.characters[0].characterMemos.notes.some(n=>n.id==='pending')),true);
-  await detail.locator('.sheet-close').tap();await openNote('最近不加糖');
+  await detail.locator('button[aria-label="返回"]').tap();await openNote('最近不加糖');
   await page.evaluate(()=>{db.characters[0].myName='another persona';});
   await detail.getByRole('button',{name:'删除',exact:true}).tap();await detail.getByText('当前角色、存档或用户已改变，请重新打开备忘录',{exact:true}).waitFor();
   assert.equal(await page.evaluate(()=>db.characters[0].characterMemos.notes.some(n=>n.id==='conflict')),true);
-  await page.evaluate(()=>{db.characters[0].myName='我';});await detail.locator('.sheet-close').tap();await openNote('最近不加糖');
+  await page.evaluate(()=>{db.characters[0].myName='我';});await detail.locator('button[aria-label="返回"]').tap();await openNote('最近不加糖');
   await page.evaluate(()=>{window.memoDeleteCalls=0;window.savedMemoDelete=deleteCharacterMemo;deleteCharacterMemo=async(...args)=>{window.memoDeleteCalls++;await new Promise(r=>setTimeout(r,150));return window.savedMemoDelete(...args);};});
   await detail.getByRole('button',{name:'删除',exact:true}).tap();
   assert.equal(await detail.getByRole('button',{name:'编辑',exact:true}).isEnabled(),false,'Editing also waits for delete to commit');

@@ -21,6 +21,34 @@ test('fact annotations round-trip in backup validation while malformed imported 
         assert.throws(() => c.storageValidateModules({ characters: [{ id: 'c', archives: [{ id: 'a', data: { memoryJournals: [{ ...journal, ...update }] } }] }] }), /memoryFact/);
     }
 });
+
+test('autonomous memo data is independently backup-validated and legacy chats remain valid', () => {
+    const { c } = fixture(['storage']);
+    const entry = { id: 'entry-1', title: '雨后的旧书店', content: '窗边亮起一盏绿灯。', theme: '雨天', visibility: 'hidden', revealed: false, favorite: false, createdAt: 10 };
+    const memoState = { version: 1, settings: { enabled: true, automatic: false, apiSource: 'journal', cadence: 10, maxPerDay: 2, contextBudget: 'standard', contextTurns: 3, contextTtlMinutes: 45 }, entries: [entry], triggers: ['trigger-1'], lastRun: 10 };
+    const context = { entryId: entry.id, archive: 'a', expiresAt: 100, remainingTurns: 3 };
+    assert.doesNotThrow(() => c.storageValidateModules({ characters: [{ id: 'c', autonomousMemos: memoState, autonomousMemoContext: context }] }));
+    assert.doesNotThrow(() => c.storageValidateModules({ characters: [{ id: 'legacy', history: [] }] }));
+    assert.throws(() => c.storageValidateModules({ characters: [{ id: 'bad', autonomousMemos: { ...memoState, entries: [{ ...entry, revealed: 'false' }] } }] }), /autonomousMemos/);
+    assert.throws(() => c.storageValidateModules({ characters: [{ id: 'bad', autonomousMemos: { ...memoState, settings: { ...memoState.settings, contextBudget: 'unbounded' } } }] }), /contextBudget/);
+    assert.throws(() => c.storageValidateModules({ characters: [{ id: 'bad', archives: [{ id: 'a', data: { autonomousMemos: { ...memoState, entries: [{ ...entry, content: 'x'.repeat(2401) }] } } }] }] }), /autonomousMemos/);
+    const chat = { id: 'c', activeArchiveId: 'a', history: [], autonomousMemos: memoState, autonomousMemoContext: context,
+        archives: [{ id: 'a', data: { history: [], autonomousMemos: memoState, autonomousMemoContext: context } }] };
+    const exported = c.storageExportChat(chat, false, true);
+    assert.deepEqual(JSON.parse(JSON.stringify(exported.autonomousMemos)), memoState);
+    assert.deepEqual(JSON.parse(JSON.stringify(exported.archives[0].data.autonomousMemos)), memoState);
+    assert.deepEqual(JSON.parse(JSON.stringify(exported.autonomousMemoContext)), context);
+});
+
+test('new archive reset clears private autonomous memo entries and pending chat context', () => {
+    const { c } = fixture(['chat_archives']);
+    const data = { history: [{ id: 'm', role: 'user', content: 'text' }], memoryJournals: [],
+        autonomousMemos: { entries: [{ id: 'private', content: 'private hand note' }] },
+        autonomousMemoContext: { entryId: 'private', archive: 'a', expiresAt: Date.now() + 10000, remainingTurns: 3 } };
+    c.resetArchiveRuntime(data);
+    assert.equal(data.autonomousMemos, undefined);
+    assert.equal(data.autonomousMemoContext, undefined);
+});
 test('B01 backup rejects corrupt memo structures before import, including archived data', async () => {
     const {c,chat}=fixture(); const note=await c.addManualCharacterMemo(chat,{fact:'喜欢喝茶'});
     const good=structuredClone(chat.characterMemos);

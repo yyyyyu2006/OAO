@@ -128,6 +128,8 @@ function resetArchiveRuntime(data) {
     data.status = '在线';
     data.peekData = {};
     delete data.characterMemos;
+    delete data.autonomousMemos;
+    delete data.autonomousMemoContext;
     data.gallery = [];
 
     if (data.statusPanel) {

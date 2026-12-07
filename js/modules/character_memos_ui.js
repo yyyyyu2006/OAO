@@ -229,25 +229,82 @@ function openCharacterMemos(target) {
         if(chat.peekData?.memos?.memos){renderMemosList(chat.peekData.memos.memos);switchScreen('peek-memos-screen');}
         else generateAndRenderPeekContent('memos',{forceRefresh:true});
     });
+    const viewTabs=node('nav','memo-tabs');viewTabs.setAttribute('aria-label','备忘录视图');
+    let activeView='facts',favoritesOnly=false,editingEntryId=null;
+    const factViewTab=node('button','','事实备忘录'),autonomousViewTab=node('button','','AI 自主手记');
+    factViewTab.type=autonomousViewTab.type='button';viewTabs.append(factViewTab,autonomousViewTab);
+    const autonomousPanel=node('section','memo-main autonomous-memo-main'),autonomousToolbar=node('div','memo-toolbar');
+    const autonomousIdentity=node('div','memo-identity');autonomousIdentity.append(node('span','draft-avatar',(chat.remarkName||chat.realName||'角').slice(0,1)),node('span','',chat.remarkName||chat.realName),node('small','',chat.archives?.find(a=>a.id===owner.archive)?.name||'当前存档'));
+    const autonomousFilter=node('div','memo-tabs'),allEntries=node('button','','全部'),favoriteEntries=node('button','','已收藏');allEntries.type=favoriteEntries.type='button';autonomousFilter.append(allEntries,favoriteEntries);
+    const autonomousStatus=node('div','memo-feedback'),autonomousList=node('div','memo-list');
+    const autonomousRun=button('写一页',async()=>{const result=await window.UvUAutonomousMemos.run(chat,{force:true});feedback.textContent=result.decision==='skip'?'这次先不写':result.added?'已写下一页':result.reason==='daily-limit'?'今天的手记数量已达到上限':'没有新增手记';});
+    const autoSettings=node('section','memo-settings draft-card');
+    async function saveAutonomous(next){guard();const previous=chat.autonomousMemos;chat.autonomousMemos=next;try{await saveData();}catch(error){if(characterMemoCurrent(owner)&&chat.autonomousMemos===next){if(previous===undefined)delete chat.autonomousMemos;else chat.autonomousMemos=previous;}throw error;}}
+    const autoToggle=(field,label)=>{const row=node('label','memo-switch-row'),input=node('input','panel-switch');input.type='checkbox';input.setAttribute('role','switch');input.setAttribute('aria-label',label);row.append(node('span','',label),input);autoSettings.append(row);input.onchange=()=>execute(async()=>{const next=window.UvUAutonomousMemos.state(chat);next.settings[field]=input.checked;await saveAutonomous(next);});return input;};
+    const autoEnabled=autoToggle('enabled','启用自主手记'),autoAutomatic=autoToggle('automatic','回复后按节奏判断');
+    const autoSelect=node('label','memo-setting','手记 API'),autoApi=node('select');autoApi.setAttribute('aria-label','手记 API');
+    for(const [value,label]of [['journal','沿用日记 API'],['memory','独立记忆 API'],['primary','主 API'],['secondary','副 API']]){const option=node('option','',label);option.value=value;autoApi.append(option);}autoSelect.append(autoApi);autoSettings.append(autoSelect);
+    autoApi.onchange=()=>execute(async()=>{const next=window.UvUAutonomousMemos.state(chat);next.settings.apiSource=autoApi.value;await saveAutonomous(next);});
+    const autoNumber=(field,label,min,max)=>{const row=node('label','memo-setting',label),input=node('input');input.type='number';input.min=min;input.max=max;input.value=window.UvUAutonomousMemos.state(chat).settings[field];input.setAttribute('aria-label',label);row.append(input);autoSettings.append(row);input.onchange=()=>execute(async()=>{const next=window.UvUAutonomousMemos.state(chat);next.settings[field]=Math.max(min,Math.min(max,Math.floor(Number(input.value)||min)));await saveAutonomous(next);});};
+    autoNumber('cadence','每多少条新消息判断',2,60);autoNumber('maxPerDay','每日最多写入',1,5);
+    const autoChoice=(field,label,options)=>{const row=node('label','memo-setting',label),select=node('select');select.setAttribute('aria-label',label);for(const [value,text] of options){const option=node('option','',text);option.value=value;select.append(option);}select.value=window.UvUAutonomousMemos.state(chat).settings[field];select.onchange=()=>execute(async()=>{const next=window.UvUAutonomousMemos.state(chat);next.settings[field]=field==='contextTtlMinutes'?Number(select.value):select.value;await saveAutonomous(next);});row.append(select);autoSettings.append(row);};
+    autoChoice('contextBudget','整理上下文长度',[['compact','精简'],['standard','标准'],['expanded','较多']]);
+    autoNumber('contextTurns','带入聊天有效轮数',1,8);
+    autoChoice('contextTtlMinutes','带入聊天有效时长',[[15,'15 分钟'],[45,'45 分钟'],[120,'2 小时']]);
+    const autoGuide=node('p','memo-note','自主手记独立保存在本角色当前存档，不进入事实召回、日记总结或查手机便签。自动判断默认关闭。封存内容需要手动揭晓。');
+    const autoSettingsPage=node('section','memo-settings-page');autoSettingsPage.append(autoSettings,autoGuide);
+    allEntries.onclick=()=>{favoritesOnly=false;renderAutonomous();};favoriteEntries.onclick=()=>{favoritesOnly=true;renderAutonomous();};
+    function renderAutonomous(){
+        const state=window.UvUAutonomousMemos.state(chat),entries=state.entries.filter(entry=>!favoritesOnly||entry.favorite).slice().reverse();
+        autoEnabled.checked=state.settings.enabled;autoAutomatic.checked=state.settings.automatic;autoAutomatic.disabled=!state.settings.enabled;autoApi.value=state.settings.apiSource;
+        allEntries.setAttribute('aria-pressed',String(!favoritesOnly));favoriteEntries.setAttribute('aria-pressed',String(favoritesOnly));
+        autonomousList.replaceChildren();autonomousStatus.replaceChildren(node('span','',`${state.entries.length} 页 · 今天 ${state.entries.filter(entry=>new Date(entry.createdAt).toDateString()===new Date().toDateString()).length}/${state.settings.maxPerDay}`));
+        const temporary=chat.autonomousMemoContext,contextActive=temporary&&temporary.archive===owner.archive&&temporary.expiresAt>Date.now()&&temporary.remainingTurns>0;
+        if(contextActive)autonomousStatus.append(button('取消带入',async()=>{await window.UvUAutonomousMemos.cancelTemporaryContext(chat);feedback.textContent='已取消带入聊天';}));
+        if(!entries.length)autonomousList.append(node('p','memo-empty',favoritesOnly?'还没有收藏的手记':'还没有自主手记'));
+        for(const entry of entries){
+            const sealed=entry.visibility==='hidden'&&!entry.revealed,card=node('article','memo-card'+(sealed?' autonomous-memo-sealed':''));card.dataset.autonomousMemoId=entry.id;
+            const top=node('div','memo-card-head');top.append(node('span','memo-category',sealed?'已封存':entry.theme||'自主手记'),node('time','',new Date(entry.createdAt).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})));card.append(top);
+            if(sealed)card.append(node('h3','','这页手记仍处于封存状态'),node('p','memo-note','揭晓后才能查看正文或带入聊天。'));
+            else {
+                if(editingEntryId===entry.id){
+                    const editor=node('div','entry-title-edit'),input=node('input','inline-title'),actions=node('div','title-edit-actions'),saveTitle=node('button','','保存'),cancelTitle=node('button','','取消');
+                    input.value=entry.title;input.maxLength=48;input.setAttribute('aria-label','手记标题');saveTitle.type=cancelTitle.type='button';
+                    saveTitle.onclick=()=>execute(async()=>{const title=input.value.trim();if(!title)throw new Error('请填写手记标题');editingEntryId=null;await window.UvUAutonomousMemos.patchEntry(chat,entry.id,{title});});
+                    cancelTitle.onclick=()=>{editingEntryId=null;renderAutonomous();};actions.append(saveTitle,cancelTitle);editor.append(input,actions);card.append(editor);
+                } else {const title=node('button','autonomous-entry-toggle',entry.title);title.type='button';title.setAttribute('aria-expanded','false');const content=node('p','memo-note autonomous-entry-content',entry.content);content.hidden=true;title.onclick=()=>{content.hidden=!content.hidden;title.setAttribute('aria-expanded',String(!content.hidden));};card.append(title,content);}
+            }
+            const controls=node('div','memo-card-actions'),entryInContext=contextActive&&temporary.entryId===entry.id;
+            if(entryInContext)controls.append(node('span','memo-note','已带入当前聊天'));
+            controls.append(button(entry.favorite?'已收藏':'收藏',async()=>{await window.UvUAutonomousMemos.patchEntry(chat,entry.id,{favorite:!entry.favorite});}));
+            if(sealed)controls.append(button('揭晓',async()=>{await window.UvUAutonomousMemos.patchEntry(chat,entry.id,{revealed:true});}));
+            else {controls.append(button(editingEntryId===entry.id?'收起标题编辑':'改标题',async()=>{editingEntryId=editingEntryId===entry.id?null:entry.id;}));controls.append(button(entryInContext?'重新带入聊天':'带入聊天',async()=>{await window.UvUAutonomousMemos.useInChat(chat,entry.id);const settings=window.UvUAutonomousMemos.state(chat).settings;feedback.textContent=`已带入当前会话，最多保留 ${settings.contextTurns} 轮或 ${settings.contextTtlMinutes} 分钟`;}));}
+            controls.append(button('删除',async()=>{if(!confirm('删除这页自主手记？'))return;await window.UvUAutonomousMemos.patchEntry(chat,entry.id,{deleted:true});}));card.append(controls);autonomousList.append(card);
+        }
+    }
+    const setActiveView=value=>{activeView=value;main.hidden=value!=='facts';autonomousPanel.hidden=value!=='autonomous';factViewTab.setAttribute('aria-pressed',String(value==='facts'));autonomousViewTab.setAttribute('aria-pressed',String(value==='autonomous'));run.hidden=value!=='facts'||settingsPage.hidden===false;autonomousRun.hidden=value!=='autonomous'||settingsPage.hidden===false;add.hidden=value!=='facts'||settingsPage.hidden===false;renderAutonomous();};
+    factViewTab.onclick=()=>setActiveView('facts');autonomousViewTab.onclick=()=>setActiveView('autonomous');
     const identity=node('div','memo-identity'),avatar=node('span','draft-avatar',(chat.remarkName||chat.realName||'角').slice(0,1));
     identity.append(avatar,node('span','',chat.remarkName||chat.realName),node('small','',chat.archives?.find(a=>a.id===owner.archive)?.name||'当前存档'));
     const batch=node('details','memo-batch');batch.append(node('summary','','批量管理'),filter,actions);
     // Undo stays reachable after deleting a review item, without expanding batch tools.
     const main=node('section','memo-main');main.append(identity,tools,undoButton,list,batch);
-    const settingsPage=node('section','memo-settings-page');settingsPage.hidden=true;settingsPage.append(settings,capacity,diagnostic,actualDiagnostic,similar,semantic,legacy);
+    autonomousToolbar.append(autonomousFilter);autonomousPanel.append(autonomousIdentity,autonomousToolbar,autonomousStatus,autonomousList);autonomousPanel.hidden=true;
+    const settingsPage=node('section','memo-settings-page');settingsPage.hidden=true;settingsPage.append(settings,capacity,diagnostic,actualDiagnostic,similar,semantic,legacy,autoSettingsPage);
     const renderTools=typeof mountCharacterMemoTools==='function'?mountCharacterMemoTools(chat,{owner,node,button,execute,guard,settingsPage,actions,list,selection,feedback,refresh:()=>render(),view}):()=>{};
     const footer=node('footer','memo-footer'),done=node('button','panel-primary','完成');done.type='button';done.hidden=true;
-    run.textContent='整理聊天';add.textContent='记一笔';add.setAttribute('aria-label','添加');add.classList.add('panel-primary');footer.append(run,add,done);
+    run.textContent='整理聊天';add.textContent='记一笔';add.setAttribute('aria-label','添加');add.classList.add('panel-primary');footer.append(run,autonomousRun,add,done);autonomousRun.hidden=true;
     const head=d.panel.querySelector('.message-forward-header,header'),heading=head?.querySelector('strong,h2'),settingsButton=node('button','sheet-aux');settingsButton.type='button';settingsButton.setAttribute('aria-label','备忘录设置');
     settingsButton.innerHTML=window.UvULucide?.['settings-2']||'';
-    const showSettings=active=>{guard();settingsPage.hidden=!active;main.hidden=active;run.hidden=!active;add.hidden=active;done.hidden=!active;settingsButton.setAttribute('aria-pressed',String(active));if(heading)heading.textContent=active?'备忘录设置':'他的备忘录';body.scrollTop=0;};
+    const showSettings=active=>{guard();settingsPage.hidden=!active;viewTabs.hidden=active;main.hidden=active||activeView!=='facts';autonomousPanel.hidden=active||activeView!=='autonomous';run.hidden=active||activeView!=='facts';autonomousRun.hidden=active||activeView!=='autonomous';add.hidden=active||activeView!=='facts';done.hidden=!active;settingsButton.setAttribute('aria-pressed',String(active));if(heading)heading.textContent=active?'备忘录设置':'他的备忘录';body.scrollTop=0;};
     settingsButton.onclick=()=>{try{showSettings(settingsPage.hidden);}catch(error){feedback.textContent=error.message;}};
     done.onclick=()=>{try{showSettings(false);}catch(error){feedback.textContent=error.message;}};
-    head?.append(settingsButton);body.append(feedback,main,settingsPage);d.panel.append(body,footer);
+    head?.append(settingsButton);body.append(feedback,viewTabs,main,autonomousPanel,settingsPage);d.panel.append(body,footer);
     window.UvUGeminiPanels?.memo({panel:d.panel,body,chat,main,settingsPage,tools,tabs,filter,search,add,run,done,showSettings,edit,
         quickSave:async fact=>{let saved=false;await execute(async()=>{if(characterMemoSecret(fact))throw new Error('请勿记录密钥、密码或验证码');await addManualCharacterMemo(chat,{fact,content:'',userEdited:true,locked:true});saved=true;});return saved;}});
     function render(){
         renderTools();
+        renderAutonomous();
         const s=characterMemoSettings(chat);enabled.checked=s.enabled;auto.checked=s.automatic;context.checked=s.useContext;semanticToggle.checked=s.semanticHints;mode.value=s.mode;api.value=s.apiSource;run.disabled=!s.enabled;auto.disabled=s.mode==='manual';
         const failure=characterMemoFailures.get(JSON.stringify([chat.id,owner.archive,owner.persona]));if(failure&&!feedback.textContent)feedback.textContent=failure.message;
         undoButton.hidden=!undo;
