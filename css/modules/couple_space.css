@@ -160,7 +160,8 @@
 #uvu-couple-space-root .cs-tree-model:focus-visible { outline: 2px solid var(--cs-accent-deep); outline-offset: -4px; border-radius: 20px; }
 #uvu-couple-space-root .cs-tree-model[hidden], #uvu-couple-space-root .cs-tree-fallback[hidden] { display: none; }
 #uvu-couple-space-root .cs-tree-ground { position: absolute; bottom: 24px; width: 190px; height: 22px; border-radius: 50%; background: color-mix(in srgb, var(--cs-accent) 17%, transparent); }
-#uvu-couple-space-root .cs-dew { position: absolute; z-index: 2; width: 24px; height: 24px; display: grid; place-items: center; border-radius: 50%; background: #fff; box-shadow: 0 2px 10px rgba(50,100,130,.15); color: #79aac7; font-size: 28px; line-height: 1; cursor: pointer; }
+#uvu-couple-space-root .cs-dew { position: absolute; z-index: 2; width: 24px; height: 24px; display: grid; place-items: center; border-radius: 50%; background: #fff; box-shadow: 0 2px 10px rgba(50,100,130,.15); padding: 0; border: 0; color: #55819e; cursor: pointer; }
+#uvu-couple-space-root .cs-dew svg { fill: #cee4f1; }
 #uvu-couple-space-root .dew-one { top: 45px; left: 27%; } #uvu-couple-space-root .dew-two { top: 74px; right: 23%; }
 #uvu-couple-space-root .cs-tree-level { display: grid; grid-template-columns: auto 1fr auto; gap: 9px; align-items: center; margin: 16px 0 10px; font-size: 13px; }
 #uvu-couple-space-root .cs-tree-level strong { color: var(--cs-accent-deep); } #uvu-couple-space-root .cs-tree-level small { color: var(--cs-muted); font-size: 10px; }
