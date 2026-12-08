@@ -1,0 +1,24 @@
+.uvu-otome-screen { background: #fff; color: #292d36; }
+.uvu-otome-root { flex: 1; min-height: 0; display: flex; flex-direction: column; background: #fff; }
+.uvu-otome-header { display: flex; align-items: center; gap: 12px; padding: 16px; border-bottom: 1px solid #f0eff2; }
+.uvu-otome-header h1 { margin: 0; font-size: 18px; }
+.uvu-otome-button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 10px 14px; border: 1px solid #e7e5eb; border-radius: 12px; background: #fff; color: #35343c; font: inherit; cursor: pointer; }
+.uvu-otome-button svg { width: 18px; height: 18px; flex: none; }
+.uvu-otome-content { flex: 1; min-height: 0; overflow: auto; padding: 24px 20px 40px; }
+.uvu-otome-content h2 { margin: 6px 0 20px; font-size: 25px; }
+.uvu-otome-eyebrow { color: #a18d97; font-size: 12px; letter-spacing: .08em; }
+.uvu-otome-book { display: flex; width: 100%; gap: 16px; text-align: left; justify-content: flex-start; padding: 12px; border-radius: 18px; }
+.uvu-otome-cover { width: 90px; height: 120px; object-fit: cover; border-radius: 10px; background: #f1eeee; }
+.uvu-otome-book-info { display: grid; align-content: center; gap: 10px; }
+.uvu-otome-book-info span, .uvu-otome-book-info small, .uvu-otome-description { color: #77747b; font-size: 13px; line-height: 1.7; }
+.uvu-otome-detail-cover { width: 100%; height: min(34vh, 260px); object-fit: cover; border-radius: 18px; }
+.uvu-otome-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 24px; }
+.uvu-otome-actions .uvu-otome-button:first-child { color: #fff; background: #8d7585; border-color: #8d7585; }
+.uvu-otome-stage { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: space-between; padding: 16px; background: #fff; color: #34313a; }
+.uvu-otome-stage-bar, .uvu-otome-tools { display: flex; align-items: center; justify-content: space-between; gap: 6px; color: #4b4650; }
+.uvu-otome-stage-bar .uvu-otome-button, .uvu-otome-tools .uvu-otome-button { min-height: 40px; padding: 7px 10px; background: #fff; }
+.uvu-otome-dialogue { margin-top: auto; margin-bottom: 12px; padding: 20px; background: #fff; border: 1px solid #ece9ee; border-radius: 18px; backdrop-filter: blur(12px); box-shadow: 0 8px 28px #261c2610; }
+.uvu-otome-speaker { color: #715365; }
+.uvu-otome-text { line-height: 1.8; min-height: 76px; }
+.uvu-otome-options { display: grid; gap: 8px; }
+.uvu-otome-content > .uvu-otome-button { display: flex; width: 100%; justify-content: flex-start; margin: 8px 0; }

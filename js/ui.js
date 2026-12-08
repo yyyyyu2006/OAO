@@ -597,7 +597,8 @@ function setupHomeScreen() {
         'app-reader': `<div class="grid-item-1x1" data-id="app-reader"><a href="#" class="app-icon" data-target="reader-bookshelf-screen"><img src="${getIcon('reader-bookshelf-screen')}" alt="阅读器" class="icon-img"><span class="app-name">${defaultIcons['reader-bookshelf-screen'].name}</span></a></div>`,
         'app-placeholder': `<div class="grid-item-1x1" data-id="app-placeholder"><a href="#" class="app-icon" data-target="uvu-story-bridge-screen"><img src="${getIcon('placeholder-app')}" alt="酒馆" class="icon-img"><span class="app-name">${defaultIcons['placeholder-app'].name}</span></a></div>`,
         'app-uvu-music': `<div class="grid-item-1x1" data-id="app-uvu-music"><a href="#" class="app-icon" data-target="uvu-music-screen"><img src="${getIcon('uvu-music-screen')}" alt="音乐" class="icon-img"><span class="app-name">${defaultIcons['uvu-music-screen'].name}</span></a></div>`,
-        'app-minesweeper': `<div class="grid-item-1x1" data-id="app-minesweeper"><a href="#" class="app-icon" data-target="uvu-game-hub-screen"><img src="${getIcon('uvu-minesweeper-screen')}" alt="" class="icon-img"><span class="app-name">游戏大厅</span></a></div>`
+        'app-minesweeper': `<div class="grid-item-1x1" data-id="app-minesweeper"><a href="#" class="app-icon" data-target="uvu-game-hub-screen"><img src="${getIcon('uvu-minesweeper-screen')}" alt="" class="icon-img"><span class="app-name">游戏大厅</span></a></div>`,
+        'app-otome': `<div class="grid-item-1x1" data-id="app-otome"><a href="#" class="app-icon" data-target="uvu-otome-screen"><img src="${getIcon('uvu-otome-screen')}" alt="" class="icon-img"><span class="app-name">文游</span></a></div>`
     };
 
     // 收集需要执行的 JS 代码

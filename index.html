@@ -32,6 +32,7 @@
     <link rel="stylesheet" href="css/modules/home_drag.css?v=20261201-no-drop-frame">
     <link rel="stylesheet" href="css/modules/home_default_layout.css?v=20261119-home-v1">
     <link rel="stylesheet" href="css/modules/game_hub.css?v=20261124-game-hub">
+    <link rel="stylesheet" href="css/modules/otome_app.css?v=20261209-v1">
     <link rel="stylesheet" href="css/modules/gomoku.css?v=20261124-gomoku-v2">
     <link rel="stylesheet" href="css/modules/minesweeper.css?v=20261123-minesweeper-v2">
 
@@ -116,9 +117,11 @@
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
                     </button>
                 </li>
+                <li><button class="game-hub-card" type="button" data-game-target="uvu-otome-screen"><img src="assets/icons/otome.svg" alt="" width="48" height="48"><span><strong>文游</strong><span class="game-hub-description">互动剧情 · 独立书架</span></span></button></li>
             </ul>
         </div>
     </section>
+    <section id="uvu-otome-screen" class="screen uvu-otome-screen" aria-label="文游"><div class="uvu-otome-root"></div></section>
     <section id="uvu-minesweeper-screen" class="screen" aria-label="扫雷">
         <header class="ms-header">
             <button class="ms-icon-btn back-btn" type="button" data-target="uvu-game-hub-screen" aria-label="返回游戏大厅"><span data-ms-icon="chevron-left"></span></button>
@@ -3348,6 +3351,7 @@ node setup-server-plugin.js</code></pre>
 <script src="js/modules/widgets.js"></script>   <!-- 桌面小组件设置 -->
 <script src="js/modules/widget_market.js?v=20261130-widget-preview-scroll"></script> <!-- 小组件市场 -->
 <script src="js/modules/home_default_layout.js?v=20261130-home-slots-fix"></script>
+<script src="js/modules/otome_app.js?v=20261209-v1"></script>
 <script src="js/modules/minesweeper_logic.js?v=20261123-minesweeper-v1"></script>
 <script src="js/modules/minesweeper_ui.js?v=20261123-minesweeper-v1"></script>
 <script src="js/modules/gomoku_logic.js?v=20261124-gomoku-v1"></script>

@@ -414,7 +414,7 @@ const STORAGE_CHAT_KEYS = ['history', 'callHistory', 'memoryJournals', 'characte
     'status', 'peekData', 'privateSessions', 'gossipSessions', 'friendRelationship', 'avatarAutonomy', 'environmentProfile', 'sceneMode', 'sceneDraft',
     'momentChatCardsEnabled', 'momentChatCards'];
 const STORAGE_STATUS_KEYS = ['currentStatusRaw', 'currentStatusHtml', 'history'];
-const STORAGE_CACHE_TABLES = ['workshopHistory', 'workshopVibeGroups', 'characterPhotos', 'reader_books', 'reader_chapters', 'reader_comments'];
+const STORAGE_CACHE_TABLES = ['workshopHistory', 'workshopVibeGroups', 'characterPhotos', 'reader_books', 'reader_chapters', 'reader_comments', 'otomeSaves'];
 const storageClone = value => value === undefined ? undefined : (typeof structuredClone === 'function' ? structuredClone(value) : JSON.parse(JSON.stringify(value)));
 function storageRuntimeData(chat, options = {}) {
     const result = {};
@@ -991,6 +991,7 @@ function storageValidateModules(modules) {
                 if (key.startsWith('reader_') && key !== 'reader_books' && typeof item.bookId !== 'string') fail(path + '.bookId', '文本');
                 if (key === 'reader_books' && typeof item.title !== 'string') fail(path + '.title', '文本');
                 if (key === 'reader_chapters' && typeof item.content !== 'string') fail(path + '.content', '文本');
+                if (key === 'otomeSaves' && (item.projectId !== 'demo-rain' || !['auto', 1, 2, 3, 4, 5, 6].includes(item.slot) || item.id !== item.projectId + ':' + item.slot || !item.state || typeof item.state !== 'object' || !['start', 'meet', 'choice', 'book', 'station', 'good', 'end'].includes(item.state.node) || !Number.isFinite(item.state.affection) || !Array.isArray(item.state.history) || item.state.history.length > 1000 || !item.state.history.every(entry => entry && ['start', 'meet', 'choice', 'book', 'station', 'good', 'end'].includes(entry.node) && Number.isFinite(entry.affection)) || !Number.isFinite(item.savedAt))) fail(path, '有效的文游存档');
             });
         }
     }

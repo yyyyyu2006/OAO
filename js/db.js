@@ -87,6 +87,7 @@ const defaultIcons = {
     'uvu-music-screen': {name: '音乐', url: 'assets/music/app-icon.png?v=20261119-icon-small'},
     // Keep the original icon key so saved layouts and icon presets continue to work.
     'uvu-minesweeper-screen': {name: '游戏大厅', url: 'assets/icons/game-hub.svg'},
+    'uvu-otome-screen': {name: '文游', url: 'assets/icons/otome.svg'},
     'console-screen': {name: '控制台', url: 'https://i.postimg.cc/sfMwnRvn/ji-lichan-(128).png'},
     'storage-analysis-screen': {name: '存储分析', url: 'https://i.postimg.cc/J0F3Lt0T/chan-107.png'},
     'widget-market-screen': {name: '小组件', url: 'https://i.postimg.cc/NG2k67zS/ji-lichan-(138).png'},
@@ -491,6 +492,12 @@ function initDatabase() {
     dexieDB = new Dexie('章鱼喷墨机DB_ee');
     dexieDB.version(1).stores({
         storage: 'key, value'
+    });
+    dexieDB.version(9).stores({
+        characters: '&id', groups: '&id', worldBooks: '&id', myStickers: '&id', globalSettings: 'key',
+        workshopHistory: '++id, timestamp', workshopVibeGroups: '++id', characterPhotos: '++id, charId, timestamp',
+        customFonts: '&id', reader_books: '&id, lastReadTime', reader_chapters: '&id, bookId',
+        reader_comments: '++id, bookId, [bookId+chapterIndex+paragraphIndex]', otomeSaves: '&id, projectId'
     });
     dexieDB.version(8).stores({
         characters: '&id',
