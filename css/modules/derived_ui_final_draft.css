@@ -92,7 +92,7 @@ html :is(.gp-panel .gp-head>.gp-icon-button,#auto-memory-modal .uvu-am-topbar .u
   color:var(--review-ink)!important;
 }
 html :is(.uvu-calendar>.mono-page-nav,#environment-settings .mono-page-nav,#uvu-story-bridge-screen .mono-page-nav) > button[hidden] {display:none!important}
-html :is(.gp-panel,#auto-memory-modal,.pat-pat-dialog,.uvu-calendar,#uvu-weather-forecast,.cs-panel,.wallet-screen,#environment-settings,#uvu-story-bridge-screen,.uvu-pet-dialog) :is(button,summary,[role=button]) svg:not([viewBox="0 0 120 30"]) {
+html :is(.gp-panel,#auto-memory-modal,.pat-pat-dialog,.uvu-calendar,#uvu-weather-forecast,.cs-panel,.wallet-screen,#environment-settings,#uvu-story-bridge-screen,.uvu-pet-dialog) :is(button,summary,[role=button]) svg:not([viewBox="0 0 120 30"]):not([data-mood-icon]) {
   width:18px!important;
   height:18px!important;
   stroke-width:1.75!important;
