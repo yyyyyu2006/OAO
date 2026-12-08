@@ -50,10 +50,9 @@
     min-height: var(--uvu-panel-navigation-size) !important;
 }
 
-/* The extra action keeps its slot but has no browser border or icon tile. */
+/* Reset the outer buttons while keeping the shared More icon tile. */
 #pat-pat-action,
-#couple-space-action,
-#pat-pat-action .expansion-item-icon {
+#couple-space-action {
     border: 0 !important;
     background: transparent !important;
     box-shadow: none !important;

@@ -145,10 +145,15 @@
         const back = options.back ? `<button type="button" class="cs-icon-btn" data-cs-back aria-label="返回">${icon('back')}</button>` : '<span class="cs-head-spacer"></span>';
         const more = !options.back && currentSpace ? `<button type="button" class="cs-icon-btn" data-cs-more aria-label="更多操作">${icon('more')}</button>` : '';
         const archiveBanner = currentSpace?.status === 'archived' ? `<div class="cs-archive-banner"><span>只读归档</span><button type="button" data-cs-restore>恢复空间</button></div>` : '';
+        const previousAngle = Number(panel.querySelector('.cs-tree-model')?.dataset.angle);
         panel.innerHTML = `<header class="cs-header">${back}<h1>${esc(title)}</h1><div class="cs-head-actions">${more}<button type="button" class="cs-icon-btn" data-cs-close aria-label="关闭">${icon('close')}</button></div></header>${archiveBanner}${body}`;
         panel.dataset.theme = currentSpace?.theme || 'blue';
         panel.dataset.view = currentView;
         panel.tabIndex = -1;
+        const treeCanvas = panel.querySelector('.cs-tree-model');
+        if (treeCanvas && root.UvUCoupleTreeModel?.mount(treeCanvas, Number.isFinite(previousAngle) ? previousAngle : undefined)) {
+            panel.querySelector('.cs-tree-fallback').hidden = true;
+        }
     }
 
     function setupPage(errorText = '') {
@@ -249,7 +254,7 @@
 
     function renderTree(events, totals, tree) {
         const care = events.filter(item => ['water-tree', 'sun-tree', 'feed-tree', 'dew'].includes(item.kind)).slice(0, 8);
-        return `<div class="cs-tree-page"><div class="cs-tree-art" aria-label="${esc(tree.stage)}的爱情树"><div class="cs-tree-glow"></div><div class="cs-tree-crown">${icon('tree', 104)}</div><div class="cs-tree-ground"></div>${currentSpace.status === 'active' ? '<span class="cs-dew dew-one" data-cs-action="dew">·</span><span class="cs-dew dew-two" data-cs-action="dew">·</span>' : ''}</div><div class="cs-tree-level"><strong>Lv.${tree.level}</strong><span>${tree.stage}</span><span class="cs-progress"><i style="width:${tree.progress}%"></i></span><small>${tree.progress}/100 成长</small></div><div class="cs-resource-row"><span>${icon('water', 18)}<b>${totals.water}</b></span><span>${icon('sun', 18)}<b>${totals.sun}</b></span><span>${icon('heart', 18)}<b>${totals.love}</b></span></div>${currentSpace.status === 'active' ? `<div class="cs-tree-actions"><button data-cs-action="water-tree">${icon('water')}浇水</button><button data-cs-action="sun-tree">${icon('sun')}晒太阳</button><button data-cs-action="feed-tree">${icon('heart')}喂爱意</button></div>` : ''}<div class="cs-section-title">今日养护动态</div>${care.length ? care.map(item => `<div class="cs-care-row">${icon(item.kind === 'sun-tree' ? 'sun' : item.kind === 'feed-tree' ? 'heart' : 'water', 18)}<span>${esc(item.content)}</span><time>${esc(item.localDate)}</time></div>`).join('') : '<div class="cs-empty">还没有养护记录</div>'}</div>`;
+        return `<div class="cs-tree-page"><div class="cs-tree-art"><div class="cs-tree-glow"></div><div class="cs-tree-ground"></div><canvas class="cs-tree-model" data-cs-tree-model="${tree.level}" role="button" aria-label="${esc(tree.stage)}的爱情树，点击或用左右方向键旋转" hidden></canvas><div class="cs-tree-fallback" role="img" aria-label="${esc(tree.stage)}的爱情树">${icon('tree', 104)}</div>${currentSpace.status === 'active' ? '<span class="cs-dew dew-one" data-cs-action="dew">·</span><span class="cs-dew dew-two" data-cs-action="dew">·</span>' : ''}</div><div class="cs-tree-level"><strong>Lv.${tree.level}</strong><span>${tree.stage}</span><span class="cs-progress"><i style="width:${tree.progress}%"></i></span><small>${tree.progress}/100 成长</small></div><div class="cs-resource-row"><span>${icon('water', 18)}<b>${totals.water}</b></span><span>${icon('sun', 18)}<b>${totals.sun}</b></span><span>${icon('heart', 18)}<b>${totals.love}</b></span></div>${currentSpace.status === 'active' ? `<div class="cs-tree-actions"><button data-cs-action="water-tree">${icon('water')}浇水</button><button data-cs-action="sun-tree">${icon('sun')}晒太阳</button><button data-cs-action="feed-tree">${icon('heart')}喂爱意</button></div>` : ''}<div class="cs-section-title">今日养护动态</div>${care.length ? care.map(item => `<div class="cs-care-row">${icon(item.kind === 'sun-tree' ? 'sun' : item.kind === 'feed-tree' ? 'heart' : 'water', 18)}<span>${esc(item.content)}</span><time>${esc(item.localDate)}</time></div>`).join('') : '<div class="cs-empty">还没有养护记录</div>'}</div>`;
     }
 
     function renderDiary(events) {

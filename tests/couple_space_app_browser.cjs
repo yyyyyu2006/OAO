@@ -31,6 +31,14 @@ const { fullApp, root, stableUI } = require('./helpers/full_app_browser.cjs');
         assert.equal(entryOrder.pageCount, 3);
         assert.equal(entryOrder.pageIndex, 2);
         assert.equal(entryOrder.borderStyle, 'none');
+        const tiles = await page.locator('#pat-pat-action, #couple-space-action').evaluateAll(items => items.map(item => {
+            const icon = getComputedStyle(item.querySelector('.expansion-item-icon'));
+            return { frame: getComputedStyle(item).borderStyle, fill: icon.backgroundColor, shadow: icon.boxShadow, width: icon.width, radius: icon.borderRadius };
+        }));
+        assert.equal(tiles.length, 2);
+        assert.equal(tiles[0].frame, 'none');
+        assert.notEqual(tiles[0].fill, 'rgba(0, 0, 0, 0)');
+        assert.deepEqual(tiles[0], tiles[1], 'pat-pat uses the same icon tile as its neighbor');
         await entry.evaluate(el => {
             const wrapper = el.closest('.function-swiper-wrapper');
             wrapper.style.scrollBehavior = 'auto';
@@ -95,6 +103,37 @@ const { fullApp, root, stableUI } = require('./helpers/full_app_browser.cjs');
         await stableUI(page, '.cs-panel');
         const narrow = await page.locator('.cs-panel').evaluate(el => ({ width: el.getBoundingClientRect().width, scrollWidth: el.scrollWidth, clientWidth: el.clientWidth }));
         assert(narrow.width <= 320 && narrow.scrollWidth === narrow.clientWidth);
+
+        await page.locator('[data-cs-action="checkin"]').click();
+        await page.locator('[data-cs-action="checkin"]:disabled').waitFor();
+        await page.locator('[data-cs-view="tree"]').click();
+        const tree = page.locator('.cs-tree-model');
+        await tree.waitFor();
+        const frame = () => tree.evaluate(canvas => canvas.toDataURL());
+        const firstFrame = await frame();
+        assert(await tree.evaluate(canvas => canvas.getContext('2d').getImageData(canvas.width / 2, canvas.height / 2, 1, 1).data[3] > 0), 'the model is visible');
+        await page.locator('.cs-panel').screenshot({ path: path.join(root, 'outputs/couple-space-tree-320.png') });
+        const { x, y, width, height } = await tree.boundingBox();
+        const touch = await page.context().newCDPSession(page);
+        const touchPoint = { x: x + width / 2, y: y + height / 2 };
+        await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [touchPoint] });
+        for (const dx of [10, 30, 60, 90]) {
+            await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ ...touchPoint, x: touchPoint.x + dx }] });
+        }
+        await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+        const draggedFrame = await frame();
+        assert.notEqual(draggedFrame, firstFrame, 'a horizontal touch drag changes the rendered angle');
+        await tree.press('ArrowLeft');
+        const rotatedFrame = await frame();
+        assert.notEqual(rotatedFrame, draggedFrame, 'the focused tree can be turned with the keyboard');
+        await tree.tap();
+        const tappedFrame = await frame();
+        assert.notEqual(tappedFrame, rotatedFrame, 'a single tap rotates the tree without dragging');
+        await page.locator('[data-cs-action="water-tree"]').click();
+        await page.getByText('小鱼 给爱情树浇了水').waitFor();
+        assert.equal(await frame(), tappedFrame, 'watering redraws the page without resetting the angle');
+        await page.setViewportSize({ width: 390, height: 844 });
+        await page.locator('.cs-panel').screenshot({ path: path.join(root, 'outputs/couple-space-tree-390.png') });
         assert.deepEqual(errors, []);
         console.log(JSON.stringify({ ok: true, entryAdjacentToPatPat: true, panel, narrow, imageInteractions: ['chat avatars shown by default', 'space avatar replacement and reset', 'tape background replacement and reset', 'chat avatar fields unchanged'], errors }, null, 2));
     } finally { await app.close(); }
