@@ -43,6 +43,24 @@
 .pat-pat-segmented { display: flex; gap: 4px; padding: 4px; border-radius: 20px; background: #F4F7F8; }
 .pat-pat-segmented button { flex: 1; min-width: 0; min-height: 40px; padding: 4px 8px; border: 0; border-radius: 16px; background: transparent; color: #6A6A6A; font: 500 14px/1.4 "Geist", "UvUGeist", "Microsoft YaHei", sans-serif; cursor: pointer; }
 .pat-pat-segmented button[aria-pressed="true"] { background: #CEE4F1; color: #181818; }
+.pat-pat-dialog [data-pat-pat-frequency] { min-inline-size: 0; margin: 8px 0 0; padding: 0; border: 0; }
+.pat-pat-dialog [data-pat-pat-frequency][hidden] { display: none; }
+.pat-pat-dialog [data-pat-pat-frequency] legend { padding: 0; font-size: 14px; font-weight: 500; }
+.pat-pat-dialog [data-pat-pat-frequency] .pat-pat-segmented { margin-top: 8px; }
+.pat-pat-dialog [data-pat-pat-frequency] label {
+    position: relative; flex: 1; min-width: 0; cursor: pointer;
+}
+.pat-pat-dialog [data-pat-pat-frequency] input {
+    position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer;
+}
+.pat-pat-dialog [data-pat-pat-frequency] label span {
+    display: grid; place-items: center; width: 100%; height: 32px; border-radius: 12px; font-size: 14px; white-space: nowrap;
+}
+.pat-pat-dialog [data-pat-pat-frequency] input:checked + span {
+    background: var(--review-selected, #e6f7ff); font-weight: 600;
+}
+.pat-pat-dialog [data-pat-pat-frequency] input:focus-visible + span { outline: 2px solid #567f9e; outline-offset: -2px; }
+.pat-pat-dialog [data-pat-pat-frequency] .pat-pat-muted { margin: 8px 0 0; color: var(--review-muted, #6a6a6a); font-size: 12px; }
 .pat-pat-dialog .pat-pat-footer { display: block; flex: 0 0 auto; position: sticky; bottom: 0; width: 100%; padding: 12px 24px 20px; background: #fff; }
 .pat-pat-dialog .pat-pat-footer .pat-pat-save { display: flex !important; flex: 1 0 100% !important; align-items: center !important; justify-content: center !important; flex-direction: row !important; writing-mode: horizontal-tb !important; text-orientation: mixed !important; white-space: nowrap !important; box-sizing: border-box; width: 100% !important; max-width: none !important; min-width: 0; height: 48px !important; min-height: 48px !important; margin: 0; padding: 0 16px; border: 0 !important; border-radius: 16px !important; background: #A6C6E3 !important; color: #181818 !important; font: 600 16px/1.4 "Geist", "UvUGeist", "Microsoft YaHei", sans-serif; cursor: pointer; }
 #pat-pat-dialog .pat-pat-save > .derived-icon { display: none; }

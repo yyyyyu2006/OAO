@@ -91,9 +91,20 @@ const { fullApp, root, stableUI } = require('./helpers/full_app_browser.cjs');
         await page.locator('[data-open-pat-pat]').click();
         await stableUI(page, '#pat-pat-dialog');
         assert.equal(await page.locator('[data-pat-pat-immediate]').isChecked(), false, 'immediate response is opt-in by default');
+        const frequency = page.getByRole('group', { name: '即时回应频率' });
+        assert.equal(await frequency.isVisible(), false);
         await page.locator('[data-pat-pat-immediate]').check();
+        assert.equal(await frequency.getByRole('radio', { name: '正常' }).isChecked(), true);
+        await frequency.getByRole('radio', { name: '正常' }).focus();
+        await page.keyboard.press('ArrowRight');
+        assert.equal(await frequency.getByRole('radio', { name: '频繁' }).isChecked(), true);
+        await page.locator('[data-pat-pat-immediate]').uncheck();
+        assert.equal(await frequency.isVisible(), false);
+        await page.locator('[data-pat-pat-immediate]').check();
+        assert.equal(await frequency.getByRole('radio', { name: '频繁' }).isChecked(), true);
         await page.locator('[data-pat-pat-save]').click();
-        await page.waitForFunction(() => db.characters[0].patPatSettings.immediateResponseEnabled === true);
+        await page.waitForFunction(() => db.characters[0].patPatSettings.immediateResponseEnabled === true &&
+            db.characters[0].patPatSettings.immediateResponseFrequency === 'frequent');
         await page.evaluate(async () => {
             window.__realGetAiReply = window.getAiReply;
             window.__patPatImmediateCalls = [];
@@ -104,7 +115,11 @@ const { fullApp, root, stableUI } = require('./helpers/full_app_browser.cjs');
         await page.locator('#toggle-expansion-btn').click();
         await page.locator('#chat-expansion-panel.visible').waitFor({ state: 'visible' });
         await page.locator('#pat-pat-action').evaluate(el => { const wrapper = el.closest('.function-swiper-wrapper'); wrapper.scrollLeft = el.closest('.function-slide').offsetLeft; });
-        await page.locator('#pat-pat-action').click({ force: true });
+        await page.locator('#pat-pat-action').evaluate(async el => {
+            const random = Math.random;
+            Math.random = () => 0.6;
+            try { await window.UvUPatPat.sendUserAction(); } finally { Math.random = random; }
+        });
         await page.waitForFunction(() => window.__patPatImmediateCalls.length === 1);
         const trigger = await page.evaluate(() => window.__patPatImmediateCalls[0]);
         const triggerEvent = await page.evaluate(() => db.characters[0].history.findLast(item => item.isPatPatEvent && item.patPat?.direction === 'user-to-char'));
@@ -135,6 +150,7 @@ const { fullApp, root, stableUI } = require('./helpers/full_app_browser.cjs');
         await page.locator('.settings-tab-item[data-tab="setting-tab-func"]').click();
         await page.locator('[data-open-pat-pat]').click();
         await stableUI(page, '#pat-pat-dialog');
+        assert.equal(await frequency.getByRole('radio', { name: '频繁' }).isChecked(), true, 'saved frequency survives reopening');
         await page.locator('[data-pat-pat-enabled]').uncheck();
         await page.locator('[data-pat-pat-save]').click();
         await page.waitForFunction(() => db.characters[0].patPatSettings.characterEnabled === false);
@@ -143,7 +159,7 @@ const { fullApp, root, stableUI } = require('./helpers/full_app_browser.cjs');
         await stableUI(page, '#pat-pat-dialog');
         await page.locator('#pat-pat-dialog .pat-pat-scroll').evaluate(element => { element.scrollTop = 0; });
         await page.locator('#pat-pat-dialog .pat-pat-switch').first().evaluate(toggle => { toggle.checked = true; });
-        await page.waitForFunction(() => getComputedStyle(document.querySelector('#pat-pat-dialog .pat-pat-switch')).backgroundColor === 'rgb(111, 168, 210)');
+        await page.waitForFunction(() => getComputedStyle(document.querySelector('#pat-pat-dialog .pat-pat-switch')).backgroundColor === 'rgb(230, 247, 255)');
         const visualState = await page.evaluate(() => {
             const toggle = document.querySelector('#pat-pat-dialog .pat-pat-switch');
             const label = document.querySelector('#pat-pat-dialog .pat-pat-row-title');
@@ -163,8 +179,8 @@ const { fullApp, root, stableUI } = require('./helpers/full_app_browser.cjs');
                     .map(section => getComputedStyle(section).borderWidth)
             };
         });
-        assert.deepEqual(visualState.toggle, { width: '48px', height: '28px' });
-        assert.equal(visualState.checkedColor, 'rgb(111, 168, 210)', 'selected toggles use the blue accent: '+JSON.stringify(visualState));
+        assert.deepEqual(visualState.toggle, { width: '44px', height: '26px' });
+        assert.equal(visualState.checkedColor, 'rgb(230, 247, 255)', 'selected toggles use the approved blue accent: '+JSON.stringify(visualState));
         assert.equal(visualState.labelSize, '16px');
         assert.equal(visualState.fieldBorder, '0px');
         assert.equal(visualState.saveText, '保存');
@@ -173,6 +189,18 @@ const { fullApp, root, stableUI } = require('./helpers/full_app_browser.cjs');
         assert.equal(visualState.saveIconDisplay, 'none');
         assert(visualState.nestedCardBorders.every(border => border === '0px'), 'panel sections stay flat without card borders');
         await page.screenshot({ path: path.join(output, 'settings-390x844.png'), animations: 'disabled' });
+        for (const width of [360, 430]) {
+            await page.setViewportSize({ width, height: 780 });
+            const controls = await frequency.evaluate(el => {
+                const track = el.querySelector('.pat-pat-segmented');
+                const selected = track.querySelector('input:checked + span');
+                return { height: track.offsetHeight, overflow: track.scrollWidth > track.clientWidth,
+                    fillsSegment: selected.offsetWidth === selected.parentElement.offsetWidth,
+                    color: getComputedStyle(selected).backgroundColor };
+            });
+            assert.deepEqual(controls, { height: 44, overflow: false, fillsSegment: true, color: 'rgb(230, 247, 255)' });
+            await page.screenshot({ path: path.join(output, `frequency-${width}.png`), animations: 'disabled' });
+        }
         await page.setViewportSize({ width: 320, height: 600 });
         const compactViewport = await page.evaluate(() => {
             const dialog = document.querySelector('#pat-pat-dialog');

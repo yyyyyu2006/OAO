@@ -419,6 +419,8 @@ const storageClone = value => value === undefined ? undefined : (typeof structur
 function storageRuntimeData(chat, options = {}) {
     const result = {};
     STORAGE_CHAT_KEYS.forEach(key => { if (chat[key] !== undefined && !(key === 'memoryVectorIndex' && options.includeVectorIndex === false)) result[key] = storageClone(chat[key]); });
+    // Keep the existing contact export, and carry each archive's pat settings with its chat history too.
+    if (chat.patPatSettings !== undefined) result.patPatSettings = storageClone(chat.patPatSettings);
     if (options.includeMomentCards !== true || result.momentChatCardsEnabled !== true) delete result.momentChatCardsEnabled;
     if (result.momentChatCards !== undefined) {
         const cards = options.includeMomentCards === true && globalThis.UvUMomentChatCards?.validEntries(result.momentChatCards, options.archiveId);

@@ -145,3 +145,31 @@ test('deferred pat response creates no empty assistant message and keeps the eve
     assert.equal(f.chat.history.some(message => message.id === event.id), true);
     assert.equal(f.errors.length, 0);
 });
+
+test('an immediate response loses write access when the chat changes during generation', async () => {
+    const f = fixture();
+    f.chat.patPatSettings = { immediateResponseEnabled: true };
+    const event = f.context.UvUPatPat.createUserEventMessage(f.chat, 'late-pat');
+    f.chat.history.push(event);
+    let finish, delivered = 0;
+    f.context.fetch = () => new Promise(resolve => { finish = resolve; });
+    f.context.handleAiReplyContent = async () => { delivered += 1; };
+    const pending = f.context.getAiReply(f.chat.id, 'private', false, '', { patPatMessageId: event.id });
+    f.context.currentChatId = 'another';
+    finish({ ok: true, json: async () => ({ candidates: [{ content: { parts: [{ text: '延迟返回' }] } }] }) });
+    await pending;
+    assert.equal(delivered, 0);
+    assert.deepEqual(f.chat.history, [event]);
+    assert.deepEqual(f.errors, []);
+});
+
+test('later ordinary replies still see the pat without the immediate decision prompt', async () => {
+    const f = fixture();
+    f.chat.patPatSettings = { immediateResponseEnabled: false };
+    f.chat.history.push(f.context.UvUPatPat.createUserEventMessage(f.chat, 'earlier-pat'));
+    await f.context.getAiReply(f.chat.id, 'private');
+    assert.equal(f.requests.length, 1);
+    const body = JSON.stringify(f.requests[0]);
+    assert.match(body, /拍一拍互动事件/);
+    assert.doesNotMatch(body, /刚刚收到的互动事件|本次拍一拍/);
+});

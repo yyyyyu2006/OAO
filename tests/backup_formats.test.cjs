@@ -31,6 +31,30 @@ function socialFixture() {
     return f;
 }
 
+test('JSON and compressed chat-only backups restore each archive’s pat frequency with its events', async () => {
+    for (const format of ['json', 'ee']) {
+        const f = fixture();
+        const settings = { immediateResponseEnabled: true, immediateResponseFrequency: 'frequent',
+            userSuffixes: ['的肩膀'], selectedUserSuffix: '的肩膀' };
+        const event = { id: 'pat', role: 'user', content: '[system-display:你拍了拍角色的肩膀]', isPatPatEvent: true,
+            patPat: { direction: 'user-to-char', initiatorId: 'user_me', targetId: 'c', suffix: '的肩膀' } };
+        Object.assign(f.c.db.characters[0], { activeArchiveId: 'current', history: [event], patPatSettings: settings,
+            archives: [{ id: 'current', data: {} }, { id: 'old', data: { history: [], patPatSettings: {
+                ...settings, immediateResponseFrequency: 'occasional'
+            } } }] });
+        f.element('storage-export-format').value = format;
+        vm.runInContext('Object.keys(selectedModules).forEach(key => selectedModules[key] = key === "chats");', f.c);
+        await f.c.handleExport();
+        assert.equal(f.downloads.length, 1, f.toasts.at(-1));
+        const restored = await f.c.storageReadBackup(new File([f.blobs[0]], 'pat.' + format), { chats: true });
+        f.c.db.characters = [{ id: 'c', history: [] }];
+        const merged = f.c.storagePrepareImport({ chats: true }, restored).characters[0];
+        assert.deepEqual(structuredClone(merged.patPatSettings), settings);
+        assert.deepEqual(structuredClone(merged.history[0]), event);
+        assert.equal(merged.archives[1].data.patPatSettings.immediateResponseFrequency, 'occasional');
+    }
+});
+
 test('old millisecond IDs can repeat without blocking a lossless social backup roundtrip', async () => {
     const f = socialFixture();
     const legacy = { momentsSocial: f.c.UvUMoments.settings({}), moments: [

@@ -117,7 +117,6 @@
         const defer = allowPatDecision && data.decision === 'defer';
         if (data.decision !== undefined && (!allowPatDecision || data.decision !== 'defer')) fail('互动决定无效');
         if (defer) { if (!Array.isArray(data.blocks) || data.blocks.length !== 0 || data.patPatSuffix !== undefined || data.patPatAction !== undefined) fail('暂缓回应格式无效'); }
-        else validateBlocks(data.blocks, false);
         if (data.patPatAction !== undefined && data.patPatSuffix !== undefined) fail('互动动作只能填写一种格式');
         let patPatAction = '';
         let patPatSuffix = '';
@@ -131,6 +130,8 @@
             patPatSuffix = root.UvUPatPat?.sanitizeSuffix?.(data.patPatSuffix) || '';
             if (!patPatSuffix) fail('互动后缀无效');
         }
+        const patOnly = allowPatDecision && (patPatAction || patPatSuffix) && Array.isArray(data.blocks) && data.blocks.length === 0;
+        if (!defer && !patOnly) validateBlocks(data.blocks, false);
         return { thinking, blocks: defer ? [] : data.blocks.map(part => ({ id: id('segment'), kind: part.kind, text: part.text })), defer, patPatAction, patPatSuffix };
     }
     // Snapshot source semantics, not a mutable reference to the active scene/settings.
@@ -147,12 +148,21 @@
     function capture(chat, type) {
         if (!enabled(chat, type)) return null;
         validateMode(chat.sceneMode);
-        return { chat, archiveId: chat.activeArchiveId, history: chat.history, mode: clone(chat.sceneMode), source: signature(chat.history), identity: identity(chat), cot: cotState(chat) };
+        return { chat, archiveId: chat.activeArchiveId, history: chat.history, mode: clone(chat.sceneMode),
+            source: signature(chat.history), sourceLength: chat.history.length, identity: identity(chat), cot: cotState(chat) };
+    }
+    function sourceIsCurrent(token) {
+        if (token.history.length === token.sourceLength) return signature(token.history) === token.source;
+        // A new pat stays in history for the next reply without invalidating an in-flight scene.
+        return token.history.length > token.sourceLength &&
+            token.history.slice(token.sourceLength).every(message => message.isPatPatEvent && message.role === 'user' &&
+                message.patPat?.direction === 'user-to-char' && message.patPat?.targetId === token.chat.id) &&
+            signature(token.history.slice(0, token.sourceLength)) === token.source;
     }
     function current(token) {
         return Boolean(token && token.chat.activeArchiveId === token.archiveId && token.chat.history === token.history &&
             enabled(token.chat) && identity(token.chat) === token.identity && JSON.stringify(cotState(token.chat)) === JSON.stringify(token.cot) &&
-            JSON.stringify(token.chat.sceneMode) === JSON.stringify(token.mode) && signature(token.history) === token.source);
+            JSON.stringify(token.chat.sceneMode) === JSON.stringify(token.mode) && sourceIsCurrent(token));
     }
     function abort(chat) {
         if (typeof getChatGeneration === 'function') {

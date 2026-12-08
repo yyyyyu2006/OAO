@@ -16,17 +16,17 @@ const { fullApp, stableUI } = require('./helpers/full_app_browser.cjs');
             const rect = e.getBoundingClientRect();
             return { width: rect.width, height: rect.height, radius: getComputedStyle(e).borderRadius, icon: Boolean(e.querySelector('svg')) };
         }));
-        assert(controls.length === 3 && controls.every(c => c.width === 36 && c.height === 36 && c.radius === '50%' && c.icon), `navigation controls: ${JSON.stringify(controls)}`);
+        assert(controls.length === 3 && controls.every(c => c.width === 32 && c.height === 32 && c.radius === '50%' && c.icon), `navigation controls: ${JSON.stringify(controls)}`);
         await page.locator('[data-pat-pat-close]').click();
         await page.evaluate(() => document.getElementById('auto-memory-settings-btn').click());
         await stableUI(page, '#auto-memory-modal .uvu-am-dialog');
         const summaryNav = await page.locator('#auto-memory-modal .uvu-am-topbar .uvu-am-icon, #auto-memory-modal .uvu-am-help > summary').evaluateAll(nodes => nodes.map(e => { const r = e.getBoundingClientRect(); return [r.width, r.height, getComputedStyle(e).borderRadius]; }));
-        assert(summaryNav.length >= 2 && summaryNav.every(([w,h,r]) => w === 36 && h === 36 && r === '50%'), `summary navigation: ${JSON.stringify(summaryNav)}`);
+        assert(summaryNav.length >= 2 && summaryNav.every(([w,h,r]) => w === 32 && h === 32 && r === '50%'), `summary navigation: ${JSON.stringify(summaryNav)}`);
         await page.locator('#auto-memory-close').click();
         await page.evaluate(() => UvUMusicUI.accounts());
         await stableUI(page, '[data-gemini-panel=accounts]');
         const accountNav = await page.locator('[data-gemini-panel=accounts] .gp-head > .gp-icon-button').evaluateAll(nodes => nodes.map(e => { const r = e.getBoundingClientRect(); return [r.width, r.height, getComputedStyle(e).borderRadius]; }));
-        assert(accountNav.length >= 1 && accountNav.every(([w,h,r]) => w === 36 && h === 36 && r === '50%'), `derived panel navigation: ${JSON.stringify(accountNav)}`);
+        assert(accountNav.length >= 1 && accountNav.every(([w,h,r]) => w === 32 && h === 32 && r === '50%'), `derived panel navigation: ${JSON.stringify(accountNav)}`);
         await page.locator('[data-gemini-panel=accounts] .gp-head > .gp-icon-button').first().click();
         await page.evaluate(async () => { await openChatRoom('pat-ui-controls', 'private'); window.UvUPatPat.setActionVisibility(); });
         const entry = await page.locator('#pat-pat-action').evaluate(e => ({
@@ -39,6 +39,6 @@ const { fullApp, stableUI } = require('./helpers/full_app_browser.cjs');
         }));
         assert(entry.visible && entry.border === 'none' && entry.background === 'rgba(0, 0, 0, 0)' && entry.shadow === 'none' && entry.iconBackground !== entry.background && entry.iconShadow !== 'none', `entry tile styling: ${JSON.stringify(entry)}`);
         assert.deepEqual(errors, []);
-        console.log('PASS pat-pat UI: Lucide toolbar icons, 36px circles, and a More icon tile without an outer border.');
+        console.log('PASS pat-pat UI: Lucide toolbar icons, 32px circles, and a More icon tile without an outer border.');
     } finally { await app.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

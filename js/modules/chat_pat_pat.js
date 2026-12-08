@@ -4,8 +4,12 @@
     const TAG = 'uvu_pat_pat';
     const MAX_SUFFIX_LENGTH = 32;
     const MAX_ACTION_LENGTH = 120;
-    const DEFAULTS = Object.freeze({ characterEnabled: false, immediateResponseEnabled: false, addressMode: 'pronoun', userSuffixes: [], selectedUserSuffix: '' });
+    const IMMEDIATE_CHANCE = Object.freeze({ occasional: 0.2, normal: 0.45, frequent: 0.75 });
+    const IMMEDIATE_INTERVAL_MS = 12_000;
+    const DEFAULTS = Object.freeze({ characterEnabled: false, immediateResponseEnabled: false, immediateResponseFrequency: 'normal', addressMode: 'pronoun', userSuffixes: [], selectedUserSuffix: '' });
     const pendingUserActions = new WeakSet();
+    const immediateRequestEvents = new WeakSet();
+    const immediateRequestTimes = new WeakMap();
     let settingsDialog = null;
     let settingsChat = null;
     let settingsDraft = null;
@@ -19,10 +23,45 @@
         return {
             characterEnabled: settings.characterEnabled === true,
             immediateResponseEnabled: settings.immediateResponseEnabled === true,
+            immediateResponseFrequency: normalizeImmediateFrequency(settings.immediateResponseFrequency),
             addressMode: settings.addressMode === 'nickname' ? 'nickname' : DEFAULTS.addressMode,
             userSuffixes,
             selectedUserSuffix: userSuffixes.includes(selectedUserSuffix) ? selectedUserSuffix : ''
         };
+    }
+
+    function normalizeImmediateFrequency(value) {
+        return typeof value === 'string' && Object.hasOwn(IMMEDIATE_CHANCE, value) ? value : DEFAULTS.immediateResponseFrequency;
+    }
+
+    function isImmediateEventCurrent(chat, event, archiveId, history) {
+        return Boolean(event?.isPatPatEvent && event.role === 'user' && !event.isWithdrawn && !event.isContextDisabled &&
+            event.patPat?.direction === 'user-to-char' && event.patPat.initiatorId === 'user_me' && event.patPat.targetId === chat.id &&
+            activePrivateChat() === chat && chat.activeArchiveId === archiveId && chat.history === history &&
+            chat.patPatSettings?.immediateResponseEnabled === true && history.includes(event));
+    }
+
+    function isImmediateIntervalReady(chat, now) {
+        const lastRequest = immediateRequestTimes.get(chat)?.get(chat.activeArchiveId);
+        return lastRequest === undefined || now - lastRequest >= IMMEDIATE_INTERVAL_MS;
+    }
+
+    function shouldRequestImmediateReply(chat) {
+        const frequency = normalizeImmediateFrequency(chat.patPatSettings?.immediateResponseFrequency);
+        return isImmediateIntervalReady(chat, Date.now()) && Math.random() < IMMEDIATE_CHANCE[frequency];
+    }
+
+    function markImmediateRequest(chat, event) {
+        const now = Date.now();
+        if (immediateRequestEvents.has(event) || !isImmediateIntervalReady(chat, now)) return false;
+        let archiveTimes = immediateRequestTimes.get(chat);
+        if (!archiveTimes) {
+            archiveTimes = new Map();
+            immediateRequestTimes.set(chat, archiveTimes);
+        }
+        archiveTimes.set(chat.activeArchiveId, now);
+        immediateRequestEvents.add(event);
+        return true;
     }
 
     function sanitizeSuffix(value) {
@@ -126,9 +165,9 @@
         if (!settings.immediateResponseEnabled) return '';
         const canPatBack = allowPatBack && settings.characterEnabled;
         if (sceneMode) {
-            return `【刚刚收到的互动事件】聊天记录中最近事件的方向为“用户发起、角色接收”。即时回应开关只允许你现在回应，不要求每次都回复；你可以按角色人设和情境选择现在回应、暂不回应或不回应。若暂不回应，输出完整JSON：{"version":1,"decision":"defer","blocks":[]}。若正常回应，继续遵守原旁白JSON格式；${canPatBack ? '若决定主动互动，在JSON中附加patPatAction字段，写从角色立场面向用户的自然动作短语；角色是发起者、用户是接收者，不限于固定“拍了拍”句式。' : ''}所有字段必须符合本模式格式，不添加解释。事件方向以聊天记录中的发起者和接收者字段为准。`;
+            return `【刚刚收到的互动事件】以标为「本次拍一拍」的互动为准，用户发起、角色接收。按人设、情绪、关系和聊天语境自行决定现在回应、暂缓或沉默。暂缓或沉默时只输出完整JSON：{"version":1,"decision":"defer","blocks":[]}。正常回应沿用旁白JSON格式；${canPatBack ? '可以附加patPatAction，填角色对用户即兴做出的动作短语，不限于拍了拍。若只拍回，保留version:1、patPatAction，并将blocks设为[]。' : ''}不要附加解释。`;
         }
-        return `【刚刚收到的互动事件】最近事件由用户发起、角色接收。即时回应开关只允许你现在回应，不要求每次都回复；请根据角色人设、情绪、关系和语境，自行决定立即回应、暂不回应或不回应。若选择回应，按角色当下的自然方式表达，不用统一模板；${canPatBack ? `若角色主动互动权限也开启，可以自行决定是否发起一个轻量动作，并附加标记：<${TAG}>{"action":"轻轻戳了戳你的脸"}</${TAG}>。action 只描述角色发起、用户接收的自然动作短语，不限于“拍了拍”。` : ''}不要解释判断，也不要为了回应而勉强回复。若选择暂不回应，请只输出 <uvu_pat_pat_control>{"decision":"defer"}</uvu_pat_pat_control>，不要附加其他文字。该标记会被系统隐藏，事件仍留在聊天记录中，之后可以再按上下文决定是否回应。`;
+        return `【刚刚收到的互动事件】以标为「本次拍一拍」的互动为准，由用户发起、角色接收。即时回应开关只允许你现在回应，不要求每次都回复；请根据角色人设、情绪、关系和语境，自行决定立即回应、暂不回应或不回应。若选择回应，按角色当下的自然方式表达，不用统一模板；${canPatBack ? `可以拍回，在回复末尾附加 <${TAG}>{"action":"轻轻戳了戳你的脸"}</${TAG}>；如果只想拍回，可以只输出这个标记。action 只描述角色发起、用户接收的自然动作短语，不限于“拍了拍”。` : ''}不要解释判断。若选择暂缓或沉默，请只输出 <uvu_pat_pat_control>{"decision":"defer"}</uvu_pat_pat_control>，不要附加其他文字。该标记会被系统隐藏，事件仍留在聊天记录中，之后可以再按上下文决定是否回应。`;
     }
 
     function extractImmediateResponse(response, enabled) {
@@ -142,8 +181,8 @@
         const stripped = content.replace(/<uvu_pat_pat_control\b[^>]*>[\s\S]*?<\/uvu_pat_pat_control\s*>/gi, '')
             .replace(/<uvu_pat_pat_control\b[^>]*>[\s\S]*$/gi, '')
             .replace(/<\/uvu_pat_pat_control\s*>/gi, '').trim();
-        defer = defer && !stripped;
-        return { content: stripped, defer };
+        defer = defer && !stripped.replace(/^<thinking>[\s\S]*?<\/thinking>\s*/i, '');
+        return { content: defer ? '' : stripped, defer };
     }
 
     function activePrivateChat() {
@@ -169,6 +208,7 @@
         settingsDialog = dialog;
         settingsChat = chat;
         settingsDraft = normalizeSettings(chat.patPatSettings);
+        dialog.patPatScope = { archiveId: chat.activeArchiveId, history: chat.history };
         dialog.panel.classList.add('derived-settings', 'pat-pat-dialog');
         dialog.panel.setAttribute('aria-labelledby', 'pat-pat-title');
         dialog.panel.querySelector('.message-forward-header')?.remove();
@@ -182,6 +222,7 @@
                 <div class="pat-pat-help" data-pat-pat-help-content hidden role="note">
                     <p>用户拍角色：选择 AI 候选，或添加自己的后缀。</p>
                     <p>角色拍用户：角色自行决定是否触发，并即兴生成后缀。</p>
+                    <p>频率决定角色获得即时判断机会的多少。是否回应由角色决定，没立刻回应的拍一拍仍会留在聊天里。</p>
                     <p>称呼只影响事件显示，不改变聊天身份。</p>
                 </div>
                 <section class="pat-pat-section" aria-labelledby="pat-pat-user-title">
@@ -192,7 +233,16 @@
                 </section>
                 <section class="pat-pat-section" aria-labelledby="pat-pat-char-title">
                     <div class="pat-pat-row"><label class="pat-pat-row-title" for="pat-pat-char-enabled" id="pat-pat-char-title">角色拍用户</label><input id="pat-pat-char-enabled" class="pat-pat-switch" type="checkbox" role="switch" data-pat-pat-enabled></div>
-                    <div class="pat-pat-row"><label class="pat-pat-row-title" for="pat-pat-immediate-enabled">允许即时回应</label><input id="pat-pat-immediate-enabled" class="pat-pat-switch" type="checkbox" role="switch" data-pat-pat-immediate></div>
+                    <div class="pat-pat-row"><label class="pat-pat-row-title" for="pat-pat-immediate-enabled">允许即时回应</label><input id="pat-pat-immediate-enabled" class="pat-pat-switch" type="checkbox" role="switch" data-pat-pat-immediate aria-controls="pat-pat-frequency"></div>
+                    <fieldset id="pat-pat-frequency" data-pat-pat-frequency aria-describedby="pat-pat-frequency-hint" hidden>
+                        <legend>即时回应频率</legend>
+                        <div class="pat-pat-segmented">
+                            <label><input type="radio" name="pat-pat-frequency" value="occasional"><span>偶尔</span></label>
+                            <label><input type="radio" name="pat-pat-frequency" value="normal"><span>正常</span></label>
+                            <label><input type="radio" name="pat-pat-frequency" value="frequent"><span>频繁</span></label>
+                        </div>
+                        <p id="pat-pat-frequency-hint" class="pat-pat-muted">角色根据人设和聊天语境决定是否回应。</p>
+                    </fieldset>
                 </section>
                 <section class="pat-pat-section" aria-labelledby="pat-pat-address-title">
                     <div class="pat-pat-section-head"><h3 id="pat-pat-address-title">称呼显示</h3></div>
@@ -212,7 +262,10 @@
     function openSettings() {
         const chat = activePrivateChat();
         if (!chat) { if (typeof showToast === 'function') showToast('拍一拍设置目前只支持私聊'); return; }
-        if (settingsDialog && settingsChat === chat) { settingsDialog.panel.querySelector('[data-pat-pat-close]')?.focus(); return; }
+        if (settingsDialog && settingsChat === chat && settingsScopeIsCurrent()) {
+            settingsDialog.panel.querySelector('[data-pat-pat-close]')?.focus();
+            return;
+        }
         settingsDialog?.dismiss();
         makeSettingsDialog(chat);
     }
@@ -224,6 +277,11 @@
         if (enabled) enabled.checked = settingsDraft.characterEnabled;
         const immediate = panel.querySelector('[data-pat-pat-immediate]');
         if (immediate) immediate.checked = settingsDraft.immediateResponseEnabled;
+        const frequency = panel.querySelector('[data-pat-pat-frequency]');
+        frequency.hidden = !settingsDraft.immediateResponseEnabled;
+        frequency.querySelectorAll('input').forEach(input => {
+            input.checked = input.value === settingsDraft.immediateResponseFrequency;
+        });
         panel.querySelectorAll('[data-pat-pat-address]').forEach(button => {
             button.setAttribute('aria-pressed', String(button.dataset.patPatAddress === settingsDraft.addressMode));
         });
@@ -250,6 +308,12 @@
     function setDialogStatus(text) {
         const status = settingsDialog?.panel.querySelector('[data-pat-pat-status]');
         if (status) status.textContent = text || '';
+    }
+
+    function settingsScopeIsCurrent() {
+        const scope = settingsDialog?.patPatScope;
+        return scope && settingsChat && activePrivateChat() === settingsChat &&
+            settingsChat.activeArchiveId === scope.archiveId && settingsChat.history === scope.history;
     }
 
     async function requestSuffixCandidates(chat, signal) {
@@ -309,6 +373,10 @@
     async function saveSettings() {
         const chat = settingsChat, dialog = settingsDialog;
         if (!chat || !dialog || !settingsDraft) return;
+        if (!settingsScopeIsCurrent()) {
+            dialog.dismiss();
+            return;
+        }
         const draft = normalizeSettings(settingsDraft);
         const saveButton = dialog.panel.querySelector('[data-pat-pat-save]');
         if (saveButton?.disabled) return;
@@ -362,7 +430,8 @@
             setDialogStatus('正在生成');
             try {
                 const generated = await requestSuffixCandidates(requestChat, controller?.signal);
-                if (settingsDialog !== requestDialog || settingsChat !== requestChat || settingsDraft !== requestDraft || controller?.signal.aborted) return;
+                if (settingsDialog !== requestDialog || settingsChat !== requestChat || settingsDraft !== requestDraft ||
+                    controller?.signal.aborted || !settingsScopeIsCurrent()) return;
                 if (!generated.length) throw new Error('AI 没有生成有效候选，请重试');
                 requestDraft.userSuffixes = [...new Set([...requestDraft.userSuffixes, ...generated])].slice(0, 30);
                 setDialogStatus('候选已更新');
@@ -392,11 +461,16 @@
     }
 
     function handleDialogChange(event) {
-        if (event.target.matches('[data-pat-pat-enabled]') && settingsDraft) {
+        if (!settingsDraft) return;
+        if (event.target.matches('[data-pat-pat-enabled]')) {
             settingsDraft.characterEnabled = event.target.checked;
         }
-        if (event.target.matches('[data-pat-pat-immediate]') && settingsDraft) {
+        if (event.target.matches('[data-pat-pat-immediate]')) {
             settingsDraft.immediateResponseEnabled = event.target.checked;
+            settingsDialog.panel.querySelector('[data-pat-pat-frequency]').hidden = !event.target.checked;
+        }
+        if (event.target.matches('input[name="pat-pat-frequency"]:checked')) {
+            settingsDraft.immediateResponseFrequency = normalizeImmediateFrequency(event.target.value);
         }
     }
 
@@ -432,13 +506,12 @@
         if (button) button.disabled = true;
         try {
             if (!await saveChatMutation(mutation, '拍一拍未保存，请重试')) return;
-            if (currentChatId === chat.id && currentChatType === 'private' && chat.activeArchiveId === archiveId && chat.history === history) {
-                addMessageBubble(message, chat.id, 'private');
-            }
-            if (normalizeSettings(chat.patPatSettings).immediateResponseEnabled) {
+            if (activePrivateChat() !== chat || chat.activeArchiveId !== archiveId || chat.history !== history) return;
+            addMessageBubble(message, chat.id, 'private');
+            if (isImmediateEventCurrent(chat, message, archiveId, history)) {
                 if (typeof getChatGeneration === 'function' && getChatGeneration(chat.id, 'private')) {
                     if (typeof showToast === 'function') showToast('当前回复结束后，角色会在后续聊天中看到这次拍一拍');
-                } else if (typeof getAiReply === 'function') {
+                } else if (typeof getAiReply === 'function' && shouldRequestImmediateReply(chat)) {
                     void getAiReply(chat.id, 'private', false, '', { patPatMessageId: message.id });
                 }
             }
@@ -462,7 +535,7 @@
 
     root.UvUPatPat = Object.assign(root.UvUPatPat || {}, {
         normalizeSettings, sanitizeSuffix, sanitizeAction, extractRoleAction, extractImmediateResponse, immediateResponsePrompt, toModelContextMessage,
-        rolePrompt, eventText, createUserEventMessage, createRoleEventMessage,
+        rolePrompt, eventText, createUserEventMessage, createRoleEventMessage, isImmediateEventCurrent, markImmediateRequest,
         renderSettings, setupSettings, openSettings, setupAction, setActionVisibility, requestSuffixCandidates, sendUserAction
     });
 })(typeof window !== 'undefined' ? window : globalThis);

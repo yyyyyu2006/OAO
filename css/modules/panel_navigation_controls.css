@@ -11,8 +11,7 @@
 #auto-memory-modal .uvu-am-topbar .uvu-am-icon,
 #auto-memory-modal .uvu-am-help > summary,
 #scene-mode-modal :is(#scene-help-btn, #scene-mode-close),
-.uvu-music-sheet:is(.um-tools, .um-extension-sheet, :has(.um-character-playlist)) .um-sheet-card .um-sheet-head > .um-icon,
-#pat-pat-dialog .pat-pat-toolbar > .pat-pat-toolgroup > .pat-pat-icon-button {
+.uvu-music-sheet:is(.um-tools, .um-extension-sheet, :has(.um-character-playlist)) .um-sheet-card .um-sheet-head > .um-icon {
     --uvu-panel-navigation-size: 36px;
 }
 
@@ -65,6 +64,7 @@
 }
 /* Pat-pat sheet controls override the shared 44px derived-settings defaults. */
 #pat-pat-dialog .pat-pat-toolbar > .pat-pat-toolgroup > .pat-pat-icon-button {
+    --uvu-panel-navigation-size: 32px;
     width: var(--uvu-panel-navigation-size, 38px) !important;
     min-width: var(--uvu-panel-navigation-size, 38px) !important;
     max-width: var(--uvu-panel-navigation-size, 38px) !important;

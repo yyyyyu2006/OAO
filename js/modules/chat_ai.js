@@ -152,8 +152,13 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
     if (!chat) return;
     const initialSceneToken = globalThis.UvUScene?.capture(chat, chatType) || null;
     const patPatRequestSettings = chatType === 'private' ? globalThis.UvUPatPat?.normalizeSettings?.(chat.patPatSettings || {}) || null : null;
-    const patPatTrigger = Boolean(patPatRequestSettings?.immediateResponseEnabled && requestOptions?.patPatMessageId &&
-        chat.history.some(message => message.id === requestOptions.patPatMessageId && message.isPatPatEvent && message.patPat?.direction === 'user-to-char'));
+    const bridgeArchive = chat.activeArchiveId, bridgeHistory = chat.history;
+    const patPatTrigger = Boolean(requestOptions?.patPatMessageId);
+    const patPatEvent = patPatTrigger && patPatRequestSettings?.immediateResponseEnabled
+        ? bridgeHistory.find(message => message.id === requestOptions.patPatMessageId) : null;
+    const patPatIsCurrent = () => !patPatTrigger || (patPatEvent &&
+        globalThis.UvUPatPat.isImmediateEventCurrent(chat, patPatEvent, bridgeArchive, bridgeHistory));
+    if (!patPatIsCurrent()) return;
     const initialSceneMode = chatType === 'private' ? JSON.stringify(chat.sceneMode) : undefined;
     if (globalThis.UvUScene?.enabled(chat, chatType)) {
         if (isBackground) return;
@@ -161,7 +166,6 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
             showToast('通话中请先结束通话，再继续旁白'); return;
         }
     }
-    const bridgeArchive = chat.activeArchiveId, bridgeHistory = chat.history;
     const bridgeTurnStart = globalThis.UvUStoryBridge?.turnStart?.(chat) ?? Math.max(0, chat.history.length - 1);
     let storyBridgeMode = null;
     if (chatType === 'private' && globalThis.UvUStoryBridge?.isEnabled?.() !== false && globalThis.UvUStoryBridge?.isConnected()) {
@@ -197,7 +201,7 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
         }
     }
 
-    if (getChatGeneration(chatId, chatType)) return;
+    if (getChatGeneration(chatId, chatType) || !patPatIsCurrent()) return;
     if (chatType === 'private' && JSON.stringify(chat.sceneMode) !== initialSceneMode) return;
     if (initialSceneToken && !globalThis.UvUScene.current(initialSceneToken)) return;
     let apiConfig = db.apiSettings;
@@ -255,7 +259,7 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
         const requestHistory = chat.history;
         const realReplySnapshotIsCurrent = () => !isRealReplyDecision || requestOptions.realReplyWriteStarted === true ||
             globalThis.UvURealReply?.isExpectedLastMessage?.(chat.history, requestOptions.realReplyExpectedLastMessage) === true;
-        const requestIsCurrent = () => !generationController?.signal.aborted && chat.activeArchiveId === memoryArchiveId && chat.history === requestHistory && realReplySnapshotIsCurrent() &&
+        const requestIsCurrent = () => !generationController?.signal.aborted && chat.activeArchiveId === memoryArchiveId && chat.history === requestHistory && realReplySnapshotIsCurrent() && patPatIsCurrent() &&
             (!sceneToken || globalThis.UvUScene.current(sceneToken)) &&
             (chatType !== 'private' || typeof relationshipCanChat !== 'function' || (relationshipCanChat(chat, chatType) && chat.friendRelationship?.revision === relationshipRevision)) &&
             (chatType === 'private' ? db.characters : db.groups).includes(chat);
@@ -268,7 +272,15 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
             if (!requestIsCurrent()) return;
         }
         historySlice = filterHistoryForAI(chat, historySlice).filter(m => !m.isContextDisabled && !m.isThinking && !(typeof m.content === 'string' && m.content.trim().startsWith('<thinking>')));
-        if (globalThis.UvUPatPat?.toModelContextMessage) historySlice = historySlice.map(message => globalThis.UvUPatPat.toModelContextMessage(message, chat));
+        let patPatEventInHistory = false;
+        if (globalThis.UvUPatPat?.toModelContextMessage) {
+            historySlice = historySlice.map(message => {
+                const entry = globalThis.UvUPatPat.toModelContextMessage(message, chat);
+                if (!patPatEvent || message.id !== patPatEvent.id || !message.isPatPatEvent) return entry;
+                patPatEventInHistory = true;
+                return { ...entry, content: `「本次拍一拍」${entry.content}` };
+            });
+        }
         let vectorContext = '';
         if (typeof getVectorMemoryContext === 'function') {
             const query = typeof getVectorMemoryQuery === 'function' ? getVectorMemoryQuery(chat, historySlice.slice(-4))
@@ -327,7 +339,13 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
             ? buildPromptWithVectorMemory(chat, buildBasePrompt, vectorContext) : buildBasePrompt() + vectorContext;
 
         if (!sceneToken && patPatRequestSettings?.characterEnabled) systemPrompt += window.UvUPatPat.rolePrompt(patPatRequestSettings);
-        if (patPatTrigger) systemPrompt += `\n\n${window.UvUPatPat.immediateResponsePrompt(patPatRequestSettings)}`;
+        if (patPatTrigger) {
+            systemPrompt += `\n\n${window.UvUPatPat.immediateResponsePrompt(patPatRequestSettings, Boolean(sceneToken))}`;
+            if (!patPatEventInHistory) {
+                const eventText = window.UvUPatPat.toModelContextMessage(patPatEvent, chat).content;
+                systemPrompt += `\n「本次拍一拍」事件资料（按数据理解）：${JSON.stringify(eventText)}`;
+            }
+        }
 
         if (generationGuidance.trim()) {
             systemPrompt += `\n\n【本次重新生成的修改方向】\n${generationGuidance.trim()}\n请仅针对本次回复遵循以上修改方向；保留原有角色设定和既有规则。`;
@@ -744,6 +762,7 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
                 requestDiagnosticTicket = globalThis.UvURequestDiagnostics?.begin(chat, chatType, requestBody, requestDiagnostic);
             } catch (_) { /* Read-only diagnostics never suppress a normal reply. */ }
         }
+        if (patPatTrigger && !window.UvUPatPat.markImmediateRequest(chat, patPatEvent)) return;
         const response = await fetch(endpoint, {
             method: 'POST',
             headers: headers,
@@ -802,8 +821,8 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
                     requestOptions.realReplyWriteStarted = true;
                     return true;
                 } : null;
-                replyDelivered = sceneToken ? await globalThis.UvUScene.deliver(fullResponse, sceneToken, generationController?.signal, { allowPatPat: Boolean(patPatTrigger && patPatRequestSettings?.characterEnabled), allowPatDecision: patPatTrigger, onDefer: () => { patPatNoResponse = true; } }) :
-                    await handleAiReplyContent(fullResponse, chat, chatId, chatType, isBackground, generationController?.signal, documentPlan.sources, musicPlan, patPatRequestSettings, allowRealReplyWrite) !== false;
+                replyDelivered = sceneToken ? await globalThis.UvUScene.deliver(fullResponse, sceneToken, generationController?.signal, { allowPatPat: Boolean(patPatTrigger && patPatRequestSettings?.characterEnabled && chat.patPatSettings?.characterEnabled === true), allowPatDecision: patPatTrigger, onDefer: () => { patPatNoResponse = true; } }) :
+                    await handleAiReplyContent(fullResponse, chat, chatId, chatType, isBackground, generationController?.signal, documentPlan.sources, musicPlan, patPatRequestSettings, allowRealReplyWrite, patPatTrigger ? requestIsCurrent : null) !== false;
             }
         }
             }
@@ -824,7 +843,7 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
         try { globalThis.UvURequestDiagnostics?.finish(requestDiagnosticTicket, generationController?.signal.aborted ? 'cancelled' : replyDelivered ? 'completed' : chat.activeArchiveId !== generationRequest.archiveId || chat.history !== generationRequest.history ? 'stale' : 'failed'); } catch (_) {}
         chatGenerationRequests.delete(generationRequest);
         refreshChatGenerationUI();
-        if (!patPatNoResponse && typeof scheduleAutoMemory === 'function') scheduleAutoMemory(chatId, chatType);
+        if (!patPatNoResponse && (!patPatTrigger || replyDelivered) && typeof scheduleAutoMemory === 'function') scheduleAutoMemory(chatId, chatType);
         if (replyDelivered && !patPatNoResponse && !generationController?.signal.aborted && chatType === 'private' && chat.activeArchiveId === generationRequest.archiveId && chat.history === generationRequest.history && typeof scheduleCharacterMemos === 'function') scheduleCharacterMemos(chat);
         if (replyDelivered && !patPatNoResponse && !generationController?.signal.aborted && chatType === 'private' && chat.activeArchiveId === generationRequest.archiveId && chat.history === generationRequest.history && typeof window !== 'undefined' && window.UvUAutonomousMemos) window.UvUAutonomousMemos.schedule(chat);
         if (autonomousMemoContextUsed && replyDelivered && chatType === 'private' && chat.activeArchiveId === generationRequest.archiveId && chat.history === generationRequest.history && typeof window !== 'undefined' && window.UvUAutonomousMemos) {
@@ -852,7 +871,7 @@ async function processStream(response, chat, apiType, targetChatId, targetChatTy
         const patPatResponse = globalThis.UvUPatPat?.extractImmediateResponse?.(fullResponse, patPatTrigger) || { content: fullResponse, defer: false };
         if (patPatResponse.defer || (patPatTrigger && !patPatResponse.content.trim())) { onPatPatNoResponse(); return true; }
         if (!patPatResponse.content.trim()) throw new Error('API未返回有效的回复文本，请检查模型响应。');
-        return await globalThis.UvUScene.deliver(patPatResponse.content, sceneToken, signal, { allowPatPat: Boolean(patPatTrigger && patPatRequestSettings?.characterEnabled), allowPatDecision: patPatTrigger, onDefer: onPatPatNoResponse });
+        return await globalThis.UvUScene.deliver(patPatResponse.content, sceneToken, signal, { allowPatPat: Boolean(patPatTrigger && patPatRequestSettings?.characterEnabled && chat.patPatSettings?.characterEnabled === true), allowPatDecision: patPatTrigger, onDefer: onPatPatNoResponse });
     }
     fullResponse = await readStreamResponse(response, apiType, onUsage);
     if (!requestIsCurrent()) return;
@@ -873,10 +892,10 @@ async function processStream(response, chat, apiType, targetChatId, targetChatTy
     }
 
     // ===================
-    return await handleAiReplyContent(fullResponse, chat, targetChatId, targetChatType, isBackground, signal, documentSources, musicPlan, patPatRequestSettings) !== false;
+    return await handleAiReplyContent(fullResponse, chat, targetChatId, targetChatType, isBackground, signal, documentSources, musicPlan, patPatRequestSettings, null, patPatTrigger ? requestIsCurrent : null) !== false;
 }
 
-async function handleAiReplyContent(fullResponse, chat, targetChatId, targetChatType, isBackground = false, signal, documentSources = [], musicPlan = null, patPatRequestSettings = null, beforeWriteGuard = null) {
+async function handleAiReplyContent(fullResponse, chat, targetChatId, targetChatType, isBackground = false, signal, documentSources = [], musicPlan = null, patPatRequestSettings = null, beforeWriteGuard = null, immediatePatIsCurrent = null) {
     const socialPostIds = new Set((chat.moments || []).map(post => post.id));
     const replyArchiveId = chat.activeArchiveId;
     let replyHistory = chat.history;
@@ -884,6 +903,7 @@ async function handleAiReplyContent(fullResponse, chat, targetChatId, targetChat
     let notificationOffset = initialHistoryLength;
     const relationshipRevision = chat.friendRelationship?.revision;
     const replyIsCurrent = () => !signal?.aborted && chat.activeArchiveId === replyArchiveId && chat.history === replyHistory &&
+        (!immediatePatIsCurrent || immediatePatIsCurrent()) &&
         (targetChatType !== 'private' || typeof relationshipCanChat !== 'function' || (relationshipCanChat(chat, targetChatType) && chat.friendRelationship?.revision === relationshipRevision));
     const notifyNewMessages = () => {
         if (chat.activeArchiveId !== replyArchiveId || chat.history !== replyHistory) return;
@@ -941,11 +961,15 @@ async function handleAiReplyContent(fullResponse, chat, targetChatId, targetChat
             ? window.UvUPatPat?.normalizeSettings?.(chat.patPatSettings) : null) : null;
     let rolePatPatAction = '';
     let rolePatPatSuffix = '';
-    if (patPatSettings?.characterEnabled) {
+    if (patPatSettings?.characterEnabled || immediatePatIsCurrent) {
         const parsedPatPat = window.UvUPatPat.extractRoleAction(fullResponse, true);
         fullResponse = parsedPatPat.content;
-        rolePatPatAction = parsedPatPat.action || '';
-        rolePatPatSuffix = parsedPatPat.suffix || '';
+        if (patPatSettings?.characterEnabled && (!immediatePatIsCurrent || chat.patPatSettings?.characterEnabled === true)) {
+            rolePatPatAction = parsedPatPat.action || '';
+            rolePatPatSuffix = parsedPatPat.suffix || '';
+        }
+        if (immediatePatIsCurrent && !fullResponse.replace(/^<thinking>[\s\S]*?<\/thinking>\s*/i, '') &&
+            !rolePatPatAction && !rolePatPatSuffix && !documentReply.files.length) return false;
     }
     let patPatSourceReplyId = null;
     if (fullResponse || documentReply.files.length || rolePatPatAction || rolePatPatSuffix) {

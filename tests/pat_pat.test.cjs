@@ -12,9 +12,84 @@ const pat = context.window.UvUPatPat;
 test('legacy chats default to disabled without adding settings to the source object', () => {
     const legacy = { id: 'char-1' };
     assert.deepEqual(JSON.parse(JSON.stringify(pat.normalizeSettings(legacy.patPatSettings))), {
-        characterEnabled: false, immediateResponseEnabled: false, addressMode: 'pronoun', userSuffixes: [], selectedUserSuffix: ''
+        characterEnabled: false, immediateResponseEnabled: false, immediateResponseFrequency: 'normal', addressMode: 'pronoun', userSuffixes: [], selectedUserSuffix: ''
     });
     assert.equal(legacy.patPatSettings, undefined);
+});
+
+test('frequency normalizes old or invalid settings and keeps valid choices', () => {
+    for (const value of ['', [], 'constructor', null, 'always']) {
+        assert.equal(pat.normalizeSettings({ immediateResponseFrequency: value }).immediateResponseFrequency, 'normal');
+    }
+    for (const value of ['occasional', 'normal', 'frequent']) {
+        assert.equal(pat.normalizeSettings({ immediateResponseFrequency: value }).immediateResponseFrequency, value);
+    }
+});
+
+function immediateFixture(frequency, chance) {
+    const pending = [];
+    let now = 100_000, draws = 0;
+    const chat = { id: 'role', activeArchiveId: 'first', history: [], patPatSettings: {
+        immediateResponseEnabled: true, immediateResponseFrequency: frequency
+    } };
+    const app = {
+        db: { characters: [chat] }, currentChatId: chat.id, currentChatType: 'private',
+        Date: { now: () => now }, Math: { random: () => { draws += 1; return chance; } },
+        document: { getElementById: () => null }, addMessageBubble() {},
+        beginChatMutation() {}, saveChatMutation: async () => true,
+        getAiReply(_id, _type, _background, _guidance, options) {
+            const api = app.UvUPatPat;
+            const event = chat.history.find(message => message.id === options.patPatMessageId);
+            if (api.markImmediateRequest(chat, event)) pending.push(event);
+        }
+    };
+    vm.runInNewContext(source, app);
+    return { app, chat, pending, setNow: value => { now = value; }, draws: () => draws };
+}
+
+test('frequency gates model requests at the proposed thresholds, while saving every event', async () => {
+    for (const [frequency, limit] of [['occasional', 0.2], ['normal', 0.45], ['frequent', 0.75]]) {
+        for (const [chance, requests] of [[limit - 0.01, 1], [limit, 0]]) {
+            const f = immediateFixture(frequency, chance);
+            await f.app.UvUPatPat.sendUserAction();
+            assert.equal(f.chat.history.length, 1);
+            assert.equal(f.pending.length, requests, frequency + ' at ' + chance);
+        }
+    }
+});
+
+test('generation, cooldown and stale saves skip immediate judging without losing the event', async () => {
+    const f = immediateFixture('frequent', 0.1);
+    const pat = f.app.UvUPatPat, savedArchive = f.chat.history;
+    f.app.getChatGeneration = () => true;
+    await pat.sendUserAction();
+    assert.equal(f.draws(), 1, 'pending generation only uses randomness for the event ID');
+    assert.equal(f.pending.length, 0);
+    f.app.getChatGeneration = () => false;
+    f.setNow(101_000);
+    await pat.sendUserAction();
+    f.setNow(112_999);
+    await pat.sendUserAction();
+    assert.equal(f.pending.length, 1);
+    f.setNow(113_000);
+    await pat.sendUserAction();
+    assert.equal(f.pending.length, 2);
+    assert.equal(pat.markImmediateRequest(f.chat, f.pending[0]), false);
+    f.chat.activeArchiveId = 'second';
+    f.chat.history = [];
+    await pat.sendUserAction();
+    assert.equal(f.pending.length, 3, 'cooldown is per archive');
+    assert.equal(savedArchive.length, 4);
+    const beforeSwitch = f.chat.history;
+    f.app.saveChatMutation = async () => {
+        f.chat.activeArchiveId = 'third';
+        f.chat.history = [];
+        return true;
+    };
+    await pat.sendUserAction();
+    assert.equal(f.pending.length, 3);
+    assert.equal(beforeSwitch.length, 2);
+    assert.deepEqual(f.chat.history, []);
 });
 
 test('suffixes are bounded, trimmed, and reject controls or markup', () => {

@@ -253,9 +253,10 @@ function generateSceneSystemPrompt(character, sceneMode) {
         try { parsed = scene.parse(responseText(raw, token), options.allowPatPat === true, options.allowPatDecision === true); }
         catch (error) { await retain(token, raw, error.message); showToast('旁白回复格式不完整，原文已保留在场景设置'); return false; }
         if (parsed.defer) { options.onDefer?.(); return true; }
-        const turnId = scene.id('msg');
-        const message = scene.sync({ id: turnId, role: 'assistant', senderId: chat.id, timestamp: Date.now(), thinkingMessageId: null,
-            scene: { version: 1, sessionId: token.mode.sessionId, turnId, revision: 0, blocks: parsed.blocks } });
+        const turnId = parsed.blocks.length ? scene.id('msg') : null;
+        const timestamp = Date.now();
+        const message = turnId ? scene.sync({ id: turnId, role: 'assistant', senderId: chat.id, timestamp, thinkingMessageId: null,
+            scene: { version: 1, sessionId: token.mode.sessionId, turnId, revision: 0, blocks: parsed.blocks } }) : null;
         let patMessage = null;
         if (parsed.patPatAction || parsed.patPatSuffix) {
             patMessage = root.UvUPatPat?.createRoleEventMessage?.(chat, { action: parsed.patPatAction, suffix: parsed.patPatSuffix, sourceReplyId: turnId }) || null;
@@ -265,26 +266,32 @@ function generateSceneSystemPrompt(character, sceneMode) {
                 const charName = chat.remarkName || chat.realName || '角色';
                 const displayText = root.UvUPatPat.eventText({ direction: 'char-to-user', mode, userName, charName,
                     action: parsed.patPatAction, suffix: parsed.patPatSuffix });
-                patMessage = { id: scene.id('msg'), role: 'assistant', content: `[system-display:${displayText}]`, timestamp: message.timestamp,
+                patMessage = { id: scene.id('msg'), role: 'assistant', content: `[system-display:${displayText}]`, timestamp,
                     isPatPatEvent: true, patPat: { direction: 'char-to-user', initiatorId: chat.id, targetId: 'user_me',
                         initiatorName: charName, targetName: userName, action: parsed.patPatAction, suffix: parsed.patPatSuffix,
                         addressMode: mode, sourceReplyId: turnId } };
             }
         }
         const mutation = beginChatMutation(chat, 'private');
-        if (parsed.thinking) {
-            const thinking = { id: scene.id('thinking'), role: 'assistant', content: parsed.thinking, timestamp: message.timestamp,
-                isThinking: true, isContextDisabled: true };
-            chat.history.push(thinking); message.thinkingMessageId = thinking.id;
+        if (message) {
+            if (parsed.thinking) {
+                const thinking = { id: scene.id('thinking'), role: 'assistant', content: parsed.thinking, timestamp: message.timestamp,
+                    isThinking: true, isContextDisabled: true };
+                chat.history.push(thinking); message.thinkingMessageId = thinking.id;
+            }
+            if (typeof prepareRelationshipMessage === 'function') prepareRelationshipMessage(chat, message, 'private');
+            chat.history.push(message);
         }
-        if (typeof prepareRelationshipMessage === 'function') prepareRelationshipMessage(chat, message, 'private');
-        chat.history.push(message);
         if (patMessage) chat.history.push(patMessage);
         const saved = await saveChatMutation(mutation, '旁白回复未保存，原文保留在场景设置');
         if (!saved) { await retain(token, raw, '保存失败，正式消息已回滚'); return false; }
         token.source = scene.signature(token.history);
+        token.sourceLength = token.history.length;
         // Persistence belongs to the captured target; a late repaint must never target a new chat.
-        if (chat.activeArchiveId === token.archiveId && chat.history === token.history) { append(message, chat.id); if (patMessage) append(patMessage, chat.id); }
+        if (chat.activeArchiveId === token.archiveId && chat.history === token.history) {
+            if (message) append(message, chat.id);
+            if (patMessage) append(patMessage, chat.id);
+        }
         return true;
     }
     Object.assign(scene, { prompt, instructions, outputRules, cot, responseText, retain, append, deliver });
