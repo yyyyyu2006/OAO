@@ -152,6 +152,10 @@
     function setup() {
         if (!$('scene-mode-btn') || $('scene-mode-btn').dataset.bound) return;
         $('scene-mode-btn').dataset.bound = 'true';
+        for (const [id, name] of [['scene-help-btn', 'circle-help'], ['scene-mode-close', 'x']]) {
+            const svg = window.UvULucide?.[name];
+            if (svg) $(id).innerHTML = svg;
+        }
         for (const key of ['scene-mode-btn', 'scene-mode-title', 'scene-failed-entry']) $(key).addEventListener('click', open);
         $('scene-mode-form').addEventListener('submit', save);
         $('scene-mode-close').addEventListener('click', close);

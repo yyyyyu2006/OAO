@@ -142,7 +142,7 @@
         const custom = form.elements.namedItem('summaryPrompt')?.closest('details');
         if (custom) { custom.classList.add('panel-disclosure'); q(custom, 'summary').textContent = '自定义总结提示词'; }
         group([compression, extra, custom], '', 'panel-summary-options');
-        label(q(root, '#auto-memory-run'), '保存并总结一批'); label(q(form, 'button[type=submit]'), '保存');
+        label(q(root, '#auto-memory-run'), '总结'); label(q(form, 'button[type=submit]'), '保存');
         const guidance = [...form.querySelectorAll(':scope > .auto-memory-guide')];
         guidance.forEach(guide => guide.classList.add('panel-disclosure'));
         const guides = group(guidance, '', 'panel-summary-guides');

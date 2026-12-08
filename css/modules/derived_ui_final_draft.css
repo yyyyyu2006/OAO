@@ -1,0 +1,480 @@
+/* Approved derived-panel refinements ported from the interactive review draft. */
+/* 局部审阅样式。只挂在二改面板，原版页面不使用这些规则。 */
+html {
+  --review-white:#FFFFFF;
+  --review-soft:#F4F7F9;
+  --review-selected:#e6f7ff;
+  --review-accent:#e6f7ff;
+  --review-ink:#181818;
+  --review-muted:#6A6A6A;
+  --review-small:12px;
+  --review-control:16px;
+  --review-card:20px;
+  --review-panel:28px;
+}
+html :is(.gp-panel,#auto-memory-modal .auto-memory-dialog,.pat-pat-dialog,.uvu-calendar,#uvu-weather-forecast,.cs-panel,#environment-settings .derived-settings,.uvu-pet-dialog,#scene-mode-modal .modal-window,.wallet-screen,#uvu-story-bridge-screen,.um-sheet-card:has(>.um-character-playlist)) {
+  color:var(--review-ink)!important;
+  background:var(--review-white)!important;
+  border-radius:var(--review-panel)!important;
+  font-variant-numeric:tabular-nums;
+  accent-color:var(--review-accent);
+}
+html .gp-panel {
+  --gp-blue:var(--review-selected);
+  --gp-soft:var(--review-soft);
+  --gp-accent:var(--review-accent);
+  --gp-muted:var(--review-muted);
+  --um-control:var(--review-soft);
+  --um-accent:var(--review-accent);
+  --accent-color:var(--review-accent);
+  --primary-color:var(--review-accent);
+  --primary-color-rgb:230,247,255;
+}
+html :is(.gp-panel,#auto-memory-modal .auto-memory-dialog,.pat-pat-dialog,.uvu-calendar,#uvu-weather-forecast,.cs-panel,#environment-settings .derived-settings,.uvu-pet-dialog,#scene-mode-modal .modal-window,.wallet-screen,#uvu-story-bridge-screen) :is(h1,h2,h3,h4) {
+  color:var(--review-ink)!important;
+}
+html :is(.gp-panel,#auto-memory-modal,.pat-pat-dialog,.uvu-calendar,#uvu-weather-forecast,.cs-panel,#environment-settings,.uvu-pet-dialog,.wallet-screen,#uvu-story-bridge-screen) :is(small,time,.gp-muted,.mono-muted,.wallet-row-time,.wallet-list-sub,.calendar-muted,.calendar-feedback,.pat-pat-muted,.uvu-am-caption,.cs-empty) {
+  color:var(--review-muted)!important;
+}
+
+/* 顶栏沿用原有按钮和排序。标题对齐面板中线。 */
+html :is(.gp-panel .gp-head,#auto-memory-modal .uvu-am-topbar,.pat-pat-dialog .pat-pat-toolbar,.uvu-calendar>.mono-page-nav,#uvu-weather-forecast .head,.cs-header,.wallet-header,#environment-settings .mono-page-nav,#uvu-story-bridge-screen .mono-page-nav,.uvu-pet-dialog .uvu-pet-head,#scene-mode-modal .scene-panel-header,.um-sheet-card:has(>.um-character-playlist)>.um-sheet-head) {
+  position:relative!important;
+  display:flex!important;
+  align-items:center!important;
+  box-sizing:border-box;
+  height:56px!important;
+  min-height:56px!important;
+  max-height:56px!important;
+  padding:0 16px!important;
+  background:var(--review-white)!important;
+  gap:4px!important;
+}
+html :is(.gp-panel .gp-head>.gp-heading,#auto-memory-modal #auto-memory-heading,#uvu-weather-forecast #weather-forecast-title,.cs-header>h1,.wallet-header>h1,#environment-settings .mono-page-nav>.lenso-title,.uvu-pet-dialog .uvu-pet-head>h2,#scene-mode-modal #scene-mode-heading,.um-sheet-card:has(>.um-character-playlist)>.um-sheet-head>h2) {
+  position:absolute!important;
+  inset:auto!important;
+  top:50%!important;
+  left:50%!important;
+  transform:translate(-50%,-50%)!important;
+  width:max-content!important;
+  min-width:0!important;
+  max-width:calc(100% - 144px)!important;
+  margin:0!important;
+  padding:0!important;
+  color:var(--review-ink)!important;
+  font-size:16px!important;
+  font-weight:700!important;
+  line-height:1.25!important;
+  text-align:center!important;
+  white-space:nowrap!important;
+  overflow:hidden!important;
+  text-overflow:ellipsis;
+}
+html :is(.gp-panel .gp-head>.gp-heading,#auto-memory-modal #auto-memory-heading,#uvu-weather-forecast #weather-forecast-title,.cs-header>h1,.wallet-header>h1,.uvu-pet-dialog .uvu-pet-head>h2,#scene-mode-modal #scene-mode-heading,.uvu-review-heading) { pointer-events:none; }
+html :is(#environment-settings .mono-page-nav,.uvu-pet-dialog .uvu-pet-head,#scene-mode-modal .scene-panel-header,.um-sheet-card:has(>.um-character-playlist)>.um-sheet-head) { justify-content:flex-end!important; }
+html .gp-panel .gp-head>button:last-child:not(:first-child),
+html .cs-header>.cs-head-actions,
+html .wallet-header>.wallet-all-link { margin-inline-start:auto!important; }
+html :is(.gp-panel .gp-head>.gp-icon-button,#auto-memory-modal .uvu-am-topbar .uvu-am-icon,#auto-memory-modal .uvu-am-topbar .uvu-am-help>summary,.pat-pat-toolbar .pat-pat-icon-button,.uvu-calendar>.mono-page-nav>button,#uvu-weather-forecast .head>button,.cs-header .cs-icon-btn,.wallet-header>.back-btn,#environment-settings .mono-page-nav>button,#uvu-story-bridge-screen .mono-page-nav>button,.uvu-pet-dialog .uvu-pet-head>.uvu-pet-icon,#scene-mode-modal .scene-panel-header>.scene-small-btn,.um-sheet-card:has(>.um-character-playlist)>.um-sheet-head>.um-icon) {
+  box-sizing:border-box!important;
+  display:inline-grid!important;
+  place-items:center!important;
+  flex:0 0 32px!important;
+  width:32px!important;
+  min-width:32px!important;
+  max-width:32px!important;
+  height:32px!important;
+  min-height:32px!important;
+  max-height:32px!important;
+  padding:0!important;
+  border-radius:50%!important;
+  background:var(--review-soft)!important;
+  color:var(--review-ink)!important;
+}
+html :is(.uvu-calendar>.mono-page-nav,#environment-settings .mono-page-nav,#uvu-story-bridge-screen .mono-page-nav) > button[hidden] {display:none!important}
+html :is(.gp-panel,#auto-memory-modal,.pat-pat-dialog,.uvu-calendar,#uvu-weather-forecast,.cs-panel,.wallet-screen,#environment-settings,#uvu-story-bridge-screen,.uvu-pet-dialog) :is(button,summary,[role=button]) svg:not([viewBox="0 0 120 30"]) {
+  width:18px!important;
+  height:18px!important;
+  stroke-width:1.75!important;
+  flex-shrink:0;
+}
+html :is(.memo-card-head,.gp-avatar-candidate,.sticker-semantic-card,.cs-entry-actions,.cs-date-actions,.wallet-card-controls) :is(button,summary) svg {
+  width:16px!important;
+  height:16px!important;
+  stroke-width:1.75!important;
+}
+
+/* 原分段导航保留标签和切换操作。窄屏在同一行横向滚动。 */
+html :is(.gp-panel .gp-tabs,.gp-panel .um-settings-tabs,#auto-memory-modal .uvu-am-tabs,.uvu-calendar .calendar-tabs) {
+  box-sizing:border-box;
+  display:flex!important;
+  flex-flow:row nowrap!important;
+  height:44px!important;
+  min-height:44px!important;
+  padding:4px!important;
+  border-radius:var(--review-control)!important;
+  background:var(--review-soft)!important;
+  overflow-x:auto!important;
+  overflow-y:hidden!important;
+}
+html :is(.gp-panel .gp-tabs,.gp-panel .um-settings-tabs,#auto-memory-modal .uvu-am-tabs,.uvu-calendar .calendar-tabs)>button {
+  box-sizing:border-box;
+  flex:1 0 max-content!important;
+  display:flex!important;
+  justify-content:center!important;
+  align-items:center!important;
+  height:32px!important;
+  min-height:32px!important;
+  padding:0 6px!important;
+  border-radius:var(--review-small)!important;
+  white-space:nowrap!important;
+  color:var(--review-ink)!important;
+  background:transparent!important;
+}
+html :is(.gp-panel .gp-tabs,.gp-panel .um-settings-tabs,#auto-memory-modal .uvu-am-tabs,.uvu-calendar .calendar-tabs)>button:is([aria-selected=true],.active) {
+  background:var(--review-selected)!important;
+}
+html :is(.gp-panel .gp-chips,.gp-panel .gm-feed-filters,.cs-filter-row) > button,
+html .gp-panel :is(.memo-filter,.memo-card-category,.gp-memo-chip) {
+  box-sizing:border-box;
+  min-height:32px!important;
+  height:32px!important;
+  border-radius:var(--review-small)!important;
+  background:var(--review-soft)!important;
+  color:var(--review-muted)!important;
+  padding-block:0!important;
+}
+html :is(.gp-panel .gp-chips,.gp-panel .gm-feed-filters,.cs-filter-row) > button:is([aria-pressed=true],.active) {
+  background:var(--review-selected)!important;
+  color:var(--review-ink)!important;
+}
+
+/* 区分单行输入与多行编辑区，保留原多行可写空间。 */
+html :is(.gp-panel,#auto-memory-form,#environment-settings,.pat-pat-dialog,#scene-mode-form,#uvu-story-bridge-screen,.calendar-editor,.cs-form,.wallet-entry-sheet,.uvu-pet-dialog,.um-character-playlist) :is(input:not([type=checkbox],[type=radio],[type=range],[type=file],[type=hidden],[type=color],[type=button],[type=submit]),select,textarea) {
+  border-radius:var(--review-small)!important;
+  background:var(--review-soft)!important;
+  color:var(--review-ink)!important;
+}
+html :is(.gp-panel,#auto-memory-form,#environment-settings,.pat-pat-dialog,#scene-mode-form,#uvu-story-bridge-screen,.calendar-editor,.cs-form,.wallet-entry-sheet,.uvu-pet-dialog,.um-character-playlist) :is(input:not([type=checkbox],[type=radio],[type=range],[type=file],[type=hidden],[type=color],[type=button],[type=submit]),select) {
+  box-sizing:border-box!important;
+  height:42px!important;
+  min-height:42px!important;
+}
+html .gp-panel .gp-search {height:42px!important;background:var(--review-soft)!important}
+html .gp-panel .gp-search input {background:transparent!important}
+html :is(.gp-panel,#scene-mode-form,#auto-memory-form,#environment-settings,.pat-pat-dialog,.uvu-calendar,.cs-panel,.wallet-screen,#uvu-story-bridge-screen,.uvu-pet-dialog) input[type=range] {accent-color:var(--review-accent)!important;}
+html :is(.gp-panel .gp-switch,#auto-memory-modal .uvu-am-switch,#environment-settings .panel-switch,.pat-pat-dialog input.pat-pat-switch,#scene-mode-form #scene-enabled,#uvu-story-bridge-screen .panel-switch,.um-character-playlist .pa-sw),
+html .uvu-pet-dialog .uvu-pet-switch {
+  appearance:none!important;
+  display:block!important;
+  position:relative!important;
+  box-sizing:border-box!important;
+  flex:0 0 44px!important;
+  width:44px!important;
+  min-width:44px!important;
+  height:26px!important;
+  min-height:26px!important;
+  border-radius:var(--review-control)!important;
+  background:var(--review-soft)!important;
+}
+html :is(.gp-panel .gp-switch,#auto-memory-modal .uvu-am-switch,#environment-settings .panel-switch,.pat-pat-dialog input.pat-pat-switch,#scene-mode-form #scene-enabled,#uvu-story-bridge-screen .panel-switch,.um-character-playlist .pa-sw):checked,
+html .uvu-pet-dialog .uvu-pet-switch input:checked+span {background:var(--review-accent)!important}
+html :is(.gp-panel .gp-switch,#auto-memory-modal .uvu-am-switch,#environment-settings .panel-switch,.pat-pat-dialog input.pat-pat-switch,#scene-mode-form #scene-enabled,#uvu-story-bridge-screen .panel-switch,.um-character-playlist .pa-sw)::after {
+  content:''!important;
+  position:absolute!important;
+  inset:3px auto auto 3px!important;
+  width:20px!important;
+  height:20px!important;
+  border-radius:50%!important;
+  background:var(--review-white)!important;
+  transform:none!important;
+}
+html :is(.gp-panel .gp-switch,#auto-memory-modal .uvu-am-switch,#environment-settings .panel-switch,.pat-pat-dialog input.pat-pat-switch,#scene-mode-form #scene-enabled,#uvu-story-bridge-screen .panel-switch,.um-character-playlist .pa-sw):checked::after {transform:translateX(18px)!important}
+html .uvu-pet-dialog .uvu-pet-switch>span {background:var(--review-soft);height:26px;box-sizing:border-box}
+html .uvu-pet-dialog .uvu-pet-switch>span::after {width:20px;height:20px}
+
+html :is(.gp-panel .gp-foot,.gp-panel .gp-avatar-foot,#auto-memory-modal .uvu-am-footer,.pat-pat-footer,#scene-mode-modal .scene-panel-footer,.uvu-calendar .draft-calendar-footer,#environment-settings footer,#uvu-story-bridge-screen .mono-bridge-footer,.cs-form-buttons,.uvu-pet-dialog .uvu-pet-actions,.um-sheet-card:has(>.um-character-playlist)>.um-sheet-foot,.wallet-entry-actions) {
+  box-sizing:border-box!important;
+  padding:10px 16px 16px!important;
+}
+html :is(.gp-panel .gp-foot,.gp-panel .gp-avatar-foot,#auto-memory-modal .uvu-am-footer,.pat-pat-footer,#scene-mode-modal .scene-panel-footer,#environment-settings footer,#uvu-story-bridge-screen .mono-bridge-footer,.cs-form-buttons,.uvu-pet-dialog .uvu-pet-actions,.wallet-entry-actions) > button:not(.gp-icon-button) {
+  box-sizing:border-box!important;
+  height:40px!important;
+  min-height:40px!important;
+  border-radius:var(--review-control)!important;
+  color:var(--review-ink)!important;
+  background:var(--review-soft)!important;
+}
+html :is(.gp-panel button:is(.panel-primary,.um-primary,[type=submit],[data-action=send]),#auto-memory-modal .uvu-am-footer .btn-primary,.pat-pat-dialog .pat-pat-footer .pat-pat-save,#scene-mode-form button[type=submit],#environment-settings .panel-primary,#uvu-story-bridge-screen .panel-primary,.cs-panel .cs-primary,.cs-panel .cs-add-row,.uvu-pet-dialog .uvu-pet-primary,.wallet-entry-actions .wallet-primary) {
+  box-sizing:border-box!important;
+  height:42px!important;
+  min-height:42px!important;
+  border-radius:var(--review-control)!important;
+  background:var(--review-accent)!important;
+  color:var(--review-ink)!important;
+}
+html :is(.gp-panel .gp-file-upload,.gp-panel .gp-file-queue,.gp-panel .memo-card,.gp-panel .autonomous-memo-card,#auto-memory-modal .uvu-am-number-card,.uvu-calendar .calendar-month-card,#uvu-weather-forecast .weather-card,.cs-panel .cs-entry,.cs-panel .cs-tree-card,.cs-panel .cs-role-draft,.wallet-screen .wallet-list-item) {
+  border-radius:var(--review-card)!important;
+  background:var(--review-soft)!important;
+}
+html .gp-panel .memo-card:is(.is-pinned,[data-pinned=true]) {background:var(--review-selected)!important}
+html .gp-panel :is(.memo-card-head-right .gp-icon-button,.memo-more>summary) {
+  width:32px!important;
+  min-width:32px!important;
+  height:32px!important;
+  min-height:32px!important;
+  border-radius:var(--review-small)!important;
+  background:var(--review-white)!important;
+}
+html .gp-panel .memo-more-menu {border-radius:var(--review-card)!important}
+html .cs-panel {
+  --cs-surface:var(--review-white);
+  --cs-paper:var(--review-soft);
+  --cs-ink:var(--review-ink);
+  --cs-muted:var(--review-muted);
+  --cs-accent:var(--review-accent);
+  --cs-accent-soft:var(--review-selected);
+  --cs-accent-deep:var(--review-ink);
+}
+html .cs-panel .cs-tabbar {padding-bottom:16px!important;background:var(--review-white)!important}
+html .cs-panel .cs-tab {color:var(--review-muted)!important;border-radius:var(--review-small)!important}
+html .cs-panel .cs-tab.active {background:var(--review-selected)!important;color:var(--review-ink)!important}
+html .cs-panel :is(.cs-quick-actions,.cs-tree-actions)>button {min-height:40px!important;border-radius:var(--review-control)!important;background:var(--review-soft)!important}
+html .cs-panel :is(.cs-preview-row,.cs-date-row,.cs-wish-row) {border-radius:var(--review-control)!important}
+html .cs-panel .cs-form {border-radius:var(--review-card)!important}
+html .wallet-screen .wallet-row-icon {background:var(--review-selected)!important;color:var(--review-ink)!important}
+html .wallet-screen :is(.wallet-all-link,.wallet-section-heading button,.wallet-shortcuts button,.wallet-shortcuts button span,.wallet-row-amount) {color:var(--review-ink)!important}
+html .wallet-screen .wallet-shortcuts button {min-height:40px}
+html .uvu-calendar .calendar-forecast-entry {min-height:40px!important;border-radius:var(--review-control)!important;background:var(--review-soft)!important}
+html .uvu-calendar .calendar-month [aria-selected=true] {background:var(--review-selected)!important;color:var(--review-ink)!important}
+
+
+/* Final alignment for the existing compact and special-purpose panels. */
+html :is(.uvu-calendar,#environment-settings .derived-settings,#uvu-story-bridge-screen,.pat-pat-dialog,#auto-memory-modal) {
+  --draft-paper:var(--review-white);
+  --draft-soft:var(--review-soft);
+  --draft-blue:var(--review-selected);
+  --draft-accent:var(--review-accent);
+  --draft-ink:var(--review-ink);
+  --draft-muted:var(--review-muted);
+  --draft-line:var(--review-soft);
+}
+html :is(.gp-panel.gp-page-open,.gp-panel.gp-help-open) > :is(.gp-tabs,.um-settings-tabs) {display:none!important}
+html .gp-panel .gp-head>.gp-icon-button {background:var(--review-soft)!important}
+html #uvu-weather-forecast .head>.round:last-child {margin-inline-start:auto}
+html .wallet-header {border-width:0!important}
+html :is(.pat-pat-dialog .pat-pat-toolbar>.pat-pat-title,#uvu-story-bridge-screen .mono-page-nav>.lenso-title,.uvu-calendar.uvu-lenso-panel>.mono-page-nav>.lenso-title) {
+  position:absolute!important; inset:50% auto auto 50%!important; transform:translate(-50%,-50%)!important;
+  color:var(--review-ink)!important; width:max-content!important; max-width:44%!important; min-width:0!important;
+  font-size:16px!important; font-weight:700!important; line-height:1.25!important; white-space:nowrap!important;
+  padding:0!important; margin:0!important; background:transparent!important; z-index:1!important; pointer-events:none;
+}
+html .uvu-calendar .calendar-home {
+  font-size:16px!important; font-weight:700!important; padding:0!important;
+  height:32px!important; min-height:32px!important;
+}
+html .uvu-calendar>.mono-page-nav>button.message-forward-close {margin-inline-end:auto!important}
+html :is(#environment-settings footer>.panel-primary,#pat-pat-dialog .pat-pat-footer>.pat-pat-save,#scene-mode-modal .scene-panel-footer button[type=submit],#uvu-story-bridge-screen .mono-bridge-footer>.panel-primary) {
+  background:var(--review-accent)!important; color:var(--review-ink)!important;
+  height:42px!important; min-height:42px!important; border-radius:16px!important;
+  width:auto!important; min-width:64px!important; padding:0 12px!important;
+  white-space:nowrap!important; writing-mode:horizontal-tb!important;
+  display:inline-flex; align-items:center; justify-content:center;
+}
+html #pat-pat-dialog .pat-pat-footer>.pat-pat-save {width:100%!important}
+html .pat-pat-dialog .pat-pat-generate {background:var(--review-selected)!important;color:var(--review-ink)!important;border-radius:12px!important;min-height:32px!important}
+html :is(#uvu-weather-forecast .segment,.pat-pat-dialog .pat-pat-segmented,#uvu-story-bridge-screen .draft-guide-modes) {
+  box-sizing:border-box;display:flex!important;align-items:center;flex-wrap:nowrap!important;
+  min-height:44px!important;height:44px!important;overflow:auto;
+  border-radius:16px!important;background:var(--review-soft)!important;
+}
+html :is(#uvu-weather-forecast .segment,.pat-pat-dialog .pat-pat-segmented,#uvu-story-bridge-screen .draft-guide-modes)>button {
+  min-height:32px!important;max-height:32px!important;border-radius:12px!important;white-space:nowrap;
+  color:var(--review-ink)!important;
+}
+html :is(#uvu-weather-forecast .segment,.pat-pat-dialog .pat-pat-segmented,#uvu-story-bridge-screen .draft-guide-modes)>button:is([aria-pressed=true],[aria-selected=true],.selected,.active) {
+  background:var(--review-selected)!important;color:var(--review-ink)!important;
+}
+html :is(#uvu-weather-forecast .current,#uvu-weather-forecast .hourly>*,#uvu-story-bridge-screen .draft-tile,.wallet-screen .wallet-overview) {
+  border-radius:20px!important;background:var(--review-soft)!important;
+}
+html :is(#uvu-weather-forecast .meta,#uvu-weather-forecast .source,.wallet-overview-label) {color:var(--review-muted)!important}
+html :is(.wallet-screen .wallet-actions,.wallet-entry-actions)>button {
+  min-height:40px!important;border-radius:16px!important;color:var(--review-ink)!important;background:var(--review-soft)!important;
+}
+html .wallet-entry-actions>.wallet-primary {min-height:42px!important;background:var(--review-accent)!important}
+html .wallet-screen .wallet-actions > button:first-child {min-height:42px!important;background:var(--review-accent)!important}
+html :is(.wallet-entry-sheet,.wallet-pin-sheet) {border-radius:28px!important;color:var(--review-ink)!important;background:var(--review-white)!important;}
+html :is(.wallet-entry-sheet,.wallet-pin-sheet) input {box-sizing:border-box;min-height:42px!important;border-radius:12px!important;background:var(--review-soft)!important;color:var(--review-ink)!important}
+html .uvu-pet-dialog .uvu-pet-corners button[aria-pressed=true],
+html .uvu-pet-dialog button[data-shape][aria-pressed=true] {background:var(--review-selected)!important;color:var(--review-ink)!important}
+html .uvu-pet-dialog .uvu-pet-art:not([data-shape]) {border-radius:20px!important}
+html #uvu-couple-space-root .cs-panel {--cs-bg:var(--review-white);--cs-subtle:var(--review-soft);--cs-line:var(--review-selected)}
+html #uvu-couple-space-root .cs-panel .cs-tabbar {padding:10px 16px 16px!important}
+html #uvu-couple-space-root .cs-panel .cs-tab {background:var(--review-white)!important}
+html #uvu-couple-space-root .cs-panel .cs-tab.active {background:var(--review-selected)!important}
+html #uvu-couple-space-root .cs-panel .cs-progress i {background:var(--review-accent)!important}
+html #uvu-couple-space-root .cs-panel :is(.cs-quick-actions,.cs-tree-actions,.cs-shortcuts) button {color:var(--review-ink)!important}
+html :is(.gp-panel,#auto-memory-modal,.pat-pat-dialog,.uvu-calendar,#uvu-weather-forecast,.cs-panel,.wallet-screen,#environment-settings,#uvu-story-bridge-screen,.uvu-pet-dialog,#scene-mode-modal) :is(button,input,select,textarea,summary):focus-visible {
+  outline-color:var(--review-accent)!important;
+}
+
+
+html #environment-settings .derived-settings footer>.panel-primary {width:auto!important;min-width:64px!important;max-width:none!important}
+html #environment-settings .derived-settings footer>.panel-primary > :not(svg) {white-space:nowrap!important}
+html :is(.gp-panel .memo-more-menu,.cs-panel .cs-more-menu) {background:var(--review-white)!important;border-radius:20px!important}
+html .gp-panel .memo-card-head :is(.memo-more>summary,.memo-card-view) {display:inline-grid!important;place-items:center!important;}
+html .gp-panel .memo-card-head .memo-more>summary .gp-icon svg {width:16px!important;height:16px!important}
+html :is(.pat-pat-toolbar,.gp-head,.uvu-am-topbar,.scene-panel-header,.uvu-pet-head,.wallet-header,.cs-header) > button:focus-visible {outline-offset:2px}
+html .gp-panel[data-gemini-panel].gp-page-open > :is(.gp-tabs,.um-settings-tabs) {display:none!important}
+html .uvu-calendar.uvu-lenso-panel > .mono-page-nav>.sheet-close {margin-right:auto!important}
+html .uvu-calendar.uvu-lenso-panel > .mono-page-nav>.lenso-nav-space {display:none!important}
+html #character-memos-dialog .gp-panel[data-gemini-panel=memo].gp-page-open > .gp-memo-nav {display:none!important}
+html .gp-panel[data-gemini-panel=files] .gp-upload {border-radius:20px!important}
+html .gp-panel[data-gemini-panel=files] .gp-upload .shared-document-upload-label>strong:last-child {
+  display:inline-flex!important;align-items:center;justify-content:center;box-sizing:border-box;
+  min-height:37px;height:37px;padding:0 13.5px;border-radius:16px;background:var(--review-accent);color:var(--review-ink);
+}
+html #pat-pat-dialog .pat-pat-dialog .pat-pat-footer>.pat-pat-save {width:100%!important;min-width:0!important}
+html #environment-calendar .uvu-calendar > .mono-page-nav>.sheet-close {margin-left:0!important;margin-right:auto!important}
+
+
+/* Corrections for the marked controls in the interactive draft. */
+html .gp-panel[data-gemini-panel=avatar] .gp-avatar-nav > button {
+  box-sizing:border-box; flex:0 0 40px; width:40px; height:40px; padding:0;
+}
+html .gp-panel[data-gemini-panel=avatar] .gp-avatar-nav > button svg,
+html #scene-mode-modal .scene-panel-header > button svg {
+  width:18px; height:18px; stroke-width:1.75;
+}
+
+html #auto-memory-modal :is(.uvu-am-footer,.draft-fixed-actions) {
+  display:grid!important; grid-template-columns:repeat(2,minmax(0,1fr)); align-items:center;
+  gap:8px!important; padding:10px 16px 16px!important;
+}
+html #auto-memory-modal :is(.uvu-am-footer,.draft-fixed-actions):not(:has(#auto-memory-run:not([hidden]))) {
+  grid-template-columns:minmax(0,1fr);
+}
+html #auto-memory-modal :is(.uvu-am-footer,.draft-fixed-actions) > button:not([hidden]) {
+  display:inline-flex!important; justify-content:center!important; align-items:center!important;
+  margin:0!important; width:100%!important; min-width:0!important; max-width:none!important;
+  height:42px!important; min-height:42px!important; white-space:nowrap!important;
+}
+html #auto-memory-modal :is(.uvu-am-footer,.draft-fixed-actions) > button[hidden],
+html #auto-memory-modal :is(.uvu-am-footer,.draft-fixed-actions) > button[type=submit] svg {
+  display:none!important;
+}
+html #auto-memory-modal :is(.uvu-am-footer,.draft-fixed-actions) > #auto-memory-run:not([hidden]) {
+  background:var(--review-accent)!important; color:var(--review-ink)!important;
+}
+
+
+
+html :is(
+  #auto-memory-modal :is(#vector-api-fetch-models,#vector-api-test),
+  #uvu-story-bridge-screen :is(.uvu-bridge-actions > button,.uvu-bridge-review-heading > button,#uvu-bridge-pair,#uvu-bridge-reconnect,#uvu-bridge-disconnect,#uvu-bridge-recover,#uvu-bridge-import-file,#uvu-bridge-export-file,#uvu-bridge-use-current,#uvu-bridge-handoff,#uvu-bridge-latest,#uvu-bridge-refresh-review),
+  #environment-settings :is(.derived-search > button,button[data-locate])
+):not([hidden]) {
+  box-sizing:border-box; display:inline-flex!important;
+  align-items:center!important; justify-content:center!important;
+  flex:0 0 auto!important; width:max-content!important;
+  min-width:max-content!important; max-width:none!important;
+  height:auto!important; min-height:40px!important; padding:0 12px!important; gap:4px;
+  writing-mode:horizontal-tb!important; white-space:nowrap!important;
+  overflow-wrap:normal!important; word-break:normal!important;
+}
+html :is(
+  #auto-memory-modal :is(#vector-api-fetch-models,#vector-api-test),
+  #uvu-story-bridge-screen :is(.uvu-bridge-actions > button,.uvu-bridge-review-heading > button,#uvu-bridge-pair,#uvu-bridge-reconnect,#uvu-bridge-disconnect,#uvu-bridge-recover,#uvu-bridge-import-file,#uvu-bridge-export-file,#uvu-bridge-use-current,#uvu-bridge-handoff,#uvu-bridge-latest,#uvu-bridge-refresh-review),
+  #environment-settings :is(.derived-search > button,button[data-locate])
+) > :is(span,strong) {
+  white-space:nowrap!important; overflow-wrap:normal!important; word-break:normal!important;
+}
+html #environment-settings .derived-search > input { flex:1 1 0; min-width:0!important; }
+html #environment-settings button[data-locate]:not([hidden]) { align-self:flex-start; }
+
+html #scene-mode-form .scene-panel-footer,
+html #uvu-pet-settings .uvu-pet-actions {
+  display:flex; flex-wrap:nowrap; align-items:center; gap:8px;
+}
+html #scene-mode-form .scene-panel-footer { justify-content:flex-start; padding-inline:0!important; }
+html #uvu-pet-settings .uvu-pet-actions { justify-content:flex-end; }
+html :is(#scene-mode-modal #scene-mode-form .scene-panel-footer,#uvu-pet-settings .uvu-pet-dialog .uvu-pet-actions,#uvu-pet-settings.uvu-pet-dialog .uvu-pet-actions) > button {
+  flex:0 0 auto; width:auto!important; height:42px!important;
+  min-height:42px!important; margin:0!important; padding-inline:12px!important; white-space:nowrap!important;
+}
+
+html .uvu-calendar[data-calendar-view=mood] .calendar-forecast-entry { display:none!important; }
+html .uvu-calendar.uvu-lenso-panel.uvu-mono-panel .panel-composition-calendar {
+  --review-calendar-small-photo:60px;
+}
+@media (max-width:360px) {
+  html .uvu-calendar.uvu-lenso-panel.uvu-mono-panel .panel-composition-calendar {
+    --review-calendar-small-photo:48px;
+  }
+}
+html .uvu-calendar.uvu-lenso-panel.uvu-mono-panel .panel-composition-calendar :is(.panel-photo-calendar,.panel-photo-calendarDetail) {
+  border-radius:var(--review-card)!important;
+}
+html .uvu-calendar.uvu-lenso-panel.uvu-mono-panel .panel-composition-calendar .panel-photo-calendarDetail,
+html .uvu-calendar.uvu-lenso-panel.uvu-mono-panel .panel-composition-calendar .panel-photo-calendarDetail > img {
+  width:var(--review-calendar-small-photo)!important; height:var(--review-calendar-small-photo)!important;
+}
+
+html #wallet-screen .wallet-overview { background:var(--review-selected)!important; color:var(--review-ink); }
+html #wallet-screen .wallet-overview::before,
+html #wallet-screen .wallet-overview::after { content:none; }
+
+
+/* Latest screenshot feedback: only the marked draft controls are changed here. */
+html .gp-panel[data-gemini-panel=files] .gp-upload .gp-upload-mark {
+  box-sizing:border-box!important;
+  width:56px!important;
+  height:56px!important;
+  background:var(--review-accent)!important;
+}
+html #auto-memory-modal .auto-memory-actions > button.derived-icon-button {
+  display:inline-flex!important;
+  flex:0 1 auto!important;
+  width:max-content!important;
+  min-width:max-content!important;
+  max-width:100%!important;
+  height:auto!important;
+  min-height:36px!important;
+  padding:6px 10px!important;
+  writing-mode:horizontal-tb!important;
+  text-orientation:mixed!important;
+  white-space:nowrap!important;
+  word-break:normal!important;
+  overflow-wrap:normal!important;
+  line-height:1.25!important;
+}
+html .uvu-calendar .calendar-forecast-entry,
+html .uvu-calendar .draft-calendar-record-modes:not([hidden]),
+html .uvu-calendar .calendar-tabs {
+  transform:translateY(-2px);
+}
+/* Ensure the generated message-forward settings headers follow the 32px control size too. */
+html .message-forward-header.mono-page-nav > button:is(.sheet-aux,.sheet-guide,.sheet-close) {
+  box-sizing:border-box!important;
+  flex:0 0 32px!important;
+  width:32px!important;
+  min-width:32px!important;
+  max-width:32px!important;
+  height:32px!important;
+  min-height:32px!important;
+  max-height:32px!important;
+  padding:0!important;
+}
+html #environment-settings .derived-settings > .mono-page-nav > :is(.sheet-aux,.sheet-guide,.sheet-close) {
+  --uvu-panel-navigation-size:32px!important;
+  width:32px!important; min-width:32px!important; max-width:32px!important;
+  height:32px!important; min-height:32px!important; max-height:32px!important;
+  flex:0 0 32px!important;
+}
+html #scene-mode-modal :is(#scene-help-btn,#scene-mode-close) {
+  --uvu-panel-navigation-size:32px!important;
+  width:32px!important; min-width:32px!important; max-width:32px!important;
+  height:32px!important; min-height:32px!important; max-height:32px!important;
+  flex:0 0 32px!important;
+}

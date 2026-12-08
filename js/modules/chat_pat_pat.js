@@ -176,9 +176,9 @@
             <header class="pat-pat-toolbar">
                 <div class="pat-pat-toolgroup"><button type="button" class="pat-pat-icon-button" data-icon="chevron-left" data-icon-only="true" data-pat-pat-back aria-label="返回" title="返回">‹</button></div>
                 <div class="pat-pat-toolgroup"><button type="button" class="pat-pat-icon-button" data-icon="circle-help" data-icon-only="true" data-pat-pat-help aria-label="使用说明" title="使用说明">?</button><button type="button" class="pat-pat-icon-button" data-icon="x" data-icon-only="true" data-pat-pat-close aria-label="关闭" title="关闭">×</button></div>
+                <h2 class="pat-pat-title" id="pat-pat-title">拍一拍</h2>
             </header>
             <div class="pat-pat-scroll">
-                <h2 class="pat-pat-title" id="pat-pat-title">拍一拍</h2>
                 <div class="pat-pat-help" data-pat-pat-help-content hidden role="note">
                     <p>用户拍角色：选择 AI 候选，或添加自己的后缀。</p>
                     <p>角色拍用户：角色自行决定是否触发，并即兴生成后缀。</p>

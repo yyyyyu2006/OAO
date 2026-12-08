@@ -224,7 +224,12 @@
         const preview=q(body,'.avatar-candidate-preview'),list=q(body,'.avatar-candidate-list');preview.open=true;preview.classList.add('gp-avatar-options');
         const stage=node('section','gp-avatar-stage'),deck=node('div','gp-avatar-deck'),caption=node('div','gp-avatar-caption'),nav=node('div','gp-avatar-nav');let index=0,items=[];
         const choose=i=>{if(!items.length)return;const at=(i+items.length)%items.length;items[at].row&&q(items[at].row,'input[type=radio]')?.click();paint(at);};
-        const prev=button('上一张','ArrowLeft',()=>choose(index-1)),next=button('下一张','ChevronRight',()=>choose(index+1));nav.append(prev,next);caption.append(node('span'),node('span','gp-muted'));stage.append(deck,caption);body.prepend(stage);list.before(nav);
+        const prev=button('上一张','ChevronLeft',()=>choose(index-1)),next=button('下一张','ChevronRight',()=>choose(index+1));nav.append(prev,next);
+        for (const [control, name] of [[prev, 'chevron-left'], [next, 'chevron-right']]) {
+            const svg = root.UvULucide?.[name];
+            if (svg) q(control, '.gp-icon').innerHTML = svg;
+        }
+        caption.append(node('span'),node('span','gp-muted'));stage.append(deck,caption);body.prepend(stage);list.before(nav);
         function paint(i){if(!items.length)return;index=(i+items.length)%items.length;all(deck,'button').forEach((b,k)=>{const delta=k-index;b.style.setProperty('--offset',delta);b.style.zIndex=String(k===index?20:10-Math.abs(delta));b.style.opacity=Math.abs(delta)>2?'0':'1';b.style.pointerEvents=Math.abs(delta)>2?'none':'auto';b.tabIndex=Math.abs(delta)>2?-1:0;b.setAttribute('aria-pressed',String(k===index));});caption.firstChild.textContent=items[index].label;caption.lastChild.textContent=(index+1)+' / '+items.length;}
         function refresh(){const rows=all(list,'.avatar-candidate-row');items=rows.map(row=>({src:q(row,'img').src,label:q(row,'span').textContent.trim(),row}));if(!items.length)items=[{src:chat.avatar||'assets/home/default-avatar.jpg',label:'当前头像'}];deck.replaceChildren();items.forEach((item,i)=>{const b=node('button','gp-avatar-candidate');b.type='button';b.append(portrait(item.src),node('span','',item.label));b.onclick=()=>choose(i);deck.append(b);});const selected=rows.findIndex(row=>q(row,'input[type=radio]').checked);paint(selected>=0?selected:Math.min(index,items.length-1));compact(list);}
         c.onCandidates(refresh);refresh();

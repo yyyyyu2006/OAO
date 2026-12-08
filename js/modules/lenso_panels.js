@@ -34,7 +34,7 @@
             title.setAttribute('role', 'heading');
             title.setAttribute('aria-level', '2');
         }
-        const auditInlineTitle = panel.matches('.memory-library > .feature-dialog-card,#environment-settings .derived-settings,.uvu-calendar,.relationship-dialog,.shared-link-dialog,#sticker-description-settings .sticker-description-card,.cc-export-dialog');
+        const auditInlineTitle = panel.matches('#uvu-story-bridge-screen,.memory-library > .feature-dialog-card,#environment-settings .derived-settings,.uvu-calendar,.relationship-dialog,.shared-link-dialog,#sticker-description-settings .sticker-description-card,.cc-export-dialog');
         if (!auditInlineTitle && !panel.classList.contains('chat-archive-panel')) (q(body,':scope > .draft-form-scroll') || body).prepend(title);
         for (const button of panel.querySelectorAll('footer button[type=submit],.draft-fixed-actions button[type=submit]')) button.classList.add('panel-primary');
         head.prepend(make('span', 'lenso-nav-space'));
@@ -84,7 +84,7 @@
         const switches = q(form, '.panel-summary-switches'), range = q(form, '.draft-summary-range');
         if (switches && range) preview.after(switches, range);
         const run = q(root, '#auto-memory-run'), footer = q(panel, '.draft-fixed-actions');
-        if (run && footer) { run.textContent = '现在总结'; run.classList.add('panel-primary'); footer.prepend(run); }
+        if (run && footer) { run.textContent = '总结'; run.classList.add('panel-primary'); footer.append(run); }
         const vector = q(root, '.vector-memory-fieldset'), index = q(vector, '.draft-vector-index'); if (!vector || !index) return;
         index.classList.add('lenso-index-hero'); vector.prepend(index);
         const metric = q(index,'.draft-setting-row:last-child'); if (metric) metric.classList.add('lenso-index-metric');
