@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 920" role="img" aria-label="雾港夜雨中的沈屿角色背景插画">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0.9" y2="1">
+      <stop offset="0" stop-color="#17232d"/>
+      <stop offset=".48" stop-color="#58656a"/>
+      <stop offset="1" stop-color="#101820"/>
+    </linearGradient>
+    <radialGradient id="mist" cx="78%" cy="26%" r="58%">
+      <stop offset="0" stop-color="#f0e8db" stop-opacity=".74"/>
+      <stop offset=".28" stop-color="#c8d0cb" stop-opacity=".3"/>
+      <stop offset="1" stop-color="#aab9bd" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="coat" x1=".05" y1="0" x2=".9" y2="1">
+      <stop stop-color="#d5d9d5"/>
+      <stop offset=".42" stop-color="#46535c"/>
+      <stop offset="1" stop-color="#151e28"/>
+    </linearGradient>
+    <linearGradient id="skin" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#f0d8c5"/>
+      <stop offset=".62" stop-color="#c7a99a"/>
+      <stop offset="1" stop-color="#766c6d"/>
+    </linearGradient>
+    <linearGradient id="hair" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#202832"/>
+      <stop offset=".46" stop-color="#080f18"/>
+      <stop offset="1" stop-color="#38424a"/>
+    </linearGradient>
+    <linearGradient id="glass" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#dce5e4" stop-opacity=".44"/>
+      <stop offset="1" stop-color="#73828b" stop-opacity=".05"/>
+    </linearGradient>
+    <filter id="soft"><feGaussianBlur stdDeviation="18"/></filter>
+  </defs>
+  <rect width="440" height="920" fill="url(#sky)"/>
+  <rect width="440" height="920" fill="url(#mist)"/>
+  <g opacity=".48" filter="url(#soft)">
+    <path d="M-32 290 76 94h22L30 387zM322 328l72-222h26l-48 303z" fill="#d8e0db"/>
+    <ellipse cx="76" cy="572" rx="140" ry="82" fill="#a6b8b8"/>
+    <ellipse cx="384" cy="500" rx="96" ry="145" fill="#d9d8cd"/>
+  </g>
+  <g opacity=".35" stroke="#d8e3df" stroke-width="2">
+    <path d="M34 0 7 224M95 0 44 332M386 0l-57 278M430 0l-45 200M152 0l-38 180M284 0l-43 258"/>
+    <path d="M0 402h440M0 423h440M0 448h440" opacity=".22"/>
+  </g>
+  <path d="M0 738 84 594h34l48 326H0zM440 690l-91-146h-31l-43 376h165z" fill="url(#glass)" opacity=".72"/>
+  <path d="M0 785h440v135H0z" fill="#10171e" opacity=".34"/>
+  <ellipse cx="252" cy="398" rx="167" ry="238" fill="#09121a" opacity=".38"/>
+  <path d="M46 920c12-180 72-285 161-315 72-25 144 5 188 86 25 47 39 130 45 229z" fill="url(#coat)"/>
+  <path d="M173 603 219 552l65 28 32 340H137z" fill="#e0e2dd" opacity=".88"/>
+  <path d="m219 560 32 86 34-69 52 343H199z" fill="#202b35"/>
+  <path d="M183 198c9-83 65-126 129-109 70 19 105 84 88 195-9 62-41 143-97 168-56 25-122-18-145-84-21-60-5-115 25-170z" fill="url(#hair)"/>
+  <path d="M187 258c-4-49 24-105 71-122 45-16 106 10 118 61 9 39-8 113-21 158-15 51-33 93-67 109-32 15-70-1-88-34-21-39-8-116-13-172z" fill="url(#skin)"/>
+  <path d="M154 263c-4-81 30-167 104-190 50-16 113 4 147 59-46-27-91-21-122 4-23 19-40 50-72 70-12 7-27 12-44 15 5 40 1 81-5 120-20-20-26-46-24-78z" fill="url(#hair)"/>
+  <path d="M185 225c-6 78-9 157-3 210-37-33-58-93-53-161 4-65 29-138 75-178-3 38-8 82-19 129zM324 173c36 18 63 61 68 111 6 53-9 122-42 172 9-61 4-113-1-151-6-43-13-87-25-132z" fill="#111820"/>
+  <path d="M199 303c17-12 34-12 48-5M292 293c17-10 34-7 46 4" fill="none" stroke="#4e4146" stroke-width="5" stroke-linecap="round"/>
+  <path d="M204 324c10 8 23 10 35 4M300 320c10 7 22 8 32 2" fill="none" stroke="#20272d" stroke-width="5" stroke-linecap="round"/>
+  <path d="M277 324c-4 22-9 44-7 58 6 6 15 7 23 2" fill="none" stroke="#9a776d" stroke-width="4" stroke-linecap="round"/>
+  <path d="M244 408c20 11 41 10 60-3" fill="none" stroke="#8f5e62" stroke-width="4" stroke-linecap="round"/>
+  <path d="M169 260c-20 42-29 104-21 154M351 214c24 48 29 101 18 152" fill="none" stroke="#5d6870" stroke-width="9" opacity=".56"/>
+  <path d="M85 639c47 31 82 50 116 61M342 624c-33 29-60 48-94 65" fill="none" stroke="#e0e4de" stroke-width="3" opacity=".3"/>
+  <circle cx="359" cy="184" r="4" fill="#f1eee6" opacity=".85"/>
+  <circle cx="79" cy="483" r="3" fill="#f1eee6" opacity=".76"/>
+  <rect width="440" height="920" fill="url(#sky)" opacity=".08"/>
+</svg>
