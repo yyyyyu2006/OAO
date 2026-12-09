@@ -34,6 +34,9 @@ const server = http.createServer((req, res) => {
             const page = await context.newPage();
             await page.goto(base, { waitUntil: 'domcontentloaded' });
             const entry = page.locator('[data-id="app-otome"] .app-icon');
+            assert.equal(await entry.locator('img').getAttribute('src'), 'assets/icons/otome-app.png');
+            await entry.locator('img').evaluate(node => node.decode());
+            assert.deepEqual(await entry.locator('img').evaluate(node => [node.naturalWidth, node.naturalHeight]), [256, 256], 'the otome app icon uses a square image');
             await entry.waitFor(); await entry.click();
             const screen = page.locator('#uvu-otome-screen'); await screen.waitFor({ state: 'visible' });
             assert.equal(await screen.evaluate(node => getComputedStyle(node).backgroundColor), 'rgb(255, 255, 255)');
