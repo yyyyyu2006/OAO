@@ -47,7 +47,7 @@ const server = http.createServer((req, res) => {
         const hub = page.locator('#uvu-game-hub-screen');
         const gameCard = hub.getByRole('button', { name: '扫雷', exact: true });
         assert.equal(await homeEntry.innerText(), '游戏大厅');
-        assert.equal(await homeEntry.locator('img').getAttribute('src'), 'assets/icons/game-hub.svg');
+        assert.equal(await homeEntry.locator('img').getAttribute('src'), 'assets/icons/game-hub.png');
         await homeEntry.locator('img').evaluate(node => node.decode());
         await homeEntry.click();
         await hub.waitFor({ state: 'visible' });
