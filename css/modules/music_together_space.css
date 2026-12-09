@@ -326,6 +326,37 @@ dialog.um-together-space::backdrop {
     gap: 2px;
 }
 
+.um-together-space-pick {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    gap: 7px;
+    margin-top: 12px;
+}
+
+.um-together-space-pick select {
+    min-width: 0;
+    min-height: 38px;
+    border: 1px solid rgb(255 255 255 / 14%);
+    border-radius: 12px;
+    padding: 6px 9px;
+    background: rgb(255 255 255 / 7%);
+    color: inherit;
+    font: inherit;
+    font-size: 11px;
+}
+
+.um-together-space-pick option {
+    background: #202022;
+    color: #f5f5f5;
+}
+
+.um-together-space-pick button {
+    min-height: 38px;
+    padding: 5px 9px;
+    font-size: 10px;
+    white-space: nowrap;
+}
+
 .um-together-space-queue-row {
     display: grid;
     grid-template-columns: 24px minmax(0, 1fr);
@@ -414,6 +445,8 @@ dialog.um-together-space::backdrop {
     .um-together-space-content { gap: 13px; padding-inline: 16px; }
     .um-together-space-head { gap: 7px; padding-inline: 12px; }
     .um-together-space-player { padding-inline: 8px !important; }
+    .um-together-space-pick { grid-template-columns: minmax(0, 1fr) auto; }
+    .um-together-space-pick select { grid-column: 1 / -1; }
 }
 
 @media (prefers-reduced-motion: reduce) {

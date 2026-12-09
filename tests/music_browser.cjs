@@ -230,6 +230,18 @@ const server = http.createServer((req,res) => {
         await page.waitForFunction(()=>document.querySelector('.um-together-space-lyrics')?.textContent.includes('给你写一封'));
         assert.match(await togetherSpace.locator('.um-together-space-duration').textContent(),/本次已同频/);
         assert.equal(await togetherSpace.getByRole('button',{name:'暂停一起听',exact:true}).count(),1,'companion page controls the accepted playback');
+        await page.evaluate(async()=>UvUMusic.toggleFavorite({provider:'netease',id:'together-request-test',title:'陪伴页点歌测试',artists:['测试歌手'],album:'',cover:'',duration:90}));
+        await page.waitForFunction(()=>[...document.querySelector('.um-together-space-pick select').options].some(option=>option.textContent.includes('陪伴页点歌测试')));
+        await page.locator('.um-together-space-pick select').selectOption({value:'netease:together-request-test'});
+        await page.locator('.um-together-space-pick').scrollIntoViewIfNeeded();
+        await page.screenshot({path:path.join(out,'together-queue-ready-390.png')});
+        const chatHistoryBeforeQueue=await page.evaluate(()=>JSON.stringify(db.characters[0].history));
+        await page.locator('.um-together-space-insert').click();
+        await page.waitForFunction(()=>[...document.querySelectorAll('.um-together-space-queue-row')].some(row=>row.textContent.includes('陪伴页点歌测试')));
+        const sharedRows=await page.locator('.um-together-space-queue-row').allTextContents();
+        assert.ok(sharedRows[1].includes('陪伴页点歌测试'),'insert-next places the requested song immediately after the current track');
+        assert.equal(await page.evaluate(()=>JSON.stringify(db.characters[0].history)),chatHistoryBeforeQueue,'queue requests do not add or edit chat messages');
+        await page.evaluate(async()=>UvUMusic.toggleFavorite({provider:'netease',id:'together-request-test',title:'陪伴页点歌测试',artists:['测试歌手'],album:'',cover:'',duration:90}));
         await page.screenshot({path:path.join(out,'together-space-390.png')});
         for(const width of [320,390,768]){
             await page.setViewportSize({width,height:844});

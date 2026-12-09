@@ -317,6 +317,21 @@
         if(!enabled)session();notify();return true;
     }
     function adoptCurrentQueue(){if(!session())return false;const state=(root.UvUMusic.player.readState?.()||root.UvUMusic.player.snapshot());if(!state.track)return false;activeSession.lastTrack=portableTrack(state.track);activeSession.continuous=true;activeSession.queueVersion=state.queueVersion;activeSession.allowed=new Set([...(state.queue||[]),state.track].filter(Boolean).map(songKey));activeSession.queueLabel=state.queueLabel;activeSession.togetherState ||= readTogetherState(activeSession);const queue=[state.track,...(state.queue||[])];activeSession.togetherState.queue=queue.filter((track,index)=>queue.findIndex(item=>songKey(item)===songKey(track))===index).slice(0,60).map(portableTrack);saveTogetherState(activeSession);notify();return true;}
+    function queueTrack(track, insertNext = false) {
+        const current = session();
+        if (!current || !current.continuous) throw new Error('请先开启连续一起听，再添加共享歌曲');
+        const value = portableTrack(track), queue = activeSession.togetherState.queue;
+        if (queue.some(item => songKey(item) === songKey(value))) return false;
+        if (queue.length >= 60) throw new Error('本次共享队列最多保存 60 首歌曲');
+        if (insertNext) {
+            const index = queue.findIndex(item => songKey(item) === songKey(current.track));
+            queue.splice(index >= 0 ? index + 1 : queue.length, 0, value);
+        } else queue.push(value);
+        activeSession.allowed.add(songKey(value));
+        saveTogetherState(activeSession);
+        notify();
+        return true;
+    }
     async function listen(track, binding) {
         if (!binding || !binding.chat || !binding.message || binding.message.music?.invitation?.status !== 'accepted') throw new Error('一起听邀请尚未接受');
         const record = { chat: binding.chat, message: binding.message, archiveId: binding.chat.activeArchiveId, history: binding.chat.history,signature:JSON.stringify(portablePayload(binding.message.music)) };
@@ -362,10 +377,14 @@
         const record = activeSession, intent = ++listenIntent;
         const before = (root.UvUMusic.player.readState?.() || root.UvUMusic.player.snapshot());
         if (!before?.track || before.queueVersion !== record.queueVersion || !record.allowed.has(songKey(before.track))) return false;
-        const advanced = await root.UvUMusic.player.next();
+        const queue = record.togetherState?.queue || [];
+        const currentIndex = queue.findIndex(track => songKey(track) === songKey(current.track));
+        const target = queue[currentIndex + 1];
+        if (!target) return false;
+        const played = await root.UvUMusic.player.play(target);
         if (intent !== listenIntent || activeSession !== record || !sourceActive(record) || record.message.music.invitation.status !== 'accepted') return false;
         const after = (root.UvUMusic.player.readState?.() || root.UvUMusic.player.snapshot());
-        if (advanced === false || after?.queueVersion !== record.queueVersion || !after.track || !record.allowed.has(songKey(after.track))) {
+        if (played === false || after?.queueVersion !== record.queueVersion || !after.track || songKey(after.track) !== songKey(target) || !record.allowed.has(songKey(after.track)) || after.phase !== 'playing' || after.playing !== true) {
             notify(); throw new Error('下一首不在本次一起听的共享队列中');
         }
         record.lastTrack = portableTrack(after.track);
@@ -565,5 +584,5 @@
         (chat.timestampStyle === 'avatar' ? info : card).append(time);
         row.append(info, card); wrapper.append(row); return wrapper;
     }
-    root.UvUMusicChat = { share, listen, end, session, roomMatches, setContinuous, adoptCurrentQueue, togglePlayback, nextTrack, quoteToChat, respondInvitation, createElement, requestPlan, extractActions, consumeReply, validatePayload, portablePayload };
+    root.UvUMusicChat = { share, listen, end, session, roomMatches, setContinuous, adoptCurrentQueue, queueTrack, togglePlayback, nextTrack, quoteToChat, respondInvitation, createElement, requestPlan, extractActions, consumeReply, validatePayload, portablePayload };
 })(window);

@@ -69,19 +69,36 @@ test('P1 quoteToChat only fills the current matching private input and never cha
     h.c.currentChatId=h.chat.id;h.chat.activeArchiveId='other-archive';assert.equal(h.api.quoteToChat(),false);assert.equal(JSON.stringify(h.chat.history),JSON.stringify(before));
 });
 test('P1 quick next advances only within the explicitly shared queue',async()=>{
-    const h=fixture(),message=await accepted(h),before=JSON.stringify(message);let advances=0;
-    h.c.UvUMusic.player.next=async()=>{advances++;h.state={...h.state,track:song('two')};return true;};
-    await assert.rejects(h.api.nextTrack(),/开启连续一起听/);assert.equal(advances,0);
+    const h=fixture(),message=await accepted(h),before=JSON.stringify(message);
+    h.c.UvUMusic.player.play=async track=>{h.plays.push(track);h.state={...h.state,track,phase:'playing',playing:true};return true;};
+    await assert.rejects(h.api.nextTrack(),/开启连续一起听/);assert.equal(h.plays.length,1);
     assert.equal(h.api.setContinuous(true),true);
-    assert.equal(await h.api.nextTrack(),true);assert.equal(advances,1);
+    assert.equal(await h.api.nextTrack(),true);assert.equal(h.plays.at(-1).id,'two');
     assert.equal(h.api.session().track.id,'two');assert.equal(JSON.stringify(message),before);
-    h.c.UvUMusic.player.next=async()=>{advances++;h.state={...h.state,track:song('foreign')};return true;};
-    await assert.rejects(h.api.nextTrack(),/共享队列/);assert.equal(advances,2);
+    h.state={...h.state,track:song('foreign'),queueVersion:2};
+    assert.equal(await h.api.nextTrack(),false);
     assert.equal(JSON.stringify(message),before);
+});
+test('P1 song requests add or insert only in the accepted role and archive queue',async()=>{
+    const h=fixture('a'),store=new Map(),sharedStorage={getItem:key=>store.get(key)||null,setItem:(key,value)=>store.set(key,value)};
+    h.c.localStorage=sharedStorage;const message=await accepted(h),before=JSON.stringify(message);
+    assert.throws(()=>h.api.queueTrack(song('three')),/开启连续一起听/);
+    h.api.setContinuous(true);
+    assert.equal(h.api.queueTrack(song('three'),true),true);
+    assert.equal(h.api.queueTrack(song('three')),false);
+    assert.deepEqual(Array.from(h.api.session().sharedQueue,track=>track.id),['one','three','two']);
+    assert.equal(await h.api.nextTrack(),true);
+    assert.equal(h.api.session().track.id,'three');
+    assert.equal(JSON.stringify(message),before);
+    assert.ok([...store.entries()].some(([key,value])=>key.includes(encodeURIComponent(JSON.stringify(['a','one',message.music.invitation.id])))&&value.includes('three')));
+    const otherArchive=fixture('a');otherArchive.c.localStorage=sharedStorage;otherArchive.chat.activeArchiveId='archive-two';otherArchive.c.currentChatId='a';
+    const otherMessage=await accepted(otherArchive);otherArchive.api.setContinuous(true);
+    assert.deepEqual(Array.from(otherArchive.api.session().sharedQueue,track=>track.id),['one','two']);
+    assert.notEqual(otherMessage.music.invitation.id,message.music.invitation.id);
 });
 test('P1 ending together while quick next is pending invalidates the late result',async()=>{
     const h=fixture(),message=await accepted(h);h.api.setContinuous(true);let finish;
-    h.c.UvUMusic.player.next=()=>new Promise(resolve=>finish=resolve);
+    h.c.UvUMusic.player.play=()=>new Promise(resolve=>finish=resolve);
     const pending=h.api.nextTrack();await h.api.end();h.state={...h.state,track:song('two')};finish(true);
     assert.equal(await pending,false);assert.equal(h.api.session(),null);assert.equal(message.music.invitation.status,'ended');
 });
