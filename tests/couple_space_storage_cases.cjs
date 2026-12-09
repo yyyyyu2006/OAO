@@ -30,6 +30,16 @@ test('couple space storage isolates identities, ledger actions and backups', asy
         assert.equal(shareOff.shareWithCharacter, false);
         assert.equal((await store.list('requests', first.id)).length, 0);
         const roleSpace = await store.updateSpace(first, { settings: { ...first.settings, roleParticipationEnabled: true, allowCharacterDiary: true, allowCharacterLetters: true } });
+        const missAction = { kind: 'miss', label: '我想了角色一下', resources: { love: 2 } };
+        const firstMiss = await store.performAction(first.id, `${first.id}:miss:${startDate}:one`, missAction);
+        const secondMiss = await store.performAction(first.id, `${first.id}:miss:${startDate}:two`, missAction);
+        assert.ok(firstMiss.roleRequestId);
+        assert.ok(secondMiss.roleRequestId);
+        const missEvents = (await store.list('events', first.id)).filter(item => item.kind === 'miss');
+        assert.equal(missEvents.length, 2, 'repeated miss actions on the same day are recorded independently');
+        assert.equal(missEvents.every(item => item.shareWithCharacter), true);
+        const missRequests = (await store.list('requests', first.id)).filter(item => missEvents.some(event => event.id === item.sourceId));
+        assert.equal(missRequests.length, 2, 'each shared miss action queues a character event');
         const sharedEvent = await store.addEvent(first.id, { content: '分享给角色', shareWithCharacter: true });
         assert.equal(sharedEvent.shareWithCharacter, true);
         const sharedComment = await store.addComment(sharedEvent.id, '公开评论');
@@ -39,7 +49,7 @@ test('couple space storage isolates identities, ledger actions and backups', asy
         assert.equal(privateNotShared.shareWithCharacter, false);
         const privateComment = await store.addComment(privateNotShared.id, '不可共享的评论');
         assert.equal(privateComment.roleRequestId, '');
-        const roleRequest = (await store.list('requests', first.id))[0];
+        const roleRequest = (await store.list('requests', first.id)).find(item => item.sourceId === sharedEvent.id);
         assert.equal(roleRequest.sourceId, sharedEvent.id);
         await store.updateRequest(roleRequest.id, { status: 'draft', draft: { action: 'diary', title: 'TA 的时光', content: '我读到了这条分享。' } });
         const publishedRoleDiary = await store.publishRoleDraft(roleRequest.id);
@@ -57,7 +67,7 @@ test('couple space storage isolates identities, ledger actions and backups', asy
         const replay = await store.performAction(first.id, `${first.id}:checkin:${startDate}`, action);
         assert.equal(applied.duplicate, false);
         assert.equal(replay.duplicate, true);
-        assert.deepEqual(replay.rows.filter(row => row.resource !== 'growth').map(row => [row.resource, row.amount]).sort(), [['sun', 8], ['water', 15]]);
+        assert.deepEqual(replay.rows.filter(row => row.opId === `${first.id}:checkin:${startDate}` && row.resource !== 'growth').map(row => [row.resource, row.amount]).sort(), [['sun', 8], ['water', 15]]);
         assert.equal((await store.list('ledger', second.id)).length, 0);
 
         await assert.rejects(store.performAction(first.id, `${first.id}:water-tree:${startDate}`, { kind: 'water-tree', label: '浇水', resources: { water: -100, growth: 12 } }), /资源不足/);
@@ -93,7 +103,7 @@ test('couple space storage isolates identities, ledger actions and backups', asy
         assert.equal(imported.tapeBackground, image);
         assert.equal(imported.settings.roleParticipationEnabled, false);
         assert.equal((await store.list('requests', imported.id)).every(item => item.status !== 'pending' && item.status !== 'processing'), true);
-        assert.equal((await store.list('ledger', imported.id)).length, 3);
+        assert.equal((await store.list('ledger', imported.id)).length, backup.ledger.length);
         assert.equal((await store.list('events', imported.id)).length, backup.events.length);
 
         await store.archiveSpace(first.id);

@@ -16,6 +16,22 @@ const { fullApp, root, stableUI } = require('./helpers/full_app_browser.cjs');
             openMemoryLibrary();
         });
         await stableUI(page, '.memory-library');
+        for (const width of [320, 390]) {
+            await page.setViewportSize({ width, height: 844 });
+            const edit = page.locator('.memory-library-card[data-memory-id="old"] > button[data-panel-short-label="编辑"]');
+            await edit.waitFor();
+            const labelLayout = await edit.evaluate(button => {
+                const text = [...button.childNodes].find(node => node.nodeType === Node.TEXT_NODE && node.textContent.trim());
+                const range = document.createRange();
+                range.selectNodeContents(text);
+                const rects = [...range.getClientRects()];
+                return { whiteSpace: getComputedStyle(button).whiteSpace, lineCount: rects.length, buttonHeight: button.getBoundingClientRect().height };
+            });
+            assert.equal(labelLayout.whiteSpace, 'nowrap', 'the edit label stays horizontal at narrow widths');
+            assert.equal(labelLayout.lineCount, 1, 'the edit label occupies one rendered line');
+            await page.screenshot({ path: path.join(root, 'outputs', 'memory-edit-' + width + '.png') });
+        }
+        await page.setViewportSize({ width: 390, height: 844 });
         const openFact = async id => {
             await page.locator(`.memory-library-card[data-memory-id="${id}"]`).getByRole('button', { name: '阅读记忆', exact: true }).click();
             const reader = page.locator('#draft-memory-reader');

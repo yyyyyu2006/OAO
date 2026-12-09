@@ -38,7 +38,20 @@ async function main() {
         await page.locator('[data-cs-form="setup"] input[name="startDate"]').fill(await page.evaluate(() => window.UvUCoupleSpaceStorage.localDay()));
         await page.locator('[data-cs-form="setup"] button[type="submit"]').click();
         await page.getByText('SIDE A · OUR TAPE').waitFor();
+        await page.evaluate(async () => {
+            const space = await window.UvUCoupleSpaceStorage.getSpace('char-1', 'archive-1');
+            const tables = await window.UvUCoupleSpaceStorage.open();
+            const checkins = [1, 2].map(offset => {
+                const date = new Date(); date.setDate(date.getDate() - offset);
+                return { id: `seed-checkin-${offset}`, spaceId: space.id, kind: 'checkin', actor: 'user', visibility: 'public', localDate: window.UvUCoupleSpaceStorage.localDay(date), occurredAt: date.toISOString(), content: '测试连续打卡' };
+            });
+            await tables.events.bulkAdd(checkins);
+        });
         await page.locator('[data-cs-action="checkin"]').click();
+        await page.getByText(/连续打卡 3 天/).waitFor();
+        await page.locator('[data-cs-action="miss"]').click();
+        await page.locator('[data-cs-action="miss"]').click();
+        await page.getByText(/今日想你 2 次/).waitFor();
         await page.locator('[data-cs-view="tree"]').click();
         await page.locator('[data-cs-action="water-tree"]').click();
         await page.locator('[data-cs-back]').click();
@@ -89,6 +102,24 @@ async function main() {
         await page.locator('[data-cs-form="roleSettings"] input[name="allowDiary"]').check();
         await page.locator('[data-cs-form="roleSettings"] input[name="allowLetters"]').check();
         await page.locator('[data-cs-form="roleSettings"] button[type="submit"]').click();
+        await page.evaluate(async () => {
+            const space = await window.UvUCoupleSpaceStorage.getSpace('char-1', 'archive-1');
+            await window.UvUCoupleSpaceStorage.performAction(space.id, `${space.id}:browser-role-miss`, { kind: 'miss', label: 'Mina 想了 Ren 一下', resources: { love: 2 } });
+        });
+        await page.waitForFunction(async () => {
+            const space = await window.UvUCoupleSpaceStorage.getSpace('char-1', 'archive-1');
+            const missEvents = (await window.UvUCoupleSpaceStorage.list('events', space.id)).filter(item => item.kind === 'miss' && item.shareWithCharacter === true);
+            const requests = await window.UvUCoupleSpaceStorage.list('requests', space.id);
+            return missEvents.some(event => requests.some(item => item.sourceId === event.id && item.sourceKind === 'event'));
+        });
+        const missState = await page.evaluate(async () => {
+            const space = await window.UvUCoupleSpaceStorage.getSpace('char-1', 'archive-1');
+            const missEvents = (await window.UvUCoupleSpaceStorage.list('events', space.id)).filter(item => item.kind === 'miss');
+            const requests = await window.UvUCoupleSpaceStorage.list('requests', space.id);
+            return { missEvents, requests };
+        });
+        const missRequest = missState.requests.find(item => missState.missEvents.some(event => event.id === item.sourceId));
+        if (!missRequest || missRequest.sourceKind !== 'event' || !missState.missEvents.find(event => event.id === missRequest.sourceId)?.shareWithCharacter) throw new Error('The character request was not linked to the shared miss event');
         await page.locator('.cs-tab[data-cs-view="diary"]').click();
         await page.locator('[data-cs-compose="diary"]').click();
         await page.locator('[data-cs-form="diary"] textarea').fill('这条记录允许角色阅读');
