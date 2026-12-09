@@ -20,6 +20,17 @@ function fixture() {
     return { c, api: c.UvUMusicChat, chat, plays };
 }
 const command = (id, action = 'accept') => '<uvu_music>' + JSON.stringify({ invitationId: id, action }) + '</uvu_music>';
+test('an unclosed music control preserves the remaining reply without applying actions', () => {
+    const {api} = fixture(), reply = '前文<uvu_music>{bad}\n后面的普通回复';
+    assert.equal(api.extractActions(reply,[{id:'pending'}]).text,reply);
+    assert.equal(api.extractActions(reply,[{id:'pending'}]).actions.length,0);
+});
+
+test('sharing rejects metadata that becomes empty after normalization', async () => {
+    const {api,chat} = fixture();
+    await assert.rejects(api.share({...track(),title:'\u0001'}), /歌曲信息无效/);
+    assert.equal(chat.history.length,0);
+});
 
 test('opt-in character invitations create a received card without autoplay and need user acceptance', async()=>{
     const {api,c,chat,plays}=fixture();c.UvUMusicCharacter={candidates:()=>[track()]};

@@ -93,7 +93,7 @@
         const matchKey = identity(track), saved = matches.get(matchKey);
         if (saved && saved.until > Date.now()) return JSON.parse(JSON.stringify(saved.track));
         const persistent=root.UvUMusic?.library().tools?.matches?.find(v=>v.identity===matchKey&&v.endpoint===root.UvUMusic.settings().endpoint);
-        if(persistent?.track){const found=await search(PROVIDER,(title+' '+artists[0]).slice(0,200),1,signal);check(signal);const confirmed=found.tracks.find(v=>v.id===persistent.track.id&&canonical(v.title)===canonical(persistent.track.title)&&version(v.title)===version(title)&&(!track.duration||!v.duration||Math.abs(track.duration-v.duration)<=5));if(confirmed)return confirmed;throw mismatch('保存的公共音源已变化或无法核验，请重新选择');}
+        if(persistent?.track){const found=await search(PROVIDER,(title+' '+artists[0]).slice(0,200),1,signal);check(signal);const originalSingers=new Set(artists.map(canonical).filter(Boolean));const confirmed=found.tracks.find(v=>{const singers=new Set(v.artists.map(canonical).filter(Boolean));return v.id===persistent.track.id&&canonical(v.title)===canonical(persistent.track.title)&&version(v.title)===version(title)&&(!track.duration||!v.duration||Math.abs(track.duration-v.duration)<=5)&&singers.size===originalSingers.size&&[...originalSingers].every(artist=>singers.has(artist));});if(confirmed)return confirmed;throw mismatch('保存的公共音源已变化或无法核验，请重新选择');}
         const candidates = await matchingCandidates(track, signal);
         if (!candidates.length) throw mismatch('公共源未匹配到相同歌名和歌手，请在公共源中手动搜索');
         if (candidates.length > 1 && candidates[0].score === candidates[1].score) throw mismatch('公共源存在多个同名版本，请从歌曲菜单选择公共音源');

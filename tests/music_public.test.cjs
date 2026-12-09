@@ -13,6 +13,17 @@ function fixture() {
     return Object.assign(h,{api:context.UvUPublicMusic,calls,context});
 }
 const row = {id:'1857979755',name:'LOFi',artist:['WhoYouth'],album:'LOFi',pic_id:'109951166139384942',source:'netease'};
+test('persisted public mappings revalidate the complete singer set', async () => {
+    const h = fixture(), track = {provider:'qq',id:'original',title:'LOFi',artists:['WhoYouth'],album:'LOFi'};
+    const identity = JSON.stringify([track.id,track.title,track.artists,track.album,0]);
+    h.context.UvUMusic = {library:()=>({tools:{matches:[{identity,endpoint:'https://gateway.example',track:{id:row.id,title:row.name}}]}}),settings:()=>({endpoint:'https://gateway.example'})};
+    for (const artists of [['Someone Else'],['WhoYouth','Guest'],[]]) {
+        h.api.clearCache(); h.body = [{...row,artist:artists}];
+        await assert.rejects(h.api.match(track), /已变化|核验/);
+    }
+    h.api.clearCache(); h.body = [row];
+    assert.equal((await h.api.match(track)).id,row.id);
+});
 test('recommendation artwork uses a validated image endpoint and caches covers without audio calls',async()=>{
  const h=fixture(),track={provider:'gd-netease',id:'123',artworkId:'456'};h.body={url:'https://p3.music.126.net/cover.jpg'};
  assert.equal(await h.api.artwork(track),'https://p3.music.126.net/cover.jpg');await h.api.artwork(track);assert.equal(h.calls.length,1);

@@ -583,7 +583,63 @@
         label.append(check,document.createTextNode('记住本标签页的播放进度'));body.append(label);if(resume)body.append(resume);
         body.append(button('播放与故障设置',playbackSettings));
     });}
-    function togetherPanel(){const session=root.UvUMusicChat?.session();if(!session)return;modal('本次一起听',body=>{const state=M.player.snapshot();body.append(el('strong',session.track.title),el('p',(session.continuous?'当前队列 · '+session.queueKeys.length+'首':'只听本首')+(session.queueLabel?' · '+session.queueLabel:''),'um-muted'),button(session.localPlayback?'暂停一起听':'回到本次一起听歌曲',()=>root.UvUMusicChat.togglePlayback()),button('只听本首',()=>{root.UvUMusicChat.setContinuous(false);togetherPanel();}),button('连续听当前绑定队列',()=>{root.UvUMusicChat.setContinuous(true);togetherPanel();}),button('确认将现队列用于本次一起听',()=>{root.UvUMusicChat.adoptCurrentQueue();togetherPanel();}));for(const track of state.queue.filter(t=>session.queueKeys.includes(M.key(t))).slice(0,60))body.append(el('p',track.title,'um-muted'));});}
+    function togetherPanel() {
+        if (!root.UvUMusicChat?.session()) return;
+        let unsubscribe, refreshTimer, update, alive = true, playbackSignature = '';
+        const render = body => {
+            if (!alive) return;
+            const session = root.UvUMusicChat?.session();
+            if (!session) { closeSheet(); return; }
+            const state = M.player.snapshot();
+            body.replaceChildren(
+                el('p', '与' + session.characterName + '一起听', 'um-muted'),
+                el('strong', session.track.title),
+                el('p', (session.localPlayback ? '正在播放' : '已暂停') + ' · ' + clock(session.listeningSeconds) + ' 同频' +
+                    (session.continuous ? ' · 当前队列 ' + session.queueKeys.length + ' 首' : ' · 只听本首') +
+                    (session.queueLabel ? ' · ' + session.queueLabel : ''), 'um-muted'),
+                button(session.localPlayback ? '暂停一起听' : '回到本次一起听歌曲', () => root.UvUMusicChat.togglePlayback()),
+                button('只听本首', () => { root.UvUMusicChat.setContinuous(false); togetherPanel(); }),
+                button('连续听当前绑定队列', () => { root.UvUMusicChat.setContinuous(true); togetherPanel(); }),
+                button('确认将现队列用于本次一起听', () => { root.UvUMusicChat.adoptCurrentQueue(); togetherPanel(); }),
+                button('引用到聊天', () => {
+                    if (!root.UvUMusicChat.quoteToChat()) toast('当前角色或存档已变化，请回到对应私聊后重试');
+                    else toast('已填入聊天输入框');
+                })
+            );
+            if (session.comments.length) {
+                body.append(el('p', '最近的听歌心情', 'um-muted'));
+                for (const item of session.comments.slice(-3)) body.append(el('p', item.text, 'um-muted'));
+            }
+            if (session.milestones.length) body.append(el('p', '同频记录 · ' + session.milestones.map(id => ({ first: '开始一起听', five: '5 分钟', fifteen: '15 分钟' }[id])).join(' · '), 'um-muted'));
+            if (session.playlist.length) {
+                body.append(el('p', '双人歌单 · ' + session.playlist.length + ' 首', 'um-muted'));
+                for (const track of session.playlist) body.append(el('p', track.title + ' · ' + (track.artists.join(' / ') || '未知歌手'), 'um-muted'));
+            }
+            if (session.sharedQueue.length) {
+                body.append(el('p', '共享点歌队列 · ' + session.sharedQueue.length + ' 首', 'um-muted'));
+                for (const track of session.sharedQueue) body.append(el('p', track.title, 'um-muted'));
+            } else {
+                for (const track of state.queue.filter(track => session.queueKeys.includes(M.key(track))).slice(0, 60)) body.append(el('p', track.title, 'um-muted'));
+            }
+        };
+        modal('本次一起听', body => {
+            update = () => render(body);
+            update();
+            unsubscribe = M.player.subscribe(state => {
+                const signature = JSON.stringify([state.track && M.key(state.track), state.playing, state.phase, state.queueVersion, state.queueLabel]);
+                if (signature === playbackSignature) return;
+                playbackSignature = signature;
+                update();
+            });
+            root.addEventListener('music-chat-state', update);
+            refreshTimer = root.setInterval(update, 15000);
+        }, () => {
+            alive = false;
+            unsubscribe?.();
+            if (update) root.removeEventListener('music-chat-state', update);
+            root.clearInterval(refreshTimer);
+        });
+    }
     function musicTools(){modal('音乐工具',body=>{body.append(button('歌单、导入与存储',()=>{closeSheet();root.UvUMusicToolsUI?.open();},undefined,'um-wide'),button('离线、声音、自建库与跨设备',()=>{closeSheet();root.UvUMusicExtensionsUI?.open();},undefined,'um-wide'),button('播放与故障设置',playbackSettings,undefined,'um-wide'),button('角色歌单',characterPlaylistPanel,undefined,'um-wide'));});}
     function playbackSettings(){modal('播放与故障设置',body=>{body.classList.add('um-playback-settings');const prefs=M.library().tools?.playback||{};for(const [field,title]of [['recoverNetwork','缓冲超时后尝试恢复一次'],['refreshExpired','已确认地址过期时重取一次'],['singlePage','同一站点只在一个页面播放'],['persistentCheckpoint','关闭浏览器后保留续听位置']]){const label=el('label',undefined,'um-check'),check=el('input');check.type='checkbox';check.checked=prefs[field]===true;check.onchange=async()=>{check.disabled=true;try{await M.configurePlayback({[field]:check.checked});}catch(e){check.checked=M.library().tools?.playback?.[field]===true;toast(e);}finally{check.disabled=false;}};label.append(check,document.createTextNode(title));body.append(label);}body.append(el('p','页面协调：'+({locks:'支持独占播放',broadcast:'仅支持页面通知，不能保证独占',unavailable:'当前浏览器不支持，需手动暂停其他页面'}[root.UvUMusicRuntime?.coordinator.support()]||'当前浏览器不支持'),'um-muted'));const last=M.player.checkpoint();if(last)body.append(button('继续 '+last.track.title+' · '+clock(last.position),()=>M.player.resumeCheckpoint()));const report=el('textarea');report.readOnly=true;report.rows=8;report.setAttribute('aria-label','脱敏音乐故障报告');report.value=M.diagnostics();body.append(report,button('刷新诊断',()=>{report.value=M.diagnostics();}),button('复制报告',async()=>{await navigator.clipboard.writeText(report.value);toast('已复制');}),button('重置冷却',()=>{for(const p of ['netease','qq','gd-netease','navidrome'])root.UvUMusicRuntime?.sourceState(p,{failures:0,cooldownUntil:0});toast('已解除冷却，可手动重试');}));const actions=el('div',undefined,'gp-playback-actions');actions.append(...[...body.children].slice(-3));body.append(actions);const panel=body.parentElement;panel.closest('.uvu-music-sheet').classList.add('um-settings-sheet');root.UvUGeminiPanels?.shell(panel,body,'播放与故障设置',{kind:'music-playback'});});}
     function modePanel(){modal('播放模式',body=>{for(const [value,label]of Object.entries(modeNames)){const b=button(label,()=>{M.player.setMode(value);nowPlaying();},undefined,'um-wide um-mode-choice');b.setAttribute('aria-pressed',String(M.player.snapshot().mode===value));body.append(b);}const label=el('label',undefined,'um-check um-public-toggle'),check=el('input');check.type='checkbox';check.checked=M.player.snapshot().skipUnavailable;check.onchange=()=>M.player.setSkipUnavailable(check.checked);label.append(check,document.createTextNode('跳过不可播放歌曲'));body.append(label);});}
@@ -592,7 +648,7 @@
             body.closest('.uvu-music-sheet').classList.add('um-queue-sheet');
             const heading=el('div',undefined,'um-queue-heading'),art=cover(M.player.snapshot().track),info=el('div',undefined,'um-track-info'),title=el('strong'),artist=el('small');info.append(title,artist);heading.append(art,info,button('返回播放器',nowPlaying,'chevron-down'));body.append(heading);
             const tools=el('div',undefined,'um-queue-tools'),list=el('div');tools.append(button('播放模式',modePanel,undefined),button('清空队列',()=>{M.player.clear();},undefined));body.append(tools,list);
-            unsubscribe=M.player.subscribe(state=>{const signature=JSON.stringify([state.queue.map(M.key),state.track&&M.key(state.track),state.playing]);if(signature===last)return;last=signature;list.replaceChildren();title.textContent=state.track?.title||'待播清单';artist.textContent=state.track?.artists.join(' / ')||'';art.src=state.track?.cover||'assets/music/cover-placeholder.svg';
+            unsubscribe=M.player.subscribe(state=>{const signature=JSON.stringify([state.queue.map(M.key),state.track&&M.key(state.track),state.playing,state.queueLabel]);if(signature===last)return;last=signature;list.replaceChildren();title.textContent=state.track?.title||'待播清单';artist.textContent=state.track?.artists.join(' / ')||'';art.src=state.track?.cover||'assets/music/cover-placeholder.svg';
                 if(state.queueLabel)list.append(el('p',state.queueLabel,'um-muted'));
                 state.queue.forEach((track,index)=>{const row=el('div',undefined,'um-queue-row'),current=state.track&&M.key(track)===M.key(state.track);row.classList.toggle('current',!!current);
                     const play=button((current?'正在播放 · ':'')+track.title,()=>M.player.play(track),undefined,'um-queue-title');

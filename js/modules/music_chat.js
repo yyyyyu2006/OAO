@@ -26,7 +26,8 @@
         if (typeof root.UvUMusic?.normalizeTrack === 'function') raw = root.UvUMusic.normalizeTrack(raw);
         const id = text(raw.id, 160).trim();
         if (!id || /[\r\n]/.test(id)) throw new Error('歌曲信息无效');
-        const result = { provider: raw.provider, id, title: text(raw.title, 300), artists: Array.isArray(raw.artists) ? raw.artists.filter(value => typeof value === 'string').slice(0, 12).map(value => text(value, 120)) : [],
+        const title=text(raw.title,300);if(!title.trim())throw new Error('歌曲信息无效');
+        const result = { provider: raw.provider, id, title, artists: Array.isArray(raw.artists) ? raw.artists.filter(value => typeof value === 'string').slice(0, 12).map(value => text(value, 120)) : [],
             album: text(raw.album, 300), cover: safeURL(raw.cover), duration: Math.min(86400, Math.max(0, Number(raw.duration) || 0)) };
         if (safePage(raw.pageUrl, raw.provider)) result.pageUrl = safePage(raw.pageUrl, raw.provider);
         if (raw.provider === 'local' && /^[a-zA-Z0-9_-]{1,160}$/.test(raw.localId || '')) result.localId = raw.localId;
@@ -119,7 +120,7 @@
             if (tag.startsWith('</uvu_music')) { cursor = tags.lastIndex; continue; }
             const close = /<\/uvu_music\s*>/gi; close.lastIndex = tags.lastIndex;
             const end = close.exec(response);
-            if (!end) { cursor = response.length; break; }
+            if (!end) { result += response.slice(match.index); cursor = response.length; break; }
             const raw = response.slice(tags.lastIndex, end.index);
             if (raw.length <= 1024) {
                 try {
@@ -143,8 +144,131 @@
             (typeof relationshipCanChat !== 'function' || relationshipCanChat(record.chat, 'private'));
     }
     function payloadUnchanged(record){if(!record.signature)return true;try{return JSON.stringify(portablePayload(record.message.music))===record.signature;}catch(_){return false;}}
+    function roomMatches(session) {
+        if (typeof currentChatType !== 'undefined' && currentChatType !== 'private') return false;
+        if (typeof currentChatId !== 'undefined' && currentChatId !== session.chatId) return false;
+        const room = root.document?.getElementById('chat-room-screen');
+        return !room || room.classList.contains('active');
+    }
+    function startMeter(record) {
+        const key = 'uvu.music.together.seconds.v1:' + encodeURIComponent(JSON.stringify([record.chat.id, record.message.music.invitation.archiveId, record.message.music.invitation.id]));
+        const meter = { key, seconds: 0, saved: 0, started: null };
+        try {
+            const stored = Number(root.localStorage?.getItem(key));
+            if (Number.isFinite(stored) && stored > 0) meter.seconds = meter.saved = stored;
+        } catch (_) {}
+        record.meter = meter;
+        const refresh = () => { if (activeSession === record) session(); };
+        const hide = () => updateMeter(meter, false);
+        root.document?.addEventListener('visibilitychange', refresh);
+        root.addEventListener?.('pagehide', hide);
+        let previous, checkedAt = 0;
+        const off = root.UvUMusic.player.subscribe?.(state => {
+            const now = meterNow();
+            if (previous && state.track === previous.track && state.queueVersion === previous.queueVersion &&
+                state.phase === previous.phase && state.playing === previous.playing && now - checkedAt < 15000) return;
+            previous = state; checkedAt = now; refresh();
+        });
+        record.disposeMeter = () => {
+            hide(); off?.();
+            root.clearInterval?.(record.meterTimer);
+            root.document?.removeEventListener?.('visibilitychange', refresh);
+            root.removeEventListener?.('pagehide', hide);
+        };
+    }
+    function meterNow() { return Date.now(); }
+    function updateMeter(meter, playing) {
+        const now = meterNow(), wasPlaying = meter.started !== null;
+        if (wasPlaying) meter.seconds += Math.max(0, now - meter.started) / 1000;
+        meter.started = playing ? now : null;
+        if (meter.seconds > meter.saved && (!playing || meter.seconds - meter.saved >= 15)) {
+            try {
+                const saved = Math.floor(meter.seconds);
+                root.localStorage?.setItem(meter.key, String(saved));
+                meter.saved = saved;
+            } catch (_) {}
+        }
+        return Math.floor(meter.seconds);
+    }
+    function clearSession() {
+        activeSession?.disposeMeter?.();
+        activeSession = null;
+    }
+    function togetherStateKey(record) {
+        return 'uvu.music.together.state.v1:' + encodeURIComponent(JSON.stringify([
+            record.chat.id, record.archiveId, record.message.music.invitation.id
+        ]));
+    }
+    function portableTrackList(value, limit) {
+        if (!Array.isArray(value)) return [];
+        const tracks = [];
+        for (const item of value.slice(0, limit)) {
+            try { tracks.push(portableTrack(item)); } catch (_) {}
+        }
+        return tracks;
+    }
+    function readTogetherState(record) {
+        const state = { tracks: [], queue: [], comments: [], milestones: [], updatedAt: 0 };
+        try {
+            const stored = JSON.parse(root.localStorage?.getItem(togetherStateKey(record)) || 'null');
+            if (stored?.version !== 1) return state;
+            state.tracks = portableTrackList(Array.isArray(stored.tracks) ? stored.tracks.slice(-30) : [], 30);
+            state.queue = portableTrackList(stored.queue, 60);
+            state.comments = Array.isArray(stored.comments) ? stored.comments.slice(-20).flatMap(item => {
+                try { return [{ text: text(item?.text, 180), createdAt: Number(item?.createdAt) || 0 }]; }
+                catch (_) { return []; }
+            }) : [];
+            state.milestones = Array.isArray(stored.milestones) ? stored.milestones.filter(item => ['first', 'five', 'fifteen'].includes(item)).slice(0, 3) : [];
+            state.updatedAt = Number(stored.updatedAt) || 0;
+        } catch (_) {}
+        return state;
+    }
+    function saveTogetherState(record) {
+        const state = record.togetherState;
+        if (!state) return;
+        try {
+            root.localStorage?.setItem(togetherStateKey(record), JSON.stringify({ version: 1, ...state, updatedAt: Date.now() }));
+        } catch (_) {}
+    }
+    function addTogetherComment(record, message) {
+        const state = record.togetherState;
+        if (!state || !message || state.comments.at(-1)?.text === message) return;
+        state.comments.push({ text: text(message, 180), createdAt: Date.now() });
+        state.comments = state.comments.slice(-20);
+        saveTogetherState(record);
+    }
+    function updateTogetherMilestones(record, seconds) {
+        const state = record.togetherState;
+        const thresholds = [
+            ['first', 1, '我们已经开始一起听这首歌了。'],
+            ['five', 300, '已经一起听了五分钟。'],
+            ['fifteen', 900, '我们已经同频十五分钟了。']
+        ];
+        for (const [id, threshold, comment] of thresholds) {
+            if (seconds >= threshold && !state.milestones.includes(id)) {
+                state.milestones.push(id);
+                addTogetherComment(record, comment);
+            }
+        }
+    }
+    function quoteToChat() {
+        const current = session();
+        if (!current || typeof currentChatType === 'undefined' || currentChatType !== 'private' || currentChatId !== current.chatId) return false;
+        const chat = typeof db !== 'undefined' ? db.characters?.find(item => item.id === current.chatId) : null;
+        if (!chat || chat.activeArchiveId !== current.archiveId || !bindingMatches(chat, activeSession.message.music.invitation)) return false;
+        const room = root.document?.getElementById('chat-room-screen');
+        if (room && !room.classList.contains('active')) return false;
+        const input = root.document?.getElementById('message-input');
+        if (!input) return false;
+        const comment = activeSession.togetherState?.comments.at(-1)?.text;
+        const textToQuote = comment ? '我正在和你一起听《' + current.track.title + '》。' + comment : '我正在和你一起听《' + current.track.title + '》。';
+        input.value = input.value.trim() ? input.value.trimEnd() + '\n' + textToQuote : textToQuote;
+        input.dispatchEvent(new root.Event('input', { bubbles: true }));
+        input.focus();
+        return true;
+    }
     function session() {
-        if (!sourceActive(activeSession) || activeSession.message.music.invitation.status !== 'accepted') {activeSession=null;return null;}
+        if (!sourceActive(activeSession) || activeSession.message.music.invitation.status !== 'accepted') {clearSession();return null;}
         const { chat, message } = activeSession;
         const playback = (root.UvUMusic.player.readState?.()||root.UvUMusic.player.snapshot()), invited = activeSession.lastTrack || message.music.track;
         const same=playback?.track&&songKey(playback.track)===songKey(invited);
@@ -153,7 +277,29 @@
         if (follows) activeSession.lastTrack = portableTrack(playback.track);
         // Playback transport is independent from an accepted invitation. Preserve the room
         // while stopped or playing unrelated music; never attribute that music to this char.
-        return { id: message.music.invitation.id, chatId: chat.id, archiveId: message.music.invitation.archiveId, track: activeSession.lastTrack || portableTrack(invited), continuous, localPlayback: follows && playback.playing === true,queueKeys:[...(activeSession.allowed||[])],queueLabel:activeSession.queueLabel||'' };
+        const localPlayback = follows && playback.playing === true;
+        const inRoom = roomMatches({ chatId: chat.id });
+        const counting = localPlayback && inRoom && !root.document?.hidden && playback.phase === 'playing';
+        const listeningSeconds = updateMeter(activeSession.meter, counting);
+        activeSession.togetherState ||= readTogetherState(activeSession);
+        const state = activeSession.togetherState;
+        const currentTrack = activeSession.lastTrack || portableTrack(invited);
+        if (!state.tracks.some(track => songKey(track) === songKey(currentTrack))) {
+            state.tracks.push(currentTrack);
+            state.tracks = state.tracks.slice(-30);
+            if (state.tracks.length > 1) addTogetherComment(activeSession, '换一首歌，继续和你一起听。');
+            saveTogetherState(activeSession);
+        }
+        updateTogetherMilestones(activeSession, listeningSeconds);
+        if (counting && !activeSession.meterTimer && typeof root.setInterval === 'function') {
+            activeSession.meterTimer = root.setInterval(() => {
+                if (activeSession?.message === message) session();
+            }, 15000);
+            activeSession.meterTimer?.unref?.();
+        }
+        if (!counting && activeSession.meterTimer) { root.clearInterval?.(activeSession.meterTimer); activeSession.meterTimer = 0; }
+        const character = typeof db !== 'undefined' ? db.characters?.find(item => item.id === chat.id) : null;
+        return { id: message.music.invitation.id, chatId: chat.id, archiveId: message.music.invitation.archiveId, characterName: character?.remarkName || character?.realName || '角色', track: currentTrack, continuous, localPlayback, listeningSeconds, queueKeys:[...(activeSession.allowed||[])], queueLabel:activeSession.queueLabel||'', playlist:state.tracks.slice(), sharedQueue:state.queue.slice(), comments:state.comments.slice(), milestones:state.milestones.slice() };
     }
     function setContinuous(enabled){
         const current = session(); if(!current)return false;const state=(root.UvUMusic.player.readState?.()||root.UvUMusic.player.snapshot());
@@ -163,10 +309,14 @@
         }
         activeSession.continuous=enabled===true;activeSession.queueVersion=state.queueVersion;
         activeSession.allowed=new Set([...(state.queue||[]),state.track].filter(Boolean).map(songKey));activeSession.queueLabel=state.queueLabel;
+        activeSession.togetherState ||= readTogetherState(activeSession);
+        const queue = enabled ? [...(state.track ? [state.track] : []), ...(state.queue || [])] : [];
+        activeSession.togetherState.queue = queue.filter((track, index) => queue.findIndex(item => songKey(item) === songKey(track)) === index).slice(0, 60).map(portableTrack);
+        saveTogetherState(activeSession);
         // Disabling continuous playback keeps the invitation and its last shared song.
         if(!enabled)session();notify();return true;
     }
-    function adoptCurrentQueue(){if(!session())return false;const state=(root.UvUMusic.player.readState?.()||root.UvUMusic.player.snapshot());if(!state.track)return false;activeSession.lastTrack=portableTrack(state.track);activeSession.continuous=true;activeSession.queueVersion=state.queueVersion;activeSession.allowed=new Set([...(state.queue||[]),state.track].filter(Boolean).map(songKey));activeSession.queueLabel=state.queueLabel;notify();return true;}
+    function adoptCurrentQueue(){if(!session())return false;const state=(root.UvUMusic.player.readState?.()||root.UvUMusic.player.snapshot());if(!state.track)return false;activeSession.lastTrack=portableTrack(state.track);activeSession.continuous=true;activeSession.queueVersion=state.queueVersion;activeSession.allowed=new Set([...(state.queue||[]),state.track].filter(Boolean).map(songKey));activeSession.queueLabel=state.queueLabel;activeSession.togetherState ||= readTogetherState(activeSession);const queue=[state.track,...(state.queue||[])];activeSession.togetherState.queue=queue.filter((track,index)=>queue.findIndex(item=>songKey(item)===songKey(track))===index).slice(0,60).map(portableTrack);saveTogetherState(activeSession);notify();return true;}
     async function listen(track, binding) {
         if (!binding || !binding.chat || !binding.message || binding.message.music?.invitation?.status !== 'accepted') throw new Error('一起听邀请尚未接受');
         const record = { chat: binding.chat, message: binding.message, archiveId: binding.chat.activeArchiveId, history: binding.chat.history,signature:JSON.stringify(portablePayload(binding.message.music)) };
@@ -188,7 +338,9 @@
             throw new Error(playback?.phase === 'blocked' ? '浏览器阻止自动播放，请点击歌曲卡片的播放按钮重试' : '歌曲尚未开始播放，请点击歌曲卡片的播放按钮重试');
         }
         const continuing = activeSession?.message === record.message && activeSession.history === record.history && activeSession.archiveId === record.archiveId;
-        activeSession = continuing ? activeSession : record; activeSession.lastTrack = requested; notify(); return true;
+        if (!continuing) { clearSession(); activeSession = record; activeSession.togetherState = readTogetherState(record); startMeter(record); }
+        activeSession.lastTrack = requested;
+        notify(); return true;
     }
     async function togglePlayback() {
         const current = session(); if (!current) return false;
@@ -202,6 +354,23 @@
             notify(); throw new Error('歌曲未开始播放，请点击重试');
         }
         record.lastTrack = current.track; notify(); return true;
+    }
+    async function nextTrack() {
+        const current = session();
+        if (!current) return false;
+        if (!current.continuous) throw new Error('请先开启连续一起听，再切换共享队列中的歌曲');
+        const record = activeSession, intent = ++listenIntent;
+        const before = (root.UvUMusic.player.readState?.() || root.UvUMusic.player.snapshot());
+        if (!before?.track || before.queueVersion !== record.queueVersion || !record.allowed.has(songKey(before.track))) return false;
+        const advanced = await root.UvUMusic.player.next();
+        if (intent !== listenIntent || activeSession !== record || !sourceActive(record) || record.message.music.invitation.status !== 'accepted') return false;
+        const after = (root.UvUMusic.player.readState?.() || root.UvUMusic.player.snapshot());
+        if (advanced === false || after?.queueVersion !== record.queueVersion || !after.track || !record.allowed.has(songKey(after.track))) {
+            notify(); throw new Error('下一首不在本次一起听的共享队列中');
+        }
+        record.lastTrack = portableTrack(after.track);
+        notify();
+        return true;
     }
     async function consumeReply(response, chat, plan) {
         const parsed = extractActions(response, plan?.invitations || []), result = { ...parsed, changed: false };
@@ -246,14 +415,14 @@
     }
     async function end(target) {
         const record = target ? { chat: target.chat, history: target.history, archiveId: target.archiveId, message: target.message } : activeSession;
-        if (!sourceActive(record)) { activeSession = null; notify(); return false; }
+        if (!sourceActive(record)) { notify(); return false; }
         const invitation = record.message.music.invitation;
         if (!['pending', 'accepted'].includes(invitation.status)) return false;
         const mutation = beginChatMutation(record.chat, 'private', [record.message]);
         invitation.status = 'ended';
         if (!target || activeSession?.message === record.message) ++listenIntent;
         if (!await saveChatMutation(mutation, '一起听结束状态未保存，请重试')) return false;
-        if (activeSession?.message === record.message) activeSession = null;
+        if (activeSession?.message === record.message) clearSession();
         notify(); return true;
     }
     async function respondInvitation(target, accept) {
@@ -396,5 +565,5 @@
         (chat.timestampStyle === 'avatar' ? info : card).append(time);
         row.append(info, card); wrapper.append(row); return wrapper;
     }
-    root.UvUMusicChat = { share, listen, end, session, setContinuous, adoptCurrentQueue,togglePlayback, respondInvitation, createElement, requestPlan, extractActions, consumeReply, validatePayload, portablePayload };
+    root.UvUMusicChat = { share, listen, end, session, roomMatches, setContinuous, adoptCurrentQueue, togglePlayback, nextTrack, quoteToChat, respondInvitation, createElement, requestPlan, extractActions, consumeReply, validatePayload, portablePayload };
 })(window);

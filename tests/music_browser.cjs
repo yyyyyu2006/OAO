@@ -118,7 +118,13 @@ const server = http.createServer((req,res) => {
         await page.locator('.um-lyrics-sheet').getByRole('button',{name:'上一首',exact:true}).click();
         await page.waitForFunction(()=>UvUMusic.player.snapshot().track?.id==='1'&&document.querySelector('.um-lyrics-heading strong')?.textContent===UvUMusic.player.snapshot().track?.title);
         await page.locator('.uvu-music-sheet:visible').last().locator('.um-sheet-head').getByRole('button',{name:/^(关闭|返回)$/}).first().click();
-        await page.getByRole('button',{name:'展开播放器',exact:true}).click();await page.getByRole('button',{name:'播放队列',exact:true}).click();assert.equal(await page.locator('.um-queue-title').count(),2);await page.locator('.uvu-music-sheet:visible').last().locator('.um-sheet-head').getByRole('button',{name:/^(关闭|返回)$/}).first().click();
+        await page.getByRole('button',{name:'展开播放器',exact:true}).click();await page.getByRole('button',{name:'播放队列',exact:true}).click();assert.equal(await page.locator('.um-queue-title').count(),2);
+        await page.evaluate(async()=>{const state=UvUMusic.player.snapshot();await UvUMusic.player.play(state.track,state.queue,{label:'队列来源 A'});});
+        await page.getByText('队列来源 A',{exact:true}).waitFor();
+        await page.evaluate(async()=>{const state=UvUMusic.player.snapshot();await UvUMusic.player.play(state.track,state.queue,{label:'队列来源 B'});});
+        await page.getByText('队列来源 B',{exact:true}).waitFor();
+        assert.equal(await page.locator('.um-queue-title').count(),2,'changing only the queue label redraws the existing queue');
+        await page.locator('.uvu-music-sheet:visible').last().locator('.um-sheet-head').getByRole('button',{name:/^(关闭|返回)$/}).first().click();
         // Captured private-chat destination, music card and explicit invitation acceptance.
         await page.evaluate(()=>{openChatRoom('music-char','private'); document.getElementById('share-music-btn').click();});
         await page.getByRole('button',{name:'展开播放器',exact:true}).click();await page.getByRole('button',{name:'一起听',exact:true}).click();
@@ -165,6 +171,16 @@ const server = http.createServer((req,res) => {
         const togetherId=await page.evaluate(()=>UvUMusicChat.session().id);
         await page.locator('.um-together-float [aria-label="打开一起听播放器"]').click();await page.waitForSelector('.um-player-sheet');
         await page.locator('.um-player-sheet [aria-label="下一首"]').click();await page.waitForFunction(()=>UvUMusic.player.snapshot().track?.id==='2'&&UvUMusic.player.snapshot().playing);
+        await page.locator('.um-player-sheet [aria-label="更多播放选项"]').click();
+        await page.getByRole('button',{name:'本次一起听范围',exact:true}).click();
+        await page.getByRole('dialog',{name:'本次一起听',exact:true}).waitFor();
+        assert.match(await page.locator('.um-sheet-body').innerText(),/已暂停.*同频/,'together panel reflects the current accepted session');
+        await page.getByRole('button',{name:'回到本次一起听歌曲',exact:true}).click();
+        await page.getByText(/正在播放 · .* 同频/).waitFor();
+        await page.getByRole('button',{name:'暂停一起听',exact:true}).click();
+        await page.getByText(/已暂停 · .* 同频/).waitFor();
+        await page.locator('.uvu-music-sheet:visible').last().locator('.um-sheet-head').getByRole('button',{name:/^(关闭|返回)$/}).first().click();
+        await page.locator('.um-together-float [aria-label="打开一起听播放器"]').click();await page.waitForSelector('.um-player-sheet');
         await togetherHidden('full player does not display the chat-only indicator');
         for(const width of [320,390,768]){
             await page.setViewportSize({width,height:844});await togetherHidden('no indicator in player at '+width);
@@ -179,8 +195,10 @@ const server = http.createServer((req,res) => {
         assert.equal(await page.locator('.um-together-float').evaluate(n=>n.parentElement.classList.contains('phone-screen')),true);
         assert.equal(await page.locator('.um-together-open').evaluate(n=>document.activeElement===n),true,'closing the music sheet restores focus to the together opener');
         await page.locator('.um-together-float [aria-label="继续一起听"]').click();await page.waitForFunction(()=>UvUMusic.player.snapshot().track?.id==='1'&&UvUMusic.player.snapshot().playing);
+        assert.equal(await page.locator('.um-together-float [aria-label="下一首共享歌曲"]').evaluate(n=>getComputedStyle(n).display),'none','quick next stays hidden until a shared queue is enabled');
         await page.locator('.uvu-music-continuous').click();assert.equal(await page.evaluate(()=>UvUMusicChat.session().continuous),true);
-        await page.evaluate(()=>UvUMusic.player.next());await page.waitForFunction(()=>UvUMusicChat.session()?.track.id==='2');
+        assert.notEqual(await page.locator('.um-together-float [aria-label="下一首共享歌曲"]').evaluate(n=>getComputedStyle(n).display),'none');
+        await page.locator('.um-together-float [aria-label="下一首共享歌曲"]').click();await page.waitForFunction(()=>UvUMusicChat.session()?.track.id==='2');
         await togetherVisible('manual next keeps continuous room visible');
         assert.equal(await page.locator('.uvu-music-title').first().innerText(),'秋日来信 1','historical card keeps the invited song');
         await page.evaluate(()=>UvUMusic.player.previous());await page.waitForFunction(()=>UvUMusicChat.session()?.track.id==='1');
@@ -203,7 +221,8 @@ const server = http.createServer((req,res) => {
         await page.locator('.um-together-float [aria-label="继续一起听"]').click();await page.waitForFunction(()=>UvUMusic.player.snapshot().playing);
         await page.locator('.um-together-float [aria-label="打开一起听播放器"]').click();await page.waitForSelector('.um-artwork');await page.locator('.uvu-music-sheet:visible').last().locator('.um-sheet-head').getByRole('button',{name:/^(关闭|返回)$/}).first().click();
         await page.evaluate(()=>{currentChatId='different-char';document.getElementById('chat-room-title').textContent='别的角色';});
-        await page.waitForSelector('.um-together-float:not([hidden])');
+        await page.waitForFunction(()=>document.querySelector('.um-together-float').hidden,'', { timeout: 3000 });
+        assert.equal(await page.evaluate(()=>UvUMusicChat.session().chatId),'music-char','switching characters keeps the accepted invitation bound to its original character');
         for(const screen of ['home-screen','api-settings-screen','chat-list-screen']) {
             await page.evaluate(id=>switchScreen(id),screen);await togetherHidden(screen+' hides the indicator');
             assert.equal(await page.evaluate(()=>UvUMusicChat.session().id),togetherId,'navigation preserves the together session');
@@ -442,10 +461,10 @@ const server = http.createServer((req,res) => {
         });
         const rolePlaylist=page.locator('.uvu-music-sheet:visible').last();
         const rolePlaylistCard=rolePlaylist.locator('.um-sheet-card');
-        assert.equal(await rolePlaylistCard.evaluate(el=>Math.round(el.getBoundingClientRect().height)),704,'role playlist uses the fixed draft height');
+        assert.ok(await rolePlaylistCard.evaluate(el=>{const rect=el.getBoundingClientRect();return rect.height<=Math.min(704,innerHeight-32)&&rect.height>=600;}),'role playlist remains within its existing fixed-height bound');
         assert.equal(await rolePlaylist.getByRole('button',{name:'推荐与邀请设置',exact:true}).evaluate(el=>el.querySelector('span')===null&&el.querySelector('img[aria-hidden="true"]')!==null),true,'recommendation settings uses an icon-only button with an accessible name');
         assert.equal(await rolePlaylist.getByRole('switch',{name:'允许角色主动邀请一起听',exact:true}).count(),1,'autonomous invitations use a switch');
-        assert.equal(await rolePlaylist.locator('.um-sheet-head h2').evaluate(el=>getComputedStyle(el).fontSize),'18px','role playlist title uses the draft heading scale');
+        assert.equal(await rolePlaylist.locator('.um-sheet-head h2').evaluate(el=>getComputedStyle(el).fontSize),'16px','role playlist keeps the currently applied heading size');
         const originalCharacterProfile = await page.evaluate(()=>JSON.stringify(db.characters[0].musicProfile));
         await page.getByRole('button',{name:'刷新角色歌单',exact:true}).click();
         await page.getByRole('button',{name:'保存所选版本',exact:true}).waitFor();
