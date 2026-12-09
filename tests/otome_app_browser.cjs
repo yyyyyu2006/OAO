@@ -39,10 +39,16 @@ const server = http.createServer((req, res) => {
             assert.deepEqual(await entry.locator('img').evaluate(node => [node.naturalWidth, node.naturalHeight]), [256, 256], 'the otome app icon uses a square image');
             await entry.waitFor(); await entry.click();
             const screen = page.locator('#uvu-otome-screen'); await screen.waitFor({ state: 'visible' });
-            assert.equal(await screen.evaluate(node => getComputedStyle(node).backgroundColor), 'rgb(255, 255, 255)');
-            assert.equal(await screen.locator('.uvu-otome-search').isVisible(), true, 'the bookshelf follows the approved app-style layout');
-            assert.match(await screen.locator('.uvu-otome-cover').getAttribute('src'), /assets\/home\/default-photo\.jpg/);
-            assert.equal(await screen.locator('.uvu-otome-bottom-nav button').count(), 3);
+            assert.equal(await screen.evaluate(node => getComputedStyle(node).backgroundColor), 'rgb(9, 9, 11)', 'the app uses the dark monochrome treatment from the supplied draft');
+            assert.equal(await screen.locator('.uvu-otome-search').isVisible(), true, 'the bookshelf search remains available in the draft layout');
+            assert.equal(await screen.locator('.uvu-otome-book').evaluate(node => getComputedStyle(node, '::after').backgroundImage.includes('linear-gradient')), true, 'the book cover keeps readable text over its image');
+            assert.match(await screen.locator('.uvu-otome-cover').getAttribute('src'), /assets\/otome\/shenyan\.jpg/);
+            assert.equal(await screen.locator('.uvu-otome-cover').evaluate(image => image.complete && image.naturalWidth > 0), true, 'the draft character artwork loads as the bookshelf cover');
+            assert.equal(await screen.locator('.uvu-otome-plaza-top').evaluate(node => getComputedStyle(node).gridTemplateColumns.split(' ').length), 3, 'the shelf toolbar keeps the back, search, and import controls on one row');
+            assert.equal(await screen.locator('.uvu-otome-featured-cover').evaluate(image => image.complete && image.naturalWidth > 0), true, 'the featured banner uses the same local artwork without an external request');
+            assert.ok(await screen.locator('.uvu-otome-book').evaluate(node => node.clientHeight / node.clientWidth > 1.2), 'the bookshelf entry uses a portrait poster shape');
+            assert.equal(await screen.locator('.uvu-otome-bottom-nav button').count(), 4);
+            assert.equal(await screen.locator('.uvu-otome-bottom-nav [aria-current="page"]').evaluate(node => getComputedStyle(node).backgroundColor), 'rgba(0, 0, 0, 0)');
             await screen.locator('.uvu-otome-search').fill('不存在的作品');
             assert.equal(await screen.locator('.uvu-otome-book').isVisible(), false, 'bookshelf search filters its work card');
             await screen.locator('.uvu-otome-search').fill('');
@@ -51,23 +57,33 @@ const server = http.createServer((req, res) => {
             await page.waitForTimeout(800);
             await screen.getByRole('button', { name: '全部', exact: true }).click();
             await page.waitForTimeout(800);
+            await screen.getByRole('button', { name: '打开推荐作品 雨停以后' }).click();
+            assert.equal(await screen.locator('.uvu-otome-detail-stage').isVisible(), true, 'the featured story opens the existing detail view');
+            await screen.locator('.uvu-otome-detail-top').getByRole('button', { name: '返回书架' }).click();
             await screen.locator('.uvu-otome-search').blur();
             if (screenshots) await screen.screenshot({ path: path.join(screenshots, `shelf-${width}.png`) });
             await screen.getByRole('button', { name: /打开作品 雨停以后/ }).click();
             await page.waitForTimeout(800);
+            assert.equal(await screen.locator('.uvu-otome-detail-cover').evaluate(node => getComputedStyle(node).position), 'absolute', 'the detail cover fills the page as a background image');
+            assert.equal(await screen.locator('.uvu-otome-actions').evaluate(node => getComputedStyle(node).gridTemplateColumns.split(' ').length), 3);
             if (screenshots) await screen.screenshot({ path: path.join(screenshots, `detail-${width}.png`) });
             await screen.getByRole('button', { name: '开始新故事' }).click();
             await page.waitForTimeout(800);
             assert.equal(await screen.locator('.uvu-otome-stage-art').evaluate(image => image.complete && image.naturalWidth > 0), true, 'the story character image fills the stage');
             assert.equal(await screen.locator('.uvu-otome-dialogue').evaluate(node => getComputedStyle(node).backdropFilter !== 'none'), true, 'the dialogue panel uses the glass treatment from the draft');
             assert.equal(await screen.locator('.uvu-otome-tools button').count(), 7, 'the stage has the draft quick-action row');
+            assert.equal(await screen.locator('.uvu-otome-tools').evaluate(node => getComputedStyle(node).backgroundColor), 'rgba(12, 12, 15, 0.55)', 'the controls share a single glass bar');
+            assert.equal(await screen.locator('.uvu-otome-tools button:last-child').evaluate(node => getComputedStyle(node).backgroundColor), 'rgba(0, 0, 0, 0)');
+            const speaker = await screen.locator('.uvu-otome-dialogue-label').boundingBox();
+            const next = await screen.locator('.uvu-otome-dialogue-top .uvu-otome-continue').boundingBox();
+            assert.ok(speaker.x + speaker.width < next.x && Math.abs(speaker.y + speaker.height / 2 - next.y - next.height / 2) < 1, 'speaker and advance control flank the dialogue header');
             assert.equal(await screen.evaluate(node => node.scrollWidth <= node.clientWidth), true, 'the stage has no horizontal overflow');
             if (screenshots) await screen.screenshot({ path: path.join(screenshots, `stage-${width}.png`) });
             if (width === 390) {
                 await screen.getByRole('button', { name: '外观' }).click();
                 const appearance = screen.getByRole('dialog', { name: '舞台外观' });
                 await appearance.getByRole('slider').fill('70');
-                assert.equal(await screen.locator('.uvu-otome-dialogue').evaluate(node => getComputedStyle(node).backgroundColor), 'rgba(13, 19, 25, 0.7)');
+                assert.equal(await screen.locator('.uvu-otome-dialogue').evaluate(node => getComputedStyle(node).backgroundColor), 'rgba(12, 12, 15, 0.7)');
                 await appearance.getByRole('checkbox').check();
                 assert.equal(await screen.locator('.uvu-otome-stage.is-reading').count(), 1);
                 await appearance.getByRole('button', { name: '切换示范角色图' }).click();
@@ -91,7 +107,7 @@ const server = http.createServer((req, res) => {
                 await screen.getByRole('button', { name: '快进', exact: true }).click();
                 await screen.getByRole('button', { name: '问他是否愿意一起去书店' }).waitFor();
             } else {
-                await screen.getByRole('button', { name: '继续', exact: true }).click();
+                await screen.locator('.uvu-otome-dialogue-text').click();
                 await page.waitForTimeout(800);
                 await screen.getByRole('button', { name: '继续', exact: true }).click();
             }
@@ -122,9 +138,17 @@ const server = http.createServer((req, res) => {
             assert.match(await screen.innerText(), /结局 · 雨停以后/);
             assert.equal(await screen.evaluate(node => node.scrollWidth <= node.clientWidth), true);
             await screen.locator('.uvu-otome-dialogue').getByRole('button', { name: '返回作品' }).click();
-            await screen.locator('.uvu-otome-header').getByRole('button', { name: '返回' }).click();
+            await screen.locator('.uvu-otome-detail-top').getByRole('button', { name: '返回书架' }).click();
+            if (width === 390) {
+                await screen.getByRole('button', { name: '游玩', exact: true }).click();
+                await screen.getByRole('button', { name: '返回作品' }).waitFor();
+                await page.waitForTimeout(800);
+                await screen.getByRole('button', { name: '返回作品' }).click();
+                await page.waitForTimeout(800);
+                await screen.locator('.uvu-otome-detail-top').getByRole('button', { name: '返回书架' }).click();
+            }
             await page.waitForTimeout(800);
-            await screen.locator('.uvu-otome-header').getByRole('button', { name: '返回' }).click();
+            await screen.locator('.uvu-otome-plaza-top').getByRole('button', { name: '返回手机' }).click();
             await page.waitForTimeout(800);
             await page.locator('.app-icon[data-target="uvu-game-hub-screen"]').click();
             await page.locator('#uvu-game-hub-screen [data-game-target="uvu-otome-screen"]').click();

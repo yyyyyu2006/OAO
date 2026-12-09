@@ -837,3 +837,1068 @@
         transition-duration: .01ms;
     }
 }
+
+/* UI redrawn to follow the supplied black-glass otome draft. */
+#uvu-otome-screen {
+    --uvu-otome-soft: rgba(255, 255, 255, .07);
+    --uvu-otome-selected: #f2f2f2;
+    --uvu-otome-accent: #fff;
+    background: #09090b;
+    color: #f5f5f5;
+}
+
+#uvu-otome-screen .uvu-otome-root {
+    background: #09090b;
+    color: #f5f5f5;
+}
+
+#uvu-otome-screen .uvu-otome-header {
+    min-height: 54px;
+    padding: 6px 14px;
+    background: #09090b;
+}
+
+#uvu-otome-screen .uvu-otome-header h1,
+#uvu-otome-screen .uvu-otome-section-heading h2,
+#uvu-otome-screen .uvu-otome-detail-title h2,
+#uvu-otome-screen .uvu-otome-section-title {
+    color: #fff;
+    font-family: "Songti SC", "Noto Serif SC", Georgia, serif;
+}
+
+#uvu-otome-screen .uvu-otome-button {
+    border: 1px solid rgba(255, 255, 255, .15);
+    background: rgba(255, 255, 255, .07);
+    color: #f4f4f5;
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+}
+
+#uvu-otome-screen .uvu-otome-button:hover:not(:disabled) {
+    background: rgba(255, 255, 255, .14);
+}
+
+#uvu-otome-screen .uvu-otome-icon-button,
+#uvu-otome-screen .uvu-otome-glass-button {
+    border-radius: 999px;
+    background: rgba(16, 16, 19, .55);
+}
+
+#uvu-otome-screen .uvu-otome-content {
+    gap: 0;
+    padding: 8px 18px 26px;
+    background: #09090b;
+    color: #f4f4f5;
+    scroll-padding-bottom: calc(74px + env(safe-area-inset-bottom));
+}
+
+#uvu-otome-screen .uvu-otome-plaza-top {
+    display: grid;
+    grid-template-columns: 36px minmax(0, 1fr) 58px;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 12px;
+}
+
+#uvu-otome-screen .uvu-otome-plaza-top > .uvu-otome-button {
+    min-width: 0;
+    min-height: 36px;
+    padding: 5px 7px;
+    font-size: 12px;
+    white-space: nowrap;
+}
+
+#uvu-otome-screen .uvu-otome-plaza-top > .uvu-otome-icon-button {
+    width: 36px;
+    height: 36px;
+    font-size: 0;
+}
+
+#uvu-otome-screen .uvu-otome-search-wrap {
+    min-height: 36px;
+    margin: 0;
+    border: 1px solid rgba(255, 255, 255, .16);
+    border-radius: 999px;
+    background: rgba(255, 255, 255, .07);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+}
+
+#uvu-otome-screen .uvu-otome-search-icon {
+    width: 32px;
+    color: #b8b8bd;
+}
+
+#uvu-otome-screen .uvu-otome-search-icon svg {
+    width: 15px;
+    height: 15px;
+}
+
+#uvu-otome-screen .uvu-otome-search {
+    height: 36px;
+    padding-right: 10px;
+    color: #fff;
+    font-size: 12px;
+}
+
+#uvu-otome-screen .uvu-otome-search::placeholder {
+    color: #a1a1aa;
+}
+
+#uvu-otome-screen .uvu-otome-featured {
+    position: relative;
+    display: block;
+    width: 100%;
+    min-height: 126px;
+    overflow: hidden;
+    margin-bottom: 12px;
+    padding: 0;
+    border: 1px solid rgba(255, 255, 255, .18);
+    border-radius: 17px;
+    background: #17171b;
+    isolation: isolate;
+    text-align: left;
+}
+
+#uvu-otome-screen .uvu-otome-featured-cover,
+#uvu-otome-screen .uvu-otome-featured-shade {
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+}
+
+#uvu-otome-screen .uvu-otome-featured-cover {
+    z-index: -2;
+    object-fit: cover;
+    object-position: center 28%;
+    filter: brightness(.72);
+}
+
+#uvu-otome-screen .uvu-otome-featured-shade {
+    background: linear-gradient(90deg, rgba(9, 9, 11, .78), rgba(9, 9, 11, .05) 90%), linear-gradient(0deg, rgba(9, 9, 11, .4), transparent 65%);
+}
+
+#uvu-otome-screen .uvu-otome-featured-info {
+    position: relative;
+    display: flex;
+    min-height: 126px;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: flex-end;
+    gap: 4px;
+    padding: 12px 14px;
+    color: #fff;
+}
+
+#uvu-otome-screen .uvu-otome-featured-tags {
+    display: flex;
+    gap: 5px;
+    margin-bottom: 2px;
+}
+
+#uvu-otome-screen .uvu-otome-featured-tags span {
+    padding: 3px 8px;
+    border: 1px solid rgba(255, 255, 255, .2);
+    border-radius: 999px;
+    background: rgba(12, 12, 15, .5);
+    color: #fff;
+    font-size: 10px;
+    line-height: 1.25;
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+}
+
+#uvu-otome-screen .uvu-otome-featured-info strong {
+    font-family: "Songti SC", "Noto Serif SC", Georgia, serif;
+    font-size: 18px;
+}
+
+#uvu-otome-screen .uvu-otome-featured-info small {
+    color: #e4e4e7;
+    font-size: 11px;
+}
+
+#uvu-otome-screen .uvu-otome-filters {
+    gap: 7px;
+    margin: 0 -1px 15px;
+    padding: 0 1px 3px;
+}
+
+#uvu-otome-screen .uvu-otome-chip {
+    min-height: 30px;
+    padding: 4px 13px;
+    border: 1px solid rgba(255, 255, 255, .13);
+    border-radius: 999px;
+    background: rgba(255, 255, 255, .045);
+    color: #d4d4d8;
+    font-size: 12px;
+}
+
+#uvu-otome-screen .uvu-otome-chip[aria-pressed="true"] {
+    border-color: #fff;
+    background: #f2f2f2;
+    color: #09090b;
+    font-weight: 650;
+}
+
+#uvu-otome-screen .uvu-otome-section-heading {
+    margin-bottom: 8px;
+}
+
+#uvu-otome-screen .uvu-otome-section-heading h2 {
+    font-size: 17px;
+    letter-spacing: .025em;
+}
+
+#uvu-otome-screen .uvu-otome-library-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    gap: 10px;
+}
+
+#uvu-otome-screen .uvu-otome-book {
+    position: relative;
+    display: flex;
+    min-height: 0;
+    aspect-ratio: .72;
+    flex-direction: column;
+    justify-content: flex-end;
+    overflow: hidden;
+    padding: 14px;
+    border: 1px solid rgba(255, 255, 255, .2);
+    border-radius: 18px;
+    background: #17171b;
+    box-shadow: 0 10px 26px rgba(0, 0, 0, .42);
+    isolation: isolate;
+}
+
+#uvu-otome-screen .uvu-otome-book::after {
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    background: linear-gradient(180deg, rgba(9, 9, 11, .08) 6%, rgba(9, 9, 11, .2) 34%, rgba(9, 9, 11, .93) 100%);
+    content: "";
+}
+
+#uvu-otome-screen .uvu-otome-cover {
+    position: absolute;
+    z-index: -2;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    aspect-ratio: auto;
+    border-radius: 0;
+    filter: brightness(.78);
+    object-position: center 34%;
+}
+
+#uvu-otome-screen .uvu-otome-book-info {
+    position: relative;
+    z-index: 1;
+    gap: 4px;
+    align-self: stretch;
+    color: #fff;
+}
+
+#uvu-otome-screen .uvu-otome-book-title {
+    color: #fff;
+    font-family: "Songti SC", "Noto Serif SC", Georgia, serif;
+    font-size: 19px;
+}
+
+#uvu-otome-screen .uvu-otome-book-meta,
+#uvu-otome-screen .uvu-otome-book-last {
+    color: #e4e4e7;
+    font-size: 12px;
+}
+
+#uvu-otome-screen .uvu-otome-progress {
+    height: 3px;
+    margin-top: 2px;
+    background: rgba(255, 255, 255, .22);
+}
+
+#uvu-otome-screen .uvu-otome-progress span {
+    background: #fff;
+}
+
+#uvu-otome-screen .uvu-otome-quick-actions {
+    margin-top: 17px;
+}
+
+#uvu-otome-screen .uvu-otome-quick-actions h3 {
+    color: #fff;
+    font-size: 14px;
+}
+
+#uvu-otome-screen .uvu-otome-button-primary {
+    border-color: #fff;
+    background: #f2f2f2;
+    color: #09090b;
+}
+
+#uvu-otome-screen .uvu-otome-button-primary:hover:not(:disabled) {
+    background: #fff;
+    color: #09090b;
+}
+
+#uvu-otome-screen .uvu-otome-button-secondary {
+    background: rgba(255, 255, 255, .08);
+}
+
+#uvu-otome-screen .uvu-otome-bottom-nav {
+    min-height: 62px;
+    gap: 0;
+    padding: 5px 10px max(8px, env(safe-area-inset-bottom));
+    border-top: 1px solid rgba(255, 255, 255, .13);
+    background: rgba(12, 12, 15, .9);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+}
+
+#uvu-otome-screen .uvu-otome-bottom-nav .uvu-otome-button {
+    color: #a1a1aa;
+}
+
+#uvu-otome-screen .uvu-otome-bottom-nav .uvu-otome-button[aria-current="page"] {
+    background: #f2f2f2;
+    color: #09090b;
+}
+
+#uvu-otome-screen .uvu-otome-detail-stage {
+    position: relative;
+    display: block;
+    flex: 1;
+    overflow: hidden auto;
+    padding: 0;
+    background: #09090b;
+    overscroll-behavior: contain;
+}
+
+#uvu-otome-screen .uvu-otome-detail-cover {
+    position: absolute;
+    z-index: 0;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    max-height: none;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+    background: #17171b;
+    filter: brightness(.72);
+    object-fit: cover;
+    object-position: center 24%;
+}
+
+#uvu-otome-screen .uvu-otome-detail-shade {
+    position: absolute;
+    z-index: 1;
+    inset: 0;
+    min-height: 100%;
+    background: linear-gradient(180deg, rgba(9, 9, 11, .18) 0%, rgba(9, 9, 11, .05) 32%, rgba(9, 9, 11, .86) 66%, #09090b 100%);
+    pointer-events: none;
+}
+
+#uvu-otome-screen .uvu-otome-detail-top {
+    position: absolute;
+    z-index: 4;
+    inset: 10px 14px auto;
+    display: flex;
+    justify-content: space-between;
+}
+
+#uvu-otome-screen .uvu-otome-detail-top .uvu-otome-button {
+    min-height: 36px;
+    padding: 5px 12px;
+    font-size: 12px;
+}
+
+#uvu-otome-screen .uvu-otome-detail-bottom {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    min-height: 100%;
+    flex-direction: column;
+    justify-content: flex-end;
+    padding: 0 18px max(14px, env(safe-area-inset-bottom));
+}
+
+#uvu-otome-screen .uvu-otome-detail-title {
+    margin-bottom: 4px;
+}
+
+#uvu-otome-screen .uvu-otome-detail-title h2 {
+    font-size: 24px;
+}
+
+#uvu-otome-screen .uvu-otome-book-meta,
+#uvu-otome-screen .uvu-otome-description {
+    color: #ececf0;
+}
+
+#uvu-otome-screen .uvu-otome-description {
+    margin: 8px 0 10px;
+}
+
+#uvu-otome-screen .uvu-otome-offline-tag,
+#uvu-otome-screen .uvu-otome-play-record {
+    border: 1px solid rgba(255, 255, 255, .17);
+    background: rgba(20, 20, 24, .62);
+    color: #f4f4f5;
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+}
+
+#uvu-otome-screen .uvu-otome-character {
+    width: 100%;
+    grid-template-columns: 48px 1fr;
+    align-items: center;
+    justify-items: start;
+    gap: 10px;
+    margin-bottom: 2px;
+}
+
+#uvu-otome-screen .uvu-otome-character-avatar {
+    width: 48px;
+    height: 48px;
+    border: 1px solid rgba(255, 255, 255, .22);
+    border-radius: 15px;
+}
+
+#uvu-otome-screen .uvu-otome-section-title {
+    margin: 8px 0 4px;
+    font-size: 14px;
+}
+
+#uvu-otome-screen .uvu-otome-play-record {
+    padding: 7px 12px;
+    border-radius: 16px;
+}
+
+#uvu-otome-screen .uvu-otome-actions {
+    gap: 6px;
+    margin-top: 8px;
+}
+
+#uvu-otome-screen .uvu-otome-actions .uvu-otome-button {
+    min-height: 42px;
+    border-radius: 14px;
+    font-size: 13px;
+}
+
+#uvu-otome-screen .uvu-otome-actions .uvu-otome-button-secondary {
+    grid-column: 1 / -1;
+}
+
+#uvu-otome-screen .uvu-otome-stage {
+    position: relative;
+    display: block;
+    flex: 1;
+    min-height: 0;
+    padding: 0;
+    background: #09090b;
+}
+
+#uvu-otome-screen .uvu-otome-stage-art {
+    object-position: center 24%;
+}
+
+#uvu-otome-screen .uvu-otome-stage-shade {
+    background: linear-gradient(180deg, rgba(8, 8, 10, .5), transparent 28%, rgba(8, 8, 10, .05) 53%, rgba(8, 8, 10, .38) 72%, rgba(8, 8, 10, .78) 100%);
+}
+
+#uvu-otome-screen .uvu-otome-game-hud {
+    position: absolute;
+    z-index: 1;
+    inset: max(12px, env(safe-area-inset-top)) 12px auto;
+    grid-template-columns: 38px minmax(0, 1fr) auto;
+    gap: 6px;
+}
+
+#uvu-otome-screen .uvu-otome-glass-button,
+#uvu-otome-screen .uvu-otome-scene-info,
+#uvu-otome-screen .uvu-otome-game-hud-actions .uvu-otome-glass-button {
+    min-height: 38px;
+    border: 1px solid rgba(255, 255, 255, .27);
+    border-radius: 999px;
+    background: rgba(12, 12, 15, .53);
+    color: #fff;
+    box-shadow: 0 5px 18px rgba(0, 0, 0, .2), inset 0 1px 0 rgba(255, 255, 255, .09);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+}
+
+#uvu-otome-screen .uvu-otome-game-hud > .uvu-otome-glass-button {
+    width: 38px;
+}
+
+#uvu-otome-screen .uvu-otome-scene-info {
+    padding: 5px 10px;
+}
+
+#uvu-otome-screen .uvu-otome-scene-info small {
+    font-size: 10px;
+}
+
+#uvu-otome-screen .uvu-otome-scene-info strong {
+    font-size: 12px;
+}
+
+#uvu-otome-screen .uvu-otome-game-hud-actions {
+    gap: 5px;
+}
+
+#uvu-otome-screen .uvu-otome-game-hud-actions .uvu-otome-glass-button {
+    min-width: 40px;
+    padding: 5px 9px;
+    font-size: 11px;
+}
+
+#uvu-otome-screen .uvu-otome-stage-bottom {
+    position: absolute;
+    z-index: 1;
+    right: 12px;
+    bottom: max(12px, env(safe-area-inset-bottom));
+    left: 12px;
+    display: grid;
+    gap: 8px;
+}
+
+#uvu-otome-screen .uvu-otome-dialogue-wrap {
+    gap: 7px;
+    overflow: auto;
+    scrollbar-width: none;
+}
+
+#uvu-otome-screen .uvu-otome-dialogue-wrap::-webkit-scrollbar {
+    display: none;
+}
+
+#uvu-otome-screen .uvu-otome-dialogue {
+    padding: 12px 14px 10px;
+    border: 1px solid rgba(255, 255, 255, .26);
+    border-radius: 18px;
+    background: rgba(12, 12, 15, var(--uvu-otome-glass-alpha));
+    box-shadow: 0 9px 25px rgba(0, 0, 0, .32), inset 0 1px 0 rgba(255, 255, 255, .1);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+}
+
+#uvu-otome-screen .uvu-otome-dialogue-label {
+    color: #fff;
+}
+
+#uvu-otome-screen .uvu-otome-dialogue-label::before {
+    background: #fff;
+}
+
+#uvu-otome-screen .uvu-otome-dialogue-text {
+    min-height: 2.6em;
+    margin-block: 5px 7px;
+    font-size: 14px;
+    line-height: 1.55;
+}
+
+#uvu-otome-screen .uvu-otome-dialogue > .uvu-otome-button {
+    min-height: 36px;
+    border-color: rgba(255, 255, 255, .3);
+    border-radius: 999px;
+    background: rgba(255, 255, 255, .14);
+}
+
+#uvu-otome-screen .uvu-otome-choice {
+    min-height: 42px;
+    justify-content: center;
+    border: 1px solid rgba(255, 255, 255, .3);
+    border-radius: 14px;
+    background: rgba(12, 12, 15, var(--uvu-otome-glass-alpha));
+    box-shadow: 0 7px 20px rgba(0, 0, 0, .25), inset 0 1px 0 rgba(255, 255, 255, .08);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+}
+
+#uvu-otome-screen .uvu-otome-stage.is-reading .uvu-otome-dialogue,
+#uvu-otome-screen .uvu-otome-stage.is-reading .uvu-otome-choice {
+    background-color: rgba(12, 12, 15, .9);
+}
+
+#uvu-otome-screen .uvu-otome-tools {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 5px;
+}
+
+#uvu-otome-screen .uvu-otome-tools .uvu-otome-button {
+    min-height: 42px;
+    gap: 2px;
+    padding: 4px 1px;
+    border: 1px solid rgba(255, 255, 255, .25);
+    border-radius: 13px;
+    background: rgba(12, 12, 15, .57);
+    color: #fff;
+    font-size: 10px;
+    line-height: 1.1;
+    box-shadow: 0 5px 15px rgba(0, 0, 0, .22), inset 0 1px 0 rgba(255, 255, 255, .08);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+}
+
+#uvu-otome-screen .uvu-otome-tools .uvu-otome-button svg {
+    width: 15px;
+    height: 15px;
+}
+
+#uvu-otome-screen .uvu-otome-tools .uvu-otome-button[aria-pressed="true"] {
+    border-color: #fff;
+    background: #f2f2f2;
+    color: #09090b;
+}
+
+#uvu-otome-screen .uvu-otome-tools .uvu-otome-button:last-child {
+    border-color: rgba(255, 255, 255, .25);
+    background: rgba(12, 12, 15, .57);
+    color: #fff;
+}
+
+#uvu-otome-screen .uvu-otome-tools .uvu-otome-button:last-child:hover:not(:disabled) {
+    background: rgba(255, 255, 255, .14);
+}
+
+#uvu-otome-screen .uvu-otome-sheet {
+    border: 1px solid rgba(255, 255, 255, .2);
+    background: linear-gradient(180deg, rgba(28, 28, 32, .96), rgba(12, 12, 15, .98));
+    color: #f4f4f5;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .14), 0 -12px 36px rgba(0, 0, 0, .38);
+    backdrop-filter: blur(26px);
+    -webkit-backdrop-filter: blur(26px);
+}
+
+#uvu-otome-screen .uvu-otome-sheet::backdrop {
+    background: rgba(0, 0, 0, .68);
+    backdrop-filter: blur(6px);
+}
+
+#uvu-otome-screen .uvu-otome-sheet-status,
+#uvu-otome-screen .uvu-otome-history-entry p {
+    color: #d4d4d8;
+}
+
+#uvu-otome-screen .uvu-otome-history-entry {
+    border-color: rgba(255, 255, 255, .12);
+}
+
+#uvu-otome-screen .uvu-otome-slot-number {
+    background: #fff;
+    color: #09090b;
+}
+
+#uvu-otome-screen .uvu-otome-slot.is-filled {
+    border-color: rgba(255, 255, 255, .4);
+    background: rgba(255, 255, 255, .12);
+}
+
+#uvu-otome-screen .uvu-otome-slot small {
+    color: #d4d4d8;
+}
+
+#uvu-otome-screen .uvu-otome-opacity-range {
+    accent-color: #fff;
+}
+
+#uvu-otome-screen .uvu-otome-toast {
+    border: 1px solid rgba(255, 255, 255, .24);
+    background: rgba(16, 16, 19, .9);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+}
+
+@media (max-width: 380px) {
+    #uvu-otome-screen .uvu-otome-content {
+        padding-inline: 14px;
+    }
+
+    #uvu-otome-screen .uvu-otome-detail-stage {
+        overflow-y: auto;
+    }
+
+    #uvu-otome-screen .uvu-otome-detail-bottom {
+        padding-inline: 14px;
+    }
+
+    #uvu-otome-screen .uvu-otome-stage-bottom {
+        right: 8px;
+        left: 8px;
+    }
+
+    #uvu-otome-screen .uvu-otome-tools {
+        gap: 3px;
+    }
+
+    #uvu-otome-screen .uvu-otome-tools .uvu-otome-button {
+        font-size: 9px;
+    }
+}
+
+@media (max-height: 700px) {
+    #uvu-otome-screen .uvu-otome-stage-bottom {
+        bottom: max(8px, env(safe-area-inset-bottom));
+    }
+
+    #uvu-otome-screen .uvu-otome-dialogue {
+        padding-block: 8px;
+    }
+
+    #uvu-otome-screen .uvu-otome-dialogue-text {
+        min-height: 2em;
+        margin-block: 3px 5px;
+    }
+}
+#uvu-otome-screen .uvu-otome-featured-info {
+    justify-content: space-between;
+}
+
+#uvu-otome-screen .uvu-otome-featured-title {
+    display: grid;
+    gap: 3px;
+}
+
+#uvu-otome-screen .uvu-otome-featured-tags span:first-child {
+    border-color: transparent;
+    background: #f4f4f5;
+    color: #09090b;
+    font-weight: 700;
+}
+
+#uvu-otome-screen .uvu-otome-book {
+    padding: 10px;
+    aspect-ratio: 3 / 4;
+    border-radius: 16px;
+}
+
+#uvu-otome-screen .uvu-otome-book-title {
+    font-size: 14px;
+}
+
+#uvu-otome-screen .uvu-otome-poster-author,
+#uvu-otome-screen .uvu-otome-poster-tags span {
+    border: 1px solid rgba(255, 255, 255, .16);
+    background: rgba(12, 12, 15, .56);
+    color: #f4f4f5;
+    font-size: 10px;
+    backdrop-filter: blur(8px);
+}
+
+#uvu-otome-screen .uvu-otome-poster-author {
+    position: absolute;
+    inset: 8px auto auto 8px;
+    padding: 2px 8px;
+    border-radius: 999px;
+}
+
+#uvu-otome-screen .uvu-otome-poster-tags,
+#uvu-otome-screen .uvu-otome-poster-status {
+    display: flex;
+    gap: 4px;
+}
+
+#uvu-otome-screen .uvu-otome-poster-tags span {
+    padding: 1px 6px;
+    border-radius: 4px;
+}
+
+#uvu-otome-screen .uvu-otome-poster-status {
+    flex-wrap: wrap;
+    justify-content: space-between;
+}
+
+#uvu-otome-screen .uvu-otome-poster-status small {
+    color: #e4e4e7;
+    font-size: 10px;
+}
+
+#uvu-otome-screen .uvu-otome-quick-actions {
+    display: block;
+}
+
+#uvu-otome-screen .uvu-otome-quick-actions summary {
+    width: fit-content;
+    padding: 7px 0;
+    color: #d4d4d8;
+    font-size: 12px;
+    cursor: pointer;
+}
+
+#uvu-otome-screen .uvu-otome-quick-actions > button {
+    margin: 3px 4px 3px 0;
+}
+
+#uvu-otome-screen .uvu-otome-bottom-nav {
+    min-height: 56px;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    padding: 3px 10px max(3px, env(safe-area-inset-bottom));
+    background: rgba(12, 12, 15, .78);
+}
+
+#uvu-otome-screen .uvu-otome-bottom-nav .uvu-otome-button,
+#uvu-otome-screen .uvu-otome-bottom-nav .uvu-otome-button[aria-current="page"] {
+    border-color: transparent;
+    background: transparent;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+}
+
+#uvu-otome-screen .uvu-otome-bottom-nav .uvu-otome-button[aria-current="page"] {
+    color: #fff;
+    font-weight: 700;
+}
+
+#uvu-otome-screen .uvu-otome-detail-top {
+    align-items: center;
+}
+
+#uvu-otome-screen .uvu-otome-detail-bottom {
+    gap: 10px;
+    padding-top: 58px;
+}
+
+#uvu-otome-screen .uvu-otome-detail-title {
+    display: block;
+    margin: 0;
+}
+
+#uvu-otome-screen .uvu-otome-detail-title h2 {
+    margin: 6px 0 0;
+    font-size: 22px;
+}
+
+#uvu-otome-screen .uvu-otome-offline-tag {
+    display: inline-block;
+    padding: 3px 8px;
+    font-size: 10px;
+    white-space: nowrap;
+}
+
+#uvu-otome-screen .uvu-otome-description {
+    margin: 6px 0 0;
+    font-size: 12px;
+    line-height: 1.6;
+}
+
+#uvu-otome-screen .uvu-otome-character {
+    grid-template-columns: 46px minmax(0, 1fr) auto;
+    padding: 10px;
+    border: 1px solid rgba(255, 255, 255, .22);
+    border-radius: 16px;
+    background: linear-gradient(rgba(255, 255, 255, .1), rgba(12, 12, 14, .46));
+    box-shadow: inset 0 1px rgba(255, 255, 255, .2), 0 8px 24px rgba(0, 0, 0, .36);
+    backdrop-filter: blur(22px);
+    -webkit-backdrop-filter: blur(22px);
+}
+
+#uvu-otome-screen .uvu-otome-character-avatar {
+    width: 46px;
+    height: 46px;
+    border-radius: 12px;
+}
+
+#uvu-otome-screen .uvu-otome-lead-info {
+    display: grid;
+    gap: 2px;
+}
+
+#uvu-otome-screen .uvu-otome-lead-record {
+    color: #d4d4d8;
+    font-size: 11px;
+    overflow-wrap: anywhere;
+}
+
+#uvu-otome-screen .uvu-otome-detail-bottom > .uvu-otome-button-primary {
+    min-height: 44px;
+    width: 100%;
+    border-color: rgba(255, 255, 255, .44);
+    background: linear-gradient(rgba(255, 255, 255, .22), rgba(255, 255, 255, .1));
+    color: #fff;
+    box-shadow: inset 0 1px rgba(255, 255, 255, .38), 0 10px 28px rgba(0, 0, 0, .42);
+}
+
+#uvu-otome-screen .uvu-otome-detail-bottom > .uvu-otome-button-primary:hover:not(:disabled) {
+    background: #f4f4f5;
+    color: #09090b;
+}
+
+#uvu-otome-screen .uvu-otome-actions {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    margin: 0;
+}
+
+#uvu-otome-screen .uvu-otome-actions .uvu-otome-button {
+    padding-inline: 4px;
+    border-radius: 12px;
+    font-size: 12px;
+}
+
+#uvu-otome-screen .uvu-otome-detail-more {
+    margin: -6px 0 0;
+}
+
+#uvu-otome-screen .uvu-otome-game-hud {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+#uvu-otome-screen .uvu-otome-hud-location {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 12px 4px 5px;
+    border: 1px solid rgba(255, 255, 255, .18);
+    border-radius: 999px;
+    background: rgba(12, 12, 15, .48);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+}
+
+#uvu-otome-screen .uvu-otome-hud-location .uvu-otome-glass-button {
+    width: 30px;
+    min-width: 30px;
+    min-height: 30px;
+    padding: 0;
+    border: 0;
+    background: rgba(255, 255, 255, .1);
+    box-shadow: none;
+    font-size: 0;
+}
+
+#uvu-otome-screen .uvu-otome-hud-location .uvu-otome-scene-info {
+    min-height: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+}
+
+#uvu-otome-screen .uvu-otome-dialogue {
+    position: relative;
+    border-radius: 16px;
+}
+
+#uvu-otome-screen .uvu-otome-dialogue.is-advanceable {
+    cursor: pointer;
+}
+
+#uvu-otome-screen .uvu-otome-dialogue::before,
+#uvu-otome-screen .uvu-otome-dialogue::after {
+    position: absolute;
+    width: 10px;
+    height: 10px;
+    border: 0 solid rgba(255, 255, 255, .55);
+    pointer-events: none;
+    content: "";
+}
+
+#uvu-otome-screen .uvu-otome-dialogue::before {
+    inset: 5px auto auto 5px;
+    border-width: 1px 0 0 1px;
+}
+
+#uvu-otome-screen .uvu-otome-dialogue::after {
+    inset: auto 5px 5px auto;
+    border-width: 0 1px 1px 0;
+}
+
+#uvu-otome-screen .uvu-otome-dialogue-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 6px;
+}
+
+#uvu-otome-screen .uvu-otome-dialogue-label {
+    padding: 3px 12px;
+    border-radius: 999px;
+    background: #f4f4f5;
+    color: #09090b;
+    font-size: 11px;
+    font-weight: 700;
+}
+
+#uvu-otome-screen .uvu-otome-dialogue-label::before {
+    content: none;
+}
+
+#uvu-otome-screen .uvu-otome-dialogue-top .uvu-otome-continue {
+    min-height: 30px;
+    padding: 3px 0 3px 6px;
+    border: 0;
+    background: transparent;
+    color: #e4e4e7;
+    font-size: 11px;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+}
+
+#uvu-otome-screen .uvu-otome-continue svg {
+    width: 12px;
+    height: 12px;
+}
+
+#uvu-otome-screen .uvu-otome-dialogue-text {
+    min-height: 54px;
+    margin: 7px 0 0;
+    font-size: 13px;
+    line-height: 1.6;
+}
+
+#uvu-otome-screen .uvu-otome-choice {
+    justify-content: flex-start;
+    border-radius: 12px;
+}
+
+#uvu-otome-screen .uvu-otome-choice-number {
+    display: grid;
+    width: 20px;
+    height: 20px;
+    flex: 0 0 auto;
+    place-items: center;
+    border: 1px solid rgba(255, 255, 255, .45);
+    border-radius: 999px;
+    font-size: 10px;
+}
+
+#uvu-otome-screen .uvu-otome-tools {
+    gap: 4px;
+    padding: 4px;
+    border: 1px solid rgba(255, 255, 255, .15);
+    border-radius: 14px;
+    background: rgba(12, 12, 15, .55);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+}
+
+#uvu-otome-screen .uvu-otome-tools .uvu-otome-button {
+    min-height: 40px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: #e4e4e7;
+    box-shadow: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+}
+
+#uvu-otome-screen .uvu-otome-tools .uvu-otome-button:last-child {
+    background: transparent;
+}
+
+#uvu-otome-screen .uvu-otome-tools .uvu-otome-button[aria-pressed="true"] {
+    background: #f4f4f5;
+    color: #09090b;
+}

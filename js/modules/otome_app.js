@@ -28,8 +28,8 @@
     let improveLegibility = false;
     let alternateArt = false;
     const readScenes = new Set();
-    const coverPath = 'assets/home/default-photo.jpg';
-    const stageArtPath = () => alternateArt ? 'assets/otome/character-shenyu-alt.svg' : 'assets/otome/character-shenyu.svg';
+    const coverPath = 'assets/otome/shenyan.jpg';
+    const stageArtPath = () => alternateArt ? 'assets/otome/character-shenyu-alt.svg' : coverPath;
 
     const element = (tag, className, text) => {
         const node = document.createElement(tag);
@@ -154,8 +154,9 @@
     }
 
     function shelf() {
-        root.append(header('文游', () => switchScreen('home-screen'), unavailable('导入剧本', 'plus', 'uvu-otome-icon-button')));
         const main = element('main', 'uvu-otome-content');
+        const searchRow = element('div', 'uvu-otome-plaza-top');
+        searchRow.append(button('返回手机', () => switchScreen('home-screen'), 'chevron-left', 'uvu-otome-icon-button'));
         const searchWrap = element('label', 'uvu-otome-search-wrap');
         const searchIcon = element('span', 'uvu-otome-search-icon');
         if (window.UvULucide?.search) {
@@ -168,9 +169,24 @@
         search.placeholder = '搜索作品或作者';
         search.setAttribute('aria-label', '搜索作品或作者');
         searchWrap.append(searchIcon, search);
+        searchRow.append(searchWrap, unavailable('导入', 'upload', 'uvu-otome-import-button'));
+
+        const featured = button('', () => openView('detail'), '', 'uvu-otome-featured');
+        featured.setAttribute('aria-label', '打开推荐作品 雨停以后');
+        const featuredCover = element('img', 'uvu-otome-featured-cover');
+        featuredCover.src = coverPath;
+        featuredCover.alt = '';
+        const featuredShade = element('span', 'uvu-otome-featured-shade');
+        const featuredInfo = element('span', 'uvu-otome-featured-info');
+        const featuredTags = element('span', 'uvu-otome-featured-tags');
+        featuredTags.append(element('span', '', '内置示范'), element('span', '', '离线可玩'));
+        const featuredTitle = element('span', 'uvu-otome-featured-title');
+        featuredTitle.append(element('strong', '', '雨停以后'), element('small', '', '一场雨夜里的相遇 · 双结局'));
+        featuredInfo.append(featuredTags, featuredTitle);
+        featured.append(featuredCover, featuredShade, featuredInfo);
 
         const filters = element('div', 'uvu-otome-filters');
-        ['全部', '日乙', '悬疑', '古风'].forEach((name) => {
+        ['全部', '日乙', '古风养成', '悬疑'].forEach((name) => {
             const chip = button(name, () => {
                 activeFilter = name;
                 filters.querySelectorAll('button').forEach(item => item.setAttribute('aria-pressed', String(item === chip)));
@@ -180,9 +196,7 @@
             filters.append(chip);
         });
 
-        const heading = element('div', 'uvu-otome-section-heading');
-        heading.append(element('h2', '', '我的书架'), unavailable('新建剧本'));
-
+        const library = element('div', 'uvu-otome-library-grid');
         const card = button('', () => openView('detail'), '', 'uvu-otome-book');
         card.setAttribute('aria-label', '打开作品 雨停以后');
         const cover = element('img', 'uvu-otome-cover');
@@ -190,13 +204,16 @@
         cover.alt = '';
         const info = element('span', 'uvu-otome-book-info');
         info.append(element('strong', 'uvu-otome-book-title', '雨停以后'));
-        info.append(element('span', 'uvu-otome-book-meta', '内置示范作品'));
-        info.append(element('span', 'uvu-otome-book-meta', '日乙 · 都市'));
+        const tags = element('span', 'uvu-otome-poster-tags');
+        tags.append(element('span', '', '日乙'), element('span', '', '都市'));
+        info.append(tags);
         const progress = element('span', 'uvu-otome-progress');
         const progressBar = element('span', '');
         progress.append(progressBar);
         const lastProgress = element('small', 'uvu-otome-book-last', '尚未开始');
-        info.append(progress, element('small', 'uvu-otome-book-meta', '双结局'), lastProgress);
+        const posterStatus = element('span', 'uvu-otome-poster-status');
+        posterStatus.append(element('small', '', '双结局'), lastProgress);
+        info.append(posterStatus, progress);
         dexieDB?.otomeSaves.get(`${projectId}:auto`).then(row => {
             const scene = scenes[row?.state?.node];
             if (!scene || !Array.isArray(row.state.history)) return;
@@ -204,11 +221,13 @@
             progressBar.style.width = `${percent}%`;
             lastProgress.textContent = scene.ending ? scene.name : '继续 · 旧车站';
         }).catch(() => {});
-        card.append(cover, info);
+        card.append(cover, element('span', 'uvu-otome-poster-author', '内置示范作品'), info);
+        library.append(card);
 
-        const quick = element('section', 'uvu-otome-quick-actions');
+        const quick = element('details', 'uvu-otome-quick-actions');
         quick.append(
-            element('h3', '', '快捷操作'),
+            element('summary', '', '快捷操作'),
+            unavailable('新建剧本', 'plus'),
             unavailable('导入剧本包', 'upload'),
             unavailable('创作者工坊', 'pencil'),
             unavailable('AI 剧情创作 · 大纲续写与分支回退', 'wand-sparkles', 'uvu-otome-button-secondary')
@@ -216,13 +235,13 @@
 
         const nav = element('nav', 'uvu-otome-bottom-nav');
         nav.setAttribute('aria-label', '文游导航');
-        const shelfTab = button('书架', () => {}, 'book-open');
+        const shelfTab = button('广场', () => {}, 'book-open');
         shelfTab.setAttribute('aria-current', 'page');
-        nav.append(shelfTab, unavailable('画廊', 'file-text'), unavailable('工坊', 'pencil'));
+        nav.append(shelfTab, button('游玩', () => load('auto', true), 'play'), unavailable('画廊', 'file-text'), unavailable('工坊', 'pencil'));
 
         const empty = element('p', 'uvu-otome-empty', '没有符合条件的作品');
         search.addEventListener('input', applyShelfFilter);
-        main.append(searchWrap, filters, heading, card, empty, quick);
+        main.append(searchRow, featured, filters, library, empty, quick);
         root.append(main, nav);
         applyShelfFilter();
 
@@ -236,34 +255,54 @@
     }
 
     function detail() {
-        root.append(header('作品详情', () => openView('shelf'), unavailable('更多操作', 'settings', 'uvu-otome-icon-button')));
-        const main = element('main', 'uvu-otome-content uvu-otome-detail');
+        const main = element('main', 'uvu-otome-content uvu-otome-detail uvu-otome-detail-stage');
         const cover = element('img', 'uvu-otome-detail-cover');
         cover.src = coverPath;
         cover.alt = '';
+        const shade = element('div', 'uvu-otome-detail-shade');
+        const top = element('header', 'uvu-otome-detail-top');
+        top.append(
+            button('返回书架', () => openView('shelf'), 'chevron-left', 'uvu-otome-glass-button'),
+            element('span', 'uvu-otome-offline-tag', '离线可玩')
+        );
+        const bottom = element('section', 'uvu-otome-detail-bottom');
         const title = element('div', 'uvu-otome-detail-title');
-        title.append(element('h2', '', '雨停以后'), element('span', 'uvu-otome-offline-tag', '离线可玩'));
-        main.append(cover, title, element('p', 'uvu-otome-book-meta', '内置示范作品 · 日乙 / 都市'), element('p', 'uvu-otome-description', '一张被雨水打湿的车票，一次发生在傍晚的相遇。你的选择会让故事走向不同的结局。'));
+        title.append(
+            element('span', 'uvu-otome-offline-tag', '内置示范作品 · 日乙 / 都市'),
+            element('h2', '', '雨停以后'),
+            element('p', 'uvu-otome-description', '一张被雨水打湿的车票，一次发生在傍晚的相遇。你的选择会让故事走向不同的结局。')
+        );
+        bottom.append(title);
 
         const lead = element('div', 'uvu-otome-character');
         const portrait = element('img', 'uvu-otome-character-avatar');
         portrait.src = stageArtPath();
         portrait.alt = '';
-        lead.append(portrait, element('strong', '', '沈砚'));
-        const record = element('div', 'uvu-otome-play-record', '尚未开始');
+        const leadInfo = element('div', 'uvu-otome-lead-info');
+        const record = element('small', 'uvu-otome-lead-record', '攻略对象 · 尚未开始');
+        leadInfo.append(element('strong', '', '沈砚'), record);
+        lead.append(portrait, leadInfo, element('span', 'uvu-otome-offline-tag', '双结局'));
         dexieDB?.otomeSaves.get(`${projectId}:auto`).then(row => {
             const scene = scenes[row?.state?.node];
             if (scene) record.textContent = scene.ending ? scene.name : '旧车站 · 可从自动存档继续';
         }).catch(() => {});
-        main.append(element('h3', 'uvu-otome-section-title', '攻略对象'), lead, element('h3', 'uvu-otome-section-title', '游玩记录'), record);
+        bottom.append(lead, button('开始新故事', () => { reset(); openView('play'); }, '', 'uvu-otome-button-primary'));
 
         const actions = element('div', 'uvu-otome-actions');
-        actions.append(button('继续游戏', () => load('auto', true), 'play', 'uvu-otome-button-primary'));
-        actions.append(button('读取存档', () => slots('load'), 'save'));
-        actions.append(button('开始新故事', () => { reset(); openView('play'); }, 'book-open', 'uvu-otome-button-secondary'));
-        actions.append(unavailable('CG 与结局', 'file-text'), unavailable('导出分享', 'download'));
-        actions.append(unavailable('编辑剧本', 'pencil'), unavailable('删除作品', 'trash-2'));
-        main.append(actions);
+        actions.append(
+            button('继续游戏', () => load('auto', true)),
+            button('读取存档', () => slots('load')),
+            unavailable('CG 与结局')
+        );
+        const more = element('details', 'uvu-otome-quick-actions uvu-otome-detail-more');
+        more.append(
+            element('summary', '', '更多操作'),
+            unavailable('导出分享', 'download'),
+            unavailable('编辑剧本', 'pencil'),
+            unavailable('删除作品', 'trash-2')
+        );
+        bottom.append(actions, more);
+        main.append(cover, shade, top, bottom);
         root.append(main);
     }
 
@@ -279,32 +318,48 @@
         shade.setAttribute('aria-hidden', 'true');
 
         const hud = element('header', 'uvu-otome-game-hud');
-        hud.append(button('退出游玩', () => openView('detail'), 'chevron-left', 'uvu-otome-glass-button'));
+        const location = element('div', 'uvu-otome-hud-location');
+        location.append(button('退出游玩', () => openView('detail'), 'chevron-left', 'uvu-otome-glass-button'));
         const sceneInfo = element('div', 'uvu-otome-scene-info');
-        sceneInfo.append(element('small', '', '旧车站'), element('strong', '', '雨停以后'));
-        hud.append(sceneInfo);
+        sceneInfo.append(element('small', '', '雨停以后'), element('strong', '', '旧车站'));
+        location.append(sceneInfo);
+        hud.append(location);
         const hudActions = element('div', 'uvu-otome-game-hud-actions');
-        hudActions.append(button('外观', () => openAppearance(stage, art), '', 'uvu-otome-glass-button'));
         hudActions.append(button(`好感 ${state.affection}`, () => {
             const { body } = openSheet('角色与属性', '关闭');
             const record = element('div', 'uvu-otome-play-record', `沈砚好感 ${state.affection}`);
             body.append(record);
         }, 'smile', 'uvu-otome-glass-button'));
+        hudActions.append(button('外观', () => openAppearance(stage, art), 'settings', 'uvu-otome-glass-button'));
         hud.append(hudActions);
 
         const dialogueWrap = element('div', 'uvu-otome-dialogue-wrap');
         const dialogue = element('section', 'uvu-otome-dialogue');
         const speaker = element('strong', 'uvu-otome-dialogue-label', scene.name);
         const text = element('p', 'uvu-otome-dialogue-text', scene.text);
-        dialogue.append(speaker, text);
+        const dialogueTop = element('div', 'uvu-otome-dialogue-top');
+        dialogueTop.append(speaker);
+        dialogue.append(dialogueTop, text);
 
         const options = element('div', 'uvu-otome-options');
         if (scene.choices) {
-            scene.choices.forEach(option => options.append(button(option.text, () => advance(option.next, option.affection), '', 'uvu-otome-choice')));
+            scene.choices.forEach((option, index) => {
+                const choice = button(option.text, () => advance(option.next, option.affection), '', 'uvu-otome-choice');
+                const number = element('span', 'uvu-otome-choice-number', index + 1);
+                number.setAttribute('aria-hidden', 'true');
+                choice.prepend(number);
+                options.append(choice);
+            });
         } else if (scene.next) {
-            dialogue.append(button('继续', () => advance(scene.next), 'chevron-right', 'uvu-otome-continue'));
+            const next = button('点击继续', () => advance(scene.next), 'chevron-right', 'uvu-otome-continue');
+            next.setAttribute('aria-label', '继续');
+            dialogueTop.append(next);
+            dialogue.classList.add('is-advanceable');
+            dialogue.addEventListener('click', event => {
+                if (!event.target.closest('button')) next.click();
+            });
         } else {
-            dialogue.append(button('返回作品', () => openView('detail'), 'chevron-left', 'uvu-otome-continue'));
+            dialogueTop.append(button('返回作品', () => openView('detail'), 'chevron-left', 'uvu-otome-continue'));
         }
         dialogueWrap.append(options, dialogue);
 
@@ -343,7 +398,9 @@
         tools.append(rewind);
 
         applyAppearance(stage);
-        stage.append(art, shade, hud, dialogueWrap, tools);
+        const lower = element('div', 'uvu-otome-stage-bottom');
+        lower.append(dialogueWrap, tools);
+        stage.append(art, shade, hud, lower);
         stage.addEventListener('click', event => {
             if (!event.target.closest('button')) restoreStage();
         });
