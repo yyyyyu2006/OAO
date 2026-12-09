@@ -451,6 +451,7 @@
 #minimax-tts-settings.uvu-fusion-inline { --fusion-blue:#cee4f1;--fusion-ink:#334f65;background:transparent; }
 #minimax-tts-settings.uvu-fusion-inline :is(.draft-voice-workspace,.draft-scroll,.minimax-director-settings,.minimax-settings-section) { background:transparent;border-radius:0;box-shadow:none; }
 #minimax-tts-settings.uvu-fusion-inline :is(button.panel-primary,#minimax-tts-save,#minimax-tts-preview) { background:var(--fusion-blue);color:var(--fusion-ink);border:1px solid #ccdce7;border-radius:22px;min-height:38px; }
+#minimax-tts-settings.uvu-fusion-inline .minimax-tts-actions :is(#minimax-tts-save,#minimax-tts-preview) { flex:0 0 max-content;white-space:nowrap; }
 #minimax-tts-settings.uvu-fusion-inline :is(input,select,textarea) { font-size:var(--uvu-panel-body-sm); }
 .uvu-lenso-panel.uvu-mono-panel.mono-page > .mono-page-nav { padding:16px 20px 8px !important;min-height:64px;height:64px;flex-basis:64px; }
 .uvu-lenso-panel.uvu-mono-panel .lenso-title { margin:0 !important;line-height:1.2 !important; }
