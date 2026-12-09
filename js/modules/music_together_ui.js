@@ -9,14 +9,14 @@
         const bar = node('div', 'um-together-float'), open = node('button', 'um-together-open'), image = node('img', 'um-together-cover'), info = node('span', 'um-together-info');
         const status = node('strong', '', '一起听'), song = node('span', ''), next = node('button', 'um-together-control'), toggle = node('button', 'um-together-control'), end = node('button', 'um-together-control');
         bar.hidden = true; bar.setAttribute('role', 'group'); bar.setAttribute('aria-label', '一起听状态');
-        open.type = next.type = toggle.type = end.type = 'button'; open.setAttribute('aria-label', '打开一起听播放器'); next.setAttribute('aria-label', '下一首共享歌曲'); end.setAttribute('aria-label', '结束一起听');
+        open.type = next.type = toggle.type = end.type = 'button'; open.setAttribute('aria-label', '打开一起听陪伴页'); next.setAttribute('aria-label', '下一首共享歌曲'); end.setAttribute('aria-label', '结束一起听');
         image.alt = ''; image.referrerPolicy = 'no-referrer';
         image.onerror = () => { if (image.getAttribute('src') !== 'assets/music/cover-placeholder.svg') image.src = 'assets/music/cover-placeholder.svg'; };
         const nextIcon = node('img', ''), toggleIcon = node('img', ''), endIcon = node('img', ''); nextIcon.alt = toggleIcon.alt = endIcon.alt = ''; nextIcon.src = 'assets/music/icons/skip-forward.svg'; endIcon.src = 'assets/music/icons/x.svg';
         info.append(status, song); open.append(image, info); next.append(nextIcon); toggle.append(toggleIcon); end.append(endIcon); bar.append(open, next, toggle, end); phone.append(bar);
         let sessionId = '';
         const bound = () => { const s = root.UvUMusicChat?.session(); return s?.id === sessionId ? s : null; };
-        open.onclick = () => { if (bound()) root.UvUMusicUI?.nowPlaying(); };
+        open.onclick = () => { if (bound()) root.UvUMusicTogetherSpace?.open(); };
         next.onclick = async () => { if (!bound() || next.disabled) return; next.disabled = true; try { await root.UvUMusicChat.nextTrack(); } catch (error) { if (typeof showToast === 'function') showToast(error.message); } finally { next.disabled = false; update(); } };
         toggle.onclick = async () => { if (!bound() || toggle.disabled) return; toggle.disabled = true; try { await root.UvUMusicChat.togglePlayback(); } catch (e) { if (typeof showToast === 'function') showToast(e.message); } finally { toggle.disabled = false; update(); } };
         end.onclick = async () => {

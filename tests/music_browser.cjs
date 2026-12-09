@@ -169,7 +169,14 @@ const server = http.createServer((req,res) => {
             assert.equal(await page.locator('.um-together-float').isVisible(),false,label);
         };
         const togetherId=await page.evaluate(()=>UvUMusicChat.session().id);
-        await page.locator('.um-together-float [aria-label="打开一起听播放器"]').click();await page.waitForSelector('.um-player-sheet');
+        await page.locator('.um-together-float [aria-label="打开一起听陪伴页"]').click();
+        const togetherSpace=page.getByRole('dialog',{name:'一起听',exact:true});await togetherSpace.waitFor();
+        assert.match(await togetherSpace.innerText(),/正在和 .* 一起听|一起听已暂停/);
+        assert.equal(await togetherSpace.getByRole('button',{name:'引用到聊天输入框',exact:true}).count(),1,'companion page has an explicit quote action');
+        await page.keyboard.press('Escape');await togetherSpace.waitFor({state:'hidden'});
+        assert.equal(await page.locator('.um-together-float .um-together-open').evaluate(n=>document.activeElement===n),true,'closing the companion page restores focus to its opener');
+        await page.locator('.um-together-float [aria-label="打开一起听陪伴页"]').click();
+        await togetherSpace.getByRole('button',{name:'打开音乐播放器',exact:true}).click();await page.waitForSelector('.um-player-sheet');
         await page.locator('.um-player-sheet [aria-label="下一首"]').click();await page.waitForFunction(()=>UvUMusic.player.snapshot().track?.id==='2'&&UvUMusic.player.snapshot().playing);
         await page.locator('.um-player-sheet [aria-label="更多播放选项"]').click();
         await page.getByRole('button',{name:'本次一起听范围',exact:true}).click();
@@ -180,7 +187,7 @@ const server = http.createServer((req,res) => {
         await page.getByRole('button',{name:'暂停一起听',exact:true}).click();
         await page.getByText(/已暂停 · .* 同频/).waitFor();
         await page.locator('.uvu-music-sheet:visible').last().locator('.um-sheet-head').getByRole('button',{name:/^(关闭|返回)$/}).first().click();
-        await page.locator('.um-together-float [aria-label="打开一起听播放器"]').click();await page.waitForSelector('.um-player-sheet');
+        await page.locator('.um-together-float [aria-label="打开一起听陪伴页"]').click();await togetherSpace.getByRole('button',{name:'打开音乐播放器',exact:true}).click();await page.waitForSelector('.um-player-sheet');
         await togetherHidden('full player does not display the chat-only indicator');
         for(const width of [320,390,768]){
             await page.setViewportSize({width,height:844});await togetherHidden('no indicator in player at '+width);
@@ -211,7 +218,6 @@ const server = http.createServer((req,res) => {
         await togetherVisible('native ended advances songs without hiding the float');
         assert.match(await page.locator('.um-together-info').innerText(),/暮色/,'returning to chat shows the current song');
         await page.evaluate(()=>UvUMusic.player.previous());await page.waitForFunction(()=>UvUMusicChat.session()?.track.id==='1');
-        await page.locator('.uvu-music-continuous').click();
         await page.waitForTimeout(650);await page.screenshot({path:path.join(out,'together-white-390.png')});
         for(const width of [320,390]) { await page.setViewportSize({width,height:844});assert.ok(await page.locator('.um-together-float').evaluate(n=>n.scrollWidth<=n.clientWidth+1),'together indicator fits '+width);assert.ok(await page.locator('.uvu-music-card').first().evaluate(n=>n.scrollWidth<=n.clientWidth+1),'music card fits '+width); }
         assert.ok(await page.locator('.um-together-float').evaluate(n=>n.getBoundingClientRect().top>=document.getElementById('chat-room-header-default').getBoundingClientRect().bottom-1),'together indicator stays below original header');
@@ -219,7 +225,40 @@ const server = http.createServer((req,res) => {
         await page.waitForFunction(()=>!UvUMusic.player.snapshot().playing);
         assert.match(await page.locator('.um-together-float').innerText(),/已暂停/);
         await page.locator('.um-together-float [aria-label="继续一起听"]').click();await page.waitForFunction(()=>UvUMusic.player.snapshot().playing);
-        await page.locator('.um-together-float [aria-label="打开一起听播放器"]').click();await page.waitForSelector('.um-artwork');await page.locator('.uvu-music-sheet:visible').last().locator('.um-sheet-head').getByRole('button',{name:/^(关闭|返回)$/}).first().click();
+        await page.locator('.um-together-float [aria-label="打开一起听陪伴页"]').click();await togetherSpace.waitFor();
+        await page.waitForFunction(()=>document.querySelector('.um-together-space-queue')?.textContent.includes('秋日来信'));
+        await page.waitForFunction(()=>document.querySelector('.um-together-space-lyrics')?.textContent.includes('给你写一封'));
+        assert.match(await togetherSpace.locator('.um-together-space-duration').textContent(),/本次已同频/);
+        assert.equal(await togetherSpace.getByRole('button',{name:'暂停一起听',exact:true}).count(),1,'companion page controls the accepted playback');
+        await page.screenshot({path:path.join(out,'together-space-390.png')});
+        for(const width of [320,390,768]){
+            await page.setViewportSize({width,height:844});
+            const metrics=await togetherSpace.locator('.um-together-space-shell').evaluate(n=>{const r=n.getBoundingClientRect();return{width:r.width,right:r.right,scroll:n.scrollWidth,client:n.clientWidth};});
+            assert.ok(metrics.width<=width+1&&metrics.right<=width+1,'companion page fits '+width+'px');
+            assert.ok(metrics.scroll<=metrics.client+1,'companion page has no horizontal overflow at '+width+'px');
+        }
+        await page.setViewportSize({width:390,height:844});
+        await page.evaluate(()=>{window.realTogetherLyrics=UvUMusic.lyrics;UvUMusic.lyrics=async()=>({lyric:'',translation:''});});
+        await page.locator('.um-together-space-close').click();await togetherSpace.waitFor({state:'hidden'});
+        await page.locator('.um-together-open').click();
+        await page.getByText('这首歌暂时没有可用歌词',{exact:true}).waitFor();
+        await page.locator('.um-together-space-close').click();await togetherSpace.waitFor({state:'hidden'});
+        await page.evaluate(()=>{UvUMusic.lyrics=(track,signal)=>{window.togetherLyricSignal=signal;return new Promise((resolve,reject)=>signal.addEventListener('abort',()=>{window.togetherLyricsAborted=true;reject(new DOMException('cancelled','AbortError'));},{once:true}));};});
+        await page.locator('.um-together-open').click();await togetherSpace.waitFor();
+        await page.locator('.um-together-space-close').click();await togetherSpace.waitFor({state:'hidden'});
+        assert.equal(await page.evaluate(()=>window.togetherLyricsAborted),true,'closing the page aborts its pending lyric request');
+        await page.evaluate(()=>{UvUMusic.lyrics=window.realTogetherLyrics;delete window.realTogetherLyrics;});
+        await page.locator('.um-together-open').click();await togetherSpace.waitFor();
+        const historyBeforeQuote=await page.evaluate(()=>JSON.stringify(db.characters[0].history));
+        await togetherSpace.getByRole('button',{name:'引用到聊天输入框',exact:true}).click();
+        assert.match(await page.locator('#message-input').inputValue(),/我正在和你一起听/);
+        assert.equal(await page.evaluate(()=>JSON.stringify(db.characters[0].history)),historyBeforeQuote,'explicit quote only fills the current input and does not mutate chat history');
+        await togetherSpace.waitFor({state:'hidden'});
+        assert.equal(await page.locator('#message-input').evaluate(n=>document.activeElement===n),true,'quote returns focus to the chat input');
+        await page.locator('#message-input').fill('');
+        await page.locator('.um-together-open').click();
+        await togetherSpace.getByRole('button',{name:'打开音乐播放器',exact:true}).click();await page.waitForSelector('.um-artwork');
+        await page.locator('.uvu-music-sheet:visible').last().locator('.um-sheet-head').getByRole('button',{name:/^(关闭|返回)$/}).first().click();
         await page.evaluate(()=>{currentChatId='different-char';document.getElementById('chat-room-title').textContent='别的角色';});
         await page.waitForFunction(()=>document.querySelector('.um-together-float').hidden,'', { timeout: 3000 });
         assert.equal(await page.evaluate(()=>UvUMusicChat.session().chatId),'music-char','switching characters keeps the accepted invitation bound to its original character');
