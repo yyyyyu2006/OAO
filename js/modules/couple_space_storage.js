@@ -181,8 +181,8 @@
     async function performAction(spaceId, opId, action) {
         const db = await open();
         const fields = nowFields();
-        return db.transaction('rw', db.ledger, db.events, db.spaces, async () => {
-            await requireActiveSpace(db, spaceId);
+        return db.transaction('rw', db.ledger, db.events, db.spaces, db.requests, async () => {
+            const space = await requireActiveSpace(db, spaceId);
             const existing = await db.ledger.where('opId').equals(opId).first();
             if (existing) return { duplicate: true, rows: await db.ledger.where('spaceId').equals(spaceId).toArray() };
             const rows = [];
@@ -194,9 +194,15 @@
             const balance = Object.fromEntries(['water', 'sun', 'love'].map(key => [key, totals.filter(row => row.resource === key).reduce((sum, row) => sum + row.amount, 0)]));
             for (const row of rows) if (row.resource !== 'growth' && balance[row.resource] + row.amount < 0) throw new Error('资源不足，完成其他日常互动后再试');
             if (rows.length) await db.ledger.bulkAdd(rows);
-            const event = { id: id(), spaceId, kind: action.kind, actor: 'user', visibility: 'public', shareWithCharacter: false, content: action.label, comments: [], ...fields };
+            const shareWithCharacter = action.kind === 'miss' && space.settings?.roleParticipationEnabled === true;
+            const event = { id: id(), spaceId, kind: action.kind, actor: 'user', visibility: 'public', shareWithCharacter, content: action.label, comments: [], ...fields };
             await db.events.add(event);
-            return { duplicate: false, rows: [...totals, ...rows] };
+            let roleRequestId = '';
+            if (shareWithCharacter) {
+                roleRequestId = id();
+                await db.requests.add({ id: roleRequestId, spaceId, sourceId: event.id, sourceKind: 'event', status: 'pending', createdAt: fields.occurredAt, attempts: 0 });
+            }
+            return { duplicate: false, roleRequestId, rows: [...totals, ...rows] };
         });
     }
 
