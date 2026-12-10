@@ -72,14 +72,23 @@ async function saveLibraryMemory(chat, fields, { existing = null, sources = [], 
     const before = (chat.memoryJournals || []).slice();
     if (existing && !before.includes(existing) || sources.some(source => !before.includes(source))) throw new Error('来源记忆已变化，请重新打开');
     const id = existing?.id || `manual_${typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}_${Math.random().toString(36).slice(2, 9)}`}`;
+    const lastRecalledAt = sources.map(source => source.lastRecalledAt ?? source.createdAt).filter(value => Number.isFinite(value) && value > 0).reduce((latest, value) => Math.max(latest, value), 0);
     const journal = { ...(existing || {}), id, title, content, category: String(fields.category || '').trim(),
         timeline: String(fields.timeline || '').trim(), createdAt: existing?.createdAt || Date.now(), updatedAt: Date.now(),
         range: existing?.range || { start: 0, end: 0 }, isFavorited: existing?.isFavorited ?? true, manualMemory: true };
+    if (sources.length) {
+        journal.isPermanent = sources.some(source => source.isPermanent === true);
+        journal.recallCount = Math.max(0, ...sources.map(source => Number.isInteger(source.recallCount) && source.recallCount >= 0 ? source.recallCount : 0));
+        if (lastRecalledAt) journal.lastRecalledAt = lastRecalledAt;
+    } else if (!existing) {
+        journal.isPermanent = false; journal.recallCount = 0; journal.lastRecalledAt = journal.createdAt;
+    }
     if (sources.length) journal.manualMergeSources = sources.map(source => JSON.parse(JSON.stringify({ id: source.id, title: source.title, content: source.content,
         category: source.category || '', timeline: source.timeline || '', createdAt: source.createdAt, range: source.range,
         source: source.source, bridgeReview: source.bridgeReview, externalSceneId: source.externalSceneId, isFavorited: source.isFavorited,
         characterMemoId: source.characterMemoId, characterMemoReference: source.characterMemoReference,
         autoMemory: source.autoMemory, manualMergeSources: source.manualMergeSources,
+        isPermanent: source.isPermanent === true, lastRecalledAt: source.lastRecalledAt, recallCount: source.recallCount,
         memorySourceTarget: { chatId: chat.id, archiveId: String(archiveId || 'default') } })));
     const next = before.filter(item => item.id !== id).map(item => sources.includes(item) ? { ...item, vectorSupersededBy: id } : item);
     next.push(journal);
@@ -278,6 +287,7 @@ function openMemoryLibrary() {
         wrap.append(select); filters.append(wrap); return select; };
     const sourceFilter = addSelect('来源', [['', '全部来源'], ['manual', '手动记忆'], ['summary', '自动总结'], ['sillytavern', '酒馆导入'], ['character-memo','备忘录']]);
     const stateFilter = addSelect('索引状态', [['', '全部状态'], ...Object.entries(stateLabels)]);
+    const decayFilter = addSelect('淡化状态', [['', '全部淡化状态'], ['未启用', '未启用'], ['收藏保护', '收藏保护'], ['永久', '永久'], ['清晰', '清晰'], ['渐淡', '渐淡'], ['较淡', '较淡'], ['待校正', '待校正']]);
     const filterDisclosure = element('details', undefined, 'memory-library-filter-disclosure');
     filterDisclosure.append(element('summary', '筛选'), filters);
     toolbar.after(filterDisclosure);
@@ -625,7 +635,8 @@ function openMemoryLibrary() {
         const valid = getAutoMemoryState(chat).validIds;
         const sourceStates = getVectorMemorySourceStates(chat);
         const states = new Map(sourceStates.map(item => [item.id, item.status]));
-        const result = queryMemoryLibrary(all, { category: filter.value, query: search.value, from: from.value, to: to.value,
+        const decayFiltered = decayFilter.value ? all.filter(journal => getMemoryDecayState(journal, getAutoMemorySettings(chat)) === decayFilter.value) : all;
+        const result = queryMemoryLibrary(decayFiltered, { category: filter.value, query: search.value, from: from.value, to: to.value,
             source: sourceFilter.value, status: stateFilter.value, states, page, pageSize: 20 });
         page = result.page;
         const visible = result.items;
@@ -687,6 +698,21 @@ function openMemoryLibrary() {
             checkbox.checked = selection.has(journal.id);
             checkbox.onchange = () => checkbox.checked ? selection.add(journal.id) : selection.delete(journal.id);
             heading.append(checkbox, element('strong', journal.title)); card.append(heading, element('p', describe(journal), 'feature-help'));
+            const decayState = getMemoryDecayState(journal, getAutoMemorySettings(chat));
+            const decayStatus = element('p', decayState, `memory-decay-state memory-decay-state-${decayState.replace(/[^\p{L}\p{N}-]/gu, '-')}`);
+            card.append(decayStatus);
+            const permanentButton = button(journal.isPermanent === true ? '解除永久锁' : '永久锁', async event => {
+                permanentButton.disabled = true;
+                const old = journal.isPermanent;
+                try {
+                    assertCurrent(); journal.isPermanent = !old;
+                    try { await saveData(); } catch (error) { if (journal.isPermanent === !old) { if (old === undefined) delete journal.isPermanent; else journal.isPermanent = old; } throw error; }
+                    if (!closed && isCurrent()) { isCurrent = memoryLibrarySnapshot(chat); refresh(); renderJournalList(); }
+                } catch (error) { status.textContent = error.message; permanentButton.disabled = false; }
+            });
+            permanentButton.className = 'btn btn-secondary memory-decay-lock';
+            if (journal.isFavorited) permanentButton.title = '收藏记忆当前已豁免淡化；永久锁设置会在取消收藏后继续生效';
+            card.append(permanentButton);
             if (checkbox.disabled) card.append(element('p', journal.qualityReview?.status === 'pending' ? '待质量审阅；原始聊天继续进入上下文，确认后才启用总结。' : journal.vectorSupersededBy ? '已合并，保留原文；不再单独召回' : '总结来源已变化，不参与召回', 'feature-help'));
             card.append(element('pre', journal.content)); original(journal, card);
             const usage = getMemoryUsageExplanation(chat, journal), useDetail = element('details');
@@ -739,7 +765,7 @@ function openMemoryLibrary() {
         card.append(actions); overlay.append(editor);
     };
     overlay.querySelector('[data-action="add"]').onclick = () => edit(null);
-    for (const input of [filter, from, to, sourceFilter, stateFilter]) input.onchange = () => { page = 0; refresh(); };
+    for (const input of [filter, from, to, sourceFilter, stateFilter, decayFilter]) input.onchange = () => { page = 0; refresh(); };
     let searchTimer;
     search.oninput = () => { clearTimeout(searchTimer); searchTimer = setTimeout(() => { if (!closed) { page = 0; refresh(); } }, 180); };
     overlay.querySelector('[data-action="close"]').onclick = () => { closed = true; for (const job of jobs) { job.cancelled = true; job.controller?.abort(); } overlay.remove(); };
@@ -813,10 +839,64 @@ function openMemoryLibrary() {
     };
     document.body.append(overlay); refresh();
 }
+function openMemoryDecaySettings() {
+    const type = currentChatType, chat = (type === 'private' ? db.characters : db.groups).find(item => item.id === currentChatId);
+    if (!chat) return;
+    const isCurrent = memoryLibrarySnapshot(chat), initial = getAutoMemorySettings(chat);
+    const overlay = document.createElement('dialog'); overlay.className = 'memory-library memory-decay-overlay';
+    overlay.setAttribute('aria-labelledby', 'memory-decay-title');
+    overlay.innerHTML = '<div class="feature-dialog-card"><header><h1 id="memory-decay-title">记忆自然淡化</h1><button type="button" data-action="close">关闭</button></header><p class="feature-help">只调整向量记忆的排序权重；不会删除或改写记忆正文。收藏与永久锁记忆不参与淡化。</p><div class="memory-decay-control"><label for="memory-decay-enabled">启用记忆淡化</label><input id="memory-decay-enabled" type="checkbox" role="switch"></div><div class="memory-decay-control"><label for="memory-decay-preset">预设</label><select id="memory-decay-preset"><option value="fast">易忘日常</option><option value="standard">标准陪伴</option><option value="slow">长情慢忘</option></select></div><div class="memory-decay-control"><label for="memory-decay-refresh">成功回复后回温</label><input id="memory-decay-refresh" type="checkbox" role="switch"></div><p class="feature-help">仅当向量记忆实际进入提示内容且回复成功后，才更新召回时间与次数。</p><details class="memory-decay-advanced"><summary>高级参数</summary><div class="memory-decay-grid"><label>保护天数<input id="memory-decay-grace" type="number" min="0" max="3650"></label><label>半衰期（天）<input id="memory-decay-half-life" type="number" min="1" max="3650"></label><label>最低权重<input id="memory-decay-floor" type="number" min="0" max="0.95" step="0.05"></label></div></details><p class="memory-library-status" data-role="status" aria-live="polite"></p><div class="memory-library-toolbar"><button type="button" class="btn btn-secondary" data-action="cancel">取消</button><button type="button" class="btn btn-primary" data-action="save">保存</button></div></div>';
+    const presetValues = { fast: [3, 14, 0.4], standard: [7, 45, 0.5], slow: [14, 90, 0.65] };
+    const enabled = overlay.querySelector('#memory-decay-enabled'), refresh = overlay.querySelector('#memory-decay-refresh');
+    const preset = overlay.querySelector('#memory-decay-preset'), grace = overlay.querySelector('#memory-decay-grace');
+    const halfLife = overlay.querySelector('#memory-decay-half-life'), floor = overlay.querySelector('#memory-decay-floor');
+    enabled.checked = initial.memoryDecayEnabled; refresh.checked = initial.memoryRecallRefreshEnabled; preset.value = initial.memoryDecayPreset;
+    grace.value = initial.memoryDecayGraceDays; halfLife.value = initial.memoryDecayHalfLifeDays; floor.value = initial.memoryDecayFloor;
+    preset.addEventListener('change', () => { [grace.value, halfLife.value, floor.value] = presetValues[preset.value]; });
+    const close = () => overlay.close();
+    overlay.querySelector('[data-action="close"]').onclick = close;
+    overlay.querySelector('[data-action="cancel"]').onclick = close;
+    overlay.querySelector('[data-action="save"]').onclick = async event => {
+        const target = event.currentTarget; target.disabled = true;
+        const before = chat.autoMemorySettings, archiveId = chat.activeArchiveId;
+        let next;
+        try {
+            if (!isCurrent()) throw new Error('聊天或存档已切换，请重新打开设置');
+            next = mergeAutoMemorySettings(before, {
+                memoryDecayEnabled: enabled.checked, memoryRecallRefreshEnabled: refresh.checked,
+                memoryDecayPreset: preset.value, memoryDecayGraceDays: Number(grace.value),
+                memoryDecayHalfLifeDays: Number(halfLife.value), memoryDecayFloor: Number(floor.value)
+            });
+            chat.autoMemorySettings = next;
+            await saveData();
+            if (!isCurrent()) throw new Error('保存期间聊天或存档已切换');
+            showToast('记忆淡化设置已保存'); close();
+        } catch (error) {
+            if (chat.activeArchiveId === archiveId && chat.autoMemorySettings === next) {
+                if (before === undefined) delete chat.autoMemorySettings; else chat.autoMemorySettings = before;
+            }
+            const archive = chat.archives?.find(item => item.id === archiveId);
+            if (archive?.data && chat.activeArchiveId === archiveId) {
+                if (before === undefined) delete archive.data.autoMemorySettings; else archive.data.autoMemorySettings = before;
+            }
+            overlay.querySelector('[data-role="status"]').textContent = error.message || '保存失败，请检查存储空间';
+            target.disabled = false;
+        }
+    };
+    overlay.addEventListener('close', () => overlay.remove(), { once: true });
+    document.body.append(overlay); overlay.showModal();
+}
 function setupMemoryLibrary() {
     const entry = document.querySelector('#memory-journal-screen .auto-memory-entry');
-    if (!entry || document.getElementById('memory-library-open')) return;
-    const button = document.createElement('button'); button.type = 'button'; button.className = 'btn btn-secondary';
-    button.id = 'memory-library-open'; button.textContent = '管理 / 合并'; button.title = '记忆管理 / 手动合并'; button.setAttribute('aria-label', button.title); button.onclick = openMemoryLibrary;
-    entry.append(button);
+    if (!entry) return;
+    if (!document.getElementById('memory-decay-open')) {
+        const button = document.createElement('button'); button.type = 'button'; button.className = 'btn btn-secondary';
+        button.id = 'memory-decay-open'; button.textContent = '记忆淡化'; button.title = '记忆自然淡化设置'; button.setAttribute('aria-label', button.title); button.onclick = openMemoryDecaySettings;
+        entry.append(button);
+    }
+    if (!document.getElementById('memory-library-open')) {
+        const button = document.createElement('button'); button.type = 'button'; button.className = 'btn btn-secondary';
+        button.id = 'memory-library-open'; button.textContent = '管理 / 合并'; button.title = '记忆管理 / 手动合并'; button.setAttribute('aria-label', button.title); button.onclick = openMemoryLibrary;
+        entry.append(button);
+    }
 }

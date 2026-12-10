@@ -340,6 +340,28 @@
 .memory-library .memory-library-tuning input[type=checkbox]{align-self:flex-start}
 @media(max-width:360px){.memory-library .memory-library-filters{grid-template-columns:minmax(0,1fr)}}
 
+.memory-library .memory-decay-state { display: inline-flex; width: fit-content; margin: 0 0 8px; padding: 4px 9px; border-radius: 999px; background: #eef1f5; color: #535d6a; font-size: 12px; }
+.memory-library .memory-decay-state-永久,.memory-library .memory-decay-state-收藏保护 { background: #e8f1fb; color: #285b8f; }
+.memory-library .memory-decay-lock { margin: 0 0 8px; }
+.memory-decay-overlay { box-sizing: border-box; width: 100vw; max-width: none; max-height: none; height: 100dvh; margin: 0; padding: 16px; border: 0; background: #171b2426; color: #1b1d21; }
+.memory-decay-overlay[open] { display: flex; align-items: center; justify-content: center; }
+.memory-decay-overlay::backdrop { background: #171b2440; }
+.memory-decay-overlay:modal { overscroll-behavior: contain; }
+.memory-decay-overlay::backdrop { overflow: hidden; overscroll-behavior: contain; }
+.memory-decay-overlay .feature-dialog-card { width: min(520px, calc(100vw - 28px)); max-height: min(88dvh, 760px); overflow: auto; overscroll-behavior: contain; }
+.memory-decay-overlay .feature-dialog-card > header { position: static; display: flex; align-items: center; justify-content: space-between; padding: 0 0 12px; }
+.memory-decay-overlay h1 { margin: 0; font-size: 20px; font-weight: 650; }
+.memory-decay-overlay .memory-decay-control { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 12px 0; border-bottom: 1px solid #eceef2; }
+.memory-decay-overlay .memory-decay-control select { max-width: 54%; }
+.memory-decay-overlay .memory-decay-advanced { margin-top: 14px; padding: 12px; border-radius: 12px; background: #fff; }
+.memory-decay-overlay .memory-decay-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.memory-decay-overlay .memory-decay-grid label { min-width: 0; font-size: 12px; }
+.memory-decay-overlay .memory-decay-grid input { width: 100%; }
+.memory-decay-overlay .memory-library-toolbar { justify-content: flex-end; }
+.memory-decay-overlay .memory-library-toolbar .btn-primary { border-color: #cee4f1; background: #cee4f1; color: #334f65; font-weight: 700; }
+.memory-decay-overlay .memory-library-toolbar .btn-primary:hover { background: #b9d9ed; }
+@media(max-width:380px){.memory-decay-overlay .memory-decay-grid{grid-template-columns:1fr}.memory-decay-overlay .memory-decay-control select{max-width:60%}}
+
 /* Memory UI: make the index the primary surface; advanced controls stay secondary. */
 .memory-library .feature-dialog-card { padding: 14px; }
 .memory-library .feature-dialog-card > header { position: sticky; top: -14px; z-index: 2; padding: 4px 0 10px; background: inherit; }

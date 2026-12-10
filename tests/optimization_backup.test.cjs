@@ -12,6 +12,13 @@ test('backup import normalizes only missing legacy journal range without mutatin
  assert.deepEqual(JSON.parse(JSON.stringify(pending.characters[0].memoryJournals[0].range)),{start:0,end:0});
  assert.equal(pending.characters[0].persona,'原人设');assert.equal(JSON.stringify(incoming),before);
 });
+test('backup validation accepts legacy journals and validates optional decay metadata',()=>{
+ const c=fixture();
+ assert.doesNotThrow(()=>c.storageValidateModules({characters:[{id:'legacy',memoryJournals:[{id:'old',content:'旧记忆'}]}]}));
+ assert.doesNotThrow(()=>c.storageValidateModules({characters:[{id:'new',autoMemorySettings:{memoryDecayEnabled:true,memoryRecallRefreshEnabled:false,memoryDecayPreset:'slow',memoryDecayGraceDays:14,memoryDecayHalfLifeDays:90,memoryDecayFloor:.65},memoryJournals:[{id:'j',isPermanent:true,lastRecalledAt:1700000000000,recallCount:8}]}]}));
+ assert.throws(()=>c.storageValidateModules({characters:[{id:'bad',memoryJournals:[{id:'j',recallCount:-1}]}]}),/recallCount/);
+ assert.throws(()=>c.storageValidateModules({characters:[{id:'bad',autoMemorySettings:{memoryDecayPreset:'instant'}}]}),/memoryDecayPreset/);
+});
 test('backup export can omit API credentials and reproducible vector indexes without changing live data',()=>{
  const c=fixture(), modules={apiSettings:{key:'SECRET',secondary:{key:'SECOND'},model:'m'},minimaxTtsSettings:{apiKey:'VOICE',director:{apiKey:'DIR'}},
  characters:[{id:'x',persona:'原提示词',history:[{content:'原消息'}],memoryVectorIndex:{big:{chunks:[{vector:[1]}]}},archives:[{id:'a',data:{memoryVectorIndex:{x:1},history:[]}}]}]};

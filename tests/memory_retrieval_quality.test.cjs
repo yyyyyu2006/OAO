@@ -140,6 +140,53 @@ test('RRF fuses independent ranked routes with deterministic ties and never repl
     assert.equal(await c.getVectorMemoryContext(chat, '青鹭书店'), ''); assert.equal(n, 1);
     assert.equal(c.getVectorMemoryDiagnostics(chat).ranking, 'RRF名次融合');
 });
+test('decay reorders only the enabled vector result and bypasses stale final result cache', async () => {
+    async function retrieve(decayEnabled) {
+        const { c, chat } = fixture({ vectorSearchEnabled: true, vectorThreshold: 0, vectorTopK: 1,
+            memoryDecayEnabled: decayEnabled, memoryDecayGraceDays: 0, memoryDecayHalfLifeDays: 1, memoryDecayFloor: 0.1 });
+        const now = Date.now();
+        chat.memoryJournals = [
+            { id: 'old', title: '旧事', content: '合成的共同主题旧记忆', createdAt: now - 100 * 86400000 },
+            { id: 'new', title: '新事', content: '合成的共同主题新记忆', createdAt: now }
+        ];
+        c.scoreVectorMemoryChunks = async (_query, hits) => hits.map(hit => hit.journal.id === 'old' ? 0.9 : 0.8);
+        const context = await c.getVectorMemoryContext(chat, '合成共同主题');
+        return { c, chat, context };
+    }
+    const unchanged = await retrieve(false), adjusted = await retrieve(true);
+    assert.match(unchanged.context, /共同主题旧记忆/);
+    assert.match(adjusted.context, /共同主题新记忆/);
+    const oldWeight = adjusted.c.getMemoryDecayWeight(adjusted.chat.memoryJournals[0], adjusted.c.getAutoMemorySettings(adjusted.chat));
+    assert.equal(oldWeight < 0.2, true);
+    assert.equal(adjusted.c.getVectorMemoryDiagnostics(adjusted.chat).selected[0].decayWeight > 0.99, true);
+    assert.equal(adjusted.c.getVectorMemoryDiagnostics(adjusted.chat).selected[0].effectiveScore > 0.7, true);
+    await adjusted.c.getVectorMemoryContext(adjusted.chat, '合成共同主题');
+    assert.notEqual(adjusted.c.getVectorMemoryDiagnostics(adjusted.chat).resultCacheHit, true);
+});
+test('decay remains effective after reranking and trial retrieval never changes recall metadata', async () => {
+    const { c, chat } = fixture({ vectorSearchEnabled: true, vectorThreshold: 0, vectorTopK: 1,
+        vectorRerankEnabled: true, memoryDecayEnabled: true, memoryRecallRefreshEnabled: true,
+        memoryDecayGraceDays: 0, memoryDecayHalfLifeDays: 1, memoryDecayFloor: 0.1 });
+    const now = Date.now();
+    const old = { id: 'old', title: '旧事', content: '同一主题的旧记忆', createdAt: now - 100 * 86400000 };
+    const fresh = { id: 'fresh', title: '新事', content: '同一主题的新记忆', createdAt: now };
+    chat.memoryJournals = [old, fresh];
+    c.scoreVectorMemoryChunks = async (_query, hits) => hits.map(hit => hit.journal.id === 'old' ? 0.9 : 0.8);
+    c.rerankMemoryCandidates = async (_query, ranked, _config, _signal, state) => {
+        state.executed = true;
+        return [...ranked].sort((a, b) => a.journal.id === 'old' ? -1 : 1).map(item => ({ ...item, rerankScore: 0.9 }));
+    };
+    const reranked = await c.getVectorMemoryContext(chat, '同一主题');
+    assert.match(reranked, /同一主题的新记忆/);
+    assert.equal(old.recallCount, undefined);
+    assert.equal(old.lastRecalledAt, undefined);
+
+    const before = chat.memoryJournals.map(item => ({ ...item }));
+    let report;
+    await c.getVectorMemoryContext(chat, '同一主题', undefined, { trial: result => { report = result; } });
+    assert.ok(report);
+    assert.deepEqual(chat.memoryJournals, before, 'trial lookup must leave stored metadata untouched');
+});
 test('source diversity offers another source before a second copy and does not permanently discard unique content', async () => {
     const { c, chat } = fixture({ vectorSearchEnabled: true, vectorDiversityEnabled: true, vectorTopK: 2, vectorThreshold: 0 });
     chat.memoryJournals = [ { id: 'a', sourceMessageIds: ['s'], content: '约定地点' }, { id: 'b', sourceMessageIds: ['s'], content: '约定时间' }, { id: 'c', sourceMessageIds: ['t'], content: '另一件事' } ];

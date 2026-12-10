@@ -25,10 +25,10 @@ test('summary sentence lookup links only literal fragments in its own source flo
     chat.history[0].isWithdrawn=true;assert.equal(c.memorySummarySentenceLinks(chat,journal)[0].matches.length,0);
     delete chat.history[0].isWithdrawn;assert.equal(JSON.stringify(chat),before);
 });
-test('refreshing derived memory entry never duplicates the management button',()=>{
+test('refreshing derived memory entries preserves the reviewed order without duplicates',()=>{
     const {c}=fixture(),children=[],entry={append:el=>children.push(el)};
     c.document={querySelector:()=>entry,getElementById:id=>children.find(e=>e.id===id),createElement:()=>({setAttribute(name,value){this[name]=value;}})};
-    c.setupMemoryLibrary();c.setupMemoryLibrary();assert.equal(children.length,1);
+    c.setupMemoryLibrary();c.setupMemoryLibrary();assert.deepEqual(children.map(item=>item.id),['memory-decay-open','memory-library-open']);
 });
 test('memory groups are kept within category and configured size', () => {
     const { c } = fixture();
@@ -48,6 +48,18 @@ test('manual memories persist category and timeline, and only confirmed source m
     assert.equal(chat.memoryJournals.find(item => item.id === 'one').vectorSupersededBy, saved.id);
     assert.equal(chat.memoryJournals.find(item => item.id === 'two').vectorSupersededBy, undefined);
     assert.equal(saved.manualMergeSources[0].content, '原文一');
+});
+test('manual merge inherits the strongest protection, highest recall count and latest recall time', async () => {
+    const { chat, c } = fixture();
+    const first = { id: 'one', title: '甲', content: '来源甲', createdAt: 10, isPermanent: true, recallCount: 8, lastRecalledAt: 100 };
+    const second = { id: 'two', title: '乙', content: '来源乙', createdAt: 20, isPermanent: false, recallCount: 12, lastRecalledAt: 200 };
+    chat.memoryJournals = [first, second];
+    const merged = await c.saveLibraryMemory(chat, { title: '合并', content: '合并正文' }, { sources: [first, second], isCurrent: () => true });
+    assert.equal(merged.isPermanent, true);
+    assert.equal(merged.recallCount, 12);
+    assert.equal(merged.lastRecalledAt, 200);
+    assert.equal(merged.manualMergeSources[0].lastRecalledAt, 100);
+    assert.equal(merged.manualMergeSources[1].recallCount, 12);
 });
 test('failed manual-memory save restores the original journal list', async () => {
     const { chat, c } = fixture();

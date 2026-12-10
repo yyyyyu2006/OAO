@@ -779,6 +779,9 @@ function storageValidateModules(modules) {
             for (const key of ['id', 'title', 'content', 'timeline', 'category', 'vectorSupersededBy']) optional(journal[key], location + '.' + key, 'string');
             timestamp(journal.createdAt, location + '.createdAt');
             optional(journal.isFavorited, location + '.isFavorited', 'boolean');
+            optional(journal.isPermanent, location + '.isPermanent', 'boolean');
+            timestamp(journal.lastRecalledAt, location + '.lastRecalledAt');
+            if (journal.recallCount !== undefined && (!Number.isInteger(journal.recallCount) || journal.recallCount < 0 || journal.recallCount > 1000000)) fail(location + '.recallCount', '0 到 1000000 的整数');
             for (const [key, maximum] of [['memoryFacts', 20], ['memoryFactRelations', 60]]) {
                 if (journal[key] === undefined) continue;
                 if (!Array.isArray(journal[key]) || journal[key].length > maximum) fail(location + '.' + key, '有界事实核对列表');
@@ -885,6 +888,12 @@ function storageValidateModules(modules) {
         }
         if (item.autoMemorySettings) {
             const value = item.autoMemorySettings, prefix = path + '.autoMemorySettings.';
+            for (const key of ['memoryDecayEnabled', 'memoryRecallRefreshEnabled']) optional(value[key], prefix + key, 'boolean');
+            optional(value.memoryDecayPreset, prefix + 'memoryDecayPreset', 'string');
+            if (value.memoryDecayPreset !== undefined && !['fast', 'standard', 'slow'].includes(value.memoryDecayPreset)) fail(prefix + 'memoryDecayPreset', 'fast、standard 或 slow');
+            for (const [key, low, high] of [['memoryDecayGraceDays', 0, 3650], ['memoryDecayHalfLifeDays', 1, 3650], ['memoryDecayFloor', 0, 0.95]]) {
+                if (value[key] !== undefined && (!Number.isFinite(value[key]) || value[key] < low || value[key] > high)) fail(prefix + key, `${low} 到 ${high} 的有效数字`);
+            }
             for (const key of ['vectorStableSources', 'vectorRetrievalOnly', 'vectorQueryCache', 'vectorHybridEnabled', 'vectorDeduplicateSources', 'vectorRewriteEnabled', 'vectorRerankThresholdEnabled', 'vectorTokenBudgetEnabled', 'vectorExternalIndex', 'vectorChunkTokenBudgetEnabled']) optional(value[key], prefix + key, 'boolean');
             for (const key of ['vectorBodyTags', 'vectorExcludeTags']) optional(value[key], prefix + key, 'string');
             for (const key of ['vectorChunkSize', 'vectorChunkOverlap', 'vectorChunkMaxTokens', 'vectorBatchMaxTokens', 'vectorContextMaxTokens', 'vectorRerankThreshold']) optional(value[key], prefix + key, 'number');

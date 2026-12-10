@@ -10,6 +10,8 @@ const AUTO_MEMORY_DEFAULTS = Object.freeze({
     vectorHybridEnabled: false, vectorDeduplicateSources: false, vectorRewriteEnabled: false, vectorRerankThresholdEnabled: false,
     vectorRRFEnabled: false, vectorWeightedLexicalEnabled: false, vectorDiversityEnabled: false, vectorNeighborExpansionEnabled: false,
     vectorVocabularyEnabled: false, vectorAliases: '', vectorWorkTerms: '',
+    memoryDecayEnabled: false, memoryRecallRefreshEnabled: true, memoryDecayPreset: 'standard',
+    memoryDecayGraceDays: 7, memoryDecayHalfLifeDays: 45, memoryDecayFloor: 0.5,
     vectorRerankThreshold: 0.3, vectorChunkSize: 1200, vectorChunkOverlap: 180, vectorTokenBudgetEnabled: false, vectorContextMaxTokens: 1500,
     vectorExternalIndex: false, vectorChunkTokenBudgetEnabled: false, vectorChunkMaxTokens: 512, vectorBatchMaxTokens: 8192,
     vectorPipelineBudgetEnabled: false, vectorPipelineMaxRequests: 6, vectorPipelineTimeoutMs: 15000,
@@ -24,6 +26,7 @@ const autoMemoryNeedsRefresh = new Set();
 const vectorMemoryPromptChats = new WeakMap();
 const vectorMemoryResults = new WeakMap();
 const vectorMemoryQueues = new WeakMap();
+const vectorMemoryRecallQueues = new WeakMap();
 const vectorMemoryStatus = new WeakMap();
 const vectorChunkPlans = new WeakMap();
 const vectorMemoryDiagnostics = new WeakMap();
@@ -96,12 +99,14 @@ function getAutoMemorySettings(chat) {
         targetLength: [50, 20000], mergeThreshold: [2, 100], mergeBatchSize: [2, 100], mergeTargetLength: [50, 30000],
         vectorTopK: [1, 10], vectorThreshold: [0, 1], vectorIndexMaxBatches: [0, 100], vectorIndexTimeBudgetMs: [100, 120000], vectorContextMaxChars: [200, 60000], vectorChunkSize: [200, 4000], vectorChunkOverlap: [0, 600],
         vectorRerankThreshold: [0, 1], vectorContextMaxTokens: [100, 16000], vectorChunkMaxTokens: [100, 4000], vectorBatchMaxTokens: [200, 32000],
-        vectorPipelineMaxRequests: [1, 100], vectorPipelineTimeoutMs: [100, 120000], summaryInputMaxTokens: [500, 64000] };
+        vectorPipelineMaxRequests: [1, 100], vectorPipelineTimeoutMs: [100, 120000], summaryInputMaxTokens: [500, 64000],
+        memoryDecayGraceDays: [0, 3650], memoryDecayHalfLifeDays: [1, 3650], memoryDecayFloor: [0, 0.95] };
     for (const [key, [min, max]] of Object.entries(bounds)) {
         const value = Number(settings[key]);
-        settings[key] = Number.isFinite(value) ? Math.max(min, Math.min(max, ['vectorThreshold', 'vectorRerankThreshold'].includes(key) ? Math.round(value * 100) / 100 : Math.floor(value))) : AUTO_MEMORY_DEFAULTS[key];
+        settings[key] = Number.isFinite(value) ? Math.max(min, Math.min(max, ['vectorThreshold', 'vectorRerankThreshold', 'memoryDecayFloor'].includes(key) ? Math.round(value * 100) / 100 : Math.floor(value))) : AUTO_MEMORY_DEFAULTS[key];
     }
-    for (const key of ['enabled', 'useMemory', 'hideSummarized', 'useTargetLength', 'mergeEnabled', 'vectorSearchEnabled', 'vectorRerankEnabled', 'vectorIndexBudgetEnabled', 'vectorContextBudgetEnabled', 'summaryQualityReviewEnabled', 'vectorStableSources', 'vectorRetrievalOnly', 'vectorQueryCache', 'vectorHybridEnabled', 'vectorDeduplicateSources', 'vectorRewriteEnabled', 'vectorRerankThresholdEnabled', 'vectorTokenBudgetEnabled', 'vectorExternalIndex']) settings[key] = settings[key] === true;
+    for (const key of ['enabled', 'useMemory', 'hideSummarized', 'useTargetLength', 'mergeEnabled', 'vectorSearchEnabled', 'vectorRerankEnabled', 'vectorIndexBudgetEnabled', 'vectorContextBudgetEnabled', 'summaryQualityReviewEnabled', 'vectorStableSources', 'vectorRetrievalOnly', 'vectorQueryCache', 'vectorHybridEnabled', 'vectorDeduplicateSources', 'vectorRewriteEnabled', 'vectorRerankThresholdEnabled', 'vectorTokenBudgetEnabled', 'vectorExternalIndex', 'memoryDecayEnabled', 'memoryRecallRefreshEnabled']) settings[key] = settings[key] === true;
+    if (!['fast', 'standard', 'slow'].includes(settings.memoryDecayPreset)) settings.memoryDecayPreset = 'standard';
     // Retired execution flags. Raw saved values remain intact for export and rollback,
     // including inactive archives and imported backups; all readers use this projection.
     settings.useMemory = false;
@@ -120,6 +125,65 @@ function getAutoMemorySettings(chat) {
     settings.vectorBatchMaxTokens = Math.max(settings.vectorChunkMaxTokens, settings.vectorBatchMaxTokens);
     if (!['follow', 'primary', 'secondary', 'memory'].includes(settings.apiSource)) settings.apiSource = 'follow';
     return settings;
+}
+
+function memoryDecayRecallTimestamp(journal) {
+    const value = journal?.lastRecalledAt ?? journal?.createdAt;
+    const timestamp = typeof value === 'number' ? value : typeof value === 'string' ? Date.parse(value) : NaN;
+    return Number.isFinite(timestamp) && timestamp > 0 ? timestamp : null;
+}
+function getMemoryDecayWeight(journal, settings, now = Date.now()) {
+    if (!settings?.memoryDecayEnabled || journal?.isFavorited === true || journal?.isPermanent === true) return 1;
+    const recalledAt = memoryDecayRecallTimestamp(journal);
+    if (recalledAt === null) return 1;
+    const ageDays = Math.max(0, now - recalledAt) / 86400000;
+    const graceDays = settings.memoryDecayGraceDays;
+    if (!Number.isFinite(ageDays) || ageDays <= graceDays) return 1;
+    const recalls = Number.isFinite(journal.recallCount) && journal.recallCount > 0 ? Math.min(10, Math.floor(journal.recallCount)) : 0;
+    const halfLifeDays = settings.memoryDecayHalfLifeDays * (1 + recalls * 0.25);
+    return settings.memoryDecayFloor + (1 - settings.memoryDecayFloor) * Math.pow(0.5, (ageDays - graceDays) / halfLifeDays);
+}
+function getMemoryDecayState(journal, settings, now = Date.now()) {
+    if (journal?.isFavorited === true) return '收藏保护';
+    if (journal?.isPermanent === true) return '永久';
+    if (!settings?.memoryDecayEnabled) return '未启用';
+    const recalledAt = memoryDecayRecallTimestamp(journal);
+    if (recalledAt === null || recalledAt > now) return '待校正';
+    const weight = getMemoryDecayWeight(journal, settings, now);
+    if (weight >= 0.85) return '清晰';
+    if (weight >= 0.6) return '渐淡';
+    return '较淡';
+}
+async function recordVectorMemoryRecall(chat, ids, expectedArchive, expectedHistory, expectedJournals) {
+    const previous = vectorMemoryRecallQueues.get(chat) || Promise.resolve();
+    const task = previous.catch(() => {}).then(async () => {
+        const settings = getAutoMemorySettings(chat);
+        if (!settings.memoryDecayEnabled || !settings.memoryRecallRefreshEnabled || !Array.isArray(ids) || !ids.length ||
+            chat.activeArchiveId !== expectedArchive || chat.history !== expectedHistory || chat.memoryJournals !== expectedJournals ||
+            ![...(db.characters || []), ...(db.groups || [])].includes(chat)) return 0;
+        const uniqueIds = [...new Set(ids)], now = Date.now(), changed = [];
+        for (const id of uniqueIds) {
+            const journal = chat.memoryJournals.find(item => item.id === id);
+            if (!journal || journal.vectorSupersededBy || !memoryJournalSourcesAllowed(chat, journal)) continue;
+            const old = { lastRecalledAt: journal.lastRecalledAt, recallCount: journal.recallCount };
+            journal.lastRecalledAt = now;
+            journal.recallCount = Math.min(1000000, Number.isFinite(journal.recallCount) && journal.recallCount >= 0 ? Math.floor(journal.recallCount) + 1 : 1);
+            changed.push({ journal, old, applied: { lastRecalledAt: journal.lastRecalledAt, recallCount: journal.recallCount } });
+        }
+        if (!changed.length) return 0;
+        try { await saveData(); }
+        catch (error) {
+            for (const item of changed) if (item.journal.lastRecalledAt === item.applied.lastRecalledAt && item.journal.recallCount === item.applied.recallCount) {
+                if (item.old.lastRecalledAt === undefined) delete item.journal.lastRecalledAt; else item.journal.lastRecalledAt = item.old.lastRecalledAt;
+                if (item.old.recallCount === undefined) delete item.journal.recallCount; else item.journal.recallCount = item.old.recallCount;
+            }
+            throw error;
+        }
+        return changed.length;
+    });
+    vectorMemoryRecallQueues.set(chat, task);
+    try { return await task; }
+    finally { if (vectorMemoryRecallQueues.get(chat) === task) vectorMemoryRecallQueues.delete(chat); }
 }
 
 function mergeAutoMemorySettings(current, updates) {
@@ -1047,7 +1111,7 @@ async function retrieveVectorMemoryContext(chat, queryText, signal, options = {}
     if (!rawQuery.trim() && !options.indexOnly) return '';
     const tools = typeof VectorMemoryTools !== 'undefined' ? VectorMemoryTools : null;
     const resultKey = autoMemoryFingerprint([snapshot, apiSnapshot, rawQuery, archive, candidates.map(item => item.id)]);
-    const cachedResult = !trial && !options.indexOnly && !options.rebuild && tools?.cachedResult(chat, resultKey);
+    const cachedResult = !trial && !settings.memoryDecayEnabled && !options.indexOnly && !options.rebuild && tools?.cachedResult(chat, resultKey);
     if (cachedResult) {
         assertCurrent(true); vectorMemoryResults.set(chat, { ...cachedResult.result, isCurrent: resultIsCurrent, injectedContext: undefined });
         updateVectorMemoryDiagnostics(chat, { ...cachedResult.diagnostics, injectedIds: [], injectedContext: '', injectionState: '未组装', resultCacheHit: true }); return cachedResult.context;
@@ -1157,7 +1221,7 @@ async function retrieveVectorMemoryContext(chat, queryText, signal, options = {}
         updateVectorMemoryDiagnostics(chat, { dimension: queryVector.length });
         recordVectorMemoryStatus(chat, `索引已保存，剩余 ${pendingCount} 块待续建`); return '';
     }
-    const hitLimit = settings.vectorTopK * (settings.vectorRerankEnabled || settings.vectorDiversityEnabled ? 3 : 1);
+    const hitLimit = settings.vectorTopK * (settings.vectorRerankEnabled || settings.vectorDiversityEnabled || settings.memoryDecayEnabled ? 3 : 1);
     const byJournal = new Map(), scoreByJournal = new Map();
     const rankingComparisonRows=new Map();
     const scores = await scoreVectorMemoryChunks(queryVector, chunkHits, assertCurrent, signal);
@@ -1200,6 +1264,11 @@ async function retrieveVectorMemoryContext(chat, queryText, signal, options = {}
         return { journal: { ...hits[0].journal, content }, score: Math.max(...usableHits.map(hit => hit.score)),
             vectorScore: Math.max(...usableHits.map(hit => hit.vectorScore)), lexicalScore: Math.max(...usableHits.map(hit => hit.lexical)), candidateRanges: ranges };
     }).filter(Boolean);
+    if (settings.memoryDecayEnabled) {
+        const fixedIds = new Set(typeof getContextMemoryJournals === 'function' ? getContextMemoryJournals(chat).map(journal => journal.id) : []);
+        ranked = ranked.filter(item => !fixedIds.has(item.journal.id));
+        ranked = ranked.map(item => ({ ...item, decayWeight: getMemoryDecayWeight(item.journal, settings) }));
+    }
     if (calibration) {
         const report = await sampleVectorMemoryThresholds(chat, rawQuery, ranked, config, signal, assertCurrent, options.trialRerank === true);
         assertCurrent(true); trial({ ...report, sourceSnapshot: snapshot, pendingCount }); return '';
@@ -1229,6 +1298,22 @@ async function retrieveVectorMemoryContext(chat, queryText, signal, options = {}
     const afterRerank = ranked.map(item => item.journal.id);
     if (needsScore && rerank.succeeded) ranked = ranked.filter(item => Number.isFinite(item.rerankScore) && item.rerankScore >= settings.vectorRerankThreshold);
     const candidateIds = new Set(beforeRerank), rerankedIds = new Set(afterRerank), thresholdIds = new Set(ranked.map(item => item.journal.id));
+    if (settings.memoryDecayEnabled) {
+        if (rerank.succeeded) {
+            const rankById = new Map(afterRerank.map((item, index) => [item.journal.id, afterRerank.length <= 1 ? 1 : 1 - index / (afterRerank.length - 1)]));
+            ranked = ranked.map(item => {
+                const effectiveScore = 0.85 * (rankById.get(item.journal.id) ?? 0) + 0.15 * item.decayWeight;
+                return { ...item, retrievalScore: item.score, rerankRankScore: rankById.get(item.journal.id) ?? 0, effectiveScore, score: effectiveScore };
+            });
+            ranked.sort((a, b) => b.score - a.score || b.retrievalScore - a.retrievalScore);
+        } else {
+            ranked = ranked.map(item => {
+                const effectiveScore = item.score * item.decayWeight;
+                return { ...item, retrievalScore: item.score, effectiveScore, score: effectiveScore };
+            });
+            ranked.sort((a, b) => b.score - a.score || b.retrievalScore - a.retrievalScore || b.vectorScore - a.vectorScore || b.lexicalScore - a.lexicalScore);
+        }
+    }
     if (settings.vectorDiversityEnabled && tools) ranked = tools.diversify(ranked, chat);
     ranked = ranked.slice(0, settings.vectorTopK);
     const selectedIds = new Set(ranked.map(item => item.journal.id));
@@ -1270,7 +1355,7 @@ async function retrieveVectorMemoryContext(chat, queryText, signal, options = {}
             const result = { ...item, journal: { ...item.journal, content } }; selected.push(format(result, selected.length)); return [result];
         });
     }
-    const trialReport = diagnostic({ sourceSnapshot: snapshot, originalQuery: rawQuery, queries: rewritten.queries, rerank, beforeRerank, afterRerank, scores: [...scoreByJournal].map(([id, score]) => ({ id, score })), selected: ranked.map(item => ({ id: item.journal.id, title: item.journal.title, score: item.score, vectorScore: item.vectorScore, lexicalScore: item.lexicalScore, rerankScore: item.rerankScore, candidateRanges: item.candidateRanges,
+    const trialReport = diagnostic({ sourceSnapshot: snapshot, originalQuery: rawQuery, queries: rewritten.queries, rerank, beforeRerank, afterRerank, scores: [...scoreByJournal].map(([id, score]) => ({ id, score })), selected: ranked.map(item => ({ id: item.journal.id, title: item.journal.title, score: item.score, vectorScore: item.vectorScore, lexicalScore: item.lexicalScore, rerankScore: item.rerankScore, decayWeight: item.decayWeight, effectiveScore: item.effectiveScore, candidateRanges: item.candidateRanges,
         timeline: item.journal.timeline || '', createdAt: item.journal.createdAt, content: item.journal.content })), excluded,
         ranking: rerank.succeeded ? '重排' : settings.vectorHybridEnabled ? settings.vectorRRFEnabled ? 'RRF名次融合' : '关键词与向量融合' : '余弦相似度', warning, resultCacheHit: false,
         rankingComparison:settings.vectorHybridEnabled&&typeof compareCharacterMemoryRanking==='function'?compareCharacterMemoryRanking([...rankingComparisonRows.values()]):null });
@@ -1280,7 +1365,7 @@ async function retrieveVectorMemoryContext(chat, queryText, signal, options = {}
     const context = header + ranked.map(format).join('\n\n');
     const result = { context, header, format, entries: ranked, isCurrent: resultIsCurrent };
     vectorMemoryResults.set(chat, result);
-    if (!pendingCount) tools?.cachedResult(chat, resultKey, { context, result, diagnostics: getVectorMemoryDiagnostics(chat) });
+    if (!pendingCount && !settings.memoryDecayEnabled) tools?.cachedResult(chat, resultKey, { context, result, diagnostics: getVectorMemoryDiagnostics(chat) });
     return context;
 }
 function buildAutoMemoryPrompt(chat, type, sources, kind, settings) {
@@ -1548,6 +1633,14 @@ async function runAutoMemory(chatId, type, { force = false, range = null, review
                     createdAt: Date.now(), chatId, chatType: type, isFavorited: false,
                     autoMemory: { version: 1, kind, committed: false,
                         ...(kind === 'summary' ? { sources: sourceHashes } : { children: sourceHashes }) } };
+                if (kind === 'merged') {
+                    journal.isPermanent = sources.some(source => source.isPermanent === true);
+                    journal.recallCount = Math.max(0, ...sources.map(source => Number.isInteger(source.recallCount) && source.recallCount >= 0 ? source.recallCount : 0));
+                    const recalled = sources.map(memoryDecayRecallTimestamp).filter(Number.isFinite);
+                    if (recalled.length) journal.lastRecalledAt = Math.max(...recalled);
+                } else {
+                    journal.isPermanent = false; journal.recallCount = 0; journal.lastRecalledAt = journal.createdAt;
+                }
                 if (review) journal.qualityReview = { status: 'pending', archiveId, warnings: inspectAutoMemoryQuality(result, sources, kind, requestSettings), createdAt: Date.now(), ...(reviewOnly ? { manualRange: true, focus: selectedFocus } : {}) };
                 if (!chat.memoryJournals) chat.memoryJournals = [];
                 chat.memoryJournals.push(journal);

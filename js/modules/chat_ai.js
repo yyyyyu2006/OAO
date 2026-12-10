@@ -257,6 +257,7 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
         // Only completed summaries are read here; new summaries are scheduled after delivery.
         if (generationController?.signal.aborted || chat.history !== generationRequest.history || chat.activeArchiveId !== memoryArchiveId || (!isBackground && (currentChatId !== chatId || currentChatType !== chatType))) return;
         const requestHistory = chat.history;
+        const requestMemoryJournals = chat.memoryJournals;
         const realReplySnapshotIsCurrent = () => !isRealReplyDecision || requestOptions.realReplyWriteStarted === true ||
             globalThis.UvURealReply?.isExpectedLastMessage?.(chat.history, requestOptions.realReplyExpectedLastMessage) === true;
         const requestIsCurrent = () => !generationController?.signal.aborted && chat.activeArchiveId === memoryArchiveId && chat.history === requestHistory && realReplySnapshotIsCurrent() && patPatIsCurrent() &&
@@ -281,7 +282,7 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
                 return { ...entry, content: `「本次拍一拍」${entry.content}` };
             });
         }
-        let vectorContext = '';
+        let vectorContext = '', vectorMemoryRecallIds = [];
         if (typeof getVectorMemoryContext === 'function') {
             const query = typeof getVectorMemoryQuery === 'function' ? getVectorMemoryQuery(chat, historySlice.slice(-4))
                 : historySlice.slice(-4).map(message => `${message.role}: ${message.content || ''}`).join('\n');
@@ -337,6 +338,9 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
         };
         systemPrompt = typeof buildPromptWithVectorMemory === 'function'
             ? buildPromptWithVectorMemory(chat, buildBasePrompt, vectorContext) : buildBasePrompt() + vectorContext;
+        if (typeof getPreparedVectorMemorySources === 'function') {
+            vectorMemoryRecallIds = getPreparedVectorMemorySources(chat, systemPrompt).map(journal => journal.id);
+        }
 
         if (!sceneToken && patPatRequestSettings?.characterEnabled) systemPrompt += window.UvUPatPat.rolePrompt(patPatRequestSettings);
         if (patPatTrigger) {
@@ -826,7 +830,13 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
             }
         }
             }
-        if (replyDelivered && requestIsCurrent()) mcpLease?.commit();
+        if (replyDelivered && requestIsCurrent()) {
+            mcpLease?.commit();
+            if (!patPatNoResponse && vectorMemoryRecallIds.length && typeof recordVectorMemoryRecall === 'function') {
+                void recordVectorMemoryRecall(chat, vectorMemoryRecallIds, memoryArchiveId, requestHistory, requestMemoryJournals)
+                    .catch(error => console.warn('向量记忆回温未保存:', error.message));
+            }
+        }
         if (!sceneToken && replyDelivered && !patPatNoResponse && requestIsCurrent() && storyBridgeMode?.sceneId && storyBridgeMode.mode === 'phone' && globalThis.UvUStoryBridge) {
             try { await globalThis.UvUStoryBridge.publishTurn(chat, storyBridgeMode, globalThis.UvUStoryBridge.messageRecords(chat, bridgeTurnStart, chat.history.length)); }
             catch (error) { console.warn('UvU Story Bridge sync failed:', error.message); }
