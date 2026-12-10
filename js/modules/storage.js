@@ -414,7 +414,7 @@ const STORAGE_CHAT_KEYS = ['history', 'callHistory', 'memoryJournals', 'characte
     'status', 'peekData', 'privateSessions', 'gossipSessions', 'friendRelationship', 'avatarAutonomy', 'environmentProfile', 'sceneMode', 'sceneDraft',
     'momentChatCardsEnabled', 'momentChatCards'];
 const STORAGE_STATUS_KEYS = ['currentStatusRaw', 'currentStatusHtml', 'history'];
-const STORAGE_CACHE_TABLES = ['workshopHistory', 'workshopVibeGroups', 'characterPhotos', 'reader_books', 'reader_chapters', 'reader_comments', 'otomeSaves'];
+const STORAGE_CACHE_TABLES = ['workshopHistory', 'workshopVibeGroups', 'characterPhotos', 'reader_books', 'reader_chapters', 'reader_comments', 'otomeSaves', 'otomeProjects', 'otomePlayerData', 'otomeAssets'];
 const storageClone = value => value === undefined ? undefined : (typeof structuredClone === 'function' ? structuredClone(value) : JSON.parse(JSON.stringify(value)));
 function storageRuntimeData(chat, options = {}) {
     const result = {};
@@ -991,7 +991,17 @@ function storageValidateModules(modules) {
                 if (key.startsWith('reader_') && key !== 'reader_books' && typeof item.bookId !== 'string') fail(path + '.bookId', '文本');
                 if (key === 'reader_books' && typeof item.title !== 'string') fail(path + '.title', '文本');
                 if (key === 'reader_chapters' && typeof item.content !== 'string') fail(path + '.content', '文本');
-                if (key === 'otomeSaves' && (item.projectId !== 'demo-rain' || !['auto', 1, 2, 3, 4, 5, 6].includes(item.slot) || item.id !== item.projectId + ':' + item.slot || !item.state || typeof item.state !== 'object' || !['start', 'meet', 'choice', 'book', 'station', 'good', 'end'].includes(item.state.node) || !Number.isFinite(item.state.affection) || !Array.isArray(item.state.history) || item.state.history.length > 1000 || !item.state.history.every(entry => entry && ['start', 'meet', 'choice', 'book', 'station', 'good', 'end'].includes(entry.node) && Number.isFinite(entry.affection)) || !Number.isFinite(item.savedAt))) fail(path, '有效的文游存档');
+                if (key === 'otomeSaves') {
+                    const oldNodes = ['start', 'meet', 'choice', 'book', 'station', 'good', 'end'];
+                    const legacySave = item.projectId === 'demo-rain' && ['auto', 1, 2, 3, 4, 5, 6].includes(item.slot) && item.id === item.projectId + ':' + item.slot && item.state && oldNodes.includes(item.state.node) && Number.isFinite(item.state.affection) && Array.isArray(item.state.history) && item.state.history.length <= 1000 && item.state.history.every(entry => entry && oldNodes.includes(entry.node) && Number.isFinite(entry.affection)) && Number.isFinite(item.savedAt);
+                    const modernSave = typeof item.projectId === 'string' && /^[a-zA-Z0-9_-]{1,64}$/.test(item.projectId) && typeof item.runId === 'string' && /^[a-zA-Z0-9_-]{1,80}$/.test(item.runId) && ['auto', 'quick', 'manual-1', 'manual-2', 'manual-3', 'manual-4', 'manual-5', 'manual-6'].includes(item.slotId) && item.id === `${item.projectId}:${item.runId}:${item.slotId}` && item.schemaVersion === 1 && item.state && item.state.schemaVersion === 1 && item.state.projectId === item.projectId && typeof item.state.nodeId === 'string' && item.state.vars && typeof item.state.vars === 'object' && Array.isArray(item.state.flags) && Array.isArray(item.state.inventory) && item.state.clock && typeof item.state.clock === 'object' && Array.isArray(item.state.history) && item.state.history.length <= 1000 && Number.isFinite(item.savedAt) && Number.isInteger(item.revision) && item.revision > 0;
+                    if (!legacySave && !modernSave) fail(path, '有效的文游存档');
+                }
+                if (key === 'otomeProjects') {
+                    const project = Object.fromEntries(['schema', 'metadata', 'assets', 'characters', 'variables', 'flags', 'items', 'routeRules', 'chapters', 'nodes', 'entryNode', 'media', 'settings'].filter(field => Object.hasOwn(item, field)).map(field => [field, item[field]]));
+                    if (typeof item.id !== 'string' || item.id !== item.metadata?.id || !globalThis.UvUOtomeEngine?.validateProject(project).valid) fail(path, '有效的 uvuvn-1 文游作品');
+                }
+                if (key === 'otomePlayerData' && (typeof item.projectId !== 'string' || item.id !== item.projectId || !Array.isArray(item.cgs) || !Array.isArray(item.endings) || item.cgs.some(id => typeof id !== 'string') || item.endings.some(id => typeof id !== 'string'))) fail(path, '有效的文游图鉴记录');
             });
         }
     }

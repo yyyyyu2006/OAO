@@ -499,6 +499,9 @@ function initDatabase() {
         customFonts: '&id', reader_books: '&id, lastReadTime', reader_chapters: '&id, bookId',
         reader_comments: '++id, bookId, [bookId+chapterIndex+paragraphIndex]', otomeSaves: '&id, projectId'
     });
+    dexieDB.version(10).stores({
+        otomeProjects: '&id, updatedAt', otomePlayerData: '&id, projectId', otomeAssets: '&id, projectId'
+    });
     dexieDB.version(8).stores({
         characters: '&id',
         groups: '&id',

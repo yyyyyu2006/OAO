@@ -642,6 +642,38 @@
     text-align: left;
 }
 
+#uvu-otome-screen .uvu-otome-draft-item {
+    display: grid;
+    width: 100%;
+    min-height: 66px;
+    grid-template-columns: 20px minmax(0, 1fr);
+    grid-template-rows: auto auto;
+    align-items: center;
+    gap: 2px 12px;
+    padding: 12px;
+    text-align: left;
+}
+
+#uvu-otome-screen .uvu-otome-draft-item > svg {
+    width: 18px;
+    height: 18px;
+    grid-row: 1 / span 2;
+}
+
+#uvu-otome-screen .uvu-otome-draft-item > strong {
+    min-width: 0;
+    grid-column: 2;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+#uvu-otome-screen .uvu-otome-draft-item > small {
+    grid-column: 2;
+    margin: 0;
+    text-align: left;
+}
+
 #uvu-otome-screen .uvu-otome-slot.is-filled {
     background: var(--uvu-otome-selected);
 }
@@ -829,6 +861,17 @@
         width: min(100%, 560px);
         justify-self: center;
     }
+}
+
+.uvu-otome-playback-audio-actions {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+}
+
+.uvu-otome-playback-audio-actions button {
+    min-width: 0;
+    white-space: normal;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1503,6 +1546,80 @@
 
 #uvu-otome-screen .uvu-otome-slot small {
     color: #d4d4d8;
+}
+
+#uvu-otome-screen .uvu-otome-history-tool,
+#uvu-otome-screen .uvu-otome-history-tool:hover:not(:disabled) {
+    border-color: rgba(255, 255, 255, .2);
+    background: rgba(255, 255, 255, .09);
+}
+
+#uvu-otome-screen .uvu-otome-history-entry[role="button"] {
+    cursor: pointer;
+}
+
+#uvu-otome-screen .uvu-otome-history-entry[role="button"]:focus-visible {
+    outline: 2px solid #a6c6e3;
+    outline-offset: 2px;
+}
+
+#uvu-otome-screen .uvu-otome-slot {
+    grid-template-columns: 36px 18px 64px minmax(0, 1fr);
+}
+
+#uvu-otome-screen .uvu-otome-slot-preview {
+    width: 64px;
+    height: 42px;
+    border-radius: 8px;
+    object-fit: cover;
+}
+
+#uvu-otome-screen .uvu-otome-workshop-body > h3 {
+    margin: 24px 0 8px;
+    color: rgba(255, 255, 255, .9);
+    font-size: 15px;
+}
+
+#uvu-otome-screen .uvu-otome-ai-accept[hidden] {
+    display: none;
+}
+
+#uvu-otome-screen .uvu-otome-editor-condition,
+#uvu-otome-screen .uvu-otome-editor-effects {
+    display: grid;
+    gap: 8px;
+    width: 100%;
+    min-width: 0;
+    padding: 10px;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, .045);
+}
+
+#uvu-otome-screen .uvu-otome-editor-condition-fields,
+#uvu-otome-screen .uvu-otome-editor-effects-vars,
+#uvu-otome-screen .uvu-otome-editor-effects-definitions,
+#uvu-otome-screen .uvu-otome-editor-effects-items {
+    display: grid;
+    gap: 8px;
+    min-width: 0;
+}
+
+#uvu-otome-screen .uvu-otome-editor-condition-fields {
+    grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+}
+
+#uvu-otome-screen .uvu-otome-editor-option > *,
+#uvu-otome-screen .uvu-otome-node-fields > * {
+    min-width: 0;
+}
+
+#uvu-otome-screen .uvu-otome-definition-id {
+    overflow-wrap: anywhere;
+    color: rgba(255, 255, 255, .7);
+}
+
+#uvu-otome-screen .uvu-otome-file-input {
+    display: none;
 }
 
 #uvu-otome-screen .uvu-otome-opacity-range {

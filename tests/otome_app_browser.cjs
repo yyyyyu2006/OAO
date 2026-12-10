@@ -23,7 +23,7 @@ const server = http.createServer((req, res) => {
     if (screenshots) fs.mkdirSync(screenshots, { recursive: true });
     try {
         for (const [width, height] of [[360, 800], [390, 844], [844, 390], [1280, 800]]) {
-            const context = await browser.newContext({ viewport: { width, height }, serviceWorkers: 'block' });
+            const context = await browser.newContext({ viewport: { width, height }, serviceWorkers: 'block', reducedMotion: 'reduce' });
             await context.addInitScript(() => { localStorage.setItem('lastSeenVersion', '1.8.9'); localStorage.setItem('storage_persist_prompted', 'true'); });
             await context.route('**/*', route => {
                 const url = route.request().url();
@@ -42,7 +42,7 @@ const server = http.createServer((req, res) => {
             assert.equal(await screen.evaluate(node => getComputedStyle(node).backgroundColor), 'rgb(9, 9, 11)', 'the app uses the dark monochrome treatment from the supplied draft');
             assert.equal(await screen.locator('.uvu-otome-search').isVisible(), true, 'the bookshelf search remains available in the draft layout');
             assert.equal(await screen.locator('.uvu-otome-book').evaluate(node => getComputedStyle(node, '::after').backgroundImage.includes('linear-gradient')), true, 'the book cover keeps readable text over its image');
-            assert.match(await screen.locator('.uvu-otome-cover').getAttribute('src'), /assets\/otome\/shenyan\.jpg/);
+            assert.match(await screen.locator('.uvu-otome-cover').getAttribute('src'), /assets\/home\/default-avatar\.jpg/);
             assert.equal(await screen.locator('.uvu-otome-cover').evaluate(image => image.complete && image.naturalWidth > 0), true, 'the draft character artwork loads as the bookshelf cover');
             assert.equal(await screen.locator('.uvu-otome-plaza-top').evaluate(node => getComputedStyle(node).gridTemplateColumns.split(' ').length), 3, 'the shelf toolbar keeps the back, search, and import controls on one row');
             assert.equal(await screen.locator('.uvu-otome-featured-cover').evaluate(image => image.complete && image.naturalWidth > 0), true, 'the featured banner uses the same local artwork without an external request');
@@ -66,12 +66,18 @@ const server = http.createServer((req, res) => {
             await page.waitForTimeout(800);
             assert.equal(await screen.locator('.uvu-otome-detail-cover').evaluate(node => getComputedStyle(node).position), 'absolute', 'the detail cover fills the page as a background image');
             assert.equal(await screen.locator('.uvu-otome-actions').evaluate(node => getComputedStyle(node).gridTemplateColumns.split(' ').length), 3);
+            await screen.getByRole('button', { name: '读取存档' }).click();
+            assert.equal(await screen.getByRole('dialog', { name: '读取存档' }).isVisible(), true, 'reading saves from the detail page works before a run is active');
+            await screen.getByRole('button', { name: '取消' }).click();
             if (screenshots) await screen.screenshot({ path: path.join(screenshots, `detail-${width}.png`) });
             await screen.getByRole('button', { name: '开始新故事' }).click();
             await page.waitForTimeout(800);
             assert.equal(await screen.locator('.uvu-otome-stage-art').evaluate(image => image.complete && image.naturalWidth > 0), true, 'the story character image fills the stage');
             assert.equal(await screen.locator('.uvu-otome-dialogue').evaluate(node => getComputedStyle(node).backdropFilter !== 'none'), true, 'the dialogue panel uses the glass treatment from the draft');
-            assert.equal(await screen.locator('.uvu-otome-tools button').count(), 7, 'the stage has the draft quick-action row');
+            assert.equal(await screen.locator('.uvu-otome-tools button').count(), 9, 'the stage keeps the draft tools and adds explicit rollback and redo controls');
+            for (const label of ['回看', '自动', '快进', '存档', '读档', '回退', '重做', '隐藏', '外观']) {
+                assert.equal(await screen.getByRole('button', { name: label, exact: true }).count(), 1, `the stage exposes ${label}`);
+            }
             assert.equal(await screen.locator('.uvu-otome-tools').evaluate(node => getComputedStyle(node).backgroundColor), 'rgba(12, 12, 15, 0.55)', 'the controls share a single glass bar');
             assert.equal(await screen.locator('.uvu-otome-tools button:last-child').evaluate(node => getComputedStyle(node).backgroundColor), 'rgba(0, 0, 0, 0)');
             const speaker = await screen.locator('.uvu-otome-dialogue-label').boundingBox();
@@ -86,9 +92,8 @@ const server = http.createServer((req, res) => {
                 assert.equal(await screen.locator('.uvu-otome-dialogue').evaluate(node => getComputedStyle(node).backgroundColor), 'rgba(12, 12, 15, 0.7)');
                 await appearance.getByRole('checkbox').check();
                 assert.equal(await screen.locator('.uvu-otome-stage.is-reading').count(), 1);
-                await appearance.getByRole('button', { name: '切换示范角色图' }).click();
                 await screen.locator('.uvu-otome-stage-art').evaluate(image => image.decode());
-                assert.match(await screen.locator('.uvu-otome-stage-art').getAttribute('src'), /character-shenyu-alt\.svg$/);
+                assert.match(await screen.locator('.uvu-otome-stage-art').getAttribute('src'), /assets\/home\/default-avatar\.jpg$/);
                 await appearance.getByRole('button', { name: '返回剧情' }).click();
                 await screen.locator('.uvu-otome-sheet').waitFor({ state: 'detached' });
                 await page.waitForTimeout(800);
@@ -102,6 +107,14 @@ const server = http.createServer((req, res) => {
                 await screen.getByRole('button', { name: '问他是否愿意一起去书店' }).waitFor();
                 await screen.getByRole('button', { name: '回退' }).click();
                 await page.waitForTimeout(800);
+                await screen.getByRole('button', { name: '回退' }).click();
+                await page.waitForTimeout(800);
+                await screen.getByRole('button', { name: '重做' }).click();
+                await page.waitForTimeout(800);
+                assert.match(await screen.innerText(), /是我的票/);
+                await screen.getByRole('button', { name: '重做' }).click();
+                await page.waitForTimeout(800);
+                await screen.getByRole('button', { name: '问他是否愿意一起去书店' }).waitFor();
                 await screen.getByRole('button', { name: '回退' }).click();
                 await page.waitForTimeout(800);
                 await screen.getByRole('button', { name: '快进', exact: true }).click();
@@ -135,6 +148,11 @@ const server = http.createServer((req, res) => {
             assert.match(await screen.innerText(), /好感 5/);
             await screen.getByRole('button', { name: '继续', exact: true }).click();
             await page.waitForTimeout(800);
+            if (await screen.getByRole('button', { name: '继续', exact: true }).count()) {
+                assert.match(await screen.innerText(), /回忆 · 车站初遇/);
+                await screen.getByRole('button', { name: '继续', exact: true }).click();
+                await page.waitForTimeout(800);
+            }
             assert.match(await screen.innerText(), /结局 · 雨停以后/);
             assert.equal(await screen.evaluate(node => node.scrollWidth <= node.clientWidth), true);
             await screen.locator('.uvu-otome-dialogue').getByRole('button', { name: '返回作品' }).click();
