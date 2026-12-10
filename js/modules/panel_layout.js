@@ -1051,7 +1051,7 @@
     function pageLayout(root) {
         // Reroll keeps its original compact textarea/cancel/confirm dialog.
         if (root.classList.contains('regenerate-guidance-card')) return;
-        if (root.dataset.monoPage || !root.matches('.shared-link-dialog,.shared-document-dialog,.mcp-settings,.derived-settings,.calendar-editor,.ms-dialog,.cc-export-dialog,.memory-library > .feature-dialog-card,.text-editor-card,.model-picker-card,.relationship-dialog,.sticker-description-card,.regenerate-guidance-card,.resource-health,#auto-memory-modal')) return;
+        if (root.closest('.pv-panel-sheet') || root.dataset.monoPage || !root.matches('.shared-link-dialog,.shared-document-dialog,.mcp-settings,.derived-settings,.calendar-editor,.ms-dialog,.cc-export-dialog,.memory-library > .feature-dialog-card,.text-editor-card,.model-picker-card,.relationship-dialog,.sticker-description-card,.regenerate-guidance-card,.resource-health,#auto-memory-modal')) return;
         const panel = root.id === 'auto-memory-modal' ? q(root, '.auto-memory-dialog') : root;
         let head = q(panel, ':scope > .message-forward-header,:scope > .ms-dialog-head,:scope > .cc-head,:scope > .auto-memory-heading,:scope > header');
         let title = head && q(head, 'strong,h2');
@@ -1554,12 +1554,36 @@
         if(detail)new MutationObserver(()=>{syncCalendar();arrangeDetail();}).observe(detail,{childList:true});syncCalendar();arrangeDetail();
     }
 
+    function createPhotoSubpanel(title, id, onDismiss) {
+        const modal = document.getElementById('send-pv-modal');
+        const panel = q(modal, '.modal-window');
+        const opener = document.activeElement;
+        const dialog = createMessageForwardDialog(title, id, () => {
+            observer.disconnect();
+            onDismiss?.();
+            queueMicrotask(() => {
+                if (modal.classList.contains('visible') && opener?.isConnected) opener.focus({ preventScroll: true });
+            });
+        }, panel);
+        const sheet = dialog.panel.parentElement;
+        const observer = new MutationObserver(() => {
+            if (!modal.classList.contains('visible')) dialog.dismiss();
+        });
+        observer.observe(modal, { attributes: true, attributeFilter: ['class'] });
+        sheet.classList.add('pv-panel-sheet');
+        const close = q(dialog.panel, '.message-forward-close');
+        close.textContent = '‹ 返回';
+        close.focus({ preventScroll: true });
+        return dialog;
+    }
+
     function openImageSettings() {
         if (document.getElementById('draft-image-settings')) return;
         const restored = [], labels = [];
-        const d = createMessageForwardDialog('生图设置', 'draft-image-settings', () => {
+        const d = createPhotoSubpanel('当前生图配置', 'draft-image-settings', () => {
             for (const [node, anchor] of restored) if (anchor.isConnected) anchor.replaceWith(node);
             for (const [node, original] of labels) if(original===null)node.removeAttribute('aria-label');else node.setAttribute('aria-label',original);
+            document.getElementById('pv-text-input').dispatchEvent(new Event('input'));
         });
         d.panel.classList.add('derived-settings', 'draft-image-settings');
         const body = make('div', 'derived-body'), api = make('section', 'draft-image-api'), params = make('section', 'draft-image-parameters');
@@ -1569,7 +1593,22 @@
             tab.onclick = () => { api.hidden = target !== api; params.hidden = target !== params; for (const button of tabs.children) button.setAttribute('aria-pressed', String(button === tab)); };
             tabs.append(tab);
         }
-        body.append(tabs, api, params); d.panel.append(body);
+        const settings = db.workshopSettings || {};
+        const gpt = settings.provider === 'gpt';
+        const summary = make('div', 'pv-settings-summary');
+        for (const [label, value] of [
+            ['当前服务商', gpt ? 'OpenAI 兼容' : 'NovelAI'],
+            ['当前模型', (gpt ? settings.gptModel : settings.novelaiModel) || '默认模型'],
+            ['默认画幅', (gpt ? settings.gptAspectRatio : settings.aspectRatio) || '默认画幅']
+        ]) {
+            const row = make('div', 'pv-setting-item');
+            row.append(make('span', '', label), make('strong', '', value));
+            summary.append(row);
+        }
+        const quick = make('details', 'draft-image-more');
+        quick.append(make('summary', '', '快速修改'), tabs, api, params);
+        body.append(summary, quick);
+        d.panel.append(body);
         const borrow = (node, destination) => {
             if (!node) return;
             const anchor = document.createComment('workshop-control'); node.before(anchor); restored.push([node, anchor]); destination.append(node);
@@ -1586,18 +1625,17 @@
         borrowField('workshop-api-preset-select', 'API 预设', moreApi);
         for(const id of ['workshop-api-protocol-row','workshop-response-format-row','workshop-api-protocol-hint'])borrow(document.getElementById(id),moreApi);
         const fetch = document.getElementById('workshop-fetch-models-btn'); if (fetch) { const actions = make('div', 'draft-image-setting-actions'); api.append(actions); borrow(fetch, actions); }
-        const provider = typeof db !== 'undefined' && db.workshopSettings?.provider || 'novelai';
+        const provider = settings.provider || 'novelai';
         const ratio = document.querySelector('input[name="' + (provider === 'gpt' ? 'workshop-gpt-aspect-ratio' : 'workshop-aspect-ratio') + '"]')?.closest('.radio-group-pills');
         params.append(make('h3', '', '比例')); borrow(ratio, params);
         if (provider === 'gpt') { borrowField('workshop-gpt-quality', '质量', params); borrowField('workshop-gpt-style', '风格', params); }
-        const preview = document.getElementById('pv-confirm-preview')?.closest('label'); borrow(preview, params);
         const more = routeButton('完整工坊设置', () => { d.dismiss(); ChatImageGeneration.cancel(); document.getElementById('send-pv-modal').classList.remove('visible'); switchScreen('drawing-workshop-screen'); });
-        body.append(more, make('small', 'draft-notice', '与绘图工坊共用，修改自动保存。'));
+        summary.append(more);
         const footer = make('footer'), done = make('button', 'panel-primary', '完成设置'); done.type = 'button'; done.onclick = () => d.dismiss(); footer.append(done); d.panel.append(footer); tabs.firstElementChild.click();
     }
-    async function openImageHistory() {
+    async function openImageHistory(focusSearch = false) {
         if (document.getElementById('draft-image-history')) return;
-        const d = createMessageForwardDialog('生图记录', 'draft-image-history'); d.panel.classList.add('derived-settings');
+        const d = createPhotoSubpanel('最近生图记录', 'draft-image-history'); d.panel.classList.add('derived-settings');
         const body = make('div', 'derived-body'), search = make('input'), status = make('p', 'draft-notice', '正在读取工坊记录…'), gallery = make('div', 'draft-image-gallery'), detail = make('section', 'draft-card draft-image-history-detail');
         search.type = 'search'; search.placeholder = '搜索提示词'; search.setAttribute('aria-label', '搜索生图记录'); detail.hidden = true; status.setAttribute('role', 'status'); body.append(search, status, gallery, detail); d.panel.append(body);
         let records = [], selectedId;
@@ -1640,21 +1678,34 @@
             if (selectedId !== undefined && !shown.some(item => item.id === selectedId)) detail.hidden = true;
         };
         search.oninput = render;
+        if (focusSearch) requestAnimationFrame(() => {
+            if (search.isConnected) search.focus({ preventScroll: true });
+        });
         try { if (typeof dexieDB === 'undefined' || !dexieDB?.workshopHistory) throw new Error(); records = await dexieDB.workshopHistory.orderBy('timestamp').reverse().toArray(); if (!body.isConnected) return; render(); } catch { status.textContent = '工坊记录暂不可用，请稍后重试。'; }
     }
     function imageWorkspace() {
-        const overlay=document.getElementById('send-pv-modal'),form=document.getElementById('send-pv-form'),ai=document.getElementById('pv-mode-ai');
-        if(!overlay || !form || !ai)return;
-        // Keep the original photo form and theme. Drawing controls are an optional extension.
-        const options=make('div','pv-ai-options'),actions=make('div','pv-send-actions');
-        options.hidden=true;
-        const settings=make('button','btn btn-secondary','设置'),history=make('button','btn btn-secondary','记录');
-        settings.type=history.type='button';settings.onclick=openImageSettings;history.onclick=openImageHistory;actions.append(settings,history);
-        const hint=q(form,'#pv-generation-hint'),previewChoice=q(form,'label:has(#pv-confirm-preview)');
-        options.append(actions);if(hint)options.append(hint);if(previewChoice)options.append(previewChoice);
-        q(form,'.form-group')?.after(options);
-        const sync=()=>{options.hidden=!ai.checked;};
-        form.addEventListener('change',sync);form.addEventListener('reset',()=>queueMicrotask(sync));sync();
+        const modal = document.getElementById('send-pv-modal');
+        const toolbar = q(modal, '.pv-panel-toolbar');
+        if (!toolbar) return;
+        const tools = make('div', 'pv-ai-options pv-send-actions');
+        const settings = make('button', 'pv-tool-pill', '设置');
+        const history = make('button', 'pv-tool-pill', '记录');
+        const search = make('button', 'pv-tool-pill', '提示词');
+        for (const [button, name, action] of [
+            [settings, 'settings', openImageSettings],
+            [history, 'history', () => openImageHistory()],
+            [search, 'search', () => openImageHistory(true)]
+        ]) {
+            button.type = 'button';
+            const glyph = make('span', 'pv-tool-icon');
+            glyph.setAttribute('aria-hidden', 'true');
+            glyph.innerHTML = window.UvULucide?.[name] || '';
+            if (glyph.firstChild) button.prepend(glyph);
+            button.onclick = action;
+        }
+        tools.append(settings, history);
+        toolbar.append(tools);
+        q(modal, '.pv-input-foot').append(search);
     }
     function openAppearanceWorkspace() {
         const d=createMessageForwardDialog('二改界面','draft-appearance-workspace');d.panel.classList.add('derived-settings');

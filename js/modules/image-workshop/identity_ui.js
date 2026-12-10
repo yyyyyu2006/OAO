@@ -71,7 +71,7 @@
                 const url = URL.createObjectURL(asset.blob);
                 const id = escape(asset.id);
                 const primary = asset.id === profile.primaryAssetId;
-                tile.innerHTML = `<button type="button" class="identity-lock-recrop" data-identity-action="crop" data-asset-id="${id}" aria-label="裁切参考图 ${index + 1}"><img src="${url}" data-object-url="${url}" alt="参考图 ${index + 1}"></button>
+                tile.innerHTML = `<button type="button" class="identity-lock-recrop" data-identity-action="preview" data-asset-id="${id}" aria-label="查看参考图 ${index + 1}"><img src="${url}" data-object-url="${url}" alt="参考图 ${index + 1}"></button>
                     ${primary ? '<span class="identity-lock-badge">主图</span>' : `<button type="button" class="identity-lock-badge" data-identity-action="primary" data-asset-id="${id}">设为主图</button>`}
                     <button type="button" class="identity-lock-remove" data-identity-action="remove" data-asset-id="${id}" aria-label="移除参考图 ${index + 1}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>`;
             } else {
@@ -98,7 +98,7 @@
         header.className = 'identity-lock-header';
         header.innerHTML = `<div><strong>${type === 'user' ? '我的锁脸档案 (User)' : '锁脸参考'}</strong><span class="identity-lock-chip" data-enabled="${profile.enabled}">${profile.enabled ? '已开启' : '未开启'}</span></div><label class="identity-lock-toggle"><input type="checkbox" role="switch" aria-label="开启${escape(label)}锁脸" data-identity-field="enabled" ${profile.enabled ? 'checked' : ''}></label>`;
         host.append(header);
-        host.insertAdjacentHTML('beforeend', '<div class="identity-lock-field-label">参考图槽位（最多 3 张，自动 1:1 压缩）</div>');
+        host.insertAdjacentHTML('beforeend', '<div class="identity-lock-field-label">参考图槽位（最多 3 张）</div>');
         const assetRegion = document.createElement('div');
         renderAssets(assetRegion, profile, assets);
         host.append(assetRegion);
@@ -147,60 +147,103 @@
         }
     }
 
-    function confirmCenteredCrop(file) {
+    function showReferencePreview(asset) {
         return new Promise(resolve => {
-            const url = URL.createObjectURL(file);
+            const url = URL.createObjectURL(asset.blob);
             const modal = document.createElement('dialog');
             modal.className = 'identity-lock-crop-modal';
-            modal.setAttribute('aria-label', '参考图裁切预览');
+            modal.setAttribute('aria-labelledby', 'identity-reference-title');
             modal.innerHTML = `<section>
-                <div class="identity-lock-crop-title"><strong >参考图裁切预览</strong><button type="button" data-crop-cancel aria-label="取消裁切">取消</button></div>
-                <div class="identity-lock-crop-viewport"><img alt="正方形裁切预览"></div>
-                <label class="identity-lock-crop-zoom"><span>调整裁切范围</span><input type="range" min="1" max="1.8" step="0.05" value="1"><output>1.00×</output></label>
-                <p>保存为 1024 × 1024 图片。可以拖动图片查看裁切范围。</p>
-                <button type="button" data-crop-confirm>确认并保存</button>
+                <div class="identity-lock-crop-title"><strong id="identity-reference-title">参考图预览</strong><button type="button" data-crop-cancel autofocus>关闭</button></div>
+                <div class="identity-lock-crop-viewport"><img alt="当前参考图"></div>
+                <label class="identity-lock-crop-zoom" hidden><span>缩放</span><input type="range" min="1" max="1.8" step="0.05"><output></output></label>
+                <div class="identity-lock-preview-actions">
+                    <button type="button" data-crop-start>裁切用于生图</button>
+                    <button type="button" data-crop-reset hidden>使用完整图</button>
+                    <button type="button" data-crop-confirm hidden>保存裁切</button>
+                    <button type="button" data-crop-replace>重新导入原图</button>
+                    <input type="file" accept="image/png,image/jpeg,image/webp" hidden>
+                </div>
+                <p data-crop-note></p>
             </section>`;
             const image = modal.querySelector('img');
             const slider = modal.querySelector('input[type="range"]');
+            const fileInput = modal.querySelector('input[type="file"]');
             const viewport = modal.querySelector('.identity-lock-crop-viewport');
             const output = modal.querySelector('output');
+            const start = modal.querySelector('[data-crop-start]');
+            const save = modal.querySelector('[data-crop-confirm]');
+            const reset = modal.querySelector('[data-crop-reset]');
+            const note = modal.querySelector('[data-crop-note]');
+            const legacy = asset.originalPreserved !== true;
             image.src = url;
-            let zoom = 1, drag = null, offsetX = 0, offsetY = 0;
+            note.textContent = legacy ? '旧版只保存了方图。重新导入原图即可补回画面。'
+                : asset.crop ? '生图正在使用裁切选区。这里显示完整参考图。' : '生图正在使用完整参考图。';
+            reset.textContent = legacy ? '使用已保存图' : '使用完整图';
+            reset.hidden = !asset.crop;
+
+            let { zoom, x, y } = asset.crop || { zoom: 1, x: 0, y: 0 };
+            let editing = false, drag = null, result = null;
+            slider.value = zoom;
+            const shortEdge = Math.min(asset.width, asset.height);
             const paint = () => {
-                const maxOffset = viewport.clientWidth * (zoom - 1) / 2;
-                offsetX = Math.max(-maxOffset, Math.min(maxOffset, offsetX));
-                offsetY = Math.max(-maxOffset, Math.min(maxOffset, offsetY));
-                image.style.transform = `translate(${offsetX}px, ${offsetY}px) scale(${zoom})`;
-                output.value = `${zoom.toFixed(2)}×`;
+                const limits = UvUIdentityLock.cropLimits(asset.width, asset.height, zoom);
+                x = Math.max(-limits.x, Math.min(limits.x, x));
+                y = Math.max(-limits.y, Math.min(limits.y, y));
+                image.style.width = (asset.width / shortEdge * zoom * 100) + '%';
+                image.style.height = (asset.height / shortEdge * zoom * 100) + '%';
+                image.style.left = (50 + x * 100) + '%';
+                image.style.top = (50 + y * 100) + '%';
+                output.value = zoom.toFixed(2) + '×';
             };
-            slider.addEventListener('input', () => { zoom = Number(slider.value); paint(); });
-            image.addEventListener('pointerdown', event => {
-                drag = { x: event.clientX - offsetX, y: event.clientY - offsetY };
-                image.setPointerCapture(event.pointerId);
+            start.addEventListener('click', () => {
+                editing = true;
+                viewport.classList.add('is-cropping');
+                viewport.tabIndex = 0;
+                viewport.setAttribute('aria-label', '裁切选区，可用方向键移动图片');
+                slider.closest('label').hidden = save.hidden = false;
+                start.hidden = true;
+                note.textContent = '拖动或用方向键移动图片，方框内的画面用于生图。';
+                paint();
+                slider.focus();
             });
-            image.addEventListener('pointermove', event => {
-                if (!drag) return;
-                offsetX = event.clientX - drag.x;
-                offsetY = event.clientY - drag.y;
+            slider.addEventListener('input', () => { zoom = Number(slider.value); paint(); });
+            viewport.addEventListener('pointerdown', event => {
+                if (!editing || drag || event.button !== 0) return;
+                drag = { id: event.pointerId, startX: event.clientX, startY: event.clientY, x, y, size: viewport.clientWidth };
+                viewport.setPointerCapture(event.pointerId);
+            });
+            viewport.addEventListener('pointermove', event => {
+                if (drag?.id !== event.pointerId) return;
+                x = drag.x + (event.clientX - drag.startX) / drag.size;
+                y = drag.y + (event.clientY - drag.startY) / drag.size;
                 paint();
             });
-            image.addEventListener('pointerup', () => { drag = null; });
-            image.addEventListener('pointercancel', () => { drag = null; });
-            let crop = null;
+            viewport.addEventListener('lostpointercapture', () => { drag = null; });
+            viewport.addEventListener('keydown', event => {
+                const move = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[event.key];
+                if (!editing || !move) return;
+                event.preventDefault();
+                x += move[0] * 0.05;
+                y += move[1] * 0.05;
+                paint();
+            });
+            save.addEventListener('click', () => { result = { crop: { zoom, x, y } }; modal.close(); });
+            reset.addEventListener('click', () => { result = { crop: null }; modal.close(); });
+            modal.querySelector('[data-crop-replace]').addEventListener('click', () => fileInput.click());
+            fileInput.addEventListener('change', () => {
+                const file = fileInput.files?.[0];
+                if (file) { result = { file }; modal.close(); }
+            });
+            modal.querySelector('[data-crop-cancel]').addEventListener('click', () => modal.close());
+            modal.addEventListener('click', event => { if (event.target === modal) modal.close(); });
             modal.addEventListener('close', () => {
                 URL.revokeObjectURL(url);
                 modal.remove();
-                resolve(crop);
+                resolve(result);
             }, { once: true });
-            modal.querySelector('[data-crop-cancel]').addEventListener('click', () => modal.close());
-            modal.querySelector('[data-crop-confirm]').addEventListener('click', () => {
-                crop = { zoom, offsetX, offsetY, viewportSize: viewport.clientWidth };
-                modal.close();
-            });
-            modal.addEventListener('click', event => { if (event.target === modal) modal.close(); });
             document.getElementById('drawing-workshop-screen').append(modal);
             modal.showModal();
-            paint();
         });
     }
 
@@ -219,18 +262,19 @@
             const panel = fileInput?.closest('.identity-lock-panel');
             const file = fileInput?.files?.[0];
             if (panel && file) {
-                const button = fileInput.closest('label');
-                button?.classList.add('is-busy');
+                const type = panel.dataset.identityType, id = panel.dataset.identitySubjectId;
+                const status = panel.querySelector('.identity-lock-save-status');
+                if (status) status.textContent = '保存参考图…';
+                fileInput.disabled = true;
                 try {
-                    const crop = await confirmCenteredCrop(file);
-                    if (!crop || !panel.isConnected) return;
-                    await UvUIdentityLock.addAsset(panel.dataset.identityType, panel.dataset.identitySubjectId, file, crop);
-                    await rerender(panel);
+                    await UvUIdentityLock.addAsset(type, id, file);
+                    if (panel.isConnected) await rerender(panel);
                 } catch (error) {
+                    if (status) status.textContent = '保存失败';
                     showToast?.(`参考图未保存：${error.message}`);
                 } finally {
-                    if (fileInput.isConnected) fileInput.value = '';
-                    button?.classList.remove('is-busy');
+                    fileInput.value = '';
+                    fileInput.disabled = false;
                 }
             }
         });
@@ -258,15 +302,18 @@
             try {
                 if (button.dataset.identityAction === 'preset') {
                     await patchFrom(host, { preference: { tier: 'preset', strength: Number(button.dataset.strength) } });
-                } else if (button.dataset.identityAction === 'crop') {
+                } else if (button.dataset.identityAction === 'preview') {
                     const type = host.dataset.identityType, id = host.dataset.identitySubjectId;
                     const assets = await UvUIdentityLock.listAssets(type + ':' + id);
                     const asset = assets.find(item => item.id === button.dataset.assetId);
-                    if (!asset || !host.isConnected) return;
-                    const crop = await confirmCenteredCrop(asset.blob);
-                    if (!crop || !host.isConnected) return;
-                    await UvUIdentityLock.recropAsset(type, id, asset, crop);
+                    if (!asset || !button.isConnected) return;
+                    const result = await showReferencePreview(asset);
+                    if (!result || !host.isConnected) return;
+                    if (result.file) await UvUIdentityLock.replaceAsset(type, id, asset, result.file);
+                    else await UvUIdentityLock.recropAsset(type, id, asset, result.crop);
                     await rerender(host);
+                    [...host.querySelectorAll('[data-identity-action="preview"]')]
+                        .find(control => control.dataset.assetId === asset.id)?.focus();
                 } else if (button.dataset.identityAction === 'primary') {
                     await UvUIdentityLock.setPrimary(host.dataset.identityType, host.dataset.identitySubjectId, button.dataset.assetId);
                     await rerender(host);

@@ -84,7 +84,7 @@ function renderMessageNotificationPreferences() {
     const preferences=getMessageNotificationPreferences();
     const row=(text,node)=>{const label=document.createElement('label');label.append(text,node);host.append(label);};
     host.append(heading,capability,help);
-    const duplicates=document.createElement('input');duplicates.type='checkbox';duplicates.checked=preferences.duplicateProtection;row('防止重复通知（10分钟；'+(info.crossWindowDedup?'系统通知支持同源多窗口协调':'当前浏览器仅页面内去重')+'）',duplicates);
+    const duplicates=document.createElement('input');duplicates.type='checkbox';duplicates.checked=preferences.duplicateProtection;row('防止重复通知（10分钟；'+(getMessageNotificationCapabilities().crossWindowDedup?'系统通知支持同源多窗口协调':'当前浏览器仅页面内去重')+'）',duplicates);
     const groupByChat=document.createElement('input');groupByChat.type='checkbox';groupByChat.checked=preferences.groupByChat;row('系统通知按聊天聚合',groupByChat);
     const quiet=document.createElement('input');quiet.type='checkbox';quiet.checked=preferences.quietHours.enabled;row('启用静音时段',quiet);
     const start=document.createElement('input'),end=document.createElement('input');start.type=end.type='time';start.value=preferences.quietHours.start;end.value=preferences.quietHours.end;row('开始（设备时间）',start);row('结束（设备时间）',end);

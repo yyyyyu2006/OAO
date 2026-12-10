@@ -13,14 +13,14 @@ function fixture({preview = false} = {}) {
             const classes = new Set();
             elements.set(id, { value: '', textContent: '', checked: false, disabled: false, hidden: false,
                 classList: { add: x => classes.add(x), remove: x => classes.delete(x), contains: x => classes.has(x) },
-                addEventListener(name, fn) { this[name] = fn; }, setAttribute() {}, removeAttribute() {},
+                addEventListener(name, fn) { this[name] = fn; }, append() {}, setAttribute() {}, removeAttribute() {},
                 querySelector(selector) { return element(id + (preview ? ' ' + selector : '-child')); },
                 ...(preview ? {insertAdjacentElement() {}} : {}) });
         }
         return elements.get(id);
     };
     const chats = ['a', 'b'].map(id => ({ id, myName: 'me', activeArchiveId: 'first', history: [] }));
-    const c = vm.createContext({ window: {}, document: { getElementById: element, ...(preview ? {createElement: tag => element('created-' + tag)} : {}) },
+    const c = vm.createContext({ window: {}, document: { getElementById: id => id === 'pv-panel-editor' ? null : element(id), ...(preview ? {createElement: tag => element('created-' + tag)} : {}) },
         db: { characters: chats, groups: [], workshopSettings: { provider: 'gpt', gptModel: 'image-model',
             gptApiUrl: 'https://image.test', gptApiKey: 'test-key', gptAspectRatio: '1024x1024' } },
         currentChatId: 'a', currentChatType: 'private', Blob, URL, AbortController, structuredClone, atob, btoa,

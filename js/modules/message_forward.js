@@ -54,7 +54,7 @@ function messageForwardNode(tag, className, text) {
     return element;
 }
 
-function createMessageForwardDialog(title, id, onDismiss) {
+function createMessageForwardDialog(title, id, onDismiss, mount = document.body) {
     document.getElementById(id)?.dismissForward?.();
     const previousFocus = document.activeElement;
     const overlay = messageForwardNode('div', 'message-forward-overlay');
@@ -77,7 +77,7 @@ function createMessageForwardDialog(title, id, onDismiss) {
     close.addEventListener('click', dismiss);
     overlay.addEventListener('click', event => { if (event.target === overlay) dismiss(); });
     document.addEventListener('keydown', onKey);
-    header.appendChild(close); panel.appendChild(header); overlay.appendChild(panel); document.body.appendChild(overlay);
+    header.appendChild(close); panel.appendChild(header); overlay.appendChild(panel); mount.appendChild(overlay);
     close.focus({ preventScroll: true });
     return { panel, dismiss, setBusy(value) { busy = value; close.disabled = value; } };
 }

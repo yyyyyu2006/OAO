@@ -1024,7 +1024,16 @@ function storageValidateModules(modules) {
                 if (key === 'workshopIdentityAssets') {
                     if (typeof item.profileId !== 'string' || typeof item.imageData !== 'string' || item.imageData.length > 3 * 1024 * 1024 ||
                         !/^data:image\/(?:webp|png|jpeg);base64,[A-Za-z0-9+/=]+$/i.test(item.imageData)) fail(path, '有效的小型锁脸参考图');
-                    if (item.width !== 1024 || item.height !== 1024 || !Number.isFinite(item.bytes) || item.bytes < 1 || item.bytes > 2 * 1024 * 1024) fail(path, '1024 像素且不超过 2 MB 的参考图');
+                    const validEdge = edge => Number.isInteger(edge) && edge >= 1 && edge <= 1024;
+                    if (!validEdge(item.width) || !validEdge(item.height) || !Number.isInteger(item.bytes) || item.bytes < 1 || item.bytes > 2 * 1024 * 1024) fail(path, '最长边不超过 1024 像素、大小不超过 2 MB 的参考图');
+                    if (item.originalPreserved !== undefined && typeof item.originalPreserved !== 'boolean') fail(path + '.originalPreserved', '布尔值');
+                    if (item.crop != null) {
+                        const { zoom, x, y } = item.crop;
+                        const shortEdge = Math.min(item.width, item.height);
+                        if (!Number.isFinite(zoom) || zoom < 1 || zoom > 1.8 ||
+                            !Number.isFinite(x) || Math.abs(x) > (item.width / shortEdge * zoom - 1) / 2 ||
+                            !Number.isFinite(y) || Math.abs(y) > (item.height / shortEdge * zoom - 1) / 2) fail(path + '.crop', '参考图内的有效裁切选区');
+                    }
                 }
                 if (key === 'otomeSaves') {
                     const oldNodes = ['start', 'meet', 'choice', 'book', 'station', 'good', 'end'];

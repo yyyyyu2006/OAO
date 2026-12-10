@@ -282,7 +282,7 @@ async function applyNovelAIIdentity(payload, plan, settings, regenerateAttempt) 
     if (settings.vibe?.enabled && settings.vibe.activeImageId && policy === 'vibe-first') return { payload, applied: false };
     const selected = active.find(entry => entry.subject.kind === (settings.identityLock?.dualStrategy === 'priority_user' ? 'user' : 'char')) || active[0];
     const asset = selected.assets.find(item => item.id === selected.profile.primaryAssetId) || selected.assets[0];
-    const image = await blobToBase64(await window.UvUIdentityLock.prepareNovelReference(asset.blob));
+    const image = await blobToBase64(await window.UvUIdentityLock.prepareNovelReference(asset.blob, asset.crop));
     payload.parameters.director_reference_images = [image];
     payload.parameters.director_reference_descriptions = [{
         use_coords: false,
@@ -367,10 +367,12 @@ window.executeImageGeneration = async function(settings, customPrompt = null, { 
                 const strongestReference = Math.max(...identityPlan.map(entry => entry.strength || 0));
                 form.append('input_fidelity', strongestReference >= 0.55 ? 'high' : 'low');
             }
-            editImages.forEach(({ asset }, index) => {
-                const extension = { 'image/jpeg': 'jpg', 'image/png': 'png' }[asset.blob.type] || 'webp';
-                form.append('image[]', asset.blob, 'reference-' + (index + 1) + '.' + extension);
-            });
+            for (const [index, { asset }] of editImages.entries()) {
+                const blob = asset.crop ? await window.UvUIdentityLock.prepareEditReference(asset) : asset.blob;
+                const extension = { 'image/jpeg': 'jpg', 'image/png': 'png' }[blob.type] || 'webp';
+                form.append('image[]', blob, 'reference-' + (index + 1) + '.' + extension);
+            }
+            checkCancelled();
             response = await fetch(editUrl, {
                 method: 'POST', ...(signal ? { signal } : {}),
                 headers: { 'Authorization': `Bearer ${apiKey}` }, body: form

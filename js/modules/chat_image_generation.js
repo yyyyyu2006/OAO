@@ -1,6 +1,6 @@
 // On-demand photo generation, isolated from ordinary chat replies and workshop state.
 const ChatImageGeneration = (() => {
-    let ui, target, running, retry, historyDraft;
+    let ui, target, running, retry, historyDraft, editingPreview;
     const drafts = new Map();
     const savingHistory = new Set();
     const draftLifetime = 15 * 60 * 1000;
@@ -22,6 +22,7 @@ const ChatImageGeneration = (() => {
         if (!ui) return;
         ui.status.textContent = text;
         ui.status.hidden = !text;
+        if (ui.loadingTitle) ui.loadingTitle.textContent = text;
     }
 
     function refresh() {
@@ -29,17 +30,44 @@ const ChatImageGeneration = (() => {
         const ai = isSelected(), busy = Boolean(running);
         ui.textMode.disabled = ui.aiMode.disabled = busy;
         ui.input.readOnly = busy;
+        const previewable = Boolean(ai && retry?.image && retry.target === target && retry.prompt === ui.input.value.trim());
+        const ready = previewable && (!ui.editor || !busy && !editingPreview);
+        if (ui.editor) {
+            ui.modal.dataset.pvStage = ai ? (busy ? 'loading' : ready ? 'preview' : 'edit') : 'text';
+            ui.editor.hidden = busy || ready;
+            ui.loading.hidden = !busy;
+            ui.close.hidden = !ai || busy || ready;
+            ui.back.hidden = !ready;
+            ui.title.textContent = ready ? '预览并发送' : '分享照片/视频';
+            ui.input.placeholder = ai ? '描述你想生成的照片内容...' : '在这里描述你的照片或视频内容...';
+            ui.inputFoot.hidden = !ai;
+            ui.charCount.textContent = [...ui.input.value.trim()].length + ' 字';
+            ui.loadingPrompt.textContent = ui.input.value.trim();
+            if (ai) {
+                const settings = db.workshopSettings || {};
+                const model = settings.provider === 'gpt' ? settings.gptModel : settings.novelaiModel;
+                ui.hint.title = ui.hint.textContent = model ? '工坊 API · ' + model : '使用工坊当前生图配置';
+            }
+        }
+        ui.submit.hidden = Boolean(ui.editor && (busy || ready));
         ui.submit.disabled = busy;
         ui.submit.textContent = busy ? (running.saving ? '保存中…' : '生成中…')
-            : ai ? (retry && retry.prompt === ui.input.value.trim() ? '重试发送' : '生成并发送') : '发送';
-        ui.cancel.hidden = !busy;
+             : ai ? (previewable ? '查看预览' : retry?.raw && retry.prompt === ui.input.value.trim() ? '重试取图'
+                : ui.editor && ui.previewCheckbox?.checked ? '生成预览' : '生成并发送') : '发送';
+        ui.cancel.hidden = !busy || Boolean(ui.editor && running?.saving);
         ui.cancel.disabled = Boolean(running?.saving);
         ui.hint.hidden = !ai;
         ui.form.setAttribute('aria-busy', String(busy));
         if (ui.preview) {
-            const ready = Boolean(ai && retry?.image && retry.target === target && retry.prompt === ui.input.value.trim());
             ui.preview.hidden = !ready;
-            ui.draftActions.hidden = !(ai && retry && retry.prompt === ui.input.value.trim());
+            const retryable = Boolean(ai && retry && retry.prompt === ui.input.value.trim());
+            ui.draftActions.hidden = !retryable || Boolean(ui.editor && (busy || editingPreview));
+            if (ui.editor) {
+                ui.previewConfirm.hidden = !ready;
+                ui.discard.hidden = ui.draftActions.hidden;
+                if (!ui.discard.hidden) ui.close.hidden = true;
+                ui.caption.textContent = ready ? '描述：' + retry.prompt : '';
+            }
             ui.previewToggle.hidden = !ai;
             ui.previewCheckbox.disabled = busy;
             ui.previewConfirm.disabled = ui.previewRegenerate.disabled = busy;
@@ -60,6 +88,7 @@ const ChatImageGeneration = (() => {
 
     function open() {
         // A pending database commit owns its message, but no longer owns a reopened dialog.
+        editingPreview = false;
         if (running?.saving) running = null;
         else cancel();
         target = captureChatSendTarget();
@@ -87,6 +116,7 @@ const ChatImageGeneration = (() => {
         if (!draft) return false;
         retry = null;
         historyDraft = draft;
+        editingPreview = false;
         ui.input.value = item.prompt;
         ui.aiMode.checked = true;
         ui.textMode.checked = false;
@@ -103,8 +133,21 @@ const ChatImageGeneration = (() => {
         ui = { modal: field('send-pv-modal'), form: field('send-pv-form'), input: field('pv-text-input'),
             textMode: field('pv-mode-text'), aiMode: field('pv-mode-ai'), submit: field('pv-send-btn'),
             cancel: field('pv-cancel-generation'), status: field('pv-generation-status'), hint: field('pv-generation-hint') };
+        const editor = field('pv-panel-editor');
+        if (editor) {
+            Object.assign(ui, { editor, loading: field('pv-panel-loading'), title: field('pv-panel-title'),
+                back: field('pv-back-edit'), close: field('pv-panel-close'), loadingTitle: field('pv-loading-title'), loadingPrompt: field('pv-loading-prompt'),
+                charCount: field('pv-char-count'), inputFoot: ui.form.querySelector('.pv-input-foot') });
+            ui.close.addEventListener('click', () => ui.modal.classList.remove('visible'));
+            ui.back.addEventListener('click', () => {
+                editingPreview = true;
+                status('');
+                refresh();
+                ui.input.focus();
+            });
+        }
         for (const mode of [ui.textMode, ui.aiMode]) mode.addEventListener('change', () => {
-            cancel(); retry = null; historyDraft = null; status(''); refresh();
+            cancel(); editingPreview = false; retry = null; historyDraft = null; status(''); refresh();
         });
         ui.input.addEventListener('input', refresh);
         ui.cancel.addEventListener('click', cancel);
@@ -113,24 +156,40 @@ const ChatImageGeneration = (() => {
             if (!ui.modal.classList.contains('visible')) cancel();
         }).observe(ui.modal, { attributes: true, attributeFilter: ['class'] });
         if (typeof document.createElement === 'function' && ui.hint?.insertAdjacentElement) {
-            const toggle = document.createElement('label'); toggle.className = 'feature-help';
-            toggle.innerHTML = '<input id="pv-confirm-preview" type="checkbox"> 生成后先预览，再确认发送';
+            const toggle = document.createElement('label'); toggle.className = ui.editor ? 'pv-preview-choice' : 'feature-help';
+            toggle.innerHTML = '<input id="pv-confirm-preview" type="checkbox"> 生成后先预览';
             ui.hint.insertAdjacentElement('afterend', toggle);
             const preview = document.createElement('div'); preview.id = 'pv-generated-preview'; preview.hidden = true;
-            preview.innerHTML = '<img alt="本次生成图片预览" style="display:block;max-width:100%;max-height:35dvh;object-fit:contain"><a id="pv-generated-save" download="UvU-generated-image.png">保存图片</a> <button id="pv-generated-confirm" type="button">确认发送</button>';
+            preview.innerHTML = '<div class="pv-preview-stage"><img alt="本次生成图片预览"><a id="pv-generated-save" download="UvU-generated-image.png">保存图片</a></div><p class="pv-preview-caption"></p>';
+            const confirm = document.createElement('button');
+            confirm.id = 'pv-generated-confirm';
+            confirm.type = 'button';
+            confirm.className = 'btn btn-primary';
+            confirm.textContent = '确认发送';
             toggle.insertAdjacentElement('afterend', preview);
             const draftActions = document.createElement('div'); draftActions.id = 'pv-image-draft-actions';
             draftActions.innerHTML = '<button id="pv-generated-regenerate" type="button">重新生图</button> <button id="pv-draft-discard" type="button">丢弃草稿</button>';
             preview.insertAdjacentElement('afterend', draftActions);
+            const discard = draftActions.querySelector('#pv-draft-discard');
+            if (ui.editor) {
+                ui.status.before(preview);
+                ui.submit.before(draftActions);
+                ui.submit.after(confirm);
+                discard.textContent = '丢弃';
+                ui.close.after(discard);
+            } else {
+                preview.append(confirm);
+            }
             Object.assign(ui, { previewToggle: toggle, previewCheckbox: toggle.querySelector('input'), preview, draftActions,
                 previewImage: preview.querySelector('img'), previewSave: preview.querySelector('a'),
-                previewConfirm: preview.querySelector('#pv-generated-confirm'), previewRegenerate: draftActions.querySelector('#pv-generated-regenerate'),
-                discard: draftActions.querySelector('#pv-draft-discard') });
+                caption: preview.querySelector('.pv-preview-caption'), previewConfirm: confirm, previewRegenerate: draftActions.querySelector('#pv-generated-regenerate'),
+                discard });
             ui.previewCheckbox.addEventListener('change', refresh);
             ui.previewConfirm.addEventListener('click', () => send(ui.input.value, true));
             ui.discard.addEventListener('click', () => {
                 if (running) return;
-                forget(retry); retry = null; status(''); refresh();
+                forget(retry); retry = null; editingPreview = false; status(''); refresh();
+                if (ui.editor) ui.input.focus();
             });
             ui.previewRegenerate.addEventListener('click', () => {
                 if (running) return;
@@ -303,6 +362,12 @@ const ChatImageGeneration = (() => {
             status('预览已失效，请重新生成并预览后发送');
             refresh(); return false;
         }
+        if (editingPreview && prepared && retry.image && !confirmPreview) {
+            editingPreview = false;
+            refresh();
+            return false;
+        }
+        editingPreview = false;
         const session = { target: source, controller: new AbortController(), saving: false, timedOut: false, requirePreview: !!historyDraft || prepared && retry.reopened };
         running = session;
         session.timer = setTimeout(() => {
@@ -332,7 +397,7 @@ const ChatImageGeneration = (() => {
             }
             assertActive(session);
             if ((ui?.previewCheckbox?.checked || session.requirePreview) && !confirmPreview) {
-                status('图片已生成；请预览后确认发送，也可先保存图片或重新生图');
+                status(ui?.editor ? '' : '图片已生成；请预览后确认发送，也可先保存图片或重新生图');
                 return false;
             }
             if (source.type === 'private' && typeof relationshipCanSend === 'function' && !relationshipCanSend(source.chat)) return false;

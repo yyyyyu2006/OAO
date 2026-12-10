@@ -442,9 +442,14 @@
 .identity-lock-crop-modal > section { display: grid; gap: 12px; width: min(100%, 380px); padding: 16px; border: 1px solid #d9e5ec; border-radius: 12px; background: #fff; box-shadow: 0 12px 36px rgba(31, 56, 74, .2); }
 .identity-lock-crop-title, .identity-lock-crop-zoom { display: flex; align-items: center; justify-content: space-between; gap: 10px; color: #42535f; font-size: 12px; }
 .identity-lock-crop-title button { border: 0; background: transparent; color: #617783; }
-.identity-lock-crop-viewport { width: min(100%, 300px); aspect-ratio: 1; justify-self: center; overflow: hidden; border-radius: 9px; background: #eaf0f4; touch-action: none; }
-.identity-lock-crop-viewport img { width: 100%; height: 100%; object-fit: cover; transform-origin: center; touch-action: none; cursor: grab; }
-.identity-lock-crop-viewport img:active { cursor: grabbing; }
+.identity-lock-crop-viewport { width: min(100%, 300px); aspect-ratio: 1; justify-self: center; overflow: hidden; border-radius: 9px; background: #eaf0f4; position: relative; }
+.identity-lock-crop-viewport img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.identity-lock-crop-viewport.is-cropping { cursor: grab; touch-action: none; }
+.identity-lock-crop-viewport.is-cropping:active { cursor: grabbing; }
+.identity-lock-crop-viewport.is-cropping img { position: absolute; max-width: none; max-height: none; transform: translate(-50%, -50%); pointer-events: none; }
+.identity-lock-crop-modal [hidden] { display: none !important; }
+.identity-lock-preview-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.identity-lock-preview-actions button { flex: 1 1 110px; min-height: 34px; padding: 4px 8px; border: 1px solid #dce7ee; border-radius: 8px; background: #f4f8fb; color: #426e91; font: inherit; font-size: 12px; cursor: pointer; }
 .identity-lock-crop-zoom input { flex: 1; min-width: 60px; accent-color: #7aa6cc; }
 .identity-lock-crop-zoom output { min-width: 42px; text-align: right; font-variant-numeric: tabular-nums; }
 .identity-lock-crop-modal p { margin: 0; color: #758a98; font-size: 11px; }
@@ -488,7 +493,7 @@
 .identity-lock-upload svg, .identity-lock-remove svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.7; }
 .identity-lock-upload input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
 .identity-lock-recrop { display: block; width: 100%; height: 100%; border: 0; padding: 0; background: none; }
-.identity-lock-asset img { pointer-events: none; display: block; width: 100%; height: 100%; object-fit: cover; }
+.identity-lock-asset img { pointer-events: none; display: block; width: 100%; height: 100%; object-fit: contain; }
 .identity-lock-badge { position: absolute; top: 5px; left: 5px; border: 1px solid #cee4f1; border-radius: 999px; background: #fff; color: #426e91; padding: 1px 5px; font-size: 10px; }
 .identity-lock-remove { position: absolute; top: 4px; right: 4px; display: grid; place-items: center; width: 24px; height: 24px; border: 0; padding: 0; border-radius: 50%; background: #354553; color: #fff; }
 .identity-lock-presets button { min-width: 0; border: 1px solid #dce7ee; border-radius: 8px; background: #f4f8fb; color: #536e80; }

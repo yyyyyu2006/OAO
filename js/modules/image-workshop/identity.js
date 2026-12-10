@@ -86,54 +86,86 @@
         return bitmap;
     }
 
-    async function prepareAsset(file, { zoom = 1, offsetX = 0, offsetY = 0, viewportSize = 0 } = {}) {
+    function cropLimits(width, height, zoom) {
+        const shortEdge = Math.min(width, height);
+        return {
+            x: (width / shortEdge * zoom - 1) / 2,
+            y: (height / shortEdge * zoom - 1) / 2
+        };
+    }
+
+    function referenceRect(bitmap, crop) {
+        if (!crop) return { x: 0, y: 0, width: bitmap.width, height: bitmap.height };
+        const side = Math.min(bitmap.width, bitmap.height) / crop.zoom;
+        return {
+            x: Math.max(0, Math.min(bitmap.width - side, (bitmap.width - side) / 2 - crop.x * side)),
+            y: Math.max(0, Math.min(bitmap.height - side, (bitmap.height - side) / 2 - crop.y * side)),
+            width: side,
+            height: side
+        };
+    }
+
+    async function encodeAsset(canvas) {
+        let blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/webp', 0.84));
+        if (!blob || blob.type !== 'image/webp') blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.84));
+        if (!blob || blob.size > maxOutputBytes) throw new Error('压缩后的图片仍超过 2 MB，请换一张较小的图');
+        return { blob, mime: blob.type, width: canvas.width, height: canvas.height, bytes: blob.size };
+    }
+
+    async function prepareAsset(file) {
         const bitmap = await decodeImage(file);
         try {
-            const cropSide = Math.min(bitmap.width, bitmap.height);
-            const side = cropSide / Math.max(1, Math.min(1.8, Number(zoom) || 1));
-            const viewScale = viewportSize > 0 ? cropSide / viewportSize : 0;
-            const centerX = bitmap.width / 2 - Number(offsetX || 0) * viewScale;
-            const centerY = bitmap.height / 2 - Number(offsetY || 0) * viewScale;
-            const sx = Math.floor(Math.max(0, Math.min(bitmap.width - side, centerX - side / 2)));
-            const sy = Math.floor(Math.max(0, Math.min(bitmap.height - side, centerY - side / 2)));
+            const scale = Math.min(1, outputEdge / Math.max(bitmap.width, bitmap.height));
             const canvas = document.createElement('canvas');
-            canvas.width = outputEdge;
-            canvas.height = outputEdge;
+            canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+            canvas.height = Math.max(1, Math.round(bitmap.height * scale));
             const context = canvas.getContext('2d', { alpha: false });
             context.fillStyle = '#fff';
-            context.fillRect(0, 0, outputEdge, outputEdge);
-            context.drawImage(bitmap, sx, sy, side, side, 0, 0, outputEdge, outputEdge);
-            let blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/webp', 0.84));
-            if (!blob || blob.type !== 'image/webp') blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.84));
-            if (!blob || blob.size > maxOutputBytes) throw new Error('压缩后的图片仍超过 2 MB，请换一张较小的图');
-            return { blob, mime: blob.type, width: outputEdge, height: outputEdge, bytes: blob.size };
+            context.fillRect(0, 0, canvas.width, canvas.height);
+            context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+            return { ...await encodeAsset(canvas), originalPreserved: true };
         } finally {
             bitmap.close?.();
         }
     }
 
-    async function prepareNovelReference(blob) {
+    async function prepareEditReference(asset) {
+        if (!asset.crop) return asset.blob;
+        const bitmap = await decodeImage(asset.blob);
+        try {
+            const rect = referenceRect(bitmap, asset.crop);
+            const canvas = document.createElement('canvas');
+            canvas.width = canvas.height = Math.max(1, Math.round(rect.width));
+            canvas.getContext('2d').drawImage(bitmap, rect.x, rect.y, rect.width, rect.height, 0, 0, canvas.width, canvas.height);
+            return (await encodeAsset(canvas)).blob;
+        } finally {
+            bitmap.close?.();
+        }
+    }
+
+    async function prepareNovelReference(blob, crop) {
         const bitmap = await decodeImage(blob);
         try {
-            const canvas = document.createElement("canvas");
+            const rect = referenceRect(bitmap, crop);
+            const canvas = document.createElement('canvas');
             canvas.width = 1024;
             canvas.height = 1536;
-            const context = canvas.getContext("2d");
-            const scale = Math.min(canvas.width / bitmap.width, canvas.height / bitmap.height);
-            const width = Math.round(bitmap.width * scale);
-            const height = Math.round(bitmap.height * scale);
-            context.drawImage(bitmap, (canvas.width - width) / 2, (canvas.height - height) / 2, width, height);
-            const png = await new Promise(resolve => canvas.toBlob(resolve, "image/png"));
-            if (!png) throw new Error("NovelAI 参考图转换失败");
+            const scale = Math.min(canvas.width / rect.width, canvas.height / rect.height);
+            const width = Math.max(1, Math.round(rect.width * scale));
+            const height = Math.max(1, Math.round(rect.height * scale));
+            canvas.getContext('2d').drawImage(bitmap, rect.x, rect.y, rect.width, rect.height,
+                (canvas.width - width) / 2, (canvas.height - height) / 2, width, height);
+            const png = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+            if (!png) throw new Error('NovelAI 参考图转换失败');
             return png;
         } finally {
             bitmap.close?.();
         }
     }
 
-    async function addAsset(type, subjectId, file, options) {
+    async function addAsset(type, subjectId, file) {
         const profile = await ensureProfile(type, subjectId);
-        const prepared = await prepareAsset(file, options);
+        const prepared = await prepareAsset(file);
         const db = database();
         const asset = { id: makeId(), profileId: profile.id, ...prepared, createdAt: Date.now() };
         return db.transaction('rw', db.workshopIdentityProfiles, db.workshopIdentityAssets, async () => {
@@ -173,15 +205,28 @@
         });
     }
 
-    async function recropAsset(type, subjectId, asset, options) {
-        const prepared = await prepareAsset(asset.blob, options);
+    function recropAsset(type, subjectId, asset, crop) {
+        if (crop) {
+            const { zoom, x, y } = crop;
+            const limit = cropLimits(asset.width, asset.height, zoom);
+            if (!Number.isFinite(zoom) || zoom < 1 || zoom > 1.8 || !Number.isFinite(x) || !Number.isFinite(y) ||
+                Math.abs(x) > limit.x || Math.abs(y) > limit.y) throw new Error('裁切范围无效');
+        }
+        return updateAsset(type, subjectId, asset, { crop });
+    }
+
+    async function replaceAsset(type, subjectId, asset, file) {
+        return updateAsset(type, subjectId, asset, { ...await prepareAsset(file), crop: null });
+    }
+
+    async function updateAsset(type, subjectId, asset, patch) {
         const db = database();
         return db.transaction('rw', db.workshopIdentityProfiles, db.workshopIdentityAssets, async () => {
             const profile = await getProfile(type, subjectId);
             const stored = await db.workshopIdentityAssets.get(asset.id);
             if (!profile?.referenceAssetIds.includes(asset.id) || stored?.profileId !== profile.id ||
                 stored.revision !== asset.revision) throw new Error('参考图已变更，请重新打开裁切');
-            await db.workshopIdentityAssets.put({ ...stored, ...prepared, revision: (stored.revision || 0) + 1 });
+            await db.workshopIdentityAssets.put({ ...stored, ...patch, revision: (stored.revision || 0) + 1 });
             await db.workshopIdentityProfiles.put({ ...profile, revision: profile.revision + 1, updatedAt: Date.now() });
         });
     }
@@ -258,5 +303,5 @@
     }
 
     window.UvUIdentityLock = Object.freeze({ maxFiles, ensureProfile, getProfile, updateProfile, listAssets, addAsset,
-        removeAsset, setPrimary, recropAsset, snapshot, deleteSubject, prepareAsset, prepareNovelReference, resolveSubjects, requestPlan, defaults });
+        removeAsset, setPrimary, recropAsset, replaceAsset, snapshot, deleteSubject, prepareAsset, cropLimits, prepareEditReference, prepareNovelReference, resolveSubjects, requestPlan, defaults });
 })();
