@@ -23,7 +23,17 @@ const server = http.createServer((req,res) => {
         if (u.pathname.startsWith('/v1/playlist/')) { const p=u.pathname.split('/')[3],tracks=(u.searchParams.get('page')==='2'?['2','3']:['1','2']).map(id=>({...song(id),provider:p}));return send({tracks,hasMore:u.searchParams.get('page')!=='2'}); }
         return send({ok:true});
     }
-    if (u.pathname === '/fixture.wav') { res.setHeader('Content-Type','audio/wav'); return res.end(wav); }
+    if (u.pathname === '/fixture.wav') {
+        res.setHeader('Content-Type','audio/wav');res.setHeader('Accept-Ranges','bytes');
+        const range=req.headers.range?.match(/^bytes=(\d+)-(\d*)$/);
+        if(range){
+            const start=Number(range[1]),end=Math.min(range[2]?Number(range[2]):wav.length-1,wav.length-1);
+            if(start>end)return res.writeHead(416,{'Content-Range':'bytes */'+wav.length}).end();
+            res.writeHead(206,{'Content-Range':'bytes '+start+'-'+end+'/'+wav.length,'Content-Length':end-start+1});
+            return res.end(wav.subarray(start,end+1));
+        }
+        return res.end(wav);
+    }
     if (u.pathname === '/fixture-cover.svg') { const colors=['#b85f72','#6d839a','#a38467','#6f8977'];const i=Number(u.searchParams.get('i'))||0;res.setHeader('Content-Type','image/svg+xml');return res.end('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400"><rect width="400" height="400" fill="'+colors[i%4]+'"/><circle cx="290" cy="110" r="140" fill="#ffffff18"/><path d="M0 330L400 70V400H0Z" fill="#ffffff12"/><text x="28" y="310" fill="white" font-size="48" font-family="sans-serif">MUSIC '+(i+1)+'</text></svg>'); }
     const file = path.resolve(root,'.'+(u.pathname==='/'?'/index.html':decodeURIComponent(u.pathname)));
     if (!file.startsWith(root+path.sep)) return res.writeHead(403).end();
@@ -111,6 +121,66 @@ const server = http.createServer((req,res) => {
         }
         await page.setViewportSize({width:390,height:844});
         await page.waitForTimeout(600);await page.screenshot({path:path.join(out,'lyrics-white-390.png')});
+        // Exercise the established lyric sheet with long bilingual, word-timed and seekable lyrics.
+        await page.evaluate(async()=>{
+            const track=UvUMusic.player.snapshot().track;
+            await UvUMusic.player.play(track);
+            if(UvUMusic.player.snapshot().playing)await UvUMusic.player.toggle();
+            window.originalPlaybackLyrics=UvUMusic.lyrics;
+            const stamp=t=>'00:'+t.toFixed(2).padStart(5,'0');
+            UvUMusic.lyrics=async()=>({
+                lyric:Array.from({length:40},(_,i)=>'['+stamp(i*.2)+']<'+stamp(i*.2)+'>晚风<'+stamp(i*.2+.1)+'>经过 '+i).join('\n'),
+                translation:Array.from({length:40},(_,i)=>'['+stamp(i*.2)+']The evening breeze '+i).join('\n'),
+                lyricOptions:{wordTiming:true,clickSeek:true,bilingual:true}
+            });
+            UvUMusic.player.seek(4);
+            UvUMusicUI.nowPlaying();
+        });
+        await page.getByRole('button',{name:'歌词',exact:true}).click();
+        const lyricRegion=page.locator('.um-lyrics-sheet .um-lyrics');
+        await page.waitForFunction(()=>document.querySelector('.um-lyrics-line.current')?.textContent.includes('经过 20'));
+        await page.waitForTimeout(400);
+        assert.equal(await page.locator('.um-lyrics-line.current').evaluate(n=>getComputedStyle(n).color),'rgb(185, 222, 245)','active line has the chosen ice-blue accent');
+        assert.equal(await page.locator('.um-lyrics-line:not(.current)').first().evaluate(n=>getComputedStyle(n).color),'rgba(255, 255, 255, 0.61)','seekable inactive lines retain their muted color');
+        assert.equal(await page.locator('.um-lyrics-line[aria-current="true"]').count(),1);
+        assert.equal((await page.locator('.um-lyrics-line.current small').innerText()).trim(),'The evening breeze 20');
+        const outerScroll=await page.locator('.um-lyrics-body').evaluate(n=>n.scrollTop);
+        await lyricRegion.evaluate(n=>{
+            const original=n.scrollTo.bind(n);
+            window.lyricScrollCalls=[];
+            n.scrollTo=options=>{lyricScrollCalls.push(options);original(options);};
+        });
+        await page.evaluate(()=>UvUMusic.player.seek(4.2));
+        assert.equal(await page.evaluate(()=>lyricScrollCalls.at(-1).behavior),'smooth','adjacent lyric changes scroll smoothly');
+        await page.waitForFunction(()=>{
+            const region=document.querySelector('.um-lyrics'),row=region.querySelector('.current');
+            return Math.abs(row.getBoundingClientRect().top-region.getBoundingClientRect().top-region.clientHeight*.45)<2;
+        });
+        assert.equal(await page.locator('.um-lyrics-body').evaluate(n=>n.scrollTop),outerScroll,'following only scrolls the lyric region');
+        await page.evaluate(()=>UvUMusic.player.seek(4.35));
+        assert.equal(await page.locator('.um-lyrics-line.current .um-word-current').innerText(),'经过 21','word emphasis advances within the active line');
+        for(const width of [360,390]){
+            await page.setViewportSize({width,height:844});
+            await page.screenshot({path:path.join(out,'lyrics-ice-blue-'+width+'.png')});
+        }
+        await lyricRegion.dispatchEvent('wheel',{deltaY:80});
+        const manualScroll=await lyricRegion.evaluate(n=>n.scrollTop);
+        await page.evaluate(()=>{window.lyricScrollCalls.length=0;UvUMusic.player.seek(4.4);});
+        assert.equal(await page.getByRole('button',{name:'跟随播放',exact:true}).isVisible(),true);
+        assert.equal(await lyricRegion.evaluate(n=>n.scrollTop),manualScroll,'manual browsing suspends auto-follow');
+        assert.equal(await page.evaluate(()=>lyricScrollCalls.length),0);
+        await page.getByRole('button',{name:'跟随播放',exact:true}).click();
+        assert.equal(await page.getByRole('button',{name:'跟随播放',exact:true}).isVisible(),false);
+        await page.emulateMedia({reducedMotion:'reduce'});
+        await page.evaluate(()=>UvUMusic.player.seek(4.6));
+        assert.equal(await page.evaluate(()=>lyricScrollCalls.at(-1).behavior),'instant','reduced-motion avoids animated following');
+        assert.equal(await page.locator('.um-lyrics-line.current').evaluate(n=>getComputedStyle(n).transitionDuration),'0s');
+        await page.emulateMedia({reducedMotion:'no-preference'});
+        await page.evaluate(()=>UvUMusic.player.seek(6.4));
+        assert.equal(await page.evaluate(()=>lyricScrollCalls.at(-1).behavior),'instant','distant seeks do not animate through unrelated lyrics');
+        await page.locator('.um-lyrics-line.current').press('Enter');
+        assert.ok(Math.abs(await page.evaluate(()=>UvUMusic.player.snapshot().position)-6.4)<.05,'keyboard lyric seeking survives the effect');
+        await page.evaluate(()=>{UvUMusic.lyrics=window.originalPlaybackLyrics;delete window.originalPlaybackLyrics;});
         await page.locator('.um-lyrics-sheet').getByRole('button',{name:'下一首',exact:true}).click();
         await page.waitForFunction(()=>document.querySelector('.um-lyrics-heading strong')?.textContent===UvUMusic.player.snapshot().track?.title);
         assert.equal(await page.locator('.um-lyrics-sheet').count(),1,'switching tracks replaces the lyric sheet without duplicate subscriptions');

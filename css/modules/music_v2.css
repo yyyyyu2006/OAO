@@ -132,7 +132,7 @@
 .uvu-music-sheet .um-lyrics-line.current { font-weight:700;color:var(--um-text); }
 .uvu-music-sheet.um-lyrics-sheet,.uvu-music-sheet.um-queue-sheet { padding:0;align-items:stretch; }
 .um-lyrics-sheet .um-sheet-card,.um-queue-sheet .um-sheet-card { width:100%;max-width:768px;height:100%;max-height:100dvh;border-radius:0; }
-.um-lyrics-sheet .um-sheet-card { position:relative;isolation:isolate;background:#585350;--um-text:#fff;--um-gray:#ffffff9c;--um-line:#ffffff38;color:#fff; }
+.um-lyrics-sheet .um-sheet-card { position:relative;isolation:isolate;background:#585350;--um-text:#fff;--um-gray:#ffffff9c;--um-line:#ffffff38;--um-lyric-accent:#b9def5;color:#fff; }
 .um-lyrics-sheet .um-lyrics-ambient { position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:blur(65px) brightness(.45) saturate(.55);opacity:.55;z-index:-1;border-radius:0;pointer-events:none; }
 .um-lyrics-sheet .um-lyrics-ambient[src$='cover-placeholder.svg'] { visibility:hidden; }
 .um-lyrics-sheet .um-sheet-head,.um-lyrics-sheet .um-lyrics-body { position:relative; }
@@ -149,7 +149,7 @@
 .um-lyrics-sheet .um-lyrics-favorite { grid-column:3;grid-row:1 / 3; }
 .um-lyrics-sheet .um-lyrics-more { grid-column:4;grid-row:1 / 3; }
 .um-lyrics-sheet .um-lyrics-tools { flex:none; }
-.um-lyrics-sheet .um-lyrics { flex:1;min-height:80px;overflow:auto;overscroll-behavior:contain;padding-block:20px;scrollbar-width:thin; }
+.um-lyrics-sheet .um-lyrics { flex:1;min-height:80px;overflow:auto;overscroll-behavior:contain;padding-block:20px;scrollbar-width:thin;-webkit-mask-image:linear-gradient(transparent,#000 20px,#000 calc(100% - 20px),transparent);mask-image:linear-gradient(transparent,#000 20px,#000 calc(100% - 20px),transparent); }
 .um-lyrics-sheet .um-lyrics-playback { flex:none;padding-top:16px; }
 .um-lyrics-sheet .um-player-controls { justify-content:space-around;margin:12px 0;gap:0; }
 .um-lyrics-sheet .um-player-controls .um-icon { width:56px;height:56px;flex-basis:56px;background:transparent; }
@@ -192,10 +192,14 @@
 @media(prefers-reduced-motion:reduce) { #uvu-music-screen .um-button,.uvu-music-sheet .um-button,.uvu-music-sheet .um-lyrics-line { transition:none;animation:none; } }
 
 /* Optional lyric controls keep the established centered 14px presentation. */
-.um-lyrics-sheet button.um-lyrics-line { display:block;width:100%;border:0;background:transparent;color:inherit;font:inherit;text-align:center;white-space:pre-wrap;padding:0;cursor:pointer; }
+.um-lyrics-sheet button.um-lyrics-line { display:block;width:100%;border:0;background:transparent;color:var(--um-gray);font:inherit;text-align:center;white-space:pre-wrap;padding:0;cursor:pointer; }
+.uvu-music-sheet.um-lyrics-sheet .um-lyrics-line { transition:color .32s ease,opacity .32s ease; }
+.uvu-music-sheet.um-lyrics-sheet .um-lyrics-line.current { color:var(--um-lyric-accent); }
 .um-lyrics-sheet button.um-lyrics-line:focus-visible { outline:2px solid currentColor;outline-offset:4px; }
-.um-lyrics-sheet .um-lyrics-word.um-word-current { color:var(--um-green);text-decoration:underline;text-underline-offset:3px; }
+.um-lyrics-sheet .um-lyrics-word { transition:color .16s ease; }
+.um-lyrics-sheet .um-lyrics-word.um-word-current { color:#eef8ff;text-shadow:0 0 10px #b9def540; }
 .um-lyrics-sheet .um-lyrics-line small { font:inherit;opacity:.8;white-space:pre-wrap; }
+@media(prefers-reduced-motion:reduce) { .uvu-music-sheet.um-lyrics-sheet .um-lyrics-line,.um-lyrics-sheet .um-lyrics-word { transition:none; } }
 
 .um-lyrics-sheet .um-lyrics-tools { display:flex;flex-wrap:wrap;gap:8px; }
 .uvu-music-sheet.um-lyrics-sheet .um-lyrics-tools .um-button { background:rgb(0 0 0 / 20%);color:var(--um-text);border:0;min-height:44px;padding:8px 12px; }

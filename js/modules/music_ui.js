@@ -671,8 +671,31 @@
             const tools=el('div',undefined,'um-lyrics-tools'),words = el('div', '正在读取…', 'um-lyrics'); body.append(heading,tools, words);let following=true,lines=[],current=-1,followAt=0;
             const follow=button('跟随播放',()=>{following=true;current=-1;paint(M.player.snapshot());});follow.hidden=true;tools.append(follow,button('歌词设置',()=>{closeSheet();root.UvUMusicLyricsUI?.open(track);}));
             words.tabIndex=0; words.setAttribute('aria-label','歌词正文');
-            const manual=()=>{following=false;followAt=Date.now()+5000;follow.hidden=false;};words.addEventListener('wheel',manual,{passive:true});words.addEventListener('touchmove',manual,{passive:true});words.addEventListener('keydown',e=>{if(['PageDown','PageUp','ArrowDown','ArrowUp','Home','End'].includes(e.key))manual();});
-            const paint=state=>{if(!alive||document.hidden||!state.track||M.key(state.track)!==M.key(track))return;if(!following&&Date.now()>=followAt){following=true;current=-1;}const index=root.UvUMusicLyrics.indexAt(lines,state.position);const line=lines[index];if(line?.words){const elements=words.children[index]?.querySelectorAll('.um-lyrics-word');line.words.forEach((word,i)=>elements?.[i]?.classList.toggle('um-word-current',word.time<=state.position&&state.position<(word.end??line.words[i+1]?.time??Infinity)));}if(index===current)return;words.children[current]?.querySelectorAll('.um-word-current').forEach(n=>n.classList.remove('um-word-current'));current=index;[...words.children].forEach((n,i)=>n.classList.toggle('current',i===index));if(following&&index>=0){const n=words.children[index];words.scrollTop=Math.max(0,words.scrollTop+n.getBoundingClientRect().top-words.getBoundingClientRect().top-words.clientHeight*.45);follow.hidden=true;}};
+            const manual=()=>{following=false;followAt=Date.now()+5000;follow.hidden=false;words.scrollTo({top:words.scrollTop,behavior:'instant'});};words.addEventListener('wheel',manual,{passive:true});words.addEventListener('touchmove',manual,{passive:true});words.addEventListener('keydown',e=>{if(['PageDown','PageUp','ArrowDown','ArrowUp','Home','End'].includes(e.key))manual();});
+            const paint=state=>{
+                if(!alive||document.hidden||!state.track||M.key(state.track)!==M.key(track))return;
+                if(!following&&Date.now()>=followAt){following=true;current=-1;}
+                const index=root.UvUMusicLyrics.indexAt(lines,state.position),line=lines[index];
+                if(line?.words){
+                    const elements=words.children[index]?.querySelectorAll('.um-lyrics-word');
+                    line.words.forEach((word,i)=>elements?.[i]?.classList.toggle('um-word-current',word.time<=state.position&&state.position<(word.end??line.words[i+1]?.time??Infinity)));
+                }
+                if(index===current)return;
+                const previous=current;
+                words.children[current]?.querySelectorAll('.um-word-current').forEach(n=>n.classList.remove('um-word-current'));
+                current=index;
+                [...words.children].forEach((row,i)=>{
+                    row.classList.toggle('current',i===index);
+                    if(i===index)row.setAttribute('aria-current','true');else row.removeAttribute('aria-current');
+                });
+                if(following&&index>=0){
+                    const row=words.children[index];
+                    // Initial render and distant seeks land immediately. Normal line changes glide inside the lyric region.
+                    const smooth=previous>=0&&Math.abs(index-previous)===1&&!root.matchMedia('(prefers-reduced-motion: reduce)').matches;
+                    words.scrollTo({top:Math.max(0,words.scrollTop+row.getBoundingClientRect().top-words.getBoundingClientRect().top-words.clientTop-words.clientHeight*.45),behavior:smooth?'smooth':'instant'});
+                    follow.hidden=true;
+                }
+            };
             const playback=el('div',undefined,'um-lyrics-playback'),seek=el('input'),timing=el('div',undefined,'um-timing'),elapsed=el('span'),remaining=el('span'),controls=el('div',undefined,'um-player-controls');
             seek.type='range';seek.min=0;seek.max=1;seek.step=.1;seek.setAttribute('aria-label','播放进度');seek.onchange=()=>M.player.seek(Number(seek.value));timing.append(elapsed,remaining);
             const toggle=button('播放或暂停',()=>M.player.toggle(),'play','um-primary');controls.append(button('上一首',()=>M.player.previous(),'skip-back'),toggle,button('下一首',()=>M.player.next(),'skip-forward'));
