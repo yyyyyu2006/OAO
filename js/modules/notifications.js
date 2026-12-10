@@ -78,7 +78,8 @@ function renderMessageNotificationPreferences() {
     const status=document.getElementById('system-notification-status');if(!status?.parentElement?.append || !document.createElement)return;
     const host=document.createElement('details');host.id='uvu-notification-preferences';host.className='uvu-notification-preferences';
     const heading=document.createElement('summary'),help=document.createElement('p'),capability=document.createElement('p');heading.textContent='通知免打扰、隐私与能力';
-    const info=getMessageNotificationCapabilities();capability.textContent='安全上下文：'+(info.secureContext?'是':'否')+' · 系统通知API：'+(info.notificationApi?'有':'无')+' · Service Worker：'+(info.serviceWorker?'有':'无')+' · 权限：'+info.permission+' · 主屏幕应用：'+(info.installed?'是':'未检测到');
+    const renderCapability=()=>{const info=getMessageNotificationCapabilities();capability.textContent='安全上下文：'+(info.secureContext?'是':'否')+' · 系统通知API：'+(info.notificationApi?'有':'无')+' · Service Worker：'+(info.serviceWorker?'有':'无')+' · 权限：'+info.permission+' · 主屏幕应用：'+(info.installed?'是':'未检测到');};
+    renderCapability();host.refreshNotificationCapability=renderCapability;
     help.textContent='站内横幅依赖页面运行；系统通知还需授权与服务就绪。当前未配置离站Push后端，页面挂起或关闭后不能保证持续接收。前台测试成功不等于后台常驻。设置仅存本机；相同时间表示全天免打扰，时间按设备时区。';
     const preferences=getMessageNotificationPreferences();
     const row=(text,node)=>{const label=document.createElement('label');label.append(text,node);host.append(label);};
@@ -264,6 +265,7 @@ function setupMessageNotifications() {
     };
     const refresh = () => {
         if (!toggle || !status) return;
+        document.getElementById('uvu-notification-preferences')?.refreshNotificationCapability?.();
         toggle.checked = systemNotificationsEnabled && supported && Notification.permission === 'granted';
         status.textContent = !supported ? '此浏览器不支持；iOS 请添加到主屏幕后打开' : Notification.permission === 'denied' ?
             '通知权限已被拒绝，请在浏览器或系统设置中开启' : toggle.checked ? '已开启；网页暂停或关闭后无法持续接收' : '未开启';
@@ -318,7 +320,9 @@ function setupMessageNotifications() {
                 if (!supported) throw new Error('请使用支持通知的浏览器；iOS 请先添加到主屏幕');
                 // The permission call must occur directly inside the user's gesture.
                 const permission = await Notification.requestPermission();
-                if (permission !== 'granted') throw new Error('未获得系统通知权限');
+                if (permission === 'denied') throw new Error('通知权限已被拒绝，请在浏览器或系统设置中开启');
+                if (permission === 'default') throw new Error('尚未获得通知授权，请在授权提示中允许后重试');
+                if (permission !== 'granted') throw new Error('通知授权结果无效，请稍后重试');
                 await getMessageNotificationRegistration();
             }
             localStorage.setItem('uvu-system-notifications', String(desired));

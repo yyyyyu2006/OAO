@@ -111,7 +111,10 @@ test('system notifications require opt-in, permission and a hidden page and cont
 test('permission denial and unsupported browser keep the toggle off; service failure does not reject delivery', async () => {
     const denied = fixture('denied', false); denied.c.setupMessageNotifications();
     denied.toggle.checked = true; await denied.handlers.change();
-    assert.equal(denied.toggle.checked, false); assert.match(denied.toasts[0], /权限/);
+    assert.equal(denied.toggle.checked, false); assert.equal(denied.toasts[0], '通知权限已被拒绝，请在浏览器或系统设置中开启');
+    const pending = fixture('default', false); pending.c.setupMessageNotifications();
+    pending.toggle.checked = true; await pending.handlers.change();
+    assert.equal(pending.toggle.checked, false); assert.equal(pending.toasts[0], '尚未获得通知授权，请在授权提示中允许后重试');
     const unsupported = fixture(); unsupported.c.Notification = undefined; unsupported.c.setupMessageNotifications();
     assert.match(unsupported.status.textContent, /不支持/);
     const broken = fixture(); broken.c.navigator.serviceWorker.getRegistration = async () => { throw new Error('offline'); };
