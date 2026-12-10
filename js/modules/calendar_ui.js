@@ -177,7 +177,7 @@ function calendarDayWatcher(readDay, changed) {
         d.form.onsubmit = ev => { ev.preventDefault(); d.run(() => C().savePeriod({ id: p.id, start: start.value, end: end.value, flow: flow.value, symptoms: symptoms.value, note: note.value }, original)); };
         if (original) d.footer.prepend(button('删除', () => { if (confirm('删除这段经期记录？')) d.run(() => C().removeRecord('periods', p.id, original)); }, 'calendar-danger'));
     }
-    function preferences(key, settingsAction) {
+    function preferences(key, settingsAction, closeCalendar) {
         const d = editor('日历设置', 'calendar-preferences'), s = C().state(), who = C().resolve(key), profile = C().profile(key);
         const general = node('section'); general.append(node('h3', '记录')); d.fields.append(general);
         const cycle = field(general, '通常周期（天）', 'number', s.prefs.cycleDays), length = field(general, '通常经期（天）', 'number', s.prefs.periodDays); cycle.min = 15; cycle.max = 90; length.min = 1; length.max = 30;
@@ -197,8 +197,9 @@ function calendarDayWatcher(readDay, changed) {
             sharing.append(node('p', '仅此角色当前存档；关闭后停止后续参考。', 'calendar-muted'));
         } else d.fields.append(node('p', '选择角色后，可设置其作息、自动安排和共享。', 'calendar-muted'));
         const actions = node('div', undefined, 'calendar-inline-actions'); d.fields.append(actions);
-        actions.append(button('全手机联动', () => root.UvULifeUI.settings()));
-        if (who) actions.append(button('今日动态', () => root.UvULifeUI.open(who)));
+        const openLifePanel = open => { d.dismiss(); closeCalendar(); return open(); };
+        actions.append(button('全手机联动', () => openLifePanel(() => root.UvULifeUI.settings())));
+        if (who) actions.append(button('今日动态', () => openLifePanel(() => root.UvULifeUI.open(who))));
         actions.append(button('天气与位置', () => settingsAction()), button('导出记录', () => exportRecords(false)), button('导出含经期', () => { if (confirm('导出将包含经期等私人记录，确定继续？')) exportRecords(true); }));
         const legacyYear = field(d.fields, '兼容旧版导出年份', 'number', String(new Date().getFullYear())); legacyYear.min = '1900'; legacyYear.max = '2200';
         actions.append(button('兼容旧版导出', () => { try {
@@ -263,7 +264,7 @@ function calendarDayWatcher(readDay, changed) {
         const mapButton = iconButton('map-pin', '位置地图', () => { if (valid()) window.UvULocationMap?.open(chat); }); mapButton.classList.add('mono-nav-help', 'calendar-map-header-button'); headerTitle.after(mapButton);
         const body = node('div', undefined, 'calendar-body'), top = node('div', undefined, 'calendar-topbar'); d.panel.append(body); body.append(top);
         const side = node('select'); side.setAttribute('aria-label', '日历所属位置'); side.append(new Option('我的日历', 'user')); db.characters.forEach(c => side.append(new Option((c.remarkName || c.realName || c.name || '未命名角色') + ' 的日历', 'character:' + c.id)));
-        const settings = iconButton('map-pin', '设置', () => { if (valid()) openEnvironmentSettings(false, chat); }), prefs = iconButton('settings', '日历设置', () => preferences(key, () => settings.click()));
+        const settings = iconButton('map-pin', '设置', () => { if (valid()) openEnvironmentSettings(false, chat); }), prefs = iconButton('settings', '日历设置', () => preferences(key, () => settings.click(), () => d.dismiss()));
         const refresh = iconButton('refresh-cw', '刷新', () => { const loc = place(); if (loc) { const cache = environmentCacheKey('weather', loc, getEnvironmentSettings()); environmentCache.delete(cache); try { const saved = JSON.parse(localStorage.getItem('uvu-environment-cache') || '{}'); delete saved[cache]; localStorage.setItem('uvu-environment-cache', JSON.stringify(saved)); } catch (_) {} } loadWeather(); });
         top.append(side, prefs, settings, refresh);
         let chat = null, key = 'user', archiveId, mode = ['schedule', 'mood', 'period'].includes(view.mode) ? view.mode : 'schedule', selected = C().today(), span = C().range(selected), month = selected.slice(0, 7), rangeMode = false, rangeAnchor = null, holidayData = null;

@@ -13,7 +13,14 @@
         return { ...view, body };
     }
     async function settings() {
-        const saved = await root.UvULifeBus.settings(), view = dialog('联动设置');
+        const view = dialog('联动设置'), loading = element('p', '正在读取设置…', 'panel-operation-status');
+        loading.setAttribute('role', 'status');
+        view.body.append(loading);
+        let saved;
+        try { saved = await root.UvULifeBus.settings(); }
+        catch (error) { if (view.panel.isConnected) loading.textContent = `读取设置失败：${error.message}`; return; }
+        if (!view.panel.isConnected) return;
+        loading.remove();
         const card = element('section', undefined, 'panel-card'); view.body.append(card);
         const fields = {};
         for (const [key, label] of [['internal', 'App 内部联动'], ['chatContext', '聊天室背景参考']]) {
@@ -28,12 +35,24 @@
     }
     async function open(chat) {
         if (!chat) throw new Error('请先选择角色');
-        await root.UvUCalendar.refresh();
         const owner = root.UvUCalendar.owner(chat), day = root.UvUCalendar.today(root.UvUCalendar.timezone(chat));
         const current = () => root.UvUCalendar.resolve(owner) === chat;
-        const state = await root.UvULife.collect(chat, day) || await root.UvULife.dayState(owner, day);
-        if (!current()) return;
         const view = dialog('今日动态'); view.panel.dataset.lifeOwner = owner;
+        const loading = element('p', '正在读取今日动态…', 'panel-operation-status');
+        loading.setAttribute('role', 'status');
+        view.body.append(loading);
+        let state;
+        try {
+            await root.UvUCalendar.refresh();
+            if (!view.panel.isConnected) return;
+            if (!current()) { view.dismiss(); return; }
+            state = await root.UvULife.collect(chat, day) || await root.UvULife.dayState(owner, day);
+        } catch (error) {
+            if (view.panel.isConnected) loading.textContent = `读取今日动态失败：${error.message}`;
+            return;
+        }
+        if (!view.panel.isConnected || !current()) { if (view.panel.isConnected) view.dismiss(); return; }
+        loading.remove();
         const head = element('div', undefined, 'life-actions');
         head.append(element('strong', day), button('设置', settings), button('日终小结', async () => { if (!current()) throw new Error('角色或存档已变化'); await review(chat, day); }));
         view.body.append(head);
