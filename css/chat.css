@@ -1665,7 +1665,8 @@
     color: #999;
     cursor: pointer;
     padding: 8px;
-    min-width: 40px;
+    width: 40px;
+    min-width: 0;
     flex-shrink: 0;
     line-height: 1;
 }

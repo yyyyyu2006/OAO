@@ -171,6 +171,17 @@
 @keyframes um-pulse { to { opacity:.35; } }
 .uvu-music-status { display:flex; align-items:center; gap:6px; font-size:11px; color:#85868b; border-top:1px solid #eff0f3; margin-top:8px; padding-top:6px; }
 .uvu-music-status-label { flex:1; min-width:0; }
+/* The invitation card has a fixed white surface, even with dark chat themes. */
+#chat-room-screen .uvu-music-card .uvu-music-title {
+    color:#202124!important;
+    -webkit-text-fill-color:currentColor!important;
+}
+#chat-room-screen .uvu-music-card .uvu-music-artist,
+#chat-room-screen .uvu-music-card .uvu-music-timing span,
+#chat-room-screen .uvu-music-card .uvu-music-status-label {
+    color:#68716d!important;
+    -webkit-text-fill-color:currentColor!important;
+}
 .uvu-music-status .uvu-music-icon { width:24px; height:28px; flex-basis:24px; padding:5px; }
 .uvu-music-status .uvu-music-icon img { width:14px; height:14px; }
 .uvu-music-card-body>.uvu-music-icon { width:24px; flex-basis:24px; padding:4px; }
