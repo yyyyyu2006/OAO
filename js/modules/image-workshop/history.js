@@ -5,6 +5,7 @@ async function saveToHistory(base64Image, payload) {
     const historyItem = {
         timestamp: Date.now(),
         image: base64Image,
+        ...(payload.identitySummary ? { identitySummary: payload.identitySummary } : {}),
         prompt: payload.input || payload.prompt || '',
         negativePrompt: payload.parameters?.negative_prompt || payload.negative_prompt || '',
         parameters: Object.fromEntries(Object.entries({ ...payload.parameters, model: payload.model, size: payload.size,
@@ -79,7 +80,7 @@ async function loadWorkshopHistory() {
             
             div.addEventListener('click', () => {
                 // 点击查看大图或复用参数逻辑
-                renderPreviewImage(item.image, { input: item.prompt || '', parameters: { ...(item.parameters || {}), negative_prompt: item.negativePrompt || '' } });
+                renderPreviewImage(item.image, { identitySummary: item.identitySummary, input: item.prompt || '', parameters: { ...(item.parameters || {}), negative_prompt: item.negativePrompt || '' } });
                 // 可以选择是否自动填充提示词
                 // document.getElementById('workshop-positive-prompt').value = item.prompt;
                 // document.getElementById('workshop-negative-prompt').value = item.negativePrompt;

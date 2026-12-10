@@ -507,6 +507,10 @@ function initDatabase() {
         lifeReceipts: '[owner+consumer+eventId], owner, consumer, eventId, status, leaseUntil',
         lifeDedupe: '[owner+type+dedupeKey], eventId, expiresAt'
     });
+    dexieDB.version(12).stores({
+        workshopIdentityProfiles: '&id, subjectType, subjectId, updatedAt',
+        workshopIdentityAssets: '&id, profileId, createdAt'
+    });
     dexieDB.version(8).stores({
         characters: '&id',
         groups: '&id',
@@ -1017,6 +1021,15 @@ const dataStorage = {
             const vibeCount = await dexieDB.workshopVibeGroups.count();
             // Rough estimation: assume each vibe group is ~200KB
             categorizedSizes.other += vibeCount * 200 * 1024;
+
+            if (dexieDB.workshopIdentityProfiles && dexieDB.workshopIdentityAssets) {
+                const [profiles, assets] = await Promise.all([
+                    dexieDB.workshopIdentityProfiles.toArray(),
+                    dexieDB.workshopIdentityAssets.toArray()
+                ]);
+                categorizedSizes.other += profiles.reduce((size, profile) => size + JSON.stringify(profile).length * 2, 0);
+                categorizedSizes.other += assets.reduce((size, asset) => size + (Number(asset.bytes) || asset.blob?.size || 0), 0);
+            }
         } catch (e) {
             console.warn("Could not calculate workshop data size:", e);
         }

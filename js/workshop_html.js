@@ -138,6 +138,24 @@ function injectWorkshopHTML() {
                 </div>
 
                 <div id="workshop-sub-base" class="workshop-sub-content active">
+            <div class="workshop-section identity-lock-strategy-card">
+                <div class="workshop-section-header"><div class="workshop-section-title">锁脸防崩与双人策略</div></div>
+                <div class="workshop-section-body">
+                    <label>双人同框策略
+                        <select data-identity-setting="dualStrategy">
+                            <option value="priority_char">单图接口优先角色</option>
+                            <option value="priority_user">单图接口优先 User</option>
+                        </select>
+                    </label>
+                    <label>NovelAI 与 Vibe 同开
+                        <select data-identity-setting="novelaiConflictPolicy">
+                            <option value="identity-first">优先人物参考</option>
+                            <option value="vibe-first">优先 Vibe，人物用锚点词</option>
+                        </select>
+                    </label>
+                    <label class="identity-lock-setting-toggle"><input type="checkbox" data-identity-setting="softenOnRegenerate" checked><span>聊天明确重新生图时，NovelAI 强度最多下调 0.10</span></label>
+                </div>
+            </div>
                     <!-- 尺寸与基础 -->
                     <div class="workshop-section" style="background: #fff; border-radius: 12px; margin-bottom: 15px; overflow: hidden; box-shadow: 0 2px 8px rgba(0,0,0,0.05);">
                         <div class="workshop-section-header" style="padding: 12px 15px; border-bottom: 1px solid #eee; display: flex; justify-content: space-between; align-items: center;">
@@ -507,6 +525,16 @@ function injectWorkshopHTML() {
                 <!-- 测试与出图 -->
                 <div class="workshop-section" style="background: #fff; border-radius: 12px; margin-bottom: 15px; overflow: hidden; box-shadow: 0 2px 8px rgba(0,0,0,0.05);">
                     <div class="workshop-section-body" style="padding: 15px;">
+                        <div class="identity-lock-test-picker">
+                            <div class="identity-lock-strength-heading"><span>本次测试入镜对象</span><span id="identity-lock-test-label">关闭</span></div>
+                            <div class="identity-lock-presets" role="group" aria-label="测试图人物锁脸对象">
+                                <button type="button" data-identity-test-mode="off" aria-pressed="true">关闭</button>
+                                <button type="button" data-identity-test-mode="char" aria-pressed="false">角色</button>
+                                <button type="button" data-identity-test-mode="user" aria-pressed="false">User</button>
+                                <button type="button" data-identity-test-mode="dual" aria-pressed="false">双人</button>
+                            </div>
+                            <select id="identity-lock-test-character" aria-label="选择测试角色" hidden></select>
+                        </div>
                         <button class="btn btn-primary" id="workshop-generate-btn" style="width: 100%; padding: 12px; font-size: 16px; font-weight: bold; margin-bottom: 15px;">
                             ✨ 生成测试图
                         </button>
@@ -546,6 +574,9 @@ function injectWorkshopHTML() {
 
         <!-- Character Management Tab -->
         <div id="workshop-char-tab" class="workshop-tab-content" style="display: none; height: 100%; padding: 15px; overflow-y: auto;">
+            <div class="workshop-section identity-lock-user-card">
+                <div class="workshop-section-body" id="workshop-user-identity-lock"></div>
+            </div>
             <div class="workshop-section" style="background: #fff; border-radius: 12px; margin-bottom: 15px; overflow: hidden; box-shadow: 0 2px 8px rgba(0,0,0,0.05);">
                 <div class="workshop-section-header" style="padding: 12px 15px; border-bottom: 1px solid #eee; display: flex; justify-content: space-between; align-items: center;">
                     <div class="workshop-section-title" style="display: flex; align-items: center; gap: 8px; font-weight: bold; font-size: 15px;">

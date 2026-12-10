@@ -383,7 +383,7 @@ async function generateTagsFromDescription(chat, messageId) {
     return text;
 }
 
-async function generateImageFromTags(llmTags, chat) {
+async function generateImageFromTags(llmTags, chat, regenerateAttempt = 0) {
     const settings = db.workshopSettings;
     if (!settings) {
         throw new Error("未配置绘图工坊 API，请先在工坊中完成设置");
@@ -405,7 +405,9 @@ async function generateImageFromTags(llmTags, chat) {
         }
     }
 
-    const { imageData } = await window.executeImageGeneration(finalSettings, llmTags);
+    const { imageData } = await window.executeImageGeneration(finalSettings, llmTags, {
+        regenerateAttempt
+    });
     return imageData;
 }
 
@@ -495,7 +497,7 @@ function showAirDropPreview(photoItem, chat) {
             const currentPrompt = photoItem.prompt || '';
             if (!currentPrompt) throw new Error("缺少提示词，无法重新生成");
             
-            const base64Image = await generateImageFromTags(currentPrompt, chat);
+            const base64Image = await generateImageFromTags(currentPrompt, chat, 1);
             if (!isAirDropTargetAvailable(photoTarget)) throw new Error('原角色或存档已移除，未保存照片');
             const savedPhoto = await saveAirDropPhoto(chat.id, base64Image, currentPrompt, { archiveId: photoItem.archiveId, messageId: photoItem.messageId });
             

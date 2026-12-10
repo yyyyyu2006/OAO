@@ -15,7 +15,9 @@ function initWorkshopCharManagement() {
 
     // 渲染已绑定的角色列表
     const renderBoundChars = () => {
+        window.UvUIdentityLockUI?.releaseImages(charListContainer);
         charListContainer.innerHTML = '';
+        window.UvUIdentityLockUI?.refreshTestSubjects();
         const boundChars = db.workshopSettings.boundCharacters;
 
         if (boundChars.length === 0) {
@@ -75,11 +77,25 @@ function initWorkshopCharManagement() {
                 if (!await saveLocalSettingsFields([{target:boundChar,values:{prompt:e.target.value.trim()}}])) promptInput.value = boundChar.prompt || '';
             });
 
+            if (window.UvUIdentityLockUI) {
+                const identityDetails = document.createElement('details');
+                identityDetails.className = 'identity-lock-details';
+                const summary = document.createElement('summary');
+                summary.textContent = '锁脸参考设置';
+                identityDetails.append(summary, UvUIdentityLockUI.createHost('char', String(char.id), char.remarkName || char.name || '角色'));
+                itemDiv.appendChild(identityDetails);
+            }
+
             charListContainer.appendChild(itemDiv);
         });
     };
 
     renderBoundChars();
+    const userIdentityMount = document.getElementById('workshop-user-identity-lock');
+    if (userIdentityMount && window.UvUIdentityLockUI) {
+        userIdentityMount.replaceChildren(UvUIdentityLockUI.createHost('user', 'uvu-local-user', '我的'));
+        UvUIdentityLockUI.refreshTestSubjects();
+    }
 
     // 打开添加角色模态框
     addCharBtn.addEventListener('click', () => {

@@ -197,6 +197,15 @@ async function calculateStorageSize() {
         if (dexieDB) {
             const workshopItems = await dexieDB.workshopHistory.toArray();
             workshopItems.forEach(item => sizes.other += stringifySize(item));
+
+            if (dexieDB.workshopIdentityProfiles) {
+                const profiles = await dexieDB.workshopIdentityProfiles.toArray();
+                profiles.forEach(profile => sizes.other += stringifySize(profile));
+            }
+            if (dexieDB.workshopIdentityAssets) {
+                const assets = await dexieDB.workshopIdentityAssets.toArray();
+                assets.forEach(asset => sizes.other += Number(asset.bytes) || asset.blob?.size || 0);
+            }
             
             const vibeItems = await dexieDB.workshopVibeGroups.toArray();
             vibeItems.forEach(item => sizes.other += stringifySize(item));
@@ -414,7 +423,7 @@ const STORAGE_CHAT_KEYS = ['history', 'callHistory', 'memoryJournals', 'characte
     'status', 'peekData', 'privateSessions', 'gossipSessions', 'friendRelationship', 'avatarAutonomy', 'environmentProfile', 'sceneMode', 'sceneDraft',
     'momentChatCardsEnabled', 'momentChatCards'];
 const STORAGE_STATUS_KEYS = ['currentStatusRaw', 'currentStatusHtml', 'history'];
-const STORAGE_CACHE_TABLES = ['workshopHistory', 'workshopVibeGroups', 'characterPhotos', 'reader_books', 'reader_chapters', 'reader_comments', 'otomeSaves', 'otomeProjects', 'otomePlayerData', 'otomeAssets'];
+const STORAGE_CACHE_TABLES = ['workshopHistory', 'workshopVibeGroups', 'characterPhotos', 'reader_books', 'reader_chapters', 'reader_comments', 'otomeSaves', 'otomeProjects', 'otomePlayerData', 'otomeAssets', 'workshopIdentityProfiles', 'workshopIdentityAssets'];
 const storageClone = value => value === undefined ? undefined : (typeof structuredClone === 'function' ? structuredClone(value) : JSON.parse(JSON.stringify(value)));
 function storageRuntimeData(chat, options = {}) {
     const result = {};
@@ -1004,6 +1013,19 @@ function storageValidateModules(modules) {
                 if (key.startsWith('reader_') && key !== 'reader_books' && typeof item.bookId !== 'string') fail(path + '.bookId', '文本');
                 if (key === 'reader_books' && typeof item.title !== 'string') fail(path + '.title', '文本');
                 if (key === 'reader_chapters' && typeof item.content !== 'string') fail(path + '.content', '文本');
+                if (key === 'workshopIdentityProfiles') {
+                    if (!['char', 'user'].includes(item.subjectType) || typeof item.subjectId !== 'string' || item.id !== `${item.subjectType}:${item.subjectId}`) fail(path, '有效的人物锁脸档案身份');
+                    if (typeof item.enabled !== 'boolean' || !Number.isInteger(item.revision) || item.revision < 1) fail(path, '有效的锁脸开关与版本');
+                    if (!Array.isArray(item.referenceAssetIds) || item.referenceAssetIds.length > 3 || item.referenceAssetIds.some(id => typeof id !== 'string')) fail(path + '.referenceAssetIds', '最多 3 项的图片引用');
+                    if (item.primaryAssetId !== null && !item.referenceAssetIds.includes(item.primaryAssetId)) fail(path + '.primaryAssetId', '档案内的主参考图');
+                    if (typeof item.anchorTraits !== 'string' || item.anchorTraits.length > 500) fail(path + '.anchorTraits', '最多 500 字的外貌锚点');
+                    if (!item.preference || !Number.isFinite(item.preference.strength) || item.preference.strength < 0 || item.preference.strength > 0.88) fail(path + '.preference.strength', '0 到 0.88 的强度');
+                }
+                if (key === 'workshopIdentityAssets') {
+                    if (typeof item.profileId !== 'string' || typeof item.imageData !== 'string' || item.imageData.length > 3 * 1024 * 1024 ||
+                        !/^data:image\/(?:webp|png|jpeg);base64,[A-Za-z0-9+/=]+$/i.test(item.imageData)) fail(path, '有效的小型锁脸参考图');
+                    if (item.width !== 1024 || item.height !== 1024 || !Number.isFinite(item.bytes) || item.bytes < 1 || item.bytes > 2 * 1024 * 1024) fail(path, '1024 像素且不超过 2 MB 的参考图');
+                }
                 if (key === 'otomeSaves') {
                     const oldNodes = ['start', 'meet', 'choice', 'book', 'station', 'good', 'end'];
                     const legacySave = item.projectId === 'demo-rain' && ['auto', 1, 2, 3, 4, 5, 6].includes(item.slot) && item.id === item.projectId + ':' + item.slot && item.state && oldNodes.includes(item.state.node) && Number.isFinite(item.state.affection) && Array.isArray(item.state.history) && item.state.history.length <= 1000 && item.state.history.every(entry => entry && oldNodes.includes(entry.node) && Number.isFinite(entry.affection)) && Number.isFinite(item.savedAt);
@@ -1016,6 +1038,16 @@ function storageValidateModules(modules) {
                 }
                 if (key === 'otomePlayerData' && (typeof item.projectId !== 'string' || item.id !== item.projectId || !Array.isArray(item.cgs) || !Array.isArray(item.endings) || item.cgs.some(id => typeof id !== 'string') || item.endings.some(id => typeof id !== 'string'))) fail(path, '有效的文游图鉴记录');
             });
+        }
+        const identityProfiles = modules.mediaCache.tables.workshopIdentityProfiles;
+        const identityAssets = modules.mediaCache.tables.workshopIdentityAssets;
+        if (identityProfiles || identityAssets) {
+            const profiles = new Map((identityProfiles || []).map(profile => [profile.id, profile]));
+            const assets = new Map((identityAssets || []).map(asset => [asset.id, asset]));
+            for (const profile of identityProfiles || []) {
+                if (profile.referenceAssetIds.some(id => !assets.has(id) || assets.get(id).profileId !== profile.id)) throw new Error('锁脸备份存在缺失或归属不匹配的参考图');
+            }
+            for (const asset of identityAssets || []) if (!profiles.has(asset.profileId)) throw new Error('锁脸备份包含没有对应人物档案的参考图');
         }
     }
     for (const key of ['apiSettings', 'memoryApiSettings', 'vectorMemoryApiSettings', 'environmentSettings', 'minimaxTtsSettings', 'cotSettings', 'customIcons', 'insWidgetSettings', 'homeWidgetSettings', 'themeSettings', 'backupReminderSettings', 'workshopSettings']) {
@@ -1198,6 +1230,22 @@ async function storageCapturePortableTables(selection = {}) {
     return result;
 }
 
+async function storageBlobToDataUrl(blob) {
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    let binary = '';
+    for (let offset = 0; offset < bytes.length; offset += 0x8000) binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
+    return `data:${blob.type || 'image/webp'};base64,${btoa(binary)}`;
+}
+
+function storageDataUrlToBlob(dataUrl) {
+    const match = String(dataUrl || '').match(/^data:(image\/(?:webp|png|jpeg));base64,([A-Za-z0-9+/=]+)$/i);
+    if (!match) throw new Error('锁脸参考图备份格式无效');
+    const binary = atob(match[2]);
+    const bytes = new Uint8Array(binary.length);
+    for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index);
+    return new Blob([bytes], { type: match[1].toLowerCase() });
+}
+
 async function storageExportMediaCache(snapshot = db, tableSnapshot, gallerySnapshot) {
     const tables = {};
     const galleries = gallerySnapshot || storageCaptureMediaGalleries(snapshot);
@@ -1213,15 +1261,32 @@ async function storageExportMediaCache(snapshot = db, tableSnapshot, gallerySnap
     };
     if (tableSnapshot) {
         for (const key of names) {
-            const rows = tableSnapshot[key] || [];
+            let rows = tableSnapshot[key] || [];
+            if (key === 'workshopIdentityAssets') {
+                rows = await Promise.all(rows.map(async asset => {
+                    const { blob, ...metadata } = asset;
+                    if (!(blob instanceof Blob)) throw new Error('锁脸参考图资产缺少有效图片，请保留原设备数据');
+                    return { ...metadata, imageData: await storageBlobToDataUrl(blob) };
+                }));
+            }
             rows.forEach(assertPortable);
             tables[key] = rows;
         }
-    } else if (names.length) await dexieDB.transaction('r', names.map(key => dexieDB[key]), async () => {
-        for (const key of names) {
-            const rows = await dexieDB[key].toArray(); rows.forEach(assertPortable); tables[key] = rows;
+    } else if (names.length) {
+        const rowsByName = await dexieDB.transaction('r', names.map(key => dexieDB[key]), async () =>
+            Promise.all(names.map(key => dexieDB[key].toArray())));
+        for (const [index, key] of names.entries()) {
+            let rows = rowsByName[index];
+            if (key === 'workshopIdentityAssets') {
+                rows = await Promise.all(rows.map(async asset => {
+                    const { blob, ...metadata } = asset;
+                    if (!(blob instanceof Blob)) throw new Error('锁脸参考图资产缺少有效图片，请保留原设备数据');
+                    return { ...metadata, imageData: await storageBlobToDataUrl(blob) };
+                }));
+            }
+            rows.forEach(assertPortable); tables[key] = rows;
         }
-    });
+    }
     return result;
 }
 
@@ -1401,6 +1466,9 @@ async function storagePersistImportedSelection(selection, modules, pending) {
     if (hasFonts) tables.push(dexieDB.customFonts);
     if (selectedSettingKeys.length) tables.push(dexieDB.globalSettings);
     const cacheTables = selection.other && modules.mediaCache ? Object.keys(modules.mediaCache.tables) : [];
+    if (selection.replaceAll && modules.mediaCache && dexieDB.workshopIdentityProfiles && dexieDB.workshopIdentityAssets) {
+        for (const name of ['workshopIdentityProfiles', 'workshopIdentityAssets']) if (!cacheTables.includes(name)) cacheTables.push(name);
+    }
     for (const name of cacheTables) {
         if (!dexieDB[name]) throw new Error('当前版本缺少缓存数据表：' + name);
         tables.push(dexieDB[name]);
@@ -1459,7 +1527,15 @@ async function storagePersistImportedSelection(selection, modules, pending) {
         for (const name of cacheTables) {
             // Cache IDs and reader relationships form a snapshot; replace selected tables atomically.
             await dexieDB[name].clear();
-            if (modules.mediaCache.tables[name].length) await putBatches(dexieDB[name], modules.mediaCache.tables[name]);
+            let rows = modules.mediaCache.tables[name] || [];
+            if (name === 'workshopIdentityAssets') {
+                rows = rows.map(({ imageData, ...metadata }) => ({
+                    ...metadata,
+                    blob: storageDataUrlToBlob(imageData),
+                    mime: imageData.slice(5, imageData.indexOf(';'))
+                }));
+            }
+            if (rows.length) await putBatches(dexieDB[name], rows);
         }
         if (lifeBackup) {
             await dexieDB.lifeEvents.clear(); await dexieDB.lifeReceipts.clear(); await dexieDB.lifeDedupe.clear();

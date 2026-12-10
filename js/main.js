@@ -276,7 +276,7 @@ function setupGlobalRescueGesture() {
     const CLICK_TIMEOUT = 400; // 400ms 间隔
 
     document.addEventListener('click', (e) => {
-        if (e.target.closest?.('.feature-dialog, .relationship-dialog, .message-forward-overlay, .uvu-sheet-v2, .wallet-screen, .wallet-backdrop, .wallet-sheet, #global-rescue-panel, #uvu-pet-feature, #uvu-pet-settings-entry, #scene-mode-modal, #scene-mode-bar, #uvu-minesweeper-screen, #uvu-gomoku-screen, #uvu-game-hub-screen, #uvu-otome-screen, .app-icon[data-target="uvu-game-hub-screen"], :is(#uvu-story-bridge-screen,#storage-analysis-screen,#send-pv-modal) :is(button,input,select,textarea,summary,a,label,[role="button"])')) {
+        if (e.target.closest?.('.feature-dialog, .relationship-dialog, .message-forward-overlay, .uvu-sheet-v2, .wallet-screen, .wallet-backdrop, .wallet-sheet, #global-rescue-panel, #uvu-pet-feature, #uvu-pet-settings-entry, #scene-mode-modal, #scene-mode-bar, .identity-lock-panel, .identity-lock-details, .identity-lock-crop-modal, .identity-lock-test-picker, .identity-lock-strategy-card, #uvu-minesweeper-screen, #uvu-gomoku-screen, #uvu-game-hub-screen, #uvu-otome-screen, .app-icon[data-target="uvu-game-hub-screen"], :is(#uvu-story-bridge-screen,#storage-analysis-screen,#send-pv-modal) :is(button,input,select,textarea,summary,a,label,[role="button"])')) {
             // Dialog and derived app controls are ordinary interactions, not background rescue taps.
             globalRescueClickCount = 0;
             globalRescueLastClickTime = 0;

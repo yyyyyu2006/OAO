@@ -142,7 +142,8 @@ function initWorkshopGeneration() {
         
         try {
             await saveData();
-            const { imageData, payload } = await window.executeImageGeneration(settings);
+            const identitySubjects = window.UvUIdentityLockUI?.getTestSubjects?.() || [];
+            const { imageData, payload } = await window.executeImageGeneration(settings, null, { identitySubjects });
             
             // 暂存数据并渲染图片
             currentGeneratedImage = imageData;
@@ -169,7 +170,137 @@ function initWorkshopGeneration() {
 }
 
 // --- 统一生图调用函数 ---
-window.executeImageGeneration = async function(settings, customPrompt = null, { signal, historyDraft } = {}) {
+function identityAnchorText(plan) {
+    return (plan || []).filter(entry => entry.anchorTraits).map(entry => {
+        const label = entry.subject.kind === 'user' ? 'User' : '角色';
+        return `${label}外貌保持为：${entry.anchorTraits}`;
+    }).join('。');
+}
+
+function identitySubjectPrompt(plan, referencedSubjects = null) {
+    if (!plan?.length) return '';
+    const references = [];
+    let number = 1;
+    for (const entry of plan) {
+        const assets = referencedSubjects
+            ? (referencedSubjects.has(`${entry.subject.kind}:${entry.subject.id}`) ? entry.assets : [])
+            : entry.assets;
+        if (!assets.length) continue;
+        const label = entry.subject.kind === 'user' ? 'User' : 'Char';
+        const first = number;
+        number += assets.length;
+        references.push(`参考图 ${first}${assets.length > 1 ? `–${number - 1}` : ''} 只对应画面中的 ${label}，请分别保留其面部与发色特征，避免人物特征互相混合。`);
+    }
+    const anchors = identityAnchorText(plan);
+    return [references.join(' '), anchors].filter(Boolean).join('\n');
+}
+
+function identityUserPrompt(prompt, plan) {
+    return plan.some(entry => entry.subject.kind === 'user')
+        ? String(prompt || '').replace(/\{\{\s*user(?:\.name)?\s*\}\}/gi, 'User')
+        : prompt;
+}
+
+function appendIdentityPrompt(prompt, plan) {
+    prompt = identityUserPrompt(prompt, plan);
+    const identityText = identitySubjectPrompt(plan);
+    return identityText ? `${prompt}\n\n${identityText}` : prompt;
+}
+
+function identityAssetsForOpenAI(plan) {
+    return (plan || []).flatMap(entry => entry.assets.map(asset => ({
+        subject: entry.subject.kind,
+        asset
+    }))).slice(0, 6);
+}
+
+function identityPlanWithoutReferences(plan) {
+    return (plan || []).map(entry => ({ ...entry, assets: [] }));
+}
+
+function novelAIReferencePlan(plan, settings) {
+    const policy = settings.identityLock?.novelaiConflictPolicy || 'identity-first';
+    if (policy === 'vibe-first' && settings.vibe?.enabled && settings.vibe.activeImageId) {
+        return identityPlanWithoutReferences(plan);
+    }
+    const active = (plan || []).filter(entry => entry.assets.length);
+    if (!active.length) return identityPlanWithoutReferences(plan);
+    const preferredKind = settings.identityLock?.dualStrategy === 'priority_user' ? 'user' : 'char';
+    const selected = active.find(entry => entry.subject.kind === preferredKind) || active[0];
+    const asset = selected.assets.find(item => item.id === selected.profile.primaryAssetId) || selected.assets[0];
+    return (plan || []).map(entry => ({ ...entry, assets: entry === selected ? [asset] : [] }));
+}
+
+const unavailableIdentityEdits = new Map();
+
+function resolveGPTImageEndpoint(apiUrl, operation) {
+    let url = String(apiUrl || '').trim();
+    const queryIndex = url.indexOf('?');
+    const query = queryIndex >= 0 ? url.slice(queryIndex) : '';
+    url = (queryIndex >= 0 ? url.slice(0, queryIndex) : url).replace(/\/+$/, '');
+    if (/\/v1\/images\/(?:generations|edits)$/.test(url)) return url.replace(/\/(?:generations|edits)$/, `/${operation}`) + query;
+    if (/\/v1\/images$/.test(url)) return `${url}/${operation}${query}`;
+    if (/\/v1$/.test(url)) return `${url}/images/${operation}${query}`;
+    return `${url}/v1/images/${operation}${query}`;
+}
+
+function normalizeGPTGenerationEndpoint(apiUrl) {
+    let url = apiUrl;
+    if (url.endsWith('/')) url = url.slice(0, -1);
+    if (!url.endsWith('/v1/images/generations')) {
+        if (!url.endsWith('/v1')) url += '/v1/images/generations';
+        else url += '/images/generations';
+    }
+    return url;
+}
+
+function isEditsEndpointUnsupported(response, body) {
+    if ([405, 501].includes(response.status)) return true;
+    if (response.status === 404) return /(?:route|endpoint|path).{0,35}(?:not found|missing|unsupported|not supported)|(?:not found|unsupported|not supported).{0,35}(?:route|endpoint|path)/i.test(body);
+    if (response.status !== 400) return false;
+    return /(?:unsupported_endpoint|endpoint.{0,30}(?:not supported|unsupported)|model.{0,60}(?:does not|doesn't) support.{0,30}(?:image editing|edits|image inputs))/i.test(body);
+}
+
+function isNovelReferenceUnsupported(response, body) {
+    if (![400, 404, 405, 422].includes(response.status)) return false;
+    return /(?:unsupported|unknown|unexpected|unrecognized|not supported).{0,80}(?:director_reference|precise reference)|(?:director_reference|precise reference).{0,80}(?:unsupported|not supported|unknown|unexpected)/i.test(body);
+}
+
+async function blobToBase64(blob) {
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    let binary = '';
+    for (let offset = 0; offset < bytes.length; offset += 0x8000) {
+        binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
+    }
+    return btoa(binary);
+}
+
+async function applyNovelAIIdentity(payload, plan, settings, regenerateAttempt) {
+    const active = (plan || []).filter(entry => entry.assets.length);
+    if (!active.length) return { payload, applied: false };
+    const policy = settings.identityLock?.novelaiConflictPolicy || 'identity-first';
+    if (settings.vibe?.enabled && settings.vibe.activeImageId && policy === 'vibe-first') return { payload, applied: false };
+    const selected = active.find(entry => entry.subject.kind === (settings.identityLock?.dualStrategy === 'priority_user' ? 'user' : 'char')) || active[0];
+    const asset = selected.assets.find(item => item.id === selected.profile.primaryAssetId) || selected.assets[0];
+    const image = await blobToBase64(await window.UvUIdentityLock.prepareNovelReference(asset.blob));
+    payload.parameters.director_reference_images = [image];
+    payload.parameters.director_reference_descriptions = [{
+        use_coords: false,
+        use_order: false,
+        legacy_uc: false,
+        caption: { base_caption: 'character', char_captions: [] }
+    }];
+    const reduceOnRetry = regenerateAttempt && settings.identityLock?.softenOnRegenerate !== false;
+    payload.parameters.director_reference_strength_values = [Math.max(0, selected.strength - (reduceOnRetry ? 0.10 : 0))];
+    payload.parameters.director_reference_secondary_strength_values = [0.50];
+    payload.parameters.director_reference_information_extracted = [1.0];
+    delete payload.parameters.reference_image_multiple;
+    delete payload.parameters.reference_information_extracted_multiple;
+    delete payload.parameters.reference_strength_multiple;
+    return { payload, applied: true, selected };
+}
+
+window.executeImageGeneration = async function(settings, customPrompt = null, { signal, historyDraft, identitySubjects, regenerateAttempt = 0 } = {}) {
     const checkCancelled = () => { if (signal?.aborted) throw Object.assign(new Error('生图已取消'), { name: 'AbortError' }); };
     checkCancelled();
     const provider = settings.provider || 'novelai';
@@ -198,43 +329,94 @@ window.executeImageGeneration = async function(settings, customPrompt = null, { 
     }
 
     let payload;
+    let identityRoute = 'text';
+    let referenceOrder = [];
     let response;
     let finalApiUrl = apiUrl;
     let responseFormat = activePreset?.responseFormat || 'auto';
+    const identityPlan = window.UvUIdentityLock && !historyDraft
+        ? await window.UvUIdentityLock.requestPlan(customPrompt || (provider === 'gpt' ? settings.gptTestPrompt : [settings.positivePrompt, settings.characterPrompt].filter(Boolean).join(', ')), settings, identitySubjects)
+        : [];
+    checkCancelled();
 
     if (provider === 'gpt') {
-        if (finalApiUrl.endsWith('/')) {
-            finalApiUrl = finalApiUrl.slice(0, -1);
-        }
-        if (!finalApiUrl.endsWith('/v1/images/generations')) {
-            if (!finalApiUrl.endsWith('/v1')) {
-                finalApiUrl += '/v1/images/generations';
-            } else {
-                finalApiUrl += '/images/generations';
-            }
-        }
-        
+        const generationUrl = identityPlan.length
+            ? resolveGPTImageEndpoint(finalApiUrl, 'generations')
+            : normalizeGPTGenerationEndpoint(finalApiUrl);
+        const editUrl = resolveGPTImageEndpoint(finalApiUrl, 'edits');
+        const editImages = identityAssetsForOpenAI(identityPlan);
+        const capabilityKey = JSON.stringify([editUrl, model, activePreset?.id, activePreset?.revision]);
+        const canTryEdits = !historyDraft && editImages.length > 0 && /^gpt-image-/i.test(model)
+            && (unavailableIdentityEdits.get(capabilityKey) || 0) <= Date.now();
+        finalApiUrl = canTryEdits ? editUrl : generationUrl;
+
+        const promptPlan = canTryEdits ? identityPlan : identityPlanWithoutReferences(identityPlan);
         payload = historyDraft ? { model, prompt: customPrompt, n: 1, size: historyDraft.size, response_format: 'b64_json',
             ...(historyDraft.quality ? { quality: historyDraft.quality } : {}), ...(historyDraft.style ? { style: historyDraft.style } : {}) }
-            : await buildGPTPayload(settings, customPrompt || settings.gptTestPrompt);
+            : await buildGPTPayload(settings, appendIdentityPrompt(customPrompt || settings.gptTestPrompt, promptPlan));
         checkCancelled();
-        console.log('【统一生图】发送给 GPT 的完整 Payload:', JSON.stringify(payload, null, 2));
-        
-        response = await fetch(finalApiUrl, {
-            method: 'POST',
-            ...(signal ? { signal } : {}),
-            headers: {
-                'Content-Type': 'application/json',
-                'Authorization': `Bearer ${apiKey}`
-            },
-            body: JSON.stringify(payload)
-        });
+        if (canTryEdits) {
+            const form = new FormData();
+            form.append('model', payload.model);
+            form.append('prompt', payload.prompt);
+            form.append('n', String(payload.n || 1));
+            if (payload.size) form.append('size', payload.size);
+            if (payload.quality) form.append('quality', payload.quality);
+            if (payload.style) form.append('style', payload.style);
+            if (/^gpt-image-1(?:\.5)?$/i.test(model)) {
+                const strongestReference = Math.max(...identityPlan.map(entry => entry.strength || 0));
+                form.append('input_fidelity', strongestReference >= 0.55 ? 'high' : 'low');
+            }
+            editImages.forEach(({ asset }, index) => {
+                const extension = { 'image/jpeg': 'jpg', 'image/png': 'png' }[asset.blob.type] || 'webp';
+                form.append('image[]', asset.blob, 'reference-' + (index + 1) + '.' + extension);
+            });
+            response = await fetch(editUrl, {
+                method: 'POST', ...(signal ? { signal } : {}),
+                headers: { 'Authorization': `Bearer ${apiKey}` }, body: form
+            });
+            if (response.ok) {
+                identityRoute = 'edits';
+                referenceOrder = editImages.map(entry => entry.asset.id);
+            } else {
+                const errorText = await response.text();
+                if (isEditsEndpointUnsupported(response, errorText)) {
+                    checkCancelled();
+                    if (unavailableIdentityEdits.size >= 32) unavailableIdentityEdits.delete(unavailableIdentityEdits.keys().next().value);
+                    unavailableIdentityEdits.set(capabilityKey, Date.now() + 5 * 60 * 1000);
+                    finalApiUrl = generationUrl;
+                    responseFormat = 'json';
+                    payload = await buildGPTPayload(settings, appendIdentityPrompt(customPrompt || settings.gptTestPrompt,
+                        identityPlanWithoutReferences(identityPlan)));
+                    if (/^gpt-image-/i.test(model)) delete payload.response_format;
+                    checkCancelled();
+                    response = await fetch(generationUrl, {
+                        method: 'POST', ...(signal ? { signal } : {}),
+                        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiKey}` },
+                        body: JSON.stringify(payload)
+                    });
+                } else {
+                    throw new Error(`生图 API 请求失败 (${response.status}): ${errorText}`);
+                }
+            }
+        } else {
+            if (identityPlan.length && /^gpt-image-/i.test(model)) delete payload.response_format;
+            if (identityPlan.length) console.info('【统一生图】GPT 锁脸降级为外貌锚点', { model, subjects: identityPlan.map(item => item.subject.kind) });
+            response = await fetch(generationUrl, {
+                method: 'POST', ...(signal ? { signal } : {}),
+                headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiKey}` },
+                body: JSON.stringify(payload)
+            });
+        }
     } else if (provider === 'novelai') {
         const protocol = activePreset?.protocol || 'novelai';
         if (historyDraft && Boolean(historyDraft.size) !== (protocol === 'openai')) throw new Error('生图接口已切换，请重新选择历史草稿');
-        const novelaiPayload = historyDraft?.size ? null : await buildNovelAIPayload(historyDraft ? {
+        let referencePlan = !historyDraft && protocol === 'novelai' && /nai-diffusion-4-5/.test(model)
+            ? novelAIReferencePlan(identityPlan, settings)
+            : identityPlanWithoutReferences(identityPlan);
+        let novelaiPayload = historyDraft?.size ? null : await buildNovelAIPayload(historyDraft ? {
             novelaiModel: model, negativePrompt: '', aspectRatio: '1:1'
-        } : settings, customPrompt);
+        } : settings, customPrompt, referencePlan);
         if (historyDraft && novelaiPayload) {
             const params = novelaiPayload.parameters;
             novelaiPayload.input = customPrompt;
@@ -244,11 +426,31 @@ window.executeImageGeneration = async function(settings, customPrompt = null, { 
             if (params.v4_negative_prompt) params.v4_negative_prompt.caption.base_caption = historyDraft.negative;
         }
         checkCancelled();
+        let identityApplied = false;
+        const novelReferenceEligible = !historyDraft && protocol === 'novelai' && /nai-diffusion-4-5/.test(model)
+            && referencePlan.some(entry => entry.assets.length);
+        if (novelReferenceEligible) {
+            try {
+                const result = await applyNovelAIIdentity(novelaiPayload, referencePlan, settings, regenerateAttempt);
+                identityApplied = result.applied;
+                identityRoute = 'novelai-reference';
+                referenceOrder = referencePlan.flatMap(entry => entry.assets.map(asset => asset.id));
+            } catch (error) {
+                checkCancelled();
+                console.warn('【统一生图】人物参考无法转换，本次使用外貌锚点');
+                referencePlan = identityPlanWithoutReferences(identityPlan);
+                const seed = novelaiPayload.parameters.seed;
+                novelaiPayload = await buildNovelAIPayload(settings, customPrompt, referencePlan);
+                novelaiPayload.parameters.seed = seed;
+            }
+        }
+        checkCancelled();
         payload = historyDraft?.size ? { model, prompt: customPrompt, n: 1, size: historyDraft.size, response_format: 'b64_json' } : protocol === 'openai'
             ? buildNovelAIOpenAICompatiblePayload(novelaiPayload)
             : novelaiPayload;
-        console.log('【统一生图】发送给 NovelAI 的最终提示词:', novelaiPayload?.input || customPrompt);
-        console.log(`【统一生图】接口协议: ${protocol}，完整 Payload:`, JSON.stringify(payload, null, 2));
+        if (!identityPlan.length) console.log('【统一生图】发送给 NovelAI 的最终提示词:', novelaiPayload?.input || customPrompt);
+        if (identityApplied) console.info('【统一生图】NovelAI 人物参考已启用', { model, subjects: identityPlan.map(item => item.subject.kind) });
+        else if (!identityPlan.length) console.log(`【统一生图】接口协议: ${protocol}，完整 Payload:`, JSON.stringify(payload, null, 2));
 
         if (protocol === 'novelai') {
             const baseUrl = apiUrl.replace(/\/ai\/generate-image-stream$/, '').replace(/\/ai\/generate-image$/, '').replace(/\/$/, '');
@@ -288,6 +490,24 @@ window.executeImageGeneration = async function(settings, customPrompt = null, { 
             headers: headers,
             body: JSON.stringify(payload)
         });
+        if (!response.ok && identityApplied) {
+            const errorText = await response.text();
+            if (isNovelReferenceUnsupported(response, errorText)) {
+                console.info('【统一生图】NovelAI 网关未接受人物参考字段，本次改用原参数与外貌锚点');
+                const fallbackPayload = await buildNovelAIPayload(settings, customPrompt, identityPlanWithoutReferences(identityPlan));
+                checkCancelled();
+                fallbackPayload.parameters.seed = payload.parameters.seed;
+                payload = fallbackPayload;
+                identityRoute = 'text';
+                referenceOrder = [];
+                response = await fetch(finalApiUrl, {
+                    method: 'POST', ...(signal ? { signal } : {}), headers,
+                    body: JSON.stringify(payload)
+                });
+            } else {
+                throw new Error(`生图 API 请求失败 (${response.status}): ${errorText}`);
+            }
+        }
     }
 
     checkCancelled();
@@ -303,6 +523,13 @@ window.executeImageGeneration = async function(settings, customPrompt = null, { 
         throw new Error("未找到图片解析函数");
     }
 
+    if (identityPlan.length) {
+        payload.identitySummary = { route: identityRoute, referenceOrder, subjects: identityPlan.map(entry => ({
+            kind: entry.subject.kind, id: entry.subject.id, revision: entry.profile.revision
+        })) };
+        // Reference bytes belong to the request only, including after saving to the gallery.
+        if (payload.parameters) delete payload.parameters.director_reference_images;
+    }
     return { imageData, payload };
 };
 
@@ -574,7 +801,7 @@ async function buildGPTPayload(settings, rawPrompt) {
 }
 
 // 注意：函数前面加上了 async 关键字
-async function buildNovelAIPayload(settings, customCharacterPrompt = null) {
+async function buildNovelAIPayload(settings, customCharacterPrompt = null, identityPlan = []) {
     const builtinParams = {
         steps: 28,
         scale: 5.0, 
@@ -590,6 +817,8 @@ async function buildNovelAIPayload(settings, customCharacterPrompt = null) {
     
     const charPrompt = customCharacterPrompt !== null ? customCharacterPrompt : settings.characterPrompt;
     if (charPrompt) finalPositive += `${charPrompt}, `;
+    const identityPrompt = identitySubjectPrompt(identityPlan);
+    if (identityPrompt) finalPositive += `${identityPrompt}, `;
     
     finalPositive += qualityTags;
 
@@ -625,6 +854,7 @@ async function buildNovelAIPayload(settings, customCharacterPrompt = null) {
         });
     }
 
+    finalPositive = identityUserPrompt(finalPositive, identityPlan);
     payload.input = finalPositive;
     if (settings.novelaiModel && settings.novelaiModel.includes('diffusion-4')) {
         payload.parameters.params_version = 3;

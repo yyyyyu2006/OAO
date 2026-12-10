@@ -134,7 +134,7 @@ const ChatImageGeneration = (() => {
             });
             ui.previewRegenerate.addEventListener('click', () => {
                 if (running) return;
-                forget(retry); retry = null; send(ui.input.value);
+                forget(retry); retry = null; send(ui.input.value, false, true);
             });
         }
         refresh();
@@ -284,7 +284,7 @@ const ChatImageGeneration = (() => {
         return http ? `生图失败（HTTP ${http[1]}），请检查工坊 API 设置` : '生图失败，请检查工坊 API 配置或网络后重试';
     }
 
-    async function send(text, confirmPreview = false) {
+    async function send(text, confirmPreview = false, regenerate = false) {
         text = String(text || '').trim();
         if (!text || running) return false;
         const source = target || captureChatSendTarget();
@@ -317,7 +317,10 @@ const ChatImageGeneration = (() => {
                 if (typeof window.executeImageGeneration !== 'function') throw new Error('请先在工坊完成生图 API 配置，并刷新页面');
                 const result = retry?.target === source && retry.prompt === text && retry.key === key && retry.raw
                     ? { imageData: retry.raw }
-                    : await cancellable(window.executeImageGeneration(settings, text, { signal: session.controller.signal, historyDraft }), session.controller.signal);
+                    : await cancellable(window.executeImageGeneration(settings, text, {
+                        signal: session.controller.signal, historyDraft,
+                        regenerateAttempt: regenerate ? 1 : 0
+                    }), session.controller.signal);
                 assertActive(session);
                 retry = { target: source, prompt: text, key, historyDraft, raw: result.imageData, reopened: session.requirePreview };
                 retry.expires = Date.now() + draftLifetime; remember(retry);
