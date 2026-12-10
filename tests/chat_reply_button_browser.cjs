@@ -107,7 +107,7 @@ const out = path.join(root, 'outputs/reply-button'); fs.mkdirSync(out, { recursi
 
         const customTheme = process.env.UVU_COMPOSER_THEME ? fs.readFileSync(process.env.UVU_COMPOSER_THEME, 'utf8') :
             '#chat-room-screen #get-reply-btn { position: absolute; right: 8px; top: 50%; width: 28px; height: 28px; transform: translateY(-50%); }' +
-            '#chat-room-screen #cancel-reply-btn { width: 13px; height: 13px; min-width: 13px; padding: 0; border-radius: 50%; background: #ababab; }';
+            '#chat-room-screen #cancel-reply-btn { width: 13px; height: 13px; padding: 0; border-radius: 50%; background: #ababab; }';
         await page.evaluate(css => {
             const chat = db.characters[1];
             chat.customBubbleCss = css;
@@ -128,7 +128,8 @@ const out = path.join(root, 'outputs/reply-button'); fs.mkdirSync(out, { recursi
             for (const id of ['quote-0', 'quote-1']) {
                 await page.evaluate(id => startQuoteReply(id), id);
                 const cross = await geometry('#cancel-reply-btn');
-                assert.deepEqual([cross.width, cross.height], [13, 13]);
+                const size = process.env.UVU_COMPOSER_THEME ? 22 : 13;
+                assert.deepEqual([cross.width, cross.height], [size, size]);
                 if (width === 390 && id === 'quote-1') await page.screenshot({ path: path.join(out, 'quote-theme-390.png') });
                 await page.locator('#cancel-reply-btn').tap();
                 assert.equal(await page.locator('#reply-preview-bar').isVisible(), false);

@@ -834,8 +834,9 @@
         addProjectCard(demoProject);
 
         const quick = element('details', 'uvu-otome-quick-actions');
-        quick.append(
-            element('summary', '', '快捷操作'),
+        const quickButtons = element('div', 'uvu-otome-quick-grid');
+        quick.append(element('summary', '', '快捷操作'), quickButtons);
+        quickButtons.append(
             button('新建剧本', createDraft, 'plus'),
             button('我的草稿', openDrafts, 'folder-open'),
             button('导入剧本包', () => importInput.click(), 'upload'),
@@ -917,8 +918,9 @@
             button('CG 与结局', () => openView('gallery'), 'images')
         );
         const more = element('details', 'uvu-otome-quick-actions uvu-otome-detail-more');
-        more.append(
-            element('summary', '', '更多操作'),
+        const moreButtons = element('div', 'uvu-otome-quick-grid');
+        more.append(element('summary', '', '更多操作'), moreButtons);
+        moreButtons.append(
             button('导出分享', () => exportActiveProject(), 'download'),
             button('编辑剧本', () => { workshopProject = projectDefinition(activeProject); openView('workshop'); }, 'pencil'),
             button('移出书架', () => removeFromShelf(), 'archive'),

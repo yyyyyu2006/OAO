@@ -865,13 +865,17 @@
 
 .uvu-otome-playback-audio-actions {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
 }
 
 .uvu-otome-playback-audio-actions button {
     min-width: 0;
     white-space: normal;
+}
+
+.uvu-otome-playback-audio-actions button:last-child {
+    grid-column: 1 / -1;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1749,8 +1753,23 @@
     cursor: pointer;
 }
 
-#uvu-otome-screen .uvu-otome-quick-actions > button {
-    margin: 3px 4px 3px 0;
+#uvu-otome-screen .uvu-otome-quick-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+}
+
+#uvu-otome-screen .uvu-otome-quick-grid > button {
+    width: 100%;
+    min-width: 0;
+    min-height: 40px;
+    margin: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+#uvu-otome-screen .uvu-otome-quick-grid > button:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
 }
 
 #uvu-otome-screen .uvu-otome-bottom-nav {
@@ -2018,4 +2037,97 @@
 #uvu-otome-screen .uvu-otome-tools .uvu-otome-button[aria-pressed="true"] {
     background: #f4f4f5;
     color: #09090b;
+}
+
+/* Keep native form controls and gallery media inside the otome viewport. */
+#uvu-otome-screen .uvu-otome-root,
+#uvu-otome-screen .uvu-otome-root * {
+    box-sizing: border-box;
+}
+
+#uvu-otome-screen .uvu-otome-gallery-tabs {
+    display: flex;
+    gap: 8px;
+    margin: 12px 0 16px;
+}
+
+#uvu-otome-screen .uvu-otome-gallery-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+}
+
+#uvu-otome-screen .uvu-otome-gallery-card {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    min-width: 0;
+    width: 100%;
+    padding: 10px;
+    text-align: left;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+#uvu-otome-screen .uvu-otome-gallery-image {
+    display: block;
+    width: 100%;
+    aspect-ratio: 4 / 3;
+    object-fit: cover;
+    border-radius: 8px;
+}
+
+#uvu-otome-screen .uvu-otome-gallery-image.is-locked {
+    filter: grayscale(1);
+    opacity: .4;
+}
+
+#uvu-otome-screen .uvu-otome-gallery-card small {
+    color: #a1a1aa;
+}
+
+#uvu-otome-screen .uvu-otome-gallery-large {
+    display: block;
+    width: 100%;
+    max-height: 55dvh;
+    object-fit: contain;
+}
+
+#uvu-otome-screen .uvu-otome-field-label {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+    margin: 12px 0;
+}
+
+#uvu-otome-screen .uvu-otome-field {
+    display: block;
+    min-width: 0;
+    width: 100%;
+    max-width: 100%;
+    min-height: 40px;
+    padding: 10px 12px;
+    border: 1px solid rgba(255, 255, 255, .18);
+    border-radius: 10px;
+    background: rgba(255, 255, 255, .06);
+    color: #f4f4f5;
+    font: inherit;
+    color-scheme: dark;
+}
+
+#uvu-otome-screen textarea.uvu-otome-field {
+    min-height: 100px;
+    resize: vertical;
+}
+
+#uvu-otome-screen .uvu-otome-field option {
+    background: #18181b;
+    color: #f4f4f5;
+}
+
+#uvu-otome-screen .uvu-otome-sheet {
+    max-width: 100%;
+    overflow-x: hidden;
 }
