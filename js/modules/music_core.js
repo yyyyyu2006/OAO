@@ -626,6 +626,7 @@
             state.error+='；已停止自动跳过';emit();
         }return Promise.resolve(false);
     }
+    let lifePlayback;
     function playAudio(current, generation) {
         if (!current || generation !== intent) return Promise.resolve();
         state.error = ''; state.errorCode=''; state.phase='loading'; emit();
@@ -633,6 +634,11 @@
         return Promise.resolve(result).then(() => {
             if (generation !== intent || audio !== current) { if (audio !== current) current.pause(); return; }
             state.playing = true; state.phase = 'playing'; emit();
+            if (lifePlayback?.audio !== current) {
+                const chat = typeof currentChatType !== 'undefined' && currentChatType === 'private' ? db.characters?.find(item => item.id === currentChatId) : null;
+                lifePlayback = { audio: current, owner: chat ? root.UvUCalendar?.owner(chat) : '', id: root.crypto?.randomUUID?.() || String(Date.now()) };
+                root.UvULifeBus?.record(lifePlayback.owner, 'music.playback.started', { trackId: String(state.track?.id || ''), title: state.track?.title || '', artist: (state.track?.artists || []).join(', '), sessionId: lifePlayback.id }, 'music', lifePlayback.id);
+            }
         }, error => { if (generation === intent && audio === current) return fail(error); });
     }
     async function resolveSource(track, signal) {
@@ -700,7 +706,7 @@
             current.addEventListener('loadedmetadata', () => { if (valid()) { state.duration = Number.isFinite(current.duration) ? number(current.duration) : value.duration; restorePosition(); emit(); } });
             current.addEventListener('canplay', restorePosition, { once: true });
             if (current.readyState >= 1) restorePosition();
-            current.addEventListener('ended', () => { if (valid() && state.playing) { if(sleepRule?.mode==='track'&&sleepRule.track===key(value)||sleepRule?.mode==='album'&&sleepRule.album===value.album&&!state.queue.slice(state.index+1).some(t=>t.album===value.album)){pauseForSleep();return;}if (checkpointEnabled()) try { sessionStorage.setItem(checkpointKey, '{}'); } catch (_) {} try{localStorage.removeItem(persistentKey);}catch(_){} state.playing = false; void advance(1, true); } });
+            current.addEventListener('ended', () => { if (valid() && state.playing) { root.UvULifeBus?.record(lifePlayback?.owner, 'music.playback.ended', { trackId: String(value.id), title: value.title, sessionId: lifePlayback?.id || '' }, 'music', lifePlayback?.id); if(sleepRule?.mode==='track'&&sleepRule.track===key(value)||sleepRule?.mode==='album'&&sleepRule.album===value.album&&!state.queue.slice(state.index+1).some(t=>t.album===value.album)){pauseForSleep();return;}if (checkpointEnabled()) try { sessionStorage.setItem(checkpointKey, '{}'); } catch (_) {} try{localStorage.removeItem(persistentKey);}catch(_){} state.playing = false; void advance(1, true); } });
             current.addEventListener('error', () => { if (valid()) {const error=new Error(current.error?.code===3||current.error?.code===4?'Audio format not supported':'Network audio error');let expired=false;if(source.url&&current.error?.code===2)try{const params=new URL(source.url).searchParams;for(const name of ['expires','expire','exp']){const raw=params.get(name);if(/^\d{9,13}$/.test(raw||'')){const ms=Number(raw)*(raw.length<=10?1000:1);expired=expired||ms<Date.now();}}}catch(_){}void (expired?recover('expired',error):fail(error));} });
             current.addEventListener('pause', () => { if (valid() && current.paused && !current.ended && state.playing) { state.playing = false; state.phase = 'paused'; emit(); } });
             await playAudio(current, generation);

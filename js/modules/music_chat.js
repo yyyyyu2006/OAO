@@ -354,6 +354,7 @@
         }
         const continuing = activeSession?.message === record.message && activeSession.history === record.history && activeSession.archiveId === record.archiveId;
         if (!continuing) { clearSession(); activeSession = record; activeSession.togetherState = readTogetherState(record); startMeter(record); }
+        if (!continuing) root.UvULifeBus?.record(root.UvUCalendar?.owner({ id: record.chat.id, activeArchiveId: record.archiveId }), 'music.together.started', { sessionId: String(record.message.id), title: requested.title, trackId: String(requested.id) }, 'music', String(record.message.id));
         activeSession.lastTrack = requested;
         notify(); return true;
     }
@@ -441,6 +442,7 @@
         invitation.status = 'ended';
         if (!target || activeSession?.message === record.message) ++listenIntent;
         if (!await saveChatMutation(mutation, '一起听结束状态未保存，请重试')) return false;
+        root.UvULifeBus?.record(root.UvUCalendar?.owner({ id: record.chat.id, activeArchiveId: record.archiveId }), 'music.together.completed', { sessionId: String(record.message.id) }, 'music', String(record.message.id));
         if (activeSession?.message === record.message) clearSession();
         notify(); return true;
     }

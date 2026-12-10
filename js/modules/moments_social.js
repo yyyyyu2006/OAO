@@ -195,6 +195,14 @@
                 throw new Error('动态保存失败，已恢复本次操作');
             }
             if (finishCard) finishCard(true);
+            const lifeOwner = root.UvUCalendar?.owner({ id: chat.id, activeArchiveId: mutation.archiveId });
+            for (const post of posts) {
+                const before = beforePosts.find(item => item.id === post.id);
+                if (!before) root.UvULifeBus?.record(lifeOwner, 'social.post.created', { postId: post.id, visibility: 'private' }, 'moments', post.id);
+                for (const comment of post.comments || []) if (!before?.comments?.some(item => item.id === comment.id)) {
+                    root.UvULifeBus?.record(lifeOwner, 'social.comment.created', { postId: post.id, commentId: comment.id, visibility: 'private' }, 'moments', comment.id);
+                }
+            }
             root.document?.dispatchEvent(new root.CustomEvent('uvu-moments-change', { detail: { chatId: chat.id, archiveId: mutation.archiveId } }));
             return result;
         } finally { saving.delete(chat); }

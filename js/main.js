@@ -256,6 +256,7 @@ async function checkAutoReply() {
 document.addEventListener('DOMContentLoaded', () => {
     initDatabase();
     init().then(() => {
+        window.UvULifeBus?.settings().catch(error => console.warn('跨 App 设置暂未载入:', error.message));
         setupWorldBookDocumentTools();
         setupStickerAssist();
         setupExpandedEditors();

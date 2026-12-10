@@ -22,6 +22,7 @@
     let humanColor = 'black';
     let character = null;
     let sessionKey = null;
+    let lifeSession = null;
     let request = null;
     let requestSequence = 0;
     let focusIndex = 112;
@@ -133,6 +134,10 @@
 
     function render(messageText) {
         const ended = state.status !== 'playing';
+        if (ended && lifeSession && !lifeSession.done) {
+            lifeSession.done = true;
+            root.UvULifeBus?.record(lifeSession.owner, 'game.session.completed', { kind: '五子棋', sessionId: lifeSession.id, result: state.status === 'draw' ? '平局' : `${turnName(state.winner)}获胜`, rounds: state.moves.length }, 'gomoku', lifeSession.id);
+        }
         for (let index = 0; index < cells.length; index++) {
             const button = cells[index];
             const stone = state.board[index];
@@ -186,6 +191,8 @@
             catch (error) { return notify(error.message); }
         }
         const loaded = !fresh && readSave(sessionKey);
+        const lifeChat = character || currentCharacters().find(item => item.id === root.currentChatId);
+        lifeSession = { id: `gomoku:${Date.now()}:${Math.random()}`, owner: lifeChat ? root.UvUCalendar?.owner(lifeChat) : null, done: Boolean(loaded && loaded.state.status !== 'playing') };
         if (loaded) {
             state = loaded.state;
             humanColor = loaded.saved.humanColor;

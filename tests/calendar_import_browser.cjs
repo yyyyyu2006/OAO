@@ -25,6 +25,8 @@ const { fullApp } = require('./helpers/full_app_browser.cjs');
             await page.evaluate(async () => {
                 for (const id of ['calendar-preferences', 'environment-calendar']) document.getElementById(id)?.dismissForward?.();
                 runDataPersistence = calendarPersistRunner;
+                await runDataPersistence(() => dexieDB.transaction('rw', dexieDB.globalSettings,
+                    () => deleteGuardedRecords(dexieDB.globalSettings, ['calendarData'], 'key')));
                 db.calendarData = undefined;
                 await UvUCalendar.saveEvent({ owner: 'user', title: '原来的日程', start: '2026-11-10' });
                 const data = UvUCalendar.state();

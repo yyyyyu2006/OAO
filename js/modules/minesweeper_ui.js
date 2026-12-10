@@ -22,6 +22,7 @@
     let focusIndex = 0;
     let flagMode = false;
     let ticker = null;
+    let lifeSession = null;
 
     function icon(name) {
         const source = window.UvULucide?.[name];
@@ -90,6 +91,7 @@
 
     function reset(level) {
         state = game.createGame(level);
+        lifeSession = null;
         flagMode = false;
         focusIndex = 0;
         for (const control of difficultyButtons) {
@@ -142,8 +144,13 @@
             return;
         }
         const previous = state.status;
+        if (!lifeSession) {
+            const chat = db.characters?.find(item => item.id === currentChatId);
+            lifeSession = { id: `mines:${Date.now()}:${Math.random()}`, owner: chat ? window.UvUCalendar?.owner(chat) : null };
+        }
         const changed = mark ? game.toggleFlag(state, index) : game.reveal(state, index);
         if (!changed) return;
+        if (previous !== state.status && ['won', 'lost'].includes(state.status)) window.UvULifeBus?.record(lifeSession.owner, 'game.session.completed', { kind: '扫雷', sessionId: lifeSession.id, result: state.status === 'won' ? '通关' : '踩雷' }, 'minesweeper', lifeSession.id);
         render();
     }
 

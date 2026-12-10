@@ -50,6 +50,7 @@ async function loadCommunityDetail() {
 
         // 2. 注入 HTML
         container.innerHTML = html;
+        if (window.UvUCommunityUI) await window.UvUCommunityUI.mount(container);
 
         // 3. 跳转页面
         if (typeof switchScreen === 'function') {

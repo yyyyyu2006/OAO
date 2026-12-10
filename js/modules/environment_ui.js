@@ -185,6 +185,7 @@ function openEnvironmentSettings(forChat = false, selectedChat = null) {
         else await saveData();
         } catch (error) { if (db.environmentSettings === next) { if (before === undefined) delete db.environmentSettings; else db.environmentSettings = before; } throw error; }
         document.dispatchEvent(new CustomEvent('uvu-environment-settings-changed'));
+        if (chat && next.enabled && fields.remoteEnabled.checked && places.char) window.UvULifeBus?.record(window.UvUCalendar?.owner(chat), 'environment.location.changed', { label: places.char.name, timezone: places.char.timezone }, 'environment', `${chat.id}:${Date.now()}`);
     }
     form.onsubmit = event => {
         event.preventDefault(); run(async () => {

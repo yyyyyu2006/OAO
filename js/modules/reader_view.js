@@ -661,16 +661,19 @@ document.addEventListener('DOMContentLoaded', () => {
         const book = currentBook;
         const chapterIndex = currentChapterIndex;
         const panelVersion = commentLoadVersion;
+        const lifeChat = db.characters?.find(item => item.id === currentChatId);
+        const lifeOwner = lifeChat ? window.UvUCalendar?.owner(lifeChat) : null;
         
         try {
             // 保存到数据库
-            await dexieDB.reader_comments.add({
+            const commentId = await dexieDB.reader_comments.add({
                 bookId: book.id,
                 chapterIndex,
                 paragraphIndex: pIndex,
                 content: text,
                 timestamp: Date.now()
             });
+            window.UvULifeBus?.record(lifeOwner, 'reading.highlight.saved', { highlightId: String(commentId), bookId: String(book.id), page: chapterIndex, excerpt: String(paragraph.textContent || '').slice(0, 160) }, 'reader', String(commentId));
             
             if (currentBook !== book || currentChapterIndex !== chapterIndex || !paragraph.isConnected) return;
             const originalPanel = commentOverlay.classList.contains('active') && currentCommentParagraph === paragraph && commentLoadVersion === panelVersion;

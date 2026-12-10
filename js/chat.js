@@ -973,6 +973,9 @@ async function sendMessage() {
         }
         return;
     }
+    if (mutation.type === 'private' && text.startsWith('[') && text.includes('下单了：')) {
+        globalThis.UvULife?.recordOrders(chat, [message], sendTarget.archiveId);
+    }
     renderChatList();
 
 }

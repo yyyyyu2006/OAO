@@ -988,6 +988,10 @@ function storageValidateModules(modules) {
                 gallery(archive.gallery, location + '.gallery');
             }, true);
         }, true);
+        if (modules.mediaCache.life !== undefined) {
+            if (!globalThis.UvULifeBus) throw new Error('当前版本无法校验生活联动备份');
+            globalThis.UvULifeBus.validateBackup(modules.mediaCache.life);
+        }
         object(modules.mediaCache.tables, 'mediaCache.tables');
         for (const key of Object.keys(modules.mediaCache.tables)) {
             if (!STORAGE_CACHE_TABLES.includes(key)) throw new Error('缓存包包含不支持的数据表');
@@ -1198,6 +1202,7 @@ async function storageExportMediaCache(snapshot = db, tableSnapshot, gallerySnap
     const tables = {};
     const galleries = gallerySnapshot || storageCaptureMediaGalleries(snapshot);
     const result = { version: 1, ...galleries, tables };
+    if (globalThis.UvULifeBus && dexieDB?.lifeEvents) result.life = await globalThis.UvULifeBus.exportData();
     const names = STORAGE_CACHE_TABLES.filter(key => dexieDB?.[key]);
     // Current cache tables store JSON and data URLs; never silently drop a future Blob field.
     const assertPortable = value => {
@@ -1244,7 +1249,7 @@ async function storageBuildRecoveryBackup(selection) {
     const portableRows = selection.fonts || selection.other ? await storageCapturePortableTables({
         fonts: selection.fonts, other: selection.other
     }) : {};
-    if (selection.other) modules.mediaCache = await storageExportMediaCache(db, portableRows, gallerySnapshot);
+    if (selection.other || selection.replaceAll) modules.mediaCache = await storageExportMediaCache(db, portableRows, gallerySnapshot);
     if (selection.fonts) modules.customFonts = await storageExportFonts(portableRows.customFonts || []);
     if (selection.chats && typeof VectorMemoryTools !== 'undefined') await VectorMemoryTools.portableExport(modules);
     if (typeof storageApplyExportOptions === 'function') Object.assign(modules, storageApplyExportOptions(modules, options));
@@ -1295,7 +1300,7 @@ function storageBackupImportKeys(selection) {
     return ['_uvuBackup', ...(selection.replaceAll ? ['_exportVersion', '__chunks__'] : []),
         ...(selection.contacts || selection.chats ? ['characters', 'groups'] : []),
         ...(selection.worldbooks ? ['worldBooks'] : []), ...(selection.wallpapers ? ['myStickers'] : []),
-        ...(selection.fonts ? ['customFonts'] : []), ...(selection.other ? ['mediaCache'] : []),
+        ...(selection.fonts ? ['customFonts'] : []), ...(selection.other || selection.replaceAll ? ['mediaCache'] : []),
         ...Object.entries(STORAGE_IMPORT_CATEGORY_KEYS).flatMap(([category, items]) => selection[category] ? items : [])];
 }
 async function storageReadBackup(file, selection, { signal, onProgress, onMetadata } = {}) {
@@ -1387,7 +1392,9 @@ async function storagePersistImportedSelection(selection, modules, pending) {
         ...(selection.settings ? STORAGE_IMPORT_SETTING_KEYS : [])
     ].filter(key => modules[key] !== undefined);
 
+    const lifeBackup = selection.other || selection.replaceAll ? modules.mediaCache?.life : null;
     const tables = [];
+    if (lifeBackup) tables.push(dexieDB.lifeEvents, dexieDB.lifeReceipts, dexieDB.lifeDedupe, dexieDB.globalSettings);
     if (includeChats && hasChatData) tables.push(dexieDB.characters, dexieDB.groups);
     if (hasWorldBooks) tables.push(dexieDB.worldBooks);
     if (hasStickers) tables.push(dexieDB.myStickers);
@@ -1454,6 +1461,14 @@ async function storagePersistImportedSelection(selection, modules, pending) {
             await dexieDB[name].clear();
             if (modules.mediaCache.tables[name].length) await putBatches(dexieDB[name], modules.mediaCache.tables[name]);
         }
+        if (lifeBackup) {
+            await dexieDB.lifeEvents.clear(); await dexieDB.lifeReceipts.clear(); await dexieDB.lifeDedupe.clear();
+            await dexieDB.globalSettings.filter(row => row.key === 'lifeBusSettings' || row.key.startsWith('life-day:') || row.key.startsWith('life-community:')).delete();
+            if (lifeBackup.events.length) await dexieDB.lifeEvents.bulkPut(lifeBackup.events);
+            if (lifeBackup.receipts.length) await dexieDB.lifeReceipts.bulkPut(lifeBackup.receipts);
+            if (lifeBackup.dedupe.length) await dexieDB.lifeDedupe.bulkPut(lifeBackup.dedupe);
+            if (lifeBackup.states.length) await dexieDB.globalSettings.bulkPut(lifeBackup.states);
+        }
         await Promise.all(selectedSettingKeys.map(key => dexieDB.globalSettings.put({ key, value: pending[key] })));
         if (typeof stagePersistedRecords === 'function') stagePersistedRecords(dexieDB.globalSettings, selectedSettingKeys.map(key => ({ key, value: pending[key] })), 'key');
     });
@@ -1465,8 +1480,14 @@ async function storageCommitImport(selection, modules) {
         const pending = storagePrepareImport(selection, modules);
         await storagePersistImportedSelection(selection, modules, pending);
         // Nested transactions resolve before the outer transaction commits; expose restored data only on commit.
-        if (typeof afterDataPersistenceCommit === 'function') afterDataPersistenceCommit(() => Object.assign(db, pending));
-        else Object.assign(db, pending);
+        const apply = () => {
+            Object.assign(db, pending);
+            if (selection.replaceAll && modules.mediaCache?.life) {
+                globalThis.UvULifeBus?.reloadSettings().catch(error => console.warn('跨 App 联动设置未刷新:', error.message));
+            }
+        };
+        if (typeof afterDataPersistenceCommit === 'function') afterDataPersistenceCommit(apply);
+        else apply();
     };
     return runDataPersistence(commit);
 }

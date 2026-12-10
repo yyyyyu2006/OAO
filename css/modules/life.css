@@ -1,0 +1,33 @@
+.uvu-life-panel.uvu-panel-layout { --panel-space:16px; --panel-card-radius:24px; --panel-ink:#181818; --panel-muted:#6a6a6a; --panel-line:#e9ecf0; --panel-canvas:#f6f7f9; --panel-quick:160ms; --panel-ease:cubic-bezier(.2,0,0,1); width:min(390px,calc(100% - 24px)); max-height:calc(100dvh - 32px); background:var(--panel-canvas); color:var(--panel-ink); font-family:UvUGeist,'Microsoft YaHei',sans-serif; color-scheme:light; }
+.uvu-life-panel .life-body { display:grid; gap:16px; padding:16px 20px 24px; overflow:auto; min-height:0; }
+.uvu-life-panel .panel-card { box-sizing:border-box; min-width:0; padding:20px; border:0; border-radius:var(--panel-card-radius); background:#fff; }
+.uvu-life-panel .panel-section-title { margin:0 0 16px; font-size:16px; line-height:1.5; font-weight:600; }
+.uvu-life-panel .panel-disclosure { min-width:0; border:0; background:transparent; padding:0; }
+.uvu-life-panel .panel-disclosure > summary { min-height:44px; align-content:center; padding:4px 0; font-size:14px; color:var(--panel-muted); cursor:pointer; }
+.uvu-life-panel .panel-switch-row { display:flex; flex-direction:row; align-items:center; justify-content:space-between; gap:16px; min-height:44px; margin:0; }
+.uvu-life-panel .panel-switch-row > span { flex:1; }
+.uvu-life-panel .panel-switch[type=checkbox] { appearance:none; position:relative; width:48px; height:28px; flex:0 0 48px; margin:0; padding:0; border:0; border-radius:999px; background:#d6dfe1; cursor:pointer; transition:background-color var(--panel-quick) var(--panel-ease); }
+.uvu-life-panel .panel-switch[type=checkbox]::after { content:''; position:absolute; top:4px; left:4px; width:20px; height:20px; border-radius:50%; background:white; transition:transform var(--panel-quick) var(--panel-ease); }
+.uvu-life-panel .panel-switch[type=checkbox]:checked { background:#a6c6e3; }
+.uvu-life-panel .panel-switch[type=checkbox]:checked::after { transform:translateX(20px); }
+.uvu-life-panel :is(button,summary):focus-visible { outline:2px solid #a6c6e3; outline-offset:2px; }
+.uvu-life-panel .life-body p { line-height:1.6; margin:8px 0; overflow-wrap:anywhere; }
+.uvu-life-panel .life-actions { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+.uvu-life-panel .life-actions strong { flex:1; }
+.uvu-life-panel .life-body button { border:0; border-radius:12px; background:#edf1f5; padding:8px 16px; min-height:44px; color:#1b1d21; font-size:14px; }
+.uvu-life-panel .life-body button:disabled { opacity:.5; }
+.uvu-life-panel .life-body button.panel-primary { background:#A6C6E3; color:#181818; }
+.uvu-life-panel .life-body :is(textarea,input:not([type=checkbox]),select) { box-sizing:border-box; width:100%; min-width:0; padding:12px; border:1px solid #e9ecf0; border-radius:12px; font:inherit; color:inherit; background:#fff; }
+.uvu-life-panel .life-body label { display:grid; gap:8px; }
+.uvu-life-panel .life-body article + article { margin-top:24px; }
+.life-community { padding:20px; display:grid; align-content:start; gap:16px; overflow:auto; background:#f6f7f9; color:#1b1d21; }
+.life-community.uvu-panel-layout { --panel-space:16px; --panel-card-radius:24px; --panel-ink:#181818; --panel-muted:#6a6a6a; --panel-line:#e9ecf0; --panel-canvas:#f6f7f9; font-family:UvUGeist,'Microsoft YaHei',sans-serif; color-scheme:light; }
+.life-community .panel-card { box-sizing:border-box; min-width:0; padding:20px; border:0; border-radius:24px; background:#fff; }
+.life-community .panel-section-title { margin:0 0 16px; font-size:16px; line-height:1.5; font-weight:600; }
+.life-community .life-actions { display:flex; gap:8px; flex-wrap:wrap; }
+.life-community :is(button,select) { min-height:44px; border:0; border-radius:12px; padding:8px 12px; background:#edf1f5; font:inherit; color:inherit; }
+.life-community select { max-width:100%; min-width:0; flex:1; }
+.life-community .panel-segment { display:flex; gap:8px; }
+.life-community .panel-segment [aria-pressed=true] { background:#cee4f1; }
+.life-community article { margin-bottom:16px; }
+.life-community p { overflow-wrap:anywhere; line-height:1.6; white-space:pre-wrap; }

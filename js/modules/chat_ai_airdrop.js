@@ -159,6 +159,7 @@ async function receiveAirDropPhoto(messageId, isAuto = false) {
             // 阶段 3: 保存并展示
             if (!isAirDropTargetAvailable(view)) throw new Error('原角色或存档已移除，未保存照片');
             const savedPhoto = await saveAirDropPhoto(chat.id, base64Image, tags, { archiveId: photoArchiveId, messageId });
+            globalThis.UvULifeBus?.record(globalThis.UvUCalendar?.owner({ id: chat.id, activeArchiveId: photoArchiveId }), 'airdrop.accepted', { messageId }, 'airdrop', String(savedPhoto.id || messageId));
             if (chat.activeArchiveId === photoArchiveId && typeof checkCharacterAvatar === 'function' && db.characters.includes(chat)) {
                 checkCharacterAvatar(chat).catch(error => console.warn('Generated avatar check failed:', error.message));
             }

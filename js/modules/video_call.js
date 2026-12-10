@@ -1155,6 +1155,7 @@ const VideoCallModule = {
                 this.state.pendingCallSave = { scope, callRecord, summaryMsg };
                 return;
             }
+            if (!isLoading && db.characters.includes(scope.chat)) globalThis.UvULifeBus?.record(globalThis.UvUCalendar?.owner({ id: scope.chat.id, activeArchiveId: scope.archiveId }), 'call.completed', { callId: callRecord.id, kind: callRecord.type, startedAt: callRecord.startTime, endedAt: Date.now() }, 'call', callRecord.id);
             showToast('通话结束，正在生成总结...');
             
             if (typeof renderMessages === 'function' && currentChatId === scope.chat.id) {

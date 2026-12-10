@@ -197,6 +197,8 @@ function calendarDayWatcher(readDay, changed) {
             sharing.append(node('p', '仅此角色当前存档；关闭后停止后续参考。', 'calendar-muted'));
         } else d.fields.append(node('p', '选择角色后，可设置其作息、自动安排和共享。', 'calendar-muted'));
         const actions = node('div', undefined, 'calendar-inline-actions'); d.fields.append(actions);
+        actions.append(button('全手机联动', () => root.UvULifeUI.settings()));
+        if (who) actions.append(button('今日动态', () => root.UvULifeUI.open(who)));
         actions.append(button('天气与位置', () => settingsAction()), button('导出记录', () => exportRecords(false)), button('导出含经期', () => { if (confirm('导出将包含经期等私人记录，确定继续？')) exportRecords(true); }));
         const legacyYear = field(d.fields, '兼容旧版导出年份', 'number', String(new Date().getFullYear())); legacyYear.min = '1900'; legacyYear.max = '2200';
         actions.append(button('兼容旧版导出', () => { try {
@@ -304,6 +306,7 @@ function calendarDayWatcher(readDay, changed) {
             const result = await Promise.allSettled([getEnvironmentWeather(loc, config, signal, { allowStale: true }), getEnvironmentHolidays(loc, year, config, signal, { allowStale: true })]);
             if (!valid() || serial !== paintId || signal.aborted) return;
             const [w, h] = result;
+            if (chat && w.status === 'fulfilled' && getChatEnvironmentProfile(chat).weatherAiEnabled) root.UvULifeBus?.record(key, 'environment.weather.observed', { label: w.value.text || '', weatherCode: w.value.code, observedAt: w.value.updatedAt }, 'weather', `${selected}:${w.value.updatedAt}`);
             metadata.textContent = w.status === 'fulfilled' ? environmentDataStatus(w.value, { kind: 'weather', location: loc }).text : '天气获取失败，可点击刷新';
             if (h.status === 'fulfilled') { holidayData = h.value; source.textContent = environmentDataStatus(h.value, { kind: 'holidays', year, location: loc }).text + ' · ' + (h.value.regionalNote || ''); }
             else source.textContent = '节假日暂未获取，不代表当天没有节日'; paintDays(); paintAnnotation();
@@ -449,6 +452,10 @@ function calendarDayWatcher(readDay, changed) {
         // Prevent the native pan only after a long press activated range selection.
         grid.addEventListener('touchmove', ev => { if (drag?.active && ev.cancelable) ev.preventDefault(); }, { passive: false });
         grid.addEventListener('keydown', ev => { if (ev.key === 'Escape' && (rangeMode || span.days > 1)) { ev.preventDefault(); ev.stopPropagation(); rangeMode = false; rangeAnchor = null; span = C().range(selected); paint(); return; } if (ev.shiftKey && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(ev.key)) { ev.preventDefault(); rangeMode = true; rangeAnchor ||= selected; const delta = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[ev.key]; try { const day = C().addDays(selected, delta), next = C().range(rangeAnchor, day); if (next.days > 400) { feedback.textContent = '每次最多选择400天'; return; } selected = day; span = next; month = selected.slice(0, 7); paint(); grid.querySelector('[data-date="' + selected + '"]')?.focus(); } catch (_) {} } });
+        const calendarWatch = typeof root.Dexie?.liveQuery === 'function'
+            ? root.Dexie.liveQuery(() => root.dexieDB.globalSettings.get('calendarData')).subscribe({ next: () => C().refresh().catch(error => { if (valid()) feedback.textContent = error.message; }), error: error => { if (valid()) feedback.textContent = error.message; } }) : null;
+        life.signal.addEventListener('abort', () => calendarWatch?.unsubscribe(), { once: true });
+        C().refresh().catch(error => { if (valid()) feedback.textContent = error.message; });
         side.onchange = () => { weatherController?.abort(); setOwner(true); };
         document.addEventListener('uvu-calendar-ai-status', ev => { if (valid() && ev.detail.owner === key) { feedback.textContent = ev.detail.text; paint(); } }, { signal: life.signal });
         document.addEventListener('uvu-calendar-changed', () => { if (valid()) paint(); }, { signal: life.signal });

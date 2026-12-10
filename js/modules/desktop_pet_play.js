@@ -180,7 +180,11 @@ function setupDesktopPetPlay({ menu, art, icon, place, back, closeMenu, target }
         place();
     }
     function recordActivity(action) {
-        updateDesktopPetPlay(data => desktopPetRecordActivity(data, action)).catch(() => {
+        const scope = target(), owner = scope?.type === 'private' ? window.UvUCalendar?.owner({ id: scope.chat.id, activeArchiveId: scope.archive }) : '';
+        let recorded = false;
+        updateDesktopPetPlay(data => { const next = desktopPetRecordActivity(data, action); recorded = Boolean(next); return next; }).then(() => {
+            if (recorded) window.UvULifeBus?.record(owner, 'pet.interaction.created', { interactionKind: action }, 'pet', `${action}:${Date.now()}`);
+        }).catch(() => {
             if (opened) notify('这次互动记录未保存。');
         });
     }
@@ -323,6 +327,7 @@ function setupDesktopPetPlay({ menu, art, icon, place, back, closeMenu, target }
         }, Math.min(delay, focusRender ? 1000 : 2147483647));
     }
     function finishFocus(id) {
+        const scope = target(), lifeOwner = scope?.type === 'private' ? window.UvUCalendar?.owner({ id: scope.chat.id, activeArchiveId: scope.archive }) : '';
         let claimed = false;
         updateDesktopPetPlay(data => {
             claimed = false;
@@ -331,6 +336,7 @@ function setupDesktopPetPlay({ menu, art, icon, place, back, closeMenu, target }
             return { ...(desktopPetRecordActivity(data, 'focus') || data), focus: { ...data.focus, completed: true } };
         }).then(() => {
             if (claimed) {
+                window.UvULifeBus?.record(lifeOwner, 'pet.interaction.created', { interactionKind: 'focus', sessionId: id }, 'pet', id);
                 const focusNotice = '专注完成，休息一下吧。';
                 if (!document.hidden && db.desktopPetSettings?.enabled) {
                     showToast(focusNotice);

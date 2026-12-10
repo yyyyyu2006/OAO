@@ -502,6 +502,11 @@ function initDatabase() {
     dexieDB.version(10).stores({
         otomeProjects: '&id, updatedAt', otomePlayerData: '&id, projectId', otomeAssets: '&id, projectId'
     });
+    dexieDB.version(11).stores({
+        lifeEvents: '&eventId, owner, type, occurredAt, expiresAt, [owner+occurredAt], [owner+type+occurredAt]',
+        lifeReceipts: '[owner+consumer+eventId], owner, consumer, eventId, status, leaseUntil',
+        lifeDedupe: '[owner+type+dedupeKey], eventId, expiresAt'
+    });
     dexieDB.version(8).stores({
         characters: '&id',
         groups: '&id',

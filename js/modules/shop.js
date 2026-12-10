@@ -312,6 +312,7 @@ async function handlePickupConfirm() {
 
     let found = false;
     let foundItemName = '';
+    let pickedOrderId = '';
     let pickupMutation;
     const pickupTarget = captureChatSendTarget(chat.id, currentChatType);
 
@@ -332,6 +333,7 @@ async function handlePickupConfirm() {
                     msg.isPickedUp = true;
                     found = true;
                     foundItemName = items;
+                    pickedOrderId = String(msg.id || '');
                     break; // 只提取最近的一单，或者全部提取？这里假设一次提取一单
                 }
             }
@@ -339,7 +341,11 @@ async function handlePickupConfirm() {
     }
 
     if (found) {
-        if (!await saveChatMutation(pickupMutation, '提取未保存，请重试') || !isChatTargetVisible(pickupTarget)) return;
+        if (!await saveChatMutation(pickupMutation, '提取未保存，请重试')) return;
+        if (pickedOrderId) window.UvULifeBus?.record(
+            window.UvUCalendar?.owner({ id: chat.id, activeArchiveId: pickupTarget.archiveId }), 'shop.delivery.updated',
+            { orderId: pickedOrderId, itemLabel: foundItemName.slice(0, 120), status: 'received' }, 'shop', `received:${pickedOrderId}`);
+        if (!isChatTargetVisible(pickupTarget)) return;
         document.getElementById('shop-pickup-modal').classList.remove('visible');
         input.value = '';
         

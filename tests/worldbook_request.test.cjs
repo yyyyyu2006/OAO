@@ -1,7 +1,10 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
-function fixture(provider, placeholder, type, injectedRole) {
+const { EventTarget, Event } = globalThis;
+const { root: baselineRoot, available: baselineAvailable } = require('./helpers/baseline_1900.cjs').baseline1900();
+const repoRoot = path.resolve(__dirname, '..');
+function fixture(provider, placeholder, type, injectedRole, sourceRoot = repoRoot) {
     const requests = [], errors = [];
     const chat = { id: 'world-test', realName: '晴', myName: '我', name: '群', maxMemory: 20, worldBookIds: ['head', 'middle', 'tail', 'off'], history: [
         { role: 'assistant', content: 'FLOOR_A', timestamp: 1700000000000 },
@@ -16,18 +19,18 @@ function fixture(provider, placeholder, type, injectedRole) {
         { id:'tail', position:'after', depth:2, content:'WORLD_TAIL', rules:{advancedEnabled:true,constant:true,chatDepth:0,role:injectedRole} },
         { id:'off', position:'before', content:'WORLD_PREVIOUSLY_DISABLED', rules:{advancedEnabled:true,enabled:false} }
     ], apiSettings:{provider,url:'https://test.invalid',key:'fake',model:'test',streamEnabled:false} },
-        AbortController, setTimeout, clearTimeout,
+        AbortController, structuredClone, setTimeout, clearTimeout,
         Math: Object.assign(Object.create(Math), { random: () => { rolls++; return 0.1; } }),
-        console:{log(){},error(){}}, currentChatId:chat.id,currentChatType:type,isGenerating:false,
+        console:{log(){},error(){},warn(){}}, currentChatId:chat.id,currentChatType:type,isGenerating:false,
         AudioManager:{unlock(){}},getReplyBtn:{},regenerateBtn:{},typingIndicator:{style:{}},messageArea:{},
         filterHistoryForAI:(chat,history)=>history.map(m=>({...m})),pad:n=>String(n).padStart(2,'0'),getRandomValue:v=>v,
         fetch:async (url,init)=>{requests.push(JSON.parse(init.body)); return {ok:true,json:async()=>provider==='gemini'?{candidates:[{content:{parts:[{text:'reply'}]}}]}:{choices:[{message:{content:'reply'}}]}};},
         showApiError:error=>errors.push(error.message),
     });
     require('./helpers/api_transport.cjs')(c);
-    vm.runInContext(fs.readFileSync(path.join(__dirname,'../js/modules/worldbook_rules.js'),'utf8'),c);
+    vm.runInContext(fs.readFileSync(path.join(repoRoot,'js/modules/worldbook_rules.js'),'utf8'),c);
     c.generatePrivateSystemPrompt = c.generateGroupSystemPrompt = chat => 'ORIGINAL_RULES\n' + ['limit_break','before','after','guidelines'].map(position => (chat.worldBookIds || []).map(id => c.db.worldBooks.find(b => b.id === id && b.position === position)).filter(Boolean).sort((a,b)=>(a.depth||100)-(b.depth||100)).map(b=>b.content).join('\n')).join('\n') + (placeholder ? '\n【动态插入: 聊天记录】\nORIGINAL_END' : '');
-    vm.runInContext(fs.readFileSync(path.join(__dirname,'../js/modules/chat_ai.js'),'utf8'),c);c.handleAiReplyContent=async()=>{};
+    vm.runInContext(fs.readFileSync(path.join(sourceRoot,'js/modules/chat_ai.js'),'utf8'),c);c.handleAiReplyContent=async()=>{};
     return {c,chat,requests,errors,rolls:()=>rolls};
 }
 for(const provider of ['newapi','gemini'])for(const placeholder of [false,true])test(`actual diagnostic preserves ${provider}/${placeholder} body and static selection`,async()=>{
@@ -38,6 +41,63 @@ for(const provider of ['newapi','gemini'])for(const placeholder of [false,true])
  await plain.c.getAiReply(plain.chat.id,'private');await observed.c.getAiReply(observed.chat.id,'private');
  assert.deepEqual(observed.errors,[]);assert.deepEqual(observed.requests,plain.requests);assert.equal(observed.rolls(),plain.rolls());
  const report=observed.c.UvURequestDiagnostics.get(observed.chat,'private');assert.equal(report.status,'completed');assert.ok(report.worldBooks.some(b=>b.id==='middle'&&b.matched));assert.ok(report.worldBooks.some(b=>b.id==='off'&&b.matched));assert.ok(report.fieldCount>0);
+});
+
+for (const provider of ['newapi', 'gemini']) for (const internal of [false, true]) test(`real chat builder keeps life setting A=${internal} byte-identical to 1900 when B is off: ${provider}`, { skip: !baselineAvailable }, async () => {
+    const baseline = fixture(provider, false, 'private', 'system', baselineRoot);
+    const current = fixture(provider, false, 'private', 'system');
+    class DetailEvent extends Event { constructor(type, options = {}) { super(type); this.detail = options.detail; } }
+    current.c.window = current.c; current.c.globalThis = current.c;
+    current.c.EventTarget = EventTarget; current.c.Event = Event; current.c.CustomEvent = DetailEvent;
+    const settings = new Map();
+    current.c.dexieDB = { globalSettings: { get: async key => settings.has(key) ? { key, value: settings.get(key) } : undefined,
+        put: async row => { settings.set(row.key, row.value); } } };
+    vm.runInContext(fs.readFileSync(path.join(__dirname, '../js/modules/life_bus.js'), 'utf8'), current.c);
+    await current.c.UvULifeBus.saveSettings({ internal, chatContext: false });
+    await baseline.c.getAiReply(baseline.chat.id, 'private');
+    await current.c.getAiReply(current.chat.id, 'private');
+    assert.equal(current.requests.length, 1);
+    assert.equal(Buffer.from(JSON.stringify(current.requests[0])).compare(Buffer.from(JSON.stringify(baseline.requests[0]))), 0);
+});
+
+for (const provider of ['newapi', 'gemini']) test(`real ${provider} request appends B only after the complete 1900 system prompt`, async () => {
+    const baseline = fixture(provider, false, 'private', 'system');
+    const current = fixture(provider, false, 'private', 'system');
+    class DetailEvent extends Event { constructor(type, options = {}) { super(type); this.detail = options.detail; } }
+    const configureCalendar = fixture => {
+        vm.runInContext(fs.readFileSync(path.join(__dirname, '../js/modules/calendar_core.js'), 'utf8'), fixture.c);
+        fixture.c.db.characters = [fixture.chat];
+        fixture.c.db.calendarData = { version: 3, revision: 0, events: [], moods: [], periods: [], observations: [],
+            profiles: [{ owner: fixture.c.UvUCalendar.owner(fixture.chat), shareSchedule: true, shareMood: false }],
+            prefs: { cycleDays: 28, periodDays: 5, predictionEnabled: true, ovulationEnabled: true } };
+        const owner = fixture.c.UvUCalendar.owner(fixture.chat), today = fixture.c.UvUCalendar.today();
+        fixture.c.db.calendarData.events.push({ id: 'shared-day', owner, title: '已授权约定', start: today, end: today, time: '', endTime: '', repeat: 'none', until: '', except: [], note: '', location: '', color: '#a9cbea', locked: false, status: 'planned', source: 'manual', rev: 1 });
+    };
+    configureCalendar(baseline);
+    configureCalendar(current);
+    baseline.c.window = baseline.c;
+    current.c.window = current.c; current.c.globalThis = current.c;
+    current.c.EventTarget = EventTarget; current.c.Event = Event; current.c.CustomEvent = DetailEvent;
+    const settings = new Map();
+    current.c.dexieDB = { globalSettings: { get: async key => settings.has(key) ? { key, value: settings.get(key) } : undefined,
+        put: async row => { settings.set(row.key, row.value); } } };
+    vm.runInContext(fs.readFileSync(path.join(__dirname, '../js/modules/life_bus.js'), 'utf8'), current.c);
+    await current.c.UvULifeBus.saveSettings({ internal: false, chatContext: true });
+    await baseline.c.getAiReply(baseline.chat.id, 'private');
+    await current.c.getAiReply(current.chat.id, 'private');
+    assert.equal(baseline.requests.length, 1, baseline.errors.join('; ') || '1900 fixture did not issue a request');
+    assert.equal(current.requests.length, 1, current.errors.join('; ') || 'current fixture did not issue a request');
+    const body = current.requests[0];
+    const system = provider === 'gemini' ? body.system_instruction.parts.map(item => item.text).join('\n') : body.messages.find(item => item.role === 'system').content;
+    const baselineBody = baseline.requests[0];
+    const baselineSystem = provider === 'gemini' ? baselineBody.system_instruction.parts.map(item => item.text).join('\n') : baselineBody.messages.find(item => item.role === 'system').content;
+    assert.match(system, /已授权约定/);
+    assert.match(system, /<secondary_life_context priority="low">/);
+    assert.ok(system.startsWith('ORIGINAL_RULES'));
+    assert.ok(system.endsWith('</secondary_life_context>'));
+    assert.equal(system.slice(0, system.indexOf('\n\n<secondary_life_context')), baselineSystem);
+    const history = provider === 'gemini' ? body.contents : body.messages.filter(item => item.role !== 'system');
+    assert.ok(!JSON.stringify(history).includes('secondary_life_context'));
 });
 test('broken optional request observer does not suppress ordinary replies',async()=>{
  const f=fixture('newapi',false,'private','system');f.c.UvURequestDiagnostics={isEnabled:()=>true,begin:()=>{throw Error('observer failed');},finish:()=>{throw Error('observer failed');}};

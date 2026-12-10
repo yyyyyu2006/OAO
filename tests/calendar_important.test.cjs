@@ -3,8 +3,11 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), vm = require('node:vm'), path = require('node:path');
 function fixture() {
-    const c = vm.createContext({ console, Date, Intl, structuredClone, crypto: require('node:crypto').webcrypto, db: { characters: [] }, fail: false, saved: [] }); c.window = c;
-    c.dexieDB = { globalSettings: { put: async row => { if (c.fail) throw Error('quota'); c.saved.push(structuredClone(row)); } }, transaction: async (...a) => a.at(-1)() };
+    const c = vm.createContext({ console, Date, Intl, structuredClone, crypto: require('node:crypto').webcrypto, db: { characters: [] }, fail: false, saved: [], persisted: new Map() }); c.window = c;
+    c.dexieDB = { globalSettings: {
+        get: async key => c.persisted.has(key) ? structuredClone(c.persisted.get(key)) : undefined,
+        put: async row => { if (c.fail) throw Error('quota'); const copy = structuredClone(row); c.persisted.set(row.key, copy); c.saved.push(copy); }
+    }, transaction: async (...a) => a.at(-1)() };
     c.runDataPersistence = fn => fn();
     vm.runInContext(fs.readFileSync(path.join(__dirname, '../js/modules/calendar_core.js'), 'utf8'), c);
     c.chat = { id: 'char', activeArchiveId: 'one' }; c.db.characters.push(c.chat); return c;

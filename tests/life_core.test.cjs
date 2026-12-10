@@ -1,0 +1,85 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const Dexie = require('dexie');
+const { indexedDB, IDBKeyRange } = require('fake-indexeddb');
+const { webcrypto } = require('node:crypto');
+let serial = 0;
+
+async function fixture(t) {
+    const store = new Dexie(`life-core-${Date.now()}-${serial++}`, { indexedDB, IDBKeyRange });
+    store.version(1).stores({ globalSettings: 'key', lifeEvents: '&eventId, owner, type, occurredAt, expiresAt, [owner+occurredAt]', lifeReceipts: '[owner+consumer+eventId], eventId', lifeDedupe: '[owner+type+dedupeKey]' });
+    await store.open(); t.after(() => store.close());
+    class CustomEvent extends Event { constructor(type, options = {}) { super(type); this.detail = options.detail; } }
+    const chat = { id: 'char', activeArchiveId: 'a', history: [], memoryJournals: [] };
+    const context = { dexieDB: store, db: { characters: [chat] }, crypto: webcrypto, structuredClone, Event, EventTarget, CustomEvent, TextEncoder, Intl, Date, console, setTimeout,
+        saveData: async () => {}, navigator: {} };
+    context.window = context; context.globalThis = context;
+    vm.createContext(context);
+    for (const file of ['calendar_core', 'life_bus', 'life_core']) vm.runInContext(fs.readFileSync(path.join(__dirname, `../js/modules/${file}.js`), 'utf8'), context);
+    await context.UvULifeBus.saveSettings({ internal: true });
+    return { ...context, chat, store, B: context.UvULifeBus, C: context.UvUCalendar, L: context.UvULife, context };
+}
+
+test('life day projection is lazy, owner scoped, and idempotent', async t => {
+    const { chat, B, C, L } = await fixture(t), owner = C.owner(chat), day = C.today();
+    await B.publish({ owner, type: 'music.playback.started', source: 'music', payload: { title: 'Test song' } });
+    assert.equal((await L.dayState(owner, day)).observations.length, 0);
+    assert.equal((await L.collect(chat, day)).observations.length, 1);
+    assert.equal((await L.collect(chat, day)).observations.length, 1);
+    chat.activeArchiveId = 'b';
+    assert.equal((await L.collect(chat, day)).observations.length, 0);
+    await assert.rejects(L.dayState(owner, day), /角色或存档/);
+});
+
+test('plan extraction only accepts explicit dated times and skips cancelled plans', async t => {
+    const { L } = await fixture(t);
+    const plans = L.extractPlans([{ id: '1', content: '明天下午3点一起去散步' }, { id: '2', content: '有空再见' }, { id: '3', content: '明天15:00不去散步' }], '2026-12-10');
+    assert.equal(plans.length, 1); assert.equal(plans[0].date, '2026-12-11'); assert.equal(plans[0].time, '15:00');
+});
+
+test('confirmation protects manual schedules and accepts new nonconflicting plans once', async t => {
+    const { chat, C, L } = await fixture(t), owner = C.owner(chat), day = C.today();
+    const plan = { id: 'p1', date: day, time: '17:00', endTime: '18:00', title: '一起散步', status: 'pending' };
+    let state = await L.updateDay(owner, day, value => { value.proposals.push(plan); });
+    const event = await C.saveEvent({ owner, start: day, title: '手动安排', time: '17:00', endTime: '18:00' });
+    await assert.rejects(L.confirmPlan(chat, day, plan.id, state.revision), /手动或锁定/);
+    await C.removeEvent(event.id, event.rev);
+    await L.confirmPlan(chat, day, plan.id, state.revision);
+    assert.equal(C.events(owner, day).filter(item => item.id === 'life:p1').length, 1);
+    state = await L.dayState(owner, day);
+    await assert.rejects(L.confirmPlan(chat, day, plan.id, state.revision), /已处理/);
+});
+
+test('day review writes only upon confirmation and carries independent provenance', async t => {
+    const { chat, C, L } = await fixture(t), owner = C.owner(chat), day = C.today();
+    const state = await L.dayState(owner, day);
+    assert.equal(chat.memoryJournals.length, 0);
+    const id = await L.confirmReview(chat, day, '今天一起听歌', state.revision);
+    assert.equal(chat.memoryJournals.length, 1); assert.equal(chat.memoryJournals[0].source, 'life-day-review');
+    assert.equal(await L.confirmReview(chat, day, '今天一起听歌', (await L.dayState(owner, day)).revision), id);
+    assert.equal(chat.memoryJournals.length, 1);
+});
+
+test('A and B remain independent, disabled requests preserve object and UTF8 bytes', async t => {
+    const { chat, C, B } = await fixture(t), owner = C.owner(chat), day = C.today();
+    await C.saveProfile(owner, { shareSchedule: true });
+    await C.saveEvent({ owner, start: day, title: '测试日程' });
+    for (const internal of [false, true]) {
+        const body = { messages: [{ role: 'system', content: '完整1900主段\n<消息格式库>原样</消息格式库>' }, { role: 'user', content: '你好' }], temperature: 1 };
+        await B.saveSettings({ internal, chatContext: false });
+        assert.equal(B.appendContext(body, chat), body);
+        const bytes = Buffer.from(JSON.stringify(body));
+        await B.saveSettings({ internal, chatContext: true });
+        const next = await B.appendContext(body, chat);
+        assert.ok(next.messages[0].content.startsWith(body.messages[0].content));
+        assert.ok(next.messages[0].content.endsWith('</secondary_life_context>'));
+        assert.deepEqual(Buffer.from(JSON.stringify(body)), bytes);
+        assert.deepEqual(next.messages.slice(1), body.messages.slice(1));
+        const gemini = { contents: [{ role: 'user', parts: [{ text: '你好' }] }], system_instruction: { parts: [{ text: '完整原文' }] } };
+        const withBackground = await B.appendContext(gemini, chat);
+        assert.ok(withBackground.system_instruction.parts[0].text.startsWith('完整原文\n\n<secondary_life_context'));
+    }
+});

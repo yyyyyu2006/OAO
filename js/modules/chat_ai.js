@@ -743,6 +743,11 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
             };
         }
         
+        if (!sceneToken && chatType === 'private' && globalThis.UvULifeBus?.chatContextEnabled()) {
+            try { requestBody = await globalThis.UvULifeBus.appendContext(requestBody, chat); }
+            catch (error) { console.warn('跨 App 背景读取失败，本次继续聊天:', error.message); }
+            if (!requestIsCurrent()) return;
+        }
         let tokenEstimate = null;
         try {
             if (typeof estimateChatTokenUsage === 'function') tokenEstimate = estimateChatTokenUsage(chat, chatType, systemPrompt, historySlice, vectorContext, requestBody, environmentContext, mcpContext);
@@ -853,6 +858,9 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
         try { globalThis.UvURequestDiagnostics?.finish(requestDiagnosticTicket, generationController?.signal.aborted ? 'cancelled' : replyDelivered ? 'completed' : chat.activeArchiveId !== generationRequest.archiveId || chat.history !== generationRequest.history ? 'stale' : 'failed'); } catch (_) {}
         chatGenerationRequests.delete(generationRequest);
         refreshChatGenerationUI();
+        if (!sceneToken && replyDelivered && !patPatNoResponse && !generationController?.signal.aborted && chatType === 'private' && chat.activeArchiveId === generationRequest.archiveId && chat.history === generationRequest.history) {
+            globalThis.UvULife?.afterReply(chat, generationRequest.archiveId, generationRequest.history);
+        }
         if (!patPatNoResponse && (!patPatTrigger || replyDelivered) && typeof scheduleAutoMemory === 'function') scheduleAutoMemory(chatId, chatType);
         if (replyDelivered && !patPatNoResponse && !generationController?.signal.aborted && chatType === 'private' && chat.activeArchiveId === generationRequest.archiveId && chat.history === generationRequest.history && typeof scheduleCharacterMemos === 'function') scheduleCharacterMemos(chat);
         if (replyDelivered && !patPatNoResponse && !generationController?.signal.aborted && chatType === 'private' && chat.activeArchiveId === generationRequest.archiveId && chat.history === generationRequest.history && typeof window !== 'undefined' && window.UvUAutonomousMemos) window.UvUAutonomousMemos.schedule(chat);

@@ -1,7 +1,7 @@
 'use strict';
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
-function fixture(){const c=vm.createContext({console,Date,Intl,structuredClone,crypto:require('node:crypto').webcrypto,db:{characters:[]},window:{},saved:[],fail:false});c.window=c;
- c.dexieDB={globalSettings:{put:async row=>{if(c.fail)throw new Error('quota');c.saved.push(structuredClone(row));}},transaction:async(...args)=>args.at(-1)()};c.runDataPersistence=fn=>fn();
+function fixture(){const c=vm.createContext({console,Date,Intl,structuredClone,crypto:require('node:crypto').webcrypto,db:{characters:[]},window:{},saved:[],persisted:new Map(),fail:false});c.window=c;
+ c.dexieDB={globalSettings:{get:async key=>c.persisted?.has(key)?structuredClone(c.persisted.get(key)):undefined,put:async row=>{if(c.fail)throw new Error('quota');const copy=structuredClone(row);c.persisted ||= new Map();c.persisted.set(row.key,copy);c.saved.push(copy);}},transaction:async(...args)=>args.at(-1)()};c.runDataPersistence=fn=>fn();
  const file=path.join(__dirname,'../js/modules/calendar_core.js');if(fs.existsSync(file))vm.runInContext(fs.readFileSync(file,'utf8'),c);return c;}
 const event=(patch={})=>({owner:'user',title:'散步',start:'2026-11-07',end:'2026-11-07',time:'09:00',endTime:'10:00',...patch});
 
@@ -34,7 +34,7 @@ test('cycle evidence separates calendar estimates, test results and observations
  await assert.rejects(C.saveObservation({date:'2026-11-06',kind:'bbt',temperature:99}),/体温/);
 });
 test('cycle observations keep old backups compatible and isolate interrupted or old-cycle records',async()=>{
- const c=fixture(),C=c.UvUCalendar,legacy=C.state();delete legacy.observations;c.db.calendarData=legacy;assert.doesNotThrow(()=>C.validate(legacy));assert.deepEqual(Array.from(C.state().observations),[]);
+ const c=fixture(),C=c.UvUCalendar,legacy=C.state();delete legacy.observations;c.db.calendarData=legacy;c.persisted.set('calendarData',{key:'calendarData',value:structuredClone(legacy)});assert.doesNotThrow(()=>C.validate(legacy));assert.deepEqual(Array.from(C.state().observations),[]);
  for(const start of ['2026-08-01','2026-08-29','2026-09-27','2026-10-25'])await C.savePeriod({start,end:C.addDays(start,4)});
  await C.saveObservation({date:'2026-09-28',kind:'lh',result:'positive'});await C.saveObservation({date:'2026-09-28',kind:'lh',result:'negative'});assert.ok(C.predict('2026-11-07').ovulation);assert.equal(C.cycleEvidence('2026-11-07').tests.length,0);
  const disturbed=await C.saveObservation({date:'2026-11-06',kind:'bbt',temperature:36.8,disturbed:true});assert.equal(C.cycleEvidence('2026-11-07').reason,'interference');assert.equal(C.predict('2026-11-07').ovulation,null);

@@ -236,6 +236,16 @@
             copy.append(button('ellipsis', '评论操作', event => { event.stopPropagation(); options(); }));row.replaceChildren(avatar(person),copy);
             if(!comment.deleted){const replyAction=command('回复',event=>{event.stopPropagation();onReply?.(comment.id);},'ms-comment-reply-action');copy.append(replyAction);}
         }
+        if (!comment.deleted && root.UvULife) {
+            const plans = root.UvULife.extractPlans([{ id: `moment:${post.id}:${comment.id}`, content: comment.content }], root.UvUCalendar.today(root.UvUCalendar.timezone(chat)));
+            if (plans.length) row.append(command('加入日历候选', event => {
+                event.stopPropagation();
+                const owner = root.UvUCalendar.owner(chat), day = root.UvUCalendar.today(root.UvUCalendar.timezone(chat));
+                root.UvULife.updateDay(owner, day, state => {
+                    for (const plan of plans) if (!state.proposals.some(item => item.id === plan.id)) state.proposals.push({ ...plan, source: 'moments' });
+                }).then(() => root.UvULifeUI.open(chat)).catch(error => toast(error.message));
+            }, 'ms-more'));
+        }
         return row;
     }
     function commentActions(chat, post, comment, closeDetail) {
@@ -474,6 +484,12 @@
     }
     function mount() {
         const group = document.querySelector('#moments-header .action-btn-group'); if (!group || document.getElementById('moments-social-settings')) return;
+        const feed = document.getElementById('moments-feed-container');
+        if (feed && !document.getElementById('moments-life-draft')) {
+            const lifeDraft = button('calendar', '日常联动草稿', () => { const chat = current(); if (chat) root.UvULifeSocialUI.compose(chat); }, 'action-btn');
+            lifeDraft.id = 'moments-life-draft';
+            feed.prepend(lifeDraft);
+        }
         const manage = button('users', '动态互动设置', () => { const chat = current(); if (chat) settings(chat); }, 'action-btn'); manage.id = 'moments-social-settings'; group.prepend(manage);
         document.getElementById('moments-screen').addEventListener('click', event => {
             const refresh = event.target.closest('#moments-refresh-btn'); if (!refresh) return;

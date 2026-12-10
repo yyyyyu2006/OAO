@@ -47,6 +47,12 @@ const BatteryInteraction = {
 
         const level = this.batteryManager.level;
         const isCharging = this.batteryManager.charging;
+        const band = isCharging ? 'charging' : level <= this.threshold ? 'low' : level >= .25 ? 'normal' : (this.lifeBand || 'normal');
+        if (band !== this.lifeBand) {
+            this.lifeBand = band;
+            const chat = typeof currentChatType !== 'undefined' && currentChatType === 'private' ? db.characters.find(item => item.id === currentChatId) : null;
+            if (chat) globalThis.UvULifeBus?.record(globalThis.UvUCalendar?.owner(chat), 'battery.state.changed', { levelBand: band, charging: isCharging }, 'battery', `${Date.now()}:${band}`);
+        }
 
         // 如果正在充电 或者 电量高于阈值，则重置标记
         if (isCharging || level > this.threshold) {

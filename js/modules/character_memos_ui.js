@@ -185,6 +185,8 @@ function openCharacterMemos(target) {
     const list=node('div','memo-list'),selection=new Set(),actions=node('div','memo-batch-actions');
     const add=button('添加',()=>edit()),run=button('整理聊天',async()=>{const result=await runCharacterMemos(chat,true);feedback.textContent=result?.skipped?'没有可整理的新消息，或当前未启用':`已整理，新增 ${result.added} 条`;});
     tools.append(search);
+    if (window.UvULifeUI) tools.append(button('今日动态', () => window.UvULifeUI.open(chat)));
+    window.UvULife?.collect(chat).catch(error => { if (d.panel.isConnected) feedback.textContent = error.message; });
     const selected=()=>characterMemoRecords(chat).filter(n=>selection.has(n.id)&&n.owner===owner.persona);
     actions.append(button('导出所选',()=>{const notes=selected();if(!notes.length)throw new Error('请先选择记录');const blob=new Blob([JSON.stringify({version:1,character:chat.remarkName||chat.realName,notes},null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='备忘录.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}),button('加入日记',async()=>{
         const notes=selected().filter(n=>n.status==='approved'&&(!n.expiresAt||n.expiresAt>Date.now())&&characterMemoSourceValid(chat,n));if(!notes.length)throw new Error('请先选择已确认、未到期且来源有效的记录');

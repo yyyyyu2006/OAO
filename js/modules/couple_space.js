@@ -333,8 +333,11 @@
         const existing = (await S().list('events', currentSpace.id)).find(row => row.kind === kind && row.localDate === date);
         if (['checkin', 'dew'].includes(kind) && existing) { toast(kind === 'checkin' ? '今天已经打过卡了' : '今天已经完成过这个操作'); return; }
         try {
+            const lifeOwner = root.UvUCalendar?.owner(activeChat());
             const result = await S().performAction(currentSpace.id, opId, action);
             if (result.duplicate) { toast('这次操作已经记录'); return; }
+            root.UvULifeBus?.record(lifeOwner, 'couple.interaction.created', { interaction: kind, growth: action.resources?.growth || 0, date }, 'couple', opId);
+            if (action.resources?.growth > 0) root.UvULifeBus?.record(lifeOwner, 'couple.tree.grown', { growth: action.resources.growth, interaction: kind }, 'couple', opId);
             await render();
             if (result.roleRequestId) void generateRoleAction(result.roleRequestId);
         } catch (error) { toast(error.message || '操作未保存'); }
@@ -574,7 +577,12 @@
         });
         document.addEventListener('change', async event => {
             const wish = event.target.closest('#uvu-couple-space-root [data-cs-wish]');
-            if (wish) { try { await S().setWishStatus(wish.dataset.csWish, wish.checked ? 'done' : 'open'); await render(); } catch (error) { toast(error.message); } }
+            if (wish) { try {
+                const lifeOwner = root.UvUCalendar?.owner(activeChat()), completed = wish.checked;
+                await S().setWishStatus(wish.dataset.csWish, completed ? 'done' : 'open');
+                if (completed) root.UvULifeBus?.record(lifeOwner, 'shop.wishlist.checked', { wishId: wish.dataset.csWish, itemLabel: wish.closest('label')?.querySelector('b')?.textContent || '', status: 'done' }, 'couple', `${wish.dataset.csWish}:${Date.now()}`);
+                await render();
+            } catch (error) { toast(error.message); } }
             const imageInput = event.target.closest('#uvu-couple-space-root [data-cs-image-input]');
             if (imageInput) await saveSpaceImage(imageInput);
         });

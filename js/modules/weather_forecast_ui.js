@@ -228,6 +228,11 @@
                 if (controller.signal.aborted || !dialog.open) return;
                 if (place === 'role' && !roleIsCurrent()) return status('请重新选择角色');
                 render(model, location, settings);
+                if (!model.stale && place === 'role' && roleIsCurrent()) {
+                    window.UvULifeBus?.record(window.UvUCalendar?.owner(chat), 'environment.weather.observed', {
+                        label: model.text || weatherKind(model.code, model.isDay)[1], weatherCode: model.code, observedAt: model.updatedAt
+                    }, 'weather', String(model.updatedAt));
+                }
             } catch (_) {
                 if (!controller.signal.aborted && dialog.open) status('天气暂不可用', true);
             }

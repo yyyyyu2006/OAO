@@ -1166,6 +1166,11 @@ function renderMemosList(memos) {
     screen.querySelector('.action-btn').addEventListener('click', () => {
         generateAndRenderPeekContent('memos', { forceRefresh: true });
     });
+    const lifeChat = db.characters.find(item => item.id === currentChatId);
+    if (lifeChat && window.UvULifeUI) {
+        const entry = document.createElement('button'); entry.type = 'button'; entry.className = 'action-btn'; entry.textContent = '今日动态';
+        entry.onclick = () => window.UvULifeUI.open(lifeChat).catch(error => showToast(error.message)); screen.querySelector('header').append(entry);
+    }
 
     screen.querySelectorAll('.memo-item').forEach(item => {
         item.addEventListener('click', () => {

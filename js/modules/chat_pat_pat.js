@@ -506,6 +506,7 @@
         if (button) button.disabled = true;
         try {
             if (!await saveChatMutation(mutation, '拍一拍未保存，请重试')) return;
+            root.UvULifeBus?.record(root.UvUCalendar?.owner({ id: chat.id, activeArchiveId: archiveId }), 'game.gesture.sent', { gesture: '拍一拍', messageId: message.id }, 'pat-pat', message.id);
             if (activePrivateChat() !== chat || chat.activeArchiveId !== archiveId || chat.history !== history) return;
             addMessageBubble(message, chat.id, 'private');
             if (isImmediateEventCurrent(chat, message, archiveId, history)) {

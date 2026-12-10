@@ -22,7 +22,7 @@
         if (!dexieDB) throw new Error('数据尚未加载');
         let undo;
         try {
-            return await runDataPersistence(() => dexieDB.transaction('rw',
+            const result = await runDataPersistence(() => dexieDB.transaction('rw',
                 prepareChat ? dexieDB.tables : [dexieDB.globalSettings], async () => {
                     const table = dexieDB.globalSettings;
                     await assertPersistedRecordsCurrent(table, [{ key }], 'key');
@@ -38,6 +38,12 @@
                     if (op) await record(next);
                     return true;
                 }));
+            if (op) {
+                const link = op.links?.find(item => item.chatId && item.kind !== 'packet');
+                const chat = db.characters?.find(item => item.id === (link?.chatId || op.roleId));
+                if (chat) globalThis.UvULifeBus?.record(globalThis.UvUCalendar?.owner({ id: chat.id, activeArchiveId: link?.archiveId ?? chat.activeArchiveId }), 'wallet.transaction.completed', { transactionId: String(op.id), kind: String(op.kind) }, 'wallet', `${op.id}:${op.kind}`);
+            }
+            return result;
         } catch (reason) {
             undo?.();
             throw reason;
