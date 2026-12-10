@@ -7,7 +7,7 @@
         const source = data.extensions?.uvu?.cover || {}, value = key => Object.hasOwn(overrides, key) ? overrides[key] : source[key];
         let hash = 2166136261;
         for (const char of String(data.name || '') + '\n' + String(data.description || '')) { hash ^= char.codePointAt(0); hash = Math.imul(hash, 16777619); }
-        return { version: 1, style: 'identification', birthday: clean(value('birthday')), identity: clean(value('identity')) || '角色', nationality: clean(value('nationality')), serial: 'UVU — ' + (hash >>> 0).toString(16).toUpperCase().padStart(8, '0') };
+        return { version: 1, style: 'identification', birthday: clean(value('birthday')), identity: clean(value('identity')) || '角色', nationality: clean(value('nationality')), serial: 'OAO — ' + (hash >>> 0).toString(16).toUpperCase().padStart(8, '0') };
     }
     function rounded(context, x, y, width, height, radius) {
         context.beginPath(); context.moveTo(x + radius, y);
@@ -65,7 +65,7 @@
         ctx.strokeStyle = '#bac1c9'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(60, 1066); ctx.lineTo(480, 1066); ctx.stroke();
         ctx.fillStyle = '#7b8189'; text(ctx, '作者署名', 60, 1106, 420, 23);
         ctx.strokeStyle = '#a3b9d2'; ctx.strokeRect(670, 1000, 170, 115); ctx.fillStyle = '#7492b3'; ctx.textAlign = 'center';
-        text(ctx, 'UvU', 755, 1065, 150, 58); text(ctx, 'CHARACTER', 755, 1094, 150, 19);
+        text(ctx, 'OAO', 755, 1065, 150, 58); text(ctx, 'CHARACTER', 755, 1094, 150, 19);
         ctx.restore(); ctx.strokeStyle = '#d5d9de'; ctx.lineWidth = 2; rounded(ctx, 1, 1, WIDTH - 2, HEIGHT - 2, 30); ctx.stroke();
         return canvas;
     }

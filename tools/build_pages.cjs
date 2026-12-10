@@ -25,7 +25,7 @@ function build() {
     let html = fs.readFileSync(htmlPath, 'utf8');
     if (!/<head(?:\s[^>]*)?>/i.test(html)) throw Error('Test index has no head');
     html = html.replace(/(<head(?:\s[^>]*)?>)/i, '$1\n<script src="js/test_storage.js"></script>');
-    html = html.replace(/<title>[\s\S]*?<\/title>/i, '<title>UvU 测试版</title>');
+    html = html.replace(/<title>[\s\S]*?<\/title>/i, '<title>OAO 测试版</title>');
     fs.writeFileSync(htmlPath, html);
     fs.copyFileSync(path.join(__dirname, 'pages/test_storage.js'), path.join(preview, 'js/test_storage.js'));
     const databases = ['章鱼喷墨机DB_ee', 'uvu-music-local', 'uvu-vector-index-v1', 'uvu-minimax-audio-v1'];
@@ -40,7 +40,7 @@ function build() {
     });
     const manifestPath = path.join(preview, 'manifest.json');
     const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
-    Object.assign(manifest, { name: 'UvU 测试版', short_name: 'UvU Test', start_url: '.', scope: '.', id: './' });
+    Object.assign(manifest, { name: 'OAO 测试版', short_name: 'OAO Test', start_url: '.', scope: '.', id: './' });
     fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + '\n');
     const builtAt = new Date().toISOString();
     for (const [site, branch, commit] of [[out, 'main', mainSha], [preview, 'test', testSha]]) {

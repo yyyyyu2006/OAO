@@ -34,7 +34,7 @@ const root = path.resolve(__dirname, '..');
             localStorage.setItem('channel-probe', 'stable'); sessionStorage.setItem('channel-probe', 'stable-session');
         });
         await preview.goto(origin + '/test/'); await ready(preview);
-        assert.equal(await preview.title(), 'UvU 测试版');
+        assert.equal(await preview.title(), 'OAO 测试版');
         const isolated = await preview.evaluate(() => ({ ids: db.characters.map(c => c.id), local: localStorage.getItem('channel-probe'), session: sessionStorage.getItem('channel-probe'), dbName: dexieDB.name }));
         assert.deepEqual(isolated.ids, []); assert.equal(isolated.local, null); assert.equal(isolated.session, null); assert.equal(isolated.dbName, 'uvu-test:章鱼喷墨机DB_ee');
         await preview.evaluate(async () => { GuideSystem.cleanup(); db.characters = [{ id: 'test-only', realName: 'Test fixture', history: [] }]; await saveData(); localStorage.setItem('channel-probe', 'test'); });

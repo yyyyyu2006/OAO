@@ -41,7 +41,7 @@
     </section>
     <section id="wallet-family-screen" class="screen wallet-screen" aria-labelledby="wallet-family-title">
       <header class="app-header wallet-header"><button class="back-btn" data-wallet-back aria-label="返回钱包">‹</button><h1 id="wallet-family-title" class="title">亲属卡</h1><span></span></header>
-      <main class="wallet-content wallet-sub-content"><p class="wallet-muted">只在 UvU 内模拟亲属卡额度与消费。</p><div id="wallet-family-list" class="wallet-list"></div><button id="wallet-add-family" class="wallet-outline-button">＋ 开通亲属卡</button></main>
+      <main class="wallet-content wallet-sub-content"><p class="wallet-muted">只在 OAO 内模拟亲属卡额度与消费。</p><div id="wallet-family-list" class="wallet-list"></div><button id="wallet-add-family" class="wallet-outline-button">＋ 开通亲属卡</button></main>
     </section>
     <section id="wallet-bills-screen" class="screen wallet-screen" aria-labelledby="wallet-bills-title">
       <header class="app-header wallet-header"><button class="back-btn" data-wallet-back aria-label="返回钱包">‹</button><h1 id="wallet-bills-title" class="title">账单</h1><span></span></header>

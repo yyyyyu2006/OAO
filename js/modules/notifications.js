@@ -64,7 +64,7 @@ function claimIncomingMessageNotification(chat, message, chatId, chatType, now =
 }
 function getMessageNotificationPresentation(title, body, icon, chatId, chatType) {
     const mode=getMessageNotificationPreferences().privacy;
-    if(mode==='private')return {title:'UvU 新消息',body:'你收到一条新消息',icon:''};
+    if(mode==='private')return {title:'OAO 新消息',body:'你收到一条新消息',icon:''};
     return {title,body:mode==='hide-body'?'你收到一条新消息':body,icon};
 }
 function getMessageNotificationCapabilities() {
@@ -297,7 +297,7 @@ function setupMessageNotifications() {
                     return;
                 }
                 try {
-                    await registration.showNotification('UwU 通知测试', {
+                    await registration.showNotification('OAO 通知测试', {
                         body: '这是一条系统测试通知，用于检查当前设备的通知显示。',
                         tag: 'uvu-system-notification-test', data: { type: 'uvu-notification-test' }, timestamp: Date.now()
                     });

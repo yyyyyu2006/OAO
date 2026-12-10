@@ -1,5 +1,5 @@
 /**
- * UwU 社区模块 (js/modules/community.js)
+ * OAO 社区模块 (js/modules/community.js)
  * 处理社区搜索跳转及动态页面加载
  */
 
@@ -14,10 +14,10 @@ function setupCommunityModule() {
         if (e.key === 'Enter') {
             const query = communitySearchInput.value.trim();
             
-            if (query === 'UwU社区') {
+            if (query === 'OAO社区') {
                 await loadCommunityDetail();
             } else if (query !== '') {
-                showToast('试试搜索 "UwU社区" 吧！');
+                showToast('试试搜索 "OAO社区" 吧！');
             }
         }
     });

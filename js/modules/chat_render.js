@@ -763,7 +763,7 @@ const contentMatch = content.match(/^\[.*?(?:消息|回复)[：:]([\s\S]+)\]$/);
         bubbleElement.innerHTML = `
             ${stampHtml}
             <div class="receipt-header">
-                <div class="receipt-brand">UwU MART</div>
+                <div class="receipt-brand">OAO MART</div>
                 <div class="receipt-id">${orderId}</div>
             </div>
             <div class="receipt-items">

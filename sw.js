@@ -13,7 +13,7 @@ self.addEventListener('push', event => {
       typeof payload.id !== 'string' || !/^[a-f0-9-]{36}$/i.test(payload.id) ||
       !Number.isSafeInteger(payload.endsAt) || payload.endsAt > Date.now() + 30000 ||
       payload.endsAt < Date.now() - 300000) return;
-  event.waitUntil(self.registration.showNotification('UvU 桌宠', {
+  event.waitUntil(self.registration.showNotification('OAO 桌宠', {
     body: '专注完成，休息一下吧。',
     tag: 'uvu-focus-' + payload.id,
     data: { type: 'uvu-focus-done' }

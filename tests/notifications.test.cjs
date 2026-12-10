@@ -183,7 +183,7 @@ test('a timely focus push shows one tagged reminder and opens the app without op
     await pending;
     assert.equal(shown.length, 1);
     const [title, options] = shown[0];
-    assert.equal(title, 'UvU 桌宠');
+    assert.equal(title, 'OAO 桌宠');
     assert.equal(options.tag, 'uvu-focus-' + id);
     handlers.notificationclick({ notification: { close() {}, data: options.data }, waitUntil: promise => { pending = promise; } });
     await pending;

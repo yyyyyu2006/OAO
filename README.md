@@ -1,4 +1,4 @@
-# UwU / 章鱼喷墨机
+# OAO
 
 这是一个由 HTML、CSS 和 JavaScript 组成的静态网页项目，入口为 `index.html`，可以直接部署到 GitHub Pages，无需安装依赖或运行构建命令。
 
