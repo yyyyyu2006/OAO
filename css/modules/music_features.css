@@ -18,7 +18,7 @@
 .um-feature-page { --um-feature-control:#f2f2f7;--um-feature-control-text:#202024;--um-feature-row:#ededf0;--um-feature-muted:#86868b;width:100%;max-width:760px;margin:0 auto;padding:18px 20px 30px;color:var(--um-text,#202024); }
 .um-rank-sheet.um-dark .um-feature-page { --um-feature-control:#202023;--um-feature-control-text:#f7f7f8;--um-feature-row:#28282b;--um-feature-muted:#8e8e94; }
 .um-rank-sheet { padding:16px;align-items:center; }
-.um-rank-sheet .um-sheet-card { width:min(760px,100%);height:min(820px,calc(100dvh - 32px)); }
+.um-rank-sheet .um-sheet-card { width:var(--uvu-derivative-panel-width)!important;max-width:var(--uvu-derivative-panel-width)!important;height:var(--uvu-derivative-panel-height)!important;max-height:calc(100dvh - 32px)!important; }
 .um-rank-sheet.um-dark .um-sheet-card { background:#000;color:#f7f7f8; }
 .um-rank-sheet .um-sheet-body { padding-top:10px; }
 .um-feature-head { display:flex;align-items:center;gap:12px;margin:0 0 18px; }

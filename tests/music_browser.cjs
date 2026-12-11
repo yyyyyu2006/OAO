@@ -101,6 +101,9 @@ const server = http.createServer((req,res) => {
         assert.equal(await page.getByRole('dialog',{name:'音乐工具'}).count(),1,'Escape returns from rank to its originating menu');
         await page.getByRole('button',{name:'听歌时长与好友榜',exact:true}).click();
         await page.waitForFunction(()=>Number(getComputedStyle(document.querySelector('.um-rank-sheet .um-sheet-card')).opacity)>.99);
+        const rankPanelSize = await page.locator('.um-rank-sheet .um-sheet-card').boundingBox();
+        assert.equal(Math.round(rankPanelSize.width),340,'rank panel matches standard fixed-panel width at 390px');
+        assert.equal(Math.round(rankPanelSize.height),668,'rank panel matches standard fixed-panel height at 844px');
         await page.screenshot({path:path.join(out,'music-stats-390.png')});
         assert.equal(await page.locator('.um-stats-page').evaluate(n=>n.scrollWidth<=n.clientWidth+1),true,'music stats fits phone width');
         await page.setViewportSize({width:1440,height:900});
