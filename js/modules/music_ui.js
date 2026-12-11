@@ -3,7 +3,7 @@
     const M = root.UvUMusic, C = root.UvUMusicCatalog, names = { netease: '网易云', qq: 'QQ 音乐', local: '本地', 'gd-netease': 'GD · 网易云',navidrome:'自建音乐库' };
     let screen, main, mini, tab = 'home', sheet, sheetClose, searchController, searchSequence = 0, query = '', provider = '', results = [], searchPage = 1, hasMore = false, searchError = '', debounce, shareTarget, renderedLibrary, searchLoading = false, favoriteLimit = 50, playbackSignature = '';
     const librarySource = () => typeof db !== 'undefined' ? db.musicLibrary : root.db?.musicLibrary;
-    const tabScroll={home:0,discover:0,radio:0,library:0,search:0,stats:0};
+    const tabScroll={home:0,discover:0,radio:0,library:0,search:0};
     let libraryPage = '', appearance = 'light';
     try { appearance = localStorage.getItem('uvu-music-appearance') === 'dark' ? 'dark' : 'light'; } catch (_) {}
     function selectTab(id){tabScroll[tab]=main.scrollTop;tab=id;libraryPage='';render(tabScroll[id]||0);if(id==='home')void refreshRecommendations(false);}
@@ -47,13 +47,13 @@
             row.append(play, button('更多 · ' + track.title, () => trackMenu(track, options, options.target), 'ellipsis')); parent.append(row);
         });visible+=60;if(visible<tracks.length)parent.append(more);}append();
     }
-    function modal(title, render, onClose) {
+    function modal(title, render, onClose, goBack = closeSheet) {
         closeSheet();
         const previousFocus = document.activeElement, overlay = el('div', undefined, 'uvu-music-sheet'), card = el('div', undefined, 'um-sheet-card'), head = el('header', undefined, 'um-sheet-head');
         overlay.classList.toggle('um-dark',appearance==='dark');overlay.setAttribute('role', 'dialog'); overlay.setAttribute('aria-modal', 'true'); overlay.setAttribute('aria-label', title); card.tabIndex = -1;
         const body = el('div', undefined, 'um-sheet-body'); head.append(el('h2', title), button('关闭', closeSheet, 'x')); card.append(head, body); overlay.append(card); sheet = overlay;
         const keyHandler = event => {
-            if (event.key === 'Escape') { event.preventDefault(); closeSheet(); }
+            if (event.key === 'Escape') { event.preventDefault(); goBack(); }
             if (event.key === 'Tab') {
                 const controls = [...card.querySelectorAll('button:not(:disabled),input,select,textarea,[tabindex="0"]')].filter(n => n.getClientRects().length);
                 const first = controls[0], last = controls.at(-1);
@@ -465,13 +465,12 @@
         const previousScroll = scroll === undefined ? main.scrollTop : scroll; main.replaceChildren();
         screen.querySelectorAll('[data-um-tab]').forEach(b => { const selected = b.dataset.umTab === tab; b.classList.toggle('active', selected); b.setAttribute('aria-selected', String(selected)); });
         const hero = el('header', undefined, 'um-hero'), tools = el('div', undefined, 'um-hero-tools');
-        const heading = el('h1'), homeTitle = el('button', libraryPage || ({home:'主页',discover:'新发现',radio:'广播',library:'资料库',search:'搜索',stats:'听歌榜'}[tab]), 'um-home-title');
+        const heading = el('h1'), homeTitle = el('button', libraryPage || ({home:'主页',discover:'新发现',radio:'广播',library:'资料库',search:'搜索'}[tab]), 'um-home-title');
         homeTitle.type = 'button'; homeTitle.title = '返回小手机桌面'; homeTitle.onclick = () => { closeSheet(); if (typeof switchScreen === 'function') switchScreen('home-screen'); };
         heading.append(homeTitle); hero.append(heading, tools);
         if (libraryPage) tools.append(button('返回资料库', () => { libraryPage = ''; render(0); }, 'chevron-left'));
-        tools.append(button('音乐工具',musicTools,'ellipsis'),button('音乐账号与设置', accountsPanel, 'circle-user-round', 'um-avatar')); main.append(hero);
+        tools.append(button('音乐工具', () => musicTools(), 'ellipsis'),button('音乐账号与设置', accountsPanel, 'circle-user-round', 'um-avatar')); main.append(hero);
         if (tab === 'search') { renderSearch(); main.scrollTop = previousScroll; return; }
-        if (tab === 'stats') { root.UvUMusicFeaturesUI?.renderStats(main); main.scrollTop = previousScroll; return; }
         const lib = M.library(), tracks = C.available(lib);
         if (tab === 'library') renderLibrary(lib);
         else if (tab === 'home') {
@@ -573,7 +572,7 @@
     const modeNames={order:'顺序播放',list:'列表循环',one:'单曲循环',shuffle:'随机播放'};
     function playerOptions(){modal('播放选项',body=>{
         const state=M.player.snapshot(), t=state.track;
-        body.append(button('应用内桌面歌词',()=>root.UvUMusicLyricsOverlay?.open(),'music-2'),button('听歌时长与好友榜',()=>selectTab('stats'),'music-2'));
+        body.append(button('应用内桌面歌词',()=>root.UvUMusicLyricsOverlay?.open(),'music-2'));
         body.append(button(modeNames[state.mode],modePanel,'repeat'),button('定时关闭',sleepPanel,'moon'),button('分享',()=>{const current=M.player.snapshot().track;if(current)share(current);},'share-2'));
         if(t)body.append(button('歌曲菜单',()=>trackMenu(t),'ellipsis'));
         if(root.UvUMusicChat?.session())body.append(button('本次一起听范围',togetherPanel));
@@ -642,7 +641,29 @@
             root.clearInterval(refreshTimer);
         });
     }
-    function musicTools(){modal('音乐工具',body=>{body.append(button('歌单、导入与存储',()=>{closeSheet();root.UvUMusicToolsUI?.open();},undefined,'um-wide'),button('离线、声音、自建库与跨设备',()=>{closeSheet();root.UvUMusicExtensionsUI?.open();},undefined,'um-wide'),button('播放与故障设置',playbackSettings,undefined,'um-wide'),button('角色歌单',characterPlaylistPanel,undefined,'um-wide'));});}
+    function musicTools(restoreRankFocus = false) {
+        const body = modal('音乐工具', body => {
+            body.append(
+                button('歌单、导入与存储', () => { closeSheet(); root.UvUMusicToolsUI?.open(); }, undefined, 'um-wide'),
+                button('离线、声音、自建库与跨设备', () => { closeSheet(); root.UvUMusicExtensionsUI?.open(); }, undefined, 'um-wide'),
+                button('播放与故障设置', playbackSettings, undefined, 'um-wide'),
+                button('角色歌单', characterPlaylistPanel, undefined, 'um-wide')
+            );
+            if (!root.UvUMusicFeaturesUI?.mountStats) return;
+            const rank = button('听歌时长与好友榜', openMusicRank, undefined, 'um-wide um-rank-entry');
+            rank.append(icon('chevron-right'));
+            body.append(rank);
+        });
+        if (restoreRankFocus) body.querySelector('.um-rank-entry')?.focus();
+    }
+    function openMusicRank() {
+        const goBack = () => musicTools(true);
+        modal('听歌时长与好友榜', (body, overlay) => {
+            overlay.classList.add('um-rank-sheet');
+            overlay.querySelector('.um-sheet-head').remove();
+            root.UvUMusicFeaturesUI.mountStats(body, goBack);
+        }, undefined, goBack);
+    }
     function playbackSettings(){modal('播放与故障设置',body=>{body.classList.add('um-playback-settings');const prefs=M.library().tools?.playback||{};for(const [field,title]of [['recoverNetwork','缓冲超时后尝试恢复一次'],['refreshExpired','已确认地址过期时重取一次'],['singlePage','同一站点只在一个页面播放'],['persistentCheckpoint','关闭浏览器后保留续听位置']]){const label=el('label',undefined,'um-check'),check=el('input');check.type='checkbox';check.checked=prefs[field]===true;check.onchange=async()=>{check.disabled=true;try{await M.configurePlayback({[field]:check.checked});}catch(e){check.checked=M.library().tools?.playback?.[field]===true;toast(e);}finally{check.disabled=false;}};label.append(check,document.createTextNode(title));body.append(label);}body.append(el('p','页面协调：'+({locks:'支持独占播放',broadcast:'仅支持页面通知，不能保证独占',unavailable:'当前浏览器不支持，需手动暂停其他页面'}[root.UvUMusicRuntime?.coordinator.support()]||'当前浏览器不支持'),'um-muted'));const last=M.player.checkpoint();if(last)body.append(button('继续 '+last.track.title+' · '+clock(last.position),()=>M.player.resumeCheckpoint()));const report=el('textarea');report.readOnly=true;report.rows=8;report.setAttribute('aria-label','脱敏音乐故障报告');report.value=M.diagnostics();body.append(report,button('刷新诊断',()=>{report.value=M.diagnostics();}),button('复制报告',async()=>{await navigator.clipboard.writeText(report.value);toast('已复制');}),button('重置冷却',()=>{for(const p of ['netease','qq','gd-netease','navidrome'])root.UvUMusicRuntime?.sourceState(p,{failures:0,cooldownUntil:0});toast('已解除冷却，可手动重试');}));const actions=el('div',undefined,'gp-playback-actions');actions.append(...[...body.children].slice(-3));body.append(actions);const panel=body.parentElement;panel.closest('.uvu-music-sheet').classList.add('um-settings-sheet');root.UvUGeminiPanels?.shell(panel,body,'播放与故障设置',{kind:'music-playback'});});}
     function modePanel(){modal('播放模式',body=>{for(const [value,label]of Object.entries(modeNames)){const b=button(label,()=>{M.player.setMode(value);nowPlaying();},undefined,'um-wide um-mode-choice');b.setAttribute('aria-pressed',String(M.player.snapshot().mode===value));body.append(b);}const label=el('label',undefined,'um-check um-public-toggle'),check=el('input');check.type='checkbox';check.checked=M.player.snapshot().skipUnavailable;check.onchange=()=>M.player.setSkipUnavailable(check.checked);label.append(check,document.createTextNode('跳过不可播放歌曲'));body.append(label);});}
     function queuePanel() {
@@ -887,7 +908,7 @@
         if (screen) return; screen = el('div', undefined, 'screen'); screen.id = 'uvu-music-screen';
         main = el('main', undefined, 'um-main'); mini = el('div', undefined, 'um-mini'); mini.hidden = true;
         const nav = el('nav', undefined, 'um-nav'), navWrap = el('div', undefined, 'um-nav-wrap'); nav.setAttribute('aria-label', '音乐导航'); navWrap.append(nav);
-        for (const [id, title, image] of [['home', '主页', 'house'],['discover','新发现','layout-grid'],['radio','广播','radio'], ['library', '资料库', 'library-big'], ['search', '搜索', 'search'], ['stats', '听歌榜', 'music-2']]) { const b = button(title, () => { clearTimeout(debounce); selectTab(id); if (id === 'search' && query && !results.length && !searchLoading) void runSearch(true); }, image); b.dataset.umTab = id; b.append(el('span', title)); nav.append(b); }
+        for (const [id, title, image] of [['home', '主页', 'house'],['discover','新发现','layout-grid'],['radio','广播','radio'], ['library', '资料库', 'library-big'], ['search', '搜索', 'search']]) { const b = button(title, () => { clearTimeout(debounce); selectTab(id); if (id === 'search' && query && !results.length && !searchLoading) void runSearch(true); }, image); b.dataset.umTab = id; b.append(el('span', title)); nav.append(b); }
         const file = el('input'); file.id = 'um-local-files'; file.type = 'file'; file.accept = 'audio/*'; file.multiple = true; file.hidden = true; file.onchange = async () => { const files = [...file.files]; file.value = ''; await importFiles(files); };
         const bottom=el('div',undefined,'um-bottom');bottom.append(mini,navWrap);screen.append(main,bottom,file); (document.querySelector('.phone-screen') || document.body).append(screen);
         M.player.subscribe(updateMini); root.addEventListener('music-state', event => {

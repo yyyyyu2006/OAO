@@ -75,7 +75,8 @@ const server = http.createServer((req,res) => {
         assert.equal(await page.locator('[data-id="app-uvu-music"] img').getAttribute('src'),'assets/music/app-icon.png?v=20261119-icon-small','music uses the user-provided default icon');
         assert.ok(await page.locator('[data-id="app-uvu-music"] img').evaluate(n=>n.complete&&n.naturalWidth>0),'default music icon loads');
         await page.evaluate(()=>UvUMusicUI.open());
-        assert.deepEqual(await page.locator('#uvu-music-screen [data-um-tab]').allTextContents(),['主页','新发现','广播','资料库','搜索','听歌榜'],'music stats navigation is added without removing existing tabs');
+        assert.deepEqual(await page.locator('#uvu-music-screen [data-um-tab]').allTextContents(),['主页','新发现','广播','资料库','搜索'],'Apple Music navigation remains five tabs');
+        assert.equal(await page.locator('#uvu-music-screen [data-um-tab="stats"]').count(),0,'statistics stay out of primary navigation');
         await page.waitForFunction(()=>getComputedStyle(document.querySelector('.um-hero h1')).fontSize==='34px',null,{timeout:3000});
         await page.waitForTimeout(200);
         const hero = await page.locator('.um-hero h1').evaluate(n=>({font:getComputedStyle(n).fontSize,display:getComputedStyle(n).display,styleSheets:[...document.styleSheets].map(s=>s.href).filter(Boolean).filter(h=>h.includes('music')),html:n.outerHTML}));
@@ -83,17 +84,49 @@ const server = http.createServer((req,res) => {
         assert.equal(await page.locator('#uvu-music-screen').evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(255, 255, 255)','music has a white surface');
         assert.equal(await page.locator('[data-um-tab=search]').evaluate(n=>n.parentElement.className),'um-nav','all five tabs share the screenshot navigation pill');
         assert.equal(await page.locator('#uvu-music-screen').evaluate(n=>n.parentElement.className),'phone-screen');
-        await page.locator('#uvu-music-screen [data-um-tab="stats"]').click();
+        await page.getByRole('button',{name:'音乐工具',exact:true}).click();
+        await page.getByRole('button',{name:'听歌时长与好友榜',exact:true}).click();
         await page.getByRole('heading',{name:'听歌时长与好友榜'}).waitFor();
         await page.getByRole('button',{name:'角色 AI 模拟榜'}).click();
-        await page.getByRole('button',{name:'刷新',exact:true}).first().click();
+        const refresh = page.getByRole('button',{name:'刷新角色榜',exact:true});
+        assert.equal(await refresh.locator('svg').count(),1,'rank refresh is an accessible inline SVG icon button');
+        assert.equal(await page.locator('#uvu-music-screen .um-nav').locator('[data-um-tab]').count(),5,'rank does not add a bottom navigation item');
+        await refresh.click();
         await page.getByText(/请先在 API 设置中启用并配置副 API/, {exact:false}).first().waitFor();
+        await page.waitForTimeout(220);
+        await page.getByRole('button',{name:'返回音乐工具',exact:true}).click();
+        assert.equal(await page.getByRole('dialog',{name:'音乐工具'}).count(),1,'rank back button returns to music tools');
+        await page.getByRole('button',{name:'听歌时长与好友榜',exact:true}).click();
+        await page.keyboard.press('Escape');
+        assert.equal(await page.getByRole('dialog',{name:'音乐工具'}).count(),1,'Escape returns from rank to its originating menu');
+        await page.getByRole('button',{name:'听歌时长与好友榜',exact:true}).click();
+        await page.waitForFunction(()=>Number(getComputedStyle(document.querySelector('.um-rank-sheet .um-sheet-card')).opacity)>.99);
         await page.screenshot({path:path.join(out,'music-stats-390.png')});
         assert.equal(await page.locator('.um-stats-page').evaluate(n=>n.scrollWidth<=n.clientWidth+1),true,'music stats fits phone width');
         await page.setViewportSize({width:1440,height:900});
+        await page.waitForTimeout(220);
         await page.screenshot({path:path.join(out,'music-stats-1440.png')});
         assert.equal(await page.locator('.um-stats-page').evaluate(n=>n.scrollWidth<=n.clientWidth+1),true,'music stats fits desktop viewport');
         await page.setViewportSize({width:390,height:844});
+        await page.keyboard.press('Escape');
+        await page.keyboard.press('Escape');
+        assert.equal(await page.getByRole('dialog').count(),0,'Escape closes the tools menu to its original state');
+        await page.getByRole('button',{name:'音乐账号与设置',exact:true}).click();
+        await page.locator('.um-appearance-settings summary').click();
+        await page.getByRole('button',{name:'深色',exact:true}).click();
+        await page.keyboard.press('Escape');
+        await page.getByRole('button',{name:'音乐工具',exact:true}).click();
+        await page.getByRole('button',{name:'听歌时长与好友榜',exact:true}).click();
+        await page.waitForFunction(()=>getComputedStyle(document.querySelector('.um-rank-sheet .um-sheet-card')).backgroundColor==='rgb(0, 0, 0)');
+        await page.waitForFunction(()=>Number(getComputedStyle(document.querySelector('.um-rank-sheet .um-sheet-card')).opacity)>.99);
+        await page.screenshot({path:path.join(out,'music-stats-dark-390.png')});
+        assert.equal(await page.locator('.um-feature-page').evaluate(n=>getComputedStyle(n).color),'rgb(247, 247, 248)','rank text stays readable in dark appearance');
+        await page.keyboard.press('Escape');
+        await page.keyboard.press('Escape');
+        await page.getByRole('button',{name:'音乐账号与设置',exact:true}).click();
+        await page.locator('.um-appearance-settings summary').click();
+        await page.getByRole('button',{name:'白色',exact:true}).click();
+        await page.keyboard.press('Escape');
         await page.locator('#uvu-music-screen [data-um-tab="home"]').click();
         await page.locator('#uvu-music-screen [data-um-tab="search"]').click();
         await page.getByRole('searchbox',{name:'搜索音乐'}).fill('滚动');await page.getByRole('searchbox',{name:'搜索音乐'}).press('Enter');
@@ -116,8 +149,18 @@ const server = http.createServer((req,res) => {
         await page.waitForFunction(()=>UvUMusic.player.snapshot().track?.id==='1'&&UvUMusic.player.snapshot().playing);
         await page.getByRole('button',{name:'展开播放器',exact:true}).click();await page.waitForSelector('.um-artwork');
         await page.getByRole('button',{name:'更多播放选项',exact:true}).click();
+        assert.equal(await page.getByRole('button',{name:'听歌时长与好友榜',exact:true}).count(),0,'rank is no longer duplicated in player shortcuts');
         await page.getByRole('button',{name:'应用内桌面歌词',exact:true}).click();
         await page.getByRole('checkbox',{name:'在 OAO 页面显示歌词'}).check();
+        const lyricStyles = await page.locator('#oao-music-lyrics-overlay > div').evaluateAll(nodes =>
+            nodes.map(node => {
+                const style = getComputedStyle(node);
+                return { weight: style.fontWeight, shadow: style.textShadow, background: style.backgroundColor };
+            })
+        );
+        assert.deepEqual(lyricStyles, Array.from({length:3}, () => ({
+            weight:'400', shadow:'none', background:'rgba(0, 0, 0, 0)'
+        })), 'desktop lyric, next line, and translation have regular weight and no shadow');
         await page.screenshot({path:path.join(out,'lyrics-overlay-390.png')});
         await page.getByRole('button',{name:'锁定并穿透',exact:true}).click();
         assert.equal(await page.locator('#oao-music-lyrics-overlay').evaluate(n=>n.classList.contains('is-locked')),true);

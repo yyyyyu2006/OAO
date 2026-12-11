@@ -47,6 +47,27 @@ async function assertContained(page, selector, containerSelector) {
             assert.ok(geometry.label.x > geometry.card.x, 'content has horizontal padding');
             assert.ok(geometry.label.x + geometry.label.width <= geometry.preset.x, 'preset label does not overlap select');
             assert.ok(geometry.label.width > 40, 'preset label stays on one line');
+            const headerButtons = await dialog.locator('header > button:visible').evaluateAll(nodes =>
+                nodes.map(node => {
+                    const { width, height } = node.getBoundingClientRect();
+                    return { width, height };
+                })
+            );
+            assert.deepEqual(headerButtons, [{ width: 32, height: 32 }, { width: 32, height: 32 }],
+                'help and close display at exactly 32px in the full app');
+            const titles = await dialog.locator('.memory-decay-control > label, .memory-decay-advanced > summary').evaluateAll(nodes =>
+                nodes.map(node => {
+                    const range = document.createRange();
+                    range.selectNode(node.firstChild);
+                    const { left, top, height } = range.getBoundingClientRect();
+                    return { left, center: top + height / 2 };
+                })
+            );
+            assert.equal(titles.length, 4);
+            assert.ok(titles.every(title => Math.abs(title.left - titles[0].left) < 1), JSON.stringify(titles));
+            const gaps = titles.slice(1).map((title, index) => title.center - titles[index].center);
+            assert.ok(gaps.every(gap => Math.abs(gap - gaps[0]) < 2), JSON.stringify(gaps));
+            if (width === 390) await page.screenshot({ path: path.join(output, 'decay-layout-390.png') });
             const helpButton = dialog.locator('.memory-decay-help-open');
             assert.equal(await helpButton.count(), 1, 'decay panel has one help entry');
             assert.equal(await dialog.locator('.mono-memory-body > .feature-help').count(), 0, 'instructions leave the settings body');

@@ -349,13 +349,25 @@
 .memory-decay-overlay:modal { overscroll-behavior: contain; }
 .memory-decay-overlay::backdrop { overflow: hidden; overscroll-behavior: contain; }
 .memory-decay-overlay .feature-dialog-card { width: min(520px, calc(100vw - 28px)); max-height: min(88dvh, 760px); overflow: auto; overscroll-behavior: contain; }
-.memory-decay-overlay .feature-dialog-card > header { position: static; display: flex; align-items: center; justify-content: space-between; padding: 0 0 12px; }
+.memory-decay-overlay .feature-dialog-card > header { position: static; display: flex; align-items: center; gap: 8px; padding: 0 0 12px; }
+.memory-decay-overlay .feature-dialog-card > header h2 { margin-right: auto; }
+.memory-decay-overlay > .feature-dialog-card > header:has(> #memory-decay-title) > :is(.memory-decay-help-open,[data-action="close"]) {
+    display: grid !important; place-items: center; flex: 0 0 32px !important; box-sizing: border-box;
+    width: 32px !important; min-width: 32px !important; max-width: 32px !important;
+    height: 32px !important; min-height: 32px !important; max-height: 32px !important;
+    margin: 0 !important; padding: 0 !important;
+}
 .memory-decay-overlay h2 { margin: 0; font-size: 20px; font-weight: 650; }
-.memory-decay-overlay .memory-decay-control { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 12px 0; border-bottom: 1px solid #eceef2; }
+.memory-decay-overlay .memory-decay-control { display: flex; align-items: center; justify-content: space-between; gap: 14px; box-sizing: border-box; min-height: 64px; padding: 8px 0; border-bottom: 1px solid #eceef2; }
 .memory-decay-overlay .memory-decay-control select { max-width: 54%; }
-.memory-decay-overlay .feature-dialog-card .memory-decay-control > label { flex: 1; width: auto; min-width: 0; margin: 0; }
+.memory-decay-overlay .feature-dialog-card .memory-decay-control > label { flex: 1; width: auto; min-width: 0; margin: 0; text-align: left; }
 .memory-decay-overlay .feature-dialog-card .memory-decay-control > select { flex: 0 1 54%; width: auto !important; min-width: 0; max-width: 54% !important; }
-.memory-decay-overlay .memory-decay-advanced { margin-top: 14px; padding: 12px; border-radius: 12px; background: #fff; }
+.memory-decay-overlay .memory-decay-advanced { margin: 0; padding: 0; border-bottom: 1px solid #eceef2; border-radius: 0; background: transparent; }
+.memory-decay-overlay .feature-dialog-card .memory-decay-advanced > summary { display: flex; align-items: center; justify-content: space-between; box-sizing: border-box; min-height: 63px; padding: 8px 0; text-align: left; list-style: none; cursor: pointer; }
+.memory-decay-overlay .memory-decay-advanced > summary::-webkit-details-marker { display: none; }
+.memory-decay-overlay .memory-decay-advanced > summary::after { content: '›'; color: #8b929c; font-size: 20px; line-height: 1; transform: rotate(0); transition: transform .16s ease; }
+.memory-decay-overlay .memory-decay-advanced[open] > summary::after { transform: rotate(90deg); }
+.memory-decay-overlay .memory-decay-advanced > .memory-decay-grid { padding-top: 12px; }
 .memory-decay-overlay .memory-decay-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .memory-decay-overlay .memory-decay-grid label { min-width: 0; font-size: 12px; }
 .memory-decay-overlay .memory-decay-grid input { width: 100%; }
