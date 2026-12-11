@@ -12,7 +12,7 @@ const STORAGE_CATEGORIES = [
 ];
 
 const STORAGE_IMPORT_SETTING_KEYS = [
-    'apiSettings', 'memoryApiSettings', 'vectorMemoryApiSettings', 'environmentSettings', 'calendarData', 'minimaxTtsSettings', 'mcpSettings', 'musicSettings', 'musicLibrary', 'apiPresets', 'cotSettings', 'cotPresets', 'homeScreenMode',
+    'apiSettings', 'memoryApiSettings', 'vectorMemoryApiSettings', 'memoryCommitmentRuntime', 'environmentSettings', 'calendarData', 'minimaxTtsSettings', 'mcpSettings', 'musicSettings', 'musicLibrary', 'apiPresets', 'cotSettings', 'cotPresets', 'homeScreenMode',
     'customIcons', 'insWidgetSettings', 'homeWidgetSettings', 'chatFolders', 'fontSizeScale', 'savedKeyboardHeight',
     'statusBarPresets', 'globalSendSound', 'globalReceiveSound', 'multiMsgSoundEnabled', 'soundPresets', 'galleryPresets',
     'hasSeenVideoCallDisclaimer', 'hasSeenVideoCallAvatarHint', 'workshopSettings', 'workshopLlmPresets',
@@ -419,7 +419,7 @@ function setupStorageAnalysisScreen() {
 }
 
 // 将设定和运行数据分开；存档也遵循同一勾选范围。
-const STORAGE_CHAT_KEYS = ['history', 'callHistory', 'memoryJournals', 'characterMemos', 'autonomousMemos', 'autonomousMemoContext', 'memoryVectorIndex', 'lastUserMessageTimestamp', 'realReply',
+const STORAGE_CHAT_KEYS = ['history', 'callHistory', 'memoryJournals', 'characterMemos', 'memoryCommitments', 'autonomousMemos', 'autonomousMemoContext', 'memoryVectorIndex', 'lastUserMessageTimestamp', 'realReply',
     'status', 'peekData', 'privateSessions', 'gossipSessions', 'friendRelationship', 'avatarAutonomy', 'environmentProfile', 'sceneMode', 'sceneDraft',
     'momentChatCardsEnabled', 'momentChatCards'];
 const STORAGE_STATUS_KEYS = ['currentStatusRaw', 'currentStatusHtml', 'history'];
@@ -744,6 +744,80 @@ function storageValidateModules(modules) {
             timestamp(draft.createdAt, path + '.sceneDraft.createdAt');
         }
         if (item.characterMemos !== undefined) memoState(item.characterMemos, path + '.characterMemos');
+        if (item.memoryCommitments !== undefined) {
+            const state = item.memoryCommitments, prefix = path + '.memoryCommitments';
+            object(state, prefix);
+            if (state.version !== 1 || !Number.isInteger(state.revision) || state.revision < 0) fail(prefix, '有效的版本与修订号');
+            if (!Array.isArray(state.items) || state.items.length > 5000) fail(prefix + '.items', '最多 5000 项的列表');
+            const ids = new Set();
+            list(state.items, prefix + '.items', (entry, entryPath) => {
+                object(entry, entryPath);
+                for (const key of ['id', 'characterId', 'archiveId', 'title', 'note']) {
+                    if (typeof entry[key] !== 'string' || !entry[key].trim() || entry[key].length > (key === 'note' ? 280 : 200)) fail(entryPath + '.' + key, '有界文本');
+                }
+                if (ids.has(entry.id)) fail(entryPath + '.id', '不重复的标识');
+                ids.add(entry.id);
+                if (!['prep', 'dated', 'casual', 'milestone'].includes(entry.kind) || !['A', 'B', 'C'].includes(entry.category) ||
+                    !['pending', 'ready', 'mentioned', 'closed'].includes(entry.state) || entry.version !== 1) fail(entryPath, '有效的约定类型、等级、状态与版本');
+                object(entry.agreement, entryPath + '.agreement');
+                if (entry.sourceJournalId != null) optional(entry.sourceJournalId, entryPath + '.sourceJournalId', 'string');
+                if (entry.resolutionEvidence !== undefined) {
+                    object(entry.resolutionEvidence, entryPath + '.resolutionEvidence');
+                    const evidence = entry.resolutionEvidence;
+                    if (!Array.isArray(evidence.sourceMessageIds) || evidence.sourceMessageIds.length !== 2 ||
+                        new Set(evidence.sourceMessageIds).size !== 2 || evidence.sourceMessageIds.some(value => typeof value !== 'string' || !value) ||
+                        !Array.isArray(evidence.sourceFingerprints) || evidence.sourceFingerprints.length !== 2 ||
+                        evidence.sourceFingerprints.some(value => typeof value !== 'string' || !value)) {
+                        fail(entryPath + '.resolutionEvidence', '有界且成对的兑现来源与指纹');
+                    }
+                }
+                if (entry.agreement.status !== 'mutual' || !Array.isArray(entry.agreement.sourceMessageIds) || entry.agreement.sourceMessageIds.length < 2 ||
+                    entry.agreement.sourceMessageIds.length > 20 || new Set(entry.agreement.sourceMessageIds).size !== entry.agreement.sourceMessageIds.length ||
+                    entry.agreement.sourceMessageIds.some(value => typeof value !== 'string' || !value) ||
+                    !Array.isArray(entry.agreement.sourceFingerprints) || entry.agreement.sourceFingerprints.length !== entry.agreement.sourceMessageIds.length ||
+                    entry.agreement.sourceFingerprints.some(value => typeof value !== 'string' || !value)) fail(entryPath + '.agreement', '双方确认且有来源指纹的证据');
+                object(entry.time, entryPath + '.time');
+                if (!['date', 'window', 'relative', 'recurring'].includes(entry.time.type) || typeof entry.time.timezone !== 'string' || !entry.time.timezone || entry.time.timezone.length > 80) fail(entryPath + '.time', '有效时间类型与时区');
+                timestamp(entry.time.startAt, entryPath + '.time.startAt');
+                timestamp(entry.time.endAt, entryPath + '.time.endAt');
+                if (entry.time.startAt != null && entry.time.endAt != null && entry.time.endAt < entry.time.startAt) fail(entryPath + '.time', '有序时间范围');
+                if (entry.time.recurrence != null) optional(entry.time.recurrence, entryPath + '.time.recurrence', 'string');
+                if (entry.time.leapDayPolicy != null && !['feb28', 'mar1', 'skip'].includes(entry.time.leapDayPolicy)) fail(entryPath + '.time.leapDayPolicy', '有效闰日规则');
+                for (const key of ['createdAt', 'updatedAt', 'mentionedAt', 'closedAt']) timestamp(entry[key], entryPath + '.' + key);
+                if (entry.state === 'closed' && (!entry.closedAt || !['fulfilled', 'cancelled', 'superseded', 'expired', 'swipe_invalidated', 'rejected'].includes(entry.closeReason))) fail(entryPath, '有效的结案时间和原因');
+                if (entry.state !== 'closed' && (entry.closedAt != null || entry.closeReason != null)) fail(entryPath, '未结案记录不得含结案信息');
+                for (const key of ['lastTriggeredCycle', 'lastTriggeredPhase', 'stickyAfterMessageId']) if (entry[key] != null) optional(entry[key], entryPath + '.' + key, 'string');
+                if (entry.stickyRemaining !== 0 && entry.stickyRemaining !== 1) fail(entryPath + '.stickyRemaining', '0 或 1');
+                if (!Array.isArray(entry.phaseHistory) || entry.phaseHistory.length > 20) fail(entryPath + '.phaseHistory', '有界阶段列表');
+                list(entry.phaseHistory, entryPath + '.phaseHistory', (phase, phasePath) => {
+                    object(phase, phasePath);
+                    if (typeof phase.phase !== 'string' || typeof phase.at !== 'number') fail(phasePath, '有效阶段记录');
+                    if (phase.cycle != null) optional(phase.cycle, phasePath + '.cycle', 'string');
+                    if (phase.messageId != null) optional(phase.messageId, phasePath + '.messageId', 'string');
+                    timestamp(phase.at, phasePath + '.at');
+                });
+                if (entry.stateHistory !== undefined) {
+                    if (!Array.isArray(entry.stateHistory) || entry.stateHistory.length > 40) fail(entryPath + '.stateHistory', '有界状态历史');
+                    let previousState = null, previousAt = 0;
+                    list(entry.stateHistory, entryPath + '.stateHistory', (event, eventPath) => {
+                        object(event, eventPath);
+                        if (!['pending', 'ready', 'mentioned', 'closed'].includes(event.state)) fail(eventPath + '.state', '有效状态');
+                        timestamp(event.at, eventPath + '.at');
+                        if (event.at < previousAt) fail(eventPath + '.at', '按时间递增的状态记录');
+                        const allowed = previousState === null ? ['pending'] : previousState === 'pending' ? ['ready', 'closed'] : previousState === 'ready' ? ['mentioned', 'closed'] : previousState === 'mentioned' ? ['closed'] : [];
+                        if (!allowed.includes(event.state)) fail(eventPath + '.state', '按单向状态机流转');
+                        const closeReasons = ['fulfilled', 'cancelled', 'superseded', 'expired', 'swipe_invalidated', 'rejected'];
+                        if (event.state === 'closed' && !closeReasons.includes(event.closeReason)) fail(eventPath + '.closeReason', '有效结案原因');
+                        if (event.state !== 'closed' && event.closeReason != null) fail(eventPath + '.closeReason', '仅结案状态可有结案原因');
+                        if (event.phase != null) optional(event.phase, eventPath + '.phase', 'string');
+                        if (event.cycle != null) optional(event.cycle, eventPath + '.cycle', 'string');
+                        if (event.stickyRemaining != null && ![0, 1].includes(event.stickyRemaining)) fail(eventPath + '.stickyRemaining', '0 或 1');
+                        previousState = event.state; previousAt = event.at;
+                    });
+                    if (entry.stateHistory.length && entry.stateHistory.at(-1).state !== entry.state) fail(entryPath + '.stateHistory', '末尾状态与当前状态一致');
+                }
+            });
+        }
         if (item.autonomousMemos !== undefined) {
             const state = item.autonomousMemos, prefix = path + '.autonomousMemos';
             object(state, prefix);
@@ -788,6 +862,17 @@ function storageValidateModules(modules) {
         });
         list(item.memoryJournals, path + '.memoryJournals', (journal, location) => {
             for (const key of ['id', 'title', 'content', 'timeline', 'category', 'vectorSupersededBy']) optional(journal[key], location + '.' + key, 'string');
+            for (const key of ['sourceCommitmentId', 'sourceJournalId']) optional(journal[key], location + '.' + key, 'string');
+            if (journal.resolutionEvidence !== undefined) {
+                object(journal.resolutionEvidence, location + '.resolutionEvidence');
+                const evidence = journal.resolutionEvidence;
+                if (!Array.isArray(evidence.sourceMessageIds) || evidence.sourceMessageIds.length !== 2 ||
+                    new Set(evidence.sourceMessageIds).size !== 2 || evidence.sourceMessageIds.some(value => typeof value !== 'string' || !value) ||
+                    !Array.isArray(evidence.sourceFingerprints) || evidence.sourceFingerprints.length !== 2 ||
+                    evidence.sourceFingerprints.some(value => typeof value !== 'string' || !value)) {
+                    fail(location + '.resolutionEvidence', '有界且成对的兑现来源与指纹');
+                }
+            }
             timestamp(journal.createdAt, location + '.createdAt');
             optional(journal.isFavorited, location + '.isFavorited', 'boolean');
             optional(journal.isPermanent, location + '.isPermanent', 'boolean');
@@ -1061,8 +1146,15 @@ function storageValidateModules(modules) {
             for (const asset of identityAssets || []) if (!profiles.has(asset.profileId)) throw new Error('锁脸备份包含没有对应人物档案的参考图');
         }
     }
-    for (const key of ['apiSettings', 'memoryApiSettings', 'vectorMemoryApiSettings', 'environmentSettings', 'minimaxTtsSettings', 'cotSettings', 'customIcons', 'insWidgetSettings', 'homeWidgetSettings', 'themeSettings', 'backupReminderSettings', 'workshopSettings']) {
+    for (const key of ['apiSettings', 'memoryApiSettings', 'vectorMemoryApiSettings', 'memoryCommitmentRuntime', 'environmentSettings', 'minimaxTtsSettings', 'cotSettings', 'customIcons', 'insWidgetSettings', 'homeWidgetSettings', 'themeSettings', 'backupReminderSettings', 'workshopSettings']) {
         if (modules[key] !== undefined) object(modules[key], key);
+    }
+    if (modules.memoryCommitmentRuntime !== undefined) {
+        const runtime = modules.memoryCommitmentRuntime;
+        if (runtime.version !== 1) fail('memoryCommitmentRuntime.version', '版本 1');
+        timestamp(runtime.lastTriggeredAt, 'memoryCommitmentRuntime.lastTriggeredAt');
+        if (runtime.lastTriggeredKey != null) optional(runtime.lastTriggeredKey, 'memoryCommitmentRuntime.lastTriggeredKey', 'string');
+        if (runtime.lastTriggeredKey?.length > 400) fail('memoryCommitmentRuntime.lastTriggeredKey', '有界文本');
     }
     if (modules.uvuWallet !== undefined && !globalThis.UvUWalletLedger?.validate(modules.uvuWallet)) fail('uvuWallet', '有效的钱包记录');
     if (modules.vectorMemoryApiSettings) for (const key of ['rewriteUrl', 'rewriteKey', 'rewriteModel']) optional(modules.vectorMemoryApiSettings[key], 'vectorMemoryApiSettings.' + key, 'string');

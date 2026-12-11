@@ -123,6 +123,7 @@ function resetArchiveRuntime(data) {
     delete data.sceneDraft;
     data.history = [];
     data.memoryJournals = [];
+    data.memoryCommitments = { version: 1, revision: 0, items: [] };
     data.callHistory = [];
     data.lastUserMessageTimestamp = null;
     data.status = '在线';
@@ -250,6 +251,59 @@ function inheritBranchMemories(data, chatId, sourceArchiveId, archiveId, include
     }
 }
 
+function inheritBranchMemoryCommitments(data, chatId, sourceArchiveId, archiveId, includedMessageIds, cutoff) {
+    const state = data.memoryCommitments;
+    if (!state || !Array.isArray(state.items)) return;
+    const branchTime = Number(cutoff) || 0;
+    state.items = state.items.filter(item => {
+        if (item.characterId !== chatId || String(item.archiveId || 'default') !== String(sourceArchiveId || 'default')) return false;
+        const sourceIds = item.agreement?.sourceMessageIds;
+        if (!Array.isArray(sourceIds) || sourceIds.length < 2 || !sourceIds.every(id => includedMessageIds.has(id))) return false;
+        if (!Number.isFinite(Number(item.createdAt)) || Number(item.createdAt) > branchTime) return false;
+
+        const history = Array.isArray(item.stateHistory) ? item.stateHistory : [];
+        if (!history.length) {
+            // Older records without a replay log are safe to inherit only while still pending.
+            if (item.state !== 'pending' || Number(item.updatedAt) > branchTime) return false;
+            item.stateHistory = [{ state: 'pending', at: Number(item.createdAt) }];
+            item.updatedAt = Number(item.createdAt);
+            item.mentionedAt = null;
+            item.closedAt = null;
+            item.closeReason = null;
+            item.lastTriggeredCycle = null;
+            item.lastTriggeredPhase = null;
+            item.phaseHistory = [];
+            item.stickyRemaining = 0;
+            delete item.resolutionEvidence;
+            item.archiveId = archiveId;
+            return true;
+        }
+
+        const retainedHistory = history.filter(event => Number.isFinite(Number(event.at)) && Number(event.at) <= branchTime);
+        if (!retainedHistory.length || retainedHistory[0].state !== 'pending') return false;
+        const latest = retainedHistory[retainedHistory.length - 1];
+        if (!['pending', 'ready', 'mentioned', 'closed'].includes(latest.state)) return false;
+        item.stateHistory = retainedHistory.map(event => ({ ...event }));
+        item.state = latest.state;
+        item.updatedAt = latest.at;
+        item.mentionedAt = latest.state === 'mentioned' ? latest.at :
+            latest.state === 'closed' ? retainedHistory.slice().reverse().find(event => event.state === 'mentioned')?.at ?? null : null;
+        item.closedAt = latest.state === 'closed' ? latest.at : null;
+        item.closeReason = latest.state === 'closed' ? latest.closeReason : null;
+        item.lastTriggeredCycle = latest.state === 'mentioned' || latest.state === 'closed'
+            ? latest.cycle ?? retainedHistory.slice().reverse().find(event => event.state === 'mentioned')?.cycle ?? null : null;
+        item.lastTriggeredPhase = latest.state === 'mentioned' || latest.state === 'closed'
+            ? latest.phase ?? retainedHistory.slice().reverse().find(event => event.state === 'mentioned')?.phase ?? null : null;
+        item.phaseHistory = (item.phaseHistory || []).filter(event => Number(event.at) <= branchTime);
+        item.stickyRemaining = latest.state === 'mentioned' ? latest.stickyRemaining ?? 1 : 0;
+        if (latest.state !== 'closed' || latest.closeReason !== 'fulfilled' ||
+            !item.resolutionEvidence?.sourceMessageIds?.every(id => includedMessageIds.has(id))) delete item.resolutionEvidence;
+        item.archiveId = archiveId;
+        return true;
+    });
+    state.revision = Number.isInteger(state.revision) && state.revision >= 0 ? state.revision + 1 : 1;
+}
+
 async function createBranchArchiveAtMessage(messageId) {
     const chat = getCurrentChatEntity();
     if (!chat || !Array.isArray(chat.history)) return;
@@ -267,6 +321,7 @@ async function createBranchArchiveAtMessage(messageId) {
     const includedMessageIds = new Set(data.history.map(message => message.id));
     const archiveId = createArchiveId();
     inheritBranchMemories(data, chat.id, sourceArchive.id, archiveId, includedMessageIds, branchIndex + 1);
+    inheritBranchMemoryCommitments(data, chat.id, sourceArchive.id, archiveId, includedMessageIds, data.history[branchIndex].timestamp);
     if (typeof inheritBranchCharacterMemos === 'function') inheritBranchCharacterMemos(data, includedMessageIds, data.history[branchIndex].timestamp);
     data.callHistory = (data.callHistory || []).filter(call => !call.timestamp || call.timestamp <= (data.history[branchIndex].timestamp || Infinity));
     data.lastUserMessageTimestamp = [...data.history].reverse().find(message => message.role === 'user')?.timestamp || null;

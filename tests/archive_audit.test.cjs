@@ -63,6 +63,33 @@ test('branch clamps autonomy counts to retained eligible history and invalidates
     assert.deepEqual(plain(chat.avatarAutonomy.cache), {}); assert.deepEqual(plain(chat.memoryVectorIndex), {});
 });
 
+test('branch inherits only supported commitments and replays lifecycle at the cutoff', async () => {
+    const { c, chat } = fixture();
+    chat.memoryCommitments = { version: 1, revision: 5, items: [
+        { id: 'before-cutoff', characterId: 'a', archiveId: 'first', agreement: { sourceMessageIds: ['u1', 'a1'] },
+            createdAt: 11, updatedAt: 30, state: 'closed', stateHistory: [
+                { state: 'pending', at: 11 }, { state: 'ready', at: 12 },
+                { state: 'mentioned', at: 14, phase: 'mention', cycle: '2026' }, { state: 'closed', at: 30, closeReason: 'fulfilled' }
+            ] },
+        { id: 'future-source', characterId: 'a', archiveId: 'first', agreement: { sourceMessageIds: ['u1', 'u2'] },
+            createdAt: 11, updatedAt: 12, state: 'pending', stateHistory: [{ state: 'pending', at: 11 }] },
+        { id: 'future-created', characterId: 'a', archiveId: 'first', agreement: { sourceMessageIds: ['u1', 'a1'] },
+            createdAt: 18, updatedAt: 18, state: 'pending', stateHistory: [{ state: 'pending', at: 18 }] }
+    ] };
+
+    await c.createBranchArchiveAtMessage('a1');
+
+    assert.equal(chat.activeArchiveId, chat.archives.at(-1).id);
+    assert.deepEqual(chat.memoryCommitments.items.map(item => item.id), ['before-cutoff']);
+    const inherited = chat.memoryCommitments.items[0];
+    assert.equal(inherited.state, 'ready');
+    assert.equal(inherited.updatedAt, 12);
+    assert.equal(inherited.archiveId, chat.activeArchiveId);
+    assert.equal(inherited.mentionedAt ?? null, null);
+    assert.equal(inherited.closedAt ?? null, null);
+    assert.equal(inherited.lastTriggeredCycle ?? null, null);
+});
+
 test('failed switch restores source and keeps concurrent destination arrivals in that archive', async () => {
     const { c, chat, opened } = fixture();
     c.saveData = async () => { c.syncChatActiveArchive(chat); chat.history.push({ id: 'arrival', content: 'new' }); throw Error('quota'); };

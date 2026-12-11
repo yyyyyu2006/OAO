@@ -812,6 +812,12 @@
     border-radius: 0 !important;
     scrollbar-width: none;
 }
+@media (max-width: 420px) {
+    .memory-library > .feature-dialog-card .panel-segment {
+        flex-wrap: wrap !important;
+        overflow-x: visible !important;
+    }
+}
 .memory-library > .feature-dialog-card .panel-segment button {
     flex: none !important;
     border: 0 !important;

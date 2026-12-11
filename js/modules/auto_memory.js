@@ -32,7 +32,501 @@ const vectorChunkPlans = new WeakMap();
 const vectorMemoryDiagnostics = new WeakMap();
 const vectorCleaningSessions = new WeakMap();
 const vectorRequestBudgets = new WeakMap();
+const memoryCommitmentCueReservations = new WeakMap();
+const memoryCommitmentCueReviews = new WeakMap();
+let activeMemoryCommitmentCueHistory = null;
 const manualMemoryFocus = Object.freeze({ plot: '侧重事件先后、变化原因和结果。', commitments: '侧重约定、参与人、时间和完成状态。', characters: '侧重人物态度、关系或决定的变化，区分原话和推测。' });
+
+function ensureMemoryCommitmentState(chat) {
+    if (!chat.memoryCommitments || chat.memoryCommitments.version !== 1 || !Array.isArray(chat.memoryCommitments.items)) {
+        chat.memoryCommitments = { version: 1, revision: 0, items: [] };
+    }
+    if (!Number.isInteger(chat.memoryCommitments.revision) || chat.memoryCommitments.revision < 0) chat.memoryCommitments.revision = 0;
+    return chat.memoryCommitments;
+}
+function memoryCommitmentMessageFingerprint(message) {
+    return autoMemoryMessageHash(message);
+}
+function memoryCommitmentTimestamp(value) {
+    if (typeof value === 'number' && Number.isFinite(value) && value > 0) return value;
+    if (typeof value === 'string' && value.trim()) {
+        const timestamp = Date.parse(value);
+        return Number.isFinite(timestamp) && timestamp > 0 ? timestamp : null;
+    }
+    return null;
+}
+function createMemoryCommitment(chat, input, now = Date.now()) {
+    if (!chat || !input || typeof input !== 'object') throw new Error('约定记录无效');
+    if (input.characterId !== undefined && String(input.characterId) !== String(chat.id)) throw new Error('约定角色不匹配');
+    const archiveId = String(chat.activeArchiveId || 'default');
+    if (input.archiveId !== undefined && String(input.archiveId || 'default') !== archiveId) throw new Error('约定存档不匹配');
+    if (input.agreement?.status !== 'mutual') throw new Error('只有双方明确确认的约定才能入池');
+    const kinds = ['prep', 'dated', 'casual', 'milestone'];
+    const categories = ['A', 'B', 'C'];
+    const timeTypes = ['date', 'window', 'relative', 'recurring'];
+    if (!kinds.includes(input.kind) || !categories.includes(input.category)) throw new Error('约定类型或等级无效');
+    if (!input.time || !timeTypes.includes(input.time.type)) throw new Error('约定时间类型无效');
+    const startAt = memoryCommitmentTimestamp(input.time.startAt);
+    const endAt = memoryCommitmentTimestamp(input.time.endAt);
+    if ((input.time.startAt != null && startAt === null) || (input.time.endAt != null && endAt === null) ||
+        startAt !== null && endAt !== null && endAt < startAt) throw new Error('约定时间无效');
+    const timezone = typeof input.time.timezone === 'string' && input.time.timezone.length <= 80 ? input.time.timezone : '';
+    if (!timezone) throw new Error('约定时区无效');
+    const sourceMessageIds = [...new Set((input.agreement.sourceMessageIds || []).map(String).filter(Boolean))];
+    if (sourceMessageIds.length < 2) throw new Error('约定来源不足，无法证明双方确认');
+    const sources = sourceMessageIds.map(id => (chat.history || []).find(message => message.id === id));
+    if (sources.some(message => !message || !['user', 'assistant'].includes(message.role) || message.isWithdrawn ||
+        message.isHidden || message.isContextDisabled || message.isThinking || message.isStatusUpdate || message.relationshipDelivery ||
+        typeof message.content !== 'string' || !message.content.trim()) ||
+        !sources.some(message => message.role === 'user') || !sources.some(message => message.role === 'assistant')) {
+        throw new Error('约定来源已失效或未覆盖双方');
+    }
+    const sourceFingerprints = input.agreement.sourceFingerprints;
+    if (sourceFingerprints !== undefined && (!Array.isArray(sourceFingerprints) || sourceFingerprints.length !== sources.length ||
+        sources.some((message, index) => sourceFingerprints[index] !== memoryCommitmentMessageFingerprint(message)))) {
+        throw new Error('约定来源已变化，无法确认双方表达');
+    }
+    const record = {
+        id: `commitment_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`,
+        characterId: String(chat.id), archiveId, kind: input.kind, category: input.category,
+        state: 'pending', title: String(input.title || '').trim().slice(0, 120),
+        note: String(input.note || '').trim().slice(0, 280),
+        agreement: { status: 'mutual', sourceMessageIds,
+            sourceFingerprints: sources.map(memoryCommitmentMessageFingerprint) },
+        sourceJournalId: (chat.memoryJournals || []).find(journal => {
+            const sourceIds = (journal.autoMemory?.sources || []).map(source => source.id);
+            return sourceMessageIds.every(id => sourceIds.includes(id));
+        })?.id || null,
+        time: { type: input.time.type, startAt, endAt, timezone,
+            recurrence: typeof input.time.recurrence === 'string' ? input.time.recurrence.slice(0, 100) : null,
+            leapDayPolicy: ['feb28', 'mar1', 'skip'].includes(input.time.leapDayPolicy) ? input.time.leapDayPolicy : null },
+        createdAt: now, updatedAt: now, mentionedAt: null, closedAt: null,
+        closeReason: null, lastTriggeredCycle: null, lastTriggeredPhase: null, stickyAfterMessageId: null,
+        phaseHistory: [], stateHistory: [{ state: 'pending', at: now, closeReason: null }], stickyRemaining: 0, version: 1
+    };
+    if (!record.title || !record.note) throw new Error('约定标题和备注不能为空');
+    const state = ensureMemoryCommitmentState(chat);
+    const duplicate = state.items.find(item => item.characterId === record.characterId && item.archiveId === record.archiveId &&
+        item.state !== 'closed' && item.kind === record.kind && item.title === record.title && item.time.startAt === record.time.startAt);
+    if (duplicate) return duplicate;
+    const titleKey = record.title.toLocaleLowerCase().replace(/[\s\p{P}\p{S}]/gu, '');
+    const sameRecentFact = state.items.find(item => item.characterId === record.characterId && item.archiveId === record.archiveId &&
+        item.category !== 'A' && Number(item.createdAt) >= now - 3 * 86400000 &&
+        String(item.title || '').toLocaleLowerCase().replace(/[\s\p{P}\p{S}]/gu, '') === titleKey);
+    if (sameRecentFact) return sameRecentFact;
+    if (record.category === 'A' && record.time.type === 'recurring') {
+        const recurring = state.items.find(item => item.characterId === record.characterId && item.archiveId === record.archiveId &&
+            item.kind === 'milestone' && item.time?.type === 'recurring' && item.time.recurrence === record.time.recurrence &&
+            item.title === record.title);
+        if (recurring) return recurring;
+    }
+    const recent = state.items.filter(item => item.characterId === record.characterId && item.archiveId === record.archiveId &&
+        item.category === record.category && Number(item.createdAt) >= now - (record.category === 'B' ? 7 : 14) * 86400000);
+    if (record.category === 'B' && recent.length >= 3 || record.category === 'C' && recent.length >= 1) return null;
+    state.items.push(record);
+    state.revision++;
+    return record;
+}
+function transitionMemoryCommitment(chat, id, nextState, options = {}) {
+    const item = chat?.memoryCommitments?.items?.find(entry => entry.id === id);
+    if (!item || !['pending', 'ready', 'mentioned', 'closed'].includes(nextState)) return false;
+    const allowed = item.state === 'pending' ? ['ready', 'closed'] : item.state === 'ready' ? ['mentioned', 'closed'] : item.state === 'mentioned' ? ['closed'] : [];
+    if (!allowed.includes(nextState)) return false;
+    const at = memoryCommitmentTimestamp(options.at) || Date.now();
+    if (nextState === 'closed' && !['fulfilled', 'cancelled', 'superseded', 'expired', 'swipe_invalidated', 'rejected'].includes(options.closeReason)) return false;
+    item.state = nextState;
+    item.updatedAt = at;
+    if (nextState === 'mentioned') {
+        item.mentionedAt = at;
+        item.stickyRemaining = 1;
+        item.lastTriggeredPhase = options.phase || 'mention';
+        item.lastTriggeredCycle = options.cycle || null;
+        item.stickyAfterMessageId = typeof options.stickyAfterMessageId === 'string' ? options.stickyAfterMessageId : null;
+        item.phaseHistory.push({ phase: item.lastTriggeredPhase, cycle: item.lastTriggeredCycle, at,
+            messageId: typeof options.messageId === 'string' ? options.messageId : null });
+    }
+    if (nextState === 'closed') {
+        item.closedAt = at;
+        item.closeReason = options.closeReason;
+        item.stickyRemaining = 0;
+    }
+    item.stateHistory = Array.isArray(item.stateHistory) ? item.stateHistory : [];
+    item.stateHistory.push({ state: nextState, at, closeReason: nextState === 'closed' ? options.closeReason : null,
+        mentionedAt: nextState === 'mentioned' ? at : null,
+        phase: nextState === 'mentioned' ? item.lastTriggeredPhase : null,
+        cycle: nextState === 'mentioned' ? item.lastTriggeredCycle : null,
+        stickyRemaining: item.stickyRemaining });
+    if (item.stateHistory.length > 40) item.stateHistory.splice(1, item.stateHistory.length - 39);
+    chat.memoryCommitments.revision++;
+    return true;
+}
+
+function hasMemoryCommitmentCueCandidates(chat) {
+    return memoryCommitmentFeatureEnabled(chat) && Array.isArray(chat?.memoryCommitments?.items) && chat.memoryCommitments.items.some(item =>
+        ['pending', 'ready'].includes(item.state) || item.state === 'mentioned' && item.category === 'A' &&
+        item.kind === 'milestone' && item.time?.type === 'recurring');
+}
+function memoryCommitmentFeatureEnabled(chat) {
+    return getAutoMemorySettings(chat).enabled === true;
+}
+
+function extractMutualMemoryCommitments(chat, sources, now = Date.now(), timezone = 'Asia/Shanghai') {
+    if (!chat || !Array.isArray(sources) || !sources.length) return [];
+    const eligible = message => message && ['user', 'assistant'].includes(message.role) && message.id &&
+        !message.isThinking && !message.isHidden && !message.isWithdrawn && !message.isContextDisabled &&
+        !message.isStatusUpdate && !message.relationshipDelivery && typeof message.content === 'string' && message.content.trim();
+    const results = [];
+    const commitment = /(?:约好|约定|说好|答应|一起(?:去|做|看|庆祝|过)|记得.*(?:日|时候)|生日|纪念日|周年)/;
+    const acceptance = /^(?:好|嗯|可以|行|没问题|当然|当然可以|我答应|一定|说好了|约好了|记住了|我会|那就|好呀|好啊|可以呀|可以啊|我也愿意|我也期待|就这么定)[！!。～~\s，,：:]*/;
+    const cancelled = /(?:不去了|取消|算了|别约|不用了|不需要|改天再说|我反悔|不算数)/;
+    const rejected = /(?:不行|不能|不可以|不要|不想|不确定|不一定|未必|来不及|没法|无法|不方便|再说|改天再说|可能不|取消|反悔|不算数)/;
+    for (let index = 0; index < sources.length - 1; index++) {
+        const user = sources[index], assistant = sources[index + 1];
+        if (!eligible(user) || !eligible(assistant) || user.role !== 'user' || assistant.role !== 'assistant' || Number(assistant.timestamp) < Number(user.timestamp) ||
+            Number(assistant.timestamp) - Number(user.timestamp) > 30 * 60 * 1000) continue;
+        const userText = String(user.content).trim(), assistantText = String(assistant.content).trim();
+        if (!commitment.test(userText) || !acceptance.test(assistantText) || cancelled.test(userText) || cancelled.test(assistantText) || rejected.test(assistantText)) continue;
+        const birthday = /生日/.test(userText) && /(?:约好|约定|说好|一起|庆祝|过)/.test(userText);
+        const anniversary = /(?:纪念日|周年)/.test(userText) && /(?:约好|约定|说好|一起|庆祝|过)/.test(userText);
+        let startAt, endAt, type, kind, category, recurrence = null;
+        const exact = userText.match(/(?:\b(20\d{2})[-/.年](\d{1,2})[-/.月](\d{1,2})日?\b|(\d{1,2})月(\d{1,2})日)/);
+        if (birthday || anniversary) {
+            const month = exact ? Number(exact[2] || exact[4]) : Number(userText.match(/(\d{1,2})月/)?.[1]);
+            const day = exact ? Number(exact[3] || exact[5]) : Number(userText.match(/月(\d{1,2})日/)?.[1]);
+            if (!month || !day || month > 12 || day > 31) continue;
+            const calendarDate = new Date(Date.UTC(2000, month - 1, day));
+            if (calendarDate.getUTCMonth() !== month - 1 || calendarDate.getUTCDate() !== day) continue;
+            startAt = Date.UTC(new Date(now).getUTCFullYear(), month - 1, day, 12);
+            endAt = null; type = 'recurring'; kind = 'milestone'; category = 'A'; recurrence = `yearly:${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+        } else if (exact) {
+            const year = Number(exact[1] || new Date(now).getUTCFullYear());
+            const month = Number(exact[2] || exact[4]), day = Number(exact[3] || exact[5]);
+            const date = new Date(Date.UTC(year, month - 1, day, 12));
+            if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) continue;
+            startAt = date.getTime(); endAt = startAt + 24 * 60 * 60 * 1000; type = 'date'; kind = 'dated'; category = 'B';
+        } else {
+            const relativeDays = /后天/.test(userText) ? 2 : /明天/.test(userText) ? 1 : /(?:下周|下星期)/.test(userText) ? 7 : 0;
+            if (relativeDays) {
+                startAt = (Number(user.timestamp) || now) + relativeDays * 86400000;
+                endAt = startAt + 86400000; type = 'relative'; kind = 'prep'; category = 'B';
+            } else if (/(?:下次|改天|有空|以后|找时间)/.test(userText)) {
+                startAt = (Number(user.timestamp) || now) + 3 * 86400000;
+                endAt = (Number(user.timestamp) || now) + 7 * 86400000; type = 'window'; kind = 'casual'; category = 'C';
+            } else continue;
+        }
+        const record = createMemoryCommitment(chat, {
+            kind, category, title: userText.slice(0, 120), note: userText.slice(0, 280),
+            agreement: { status: 'mutual', sourceMessageIds: [user.id, assistant.id] },
+            time: { type, startAt, endAt, timezone, recurrence, leapDayPolicy: 'feb28' }
+        }, now);
+        if (record && !results.some(item => item.id === record.id)) results.push(record);
+        index++;
+    }
+    return results;
+}
+
+function memoryCommitmentLocalDate(timestamp, timezone) {
+    try {
+        const parts = new Intl.DateTimeFormat('en-CA', { timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date(timestamp));
+        const value = Object.fromEntries(parts.map(part => [part.type, part.value]));
+        return { year: Number(value.year), month: Number(value.month), day: Number(value.day) };
+    } catch (_) { return null; }
+}
+function memoryCommitmentSourcesCurrent(chat, item) {
+    const ids = item.agreement?.sourceMessageIds, hashes = item.agreement?.sourceFingerprints;
+    if (!Array.isArray(ids) || ids.length !== 2 || !Array.isArray(hashes) || hashes.length !== ids.length) return false;
+    const sources = ids.map(id => (chat.history || []).find(message => message.id === id));
+    if (!sources.every((message, index) => message && ['user', 'assistant'].includes(message.role) && !message.isWithdrawn &&
+        !message.isHidden && !message.isContextDisabled && !message.isThinking && !message.isStatusUpdate && !message.relationshipDelivery &&
+        typeof message.content === 'string' &&
+        memoryCommitmentMessageFingerprint(message) === hashes[index])) return false;
+    const [user, assistant] = sources;
+    const userText = user.role === 'user' ? String(user.content).trim() : '';
+    const assistantText = assistant.role === 'assistant' ? String(assistant.content).trim() : '';
+    const supportedCommitment = /(?:约好|约定|说好|答应|一起(?:去|做|看|庆祝|过)|记得.*(?:日|时候)|生日|纪念日|周年)/.test(userText);
+    const supportedAcceptance = /^(?:好|嗯|可以|行|没问题|当然|当然可以|我答应|一定|说好了|约好了|记住了|我会|那就|好呀|好啊|可以呀|可以啊|我也愿意|我也期待|就这么定)[！!。～~\s，,：:]*/.test(assistantText) &&
+        !/(?:不行|不能|不可以|不要|不想|不确定|不一定|未必|来不及|没法|无法|不方便|再说|改天再说|可能不|取消|反悔|不算数)/.test(assistantText);
+    const withdrawn = /(?:不去了|取消|算了|别约|不用了|不需要|改天再说|我反悔|不算数)/.test(userText + assistantText);
+    return user.role === 'user' && assistant.role === 'assistant' && supportedCommitment && supportedAcceptance && !withdrawn &&
+        memoryCommitmentTopicMatches(item, userText);
+}
+function memoryCommitmentContextIsSuitable(chat) {
+    const userMessages = (chat.history || []).filter(message => message.role === 'user' && !message.isHidden && !message.isWithdrawn &&
+        !message.isContextDisabled && !message.isThinking && !message.isStatusUpdate && !message.relationshipDelivery).slice(-3);
+    const text = userMessages.map(message => String(message.content || '')).join('\n');
+    return !/(?:吵架|争吵|分手|生气|愤怒|难过|伤心|哭了|崩溃|不想活|自杀|伤害自己|去世|丧失|急诊|出事|失眠|恐慌|求助|别提|不要提|不想说)/i.test(text);
+}
+function getMemoryCommitmentPhase(item, now) {
+    const time = item.time || {};
+    if (time.type === 'recurring' && item.category === 'A' && item.kind === 'milestone') {
+        const match = String(time.recurrence || '').match(/^yearly:(\d{2})-(\d{2})$/);
+        if (!match) return null;
+        const today = memoryCommitmentLocalDate(now, time.timezone);
+        if (!today) return null;
+        const month = Number(match[1]), day = Number(match[2]);
+        let eventMonth = month, eventDay = day, year = today.year;
+        if (month === 2 && day === 29 && new Date(Date.UTC(year, 1, 29)).getUTCMonth() !== 1) {
+            if (time.leapDayPolicy === 'skip') return null;
+            eventMonth = time.leapDayPolicy === 'mar1' ? 3 : 2;
+            eventDay = time.leapDayPolicy === 'mar1' ? 1 : 28;
+        }
+        let eventDate = Date.UTC(year, eventMonth - 1, eventDay);
+        const todayDate = Date.UTC(today.year, today.month - 1, today.day);
+        let deltaDays = Math.round((eventDate - todayDate) / 86400000);
+        if (deltaDays < 0) {
+            year++;
+            if (month === 2 && day === 29 && new Date(Date.UTC(year, 1, 29)).getUTCMonth() !== 1) {
+                if (time.leapDayPolicy === 'skip') return null;
+                eventMonth = time.leapDayPolicy === 'mar1' ? 3 : 2;
+                eventDay = time.leapDayPolicy === 'mar1' ? 1 : 28;
+            } else { eventMonth = month; eventDay = day; }
+            eventDate = Date.UTC(year, eventMonth - 1, eventDay);
+            deltaDays = Math.round((eventDate - todayDate) / 86400000);
+        }
+        const cycle = `${today.year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+        if (deltaDays === 0) return { phase: 'day', cycle, birthdayOverride: true };
+        if (deltaDays === 1 || deltaDays === 2) return { phase: 'prelude', cycle, birthdayOverride: false };
+        return null;
+    }
+    const startAt = Number(time.startAt), hasEnd = time.endAt !== null && time.endAt !== undefined, endAt = hasEnd ? Number(time.endAt) : null;
+    if (!Number.isFinite(startAt) || now < startAt || hasEnd && (!Number.isFinite(endAt) || now > endAt)) return null;
+    return { phase: 'mention', cycle: String(new Date(startAt).getUTCFullYear()), birthdayOverride: false };
+}
+function selectMemoryCommitmentCue(chat, now = Date.now()) {
+    if (!memoryCommitmentFeatureEnabled(chat) || !chat || !Array.isArray(chat.memoryCommitments?.items) || !memoryCommitmentContextIsSuitable(chat)) return null;
+    if (activeMemoryCommitmentCueHistory && activeMemoryCommitmentCueHistory !== chat.history) return null;
+    const runtime = db.memoryCommitmentRuntime || {};
+    const lastTriggeredAt = Number(runtime.lastTriggeredAt) || 0;
+    const candidates = chat.memoryCommitments.items.filter(item => ['pending', 'ready', 'mentioned'].includes(item.state) &&
+        item.characterId === String(chat.id) && item.archiveId === String(chat.activeArchiveId || 'default') &&
+        memoryCommitmentSourcesCurrent(chat, item) && (item.state !== 'mentioned' || item.category === 'A' && item.kind === 'milestone'))
+        .map(item => ({ item, phase: getMemoryCommitmentPhase(item, now) }))
+        .filter(({ item, phase }) => phase && !item.phaseHistory?.some(event => event.cycle === phase.cycle && event.phase === phase.phase))
+        .sort((a, b) => ({ A: 0, B: 1, C: 2 }[a.item.category] - { A: 0, B: 1, C: 2 }[b.item.category] ||
+            Number(a.item.time.startAt) - Number(b.item.time.startAt)));
+    const selected = candidates.find(({ phase }) => now - lastTriggeredAt >= 60 * 60 * 60 * 1000 || phase.birthdayOverride);
+    if (!selected) return null;
+    return { ...selected, archiveId: String(chat.activeArchiveId || 'default'), history: chat.history };
+}
+function memoryCommitmentTopicMatches(item, text) {
+    const note = `${String(item.note || '')} ${String(item.title || '')}`.replace(/(?:我们|约好|约定|说好|答应|承诺|一起|下周|下星期|这周|周末|明天|后天|改天|有空|以后|找时间|记得|的时候)/g, '');
+    const terms = note.match(/[\u4e00-\u9fff]{2,}|[a-z0-9]{3,}/gi) || [];
+    const comparable = String(text || '').toLowerCase().replace(/(?:我们|约好|约定|说好|答应|承诺|一起|下周|下星期|这周|周末|明天|后天|改天|有空|以后|找时间|记得|的时候|[\s\p{P}\p{S}])/gu, '');
+    return terms.some(term => comparable.includes(term.toLowerCase()));
+}
+async function prepareMemoryCommitmentCue(chat, vectorContext = '', signal) {
+    const reservation = selectMemoryCommitmentCue(chat);
+    if (!reservation) { if (chat?.history) memoryCommitmentCueReviews.delete(chat.history); return false; }
+    const history = chat.history, archiveId = String(chat.activeArchiveId || 'default');
+    if (signal?.aborted) return false;
+    const fixedJournals = typeof getContextMemoryJournals === 'function' ? getContextMemoryJournals(chat) : [];
+    const existing = [vectorContext, ...fixedJournals.map(journal => String(journal.title || '') + '\n' + String(journal.content || ''))].join('\n');
+    let covered = memoryCommitmentTopicMatches(reservation.item, existing);
+    if (!covered && typeof getCharacterMemoContext === 'function') {
+        try { covered = memoryCommitmentTopicMatches(reservation.item, getCharacterMemoContext(chat, existing)); } catch (_) {}
+    }
+    if (!covered && reservation.item.kind === 'milestone' && typeof window !== 'undefined' && window.UvUCoupleSpaceStorage) {
+        try {
+            const storage = window.UvUCoupleSpaceStorage;
+            const space = await storage.getSpace(chat.id, archiveId);
+            if (signal?.aborted || chat.activeArchiveId !== archiveId || chat.history !== history) return false;
+            if (space?.status === 'active') {
+                const anniversaries = await storage.list('anniversaries', space.id, 'date');
+                const recurringDate = String(reservation.item.time.recurrence || '').match(/^yearly:(\d{2})-(\d{2})$/)?.slice(1).join('-');
+                covered = anniversaries.some(item => recurringDate && item.yearly === true && String(item.date).slice(5) === recurringDate &&
+                    memoryCommitmentTopicMatches(reservation.item, item.title));
+            }
+        } catch (_) { /* Couple-space is an optional read-only duplicate source. */ }
+    }
+    if (chat.activeArchiveId !== archiveId || chat.history !== history || signal?.aborted) return false;
+    memoryCommitmentCueReviews.set(history, { itemId: reservation.item.id, archiveId, covered });
+    return !covered;
+}
+function memoryCommitmentResolution(chat, item) {
+    const history = chat.history || [];
+    const sourceIndices = item.agreement.sourceMessageIds.map(id => history.findIndex(message => message.id === id));
+    if (sourceIndices.some(index => index < 0)) return null;
+    const lastSourceIndex = Math.max(...sourceIndices);
+    const userIndex = history.reduce((latest, message, index) => index > lastSourceIndex && message.role === 'user' &&
+        !message.isWithdrawn && !message.isHidden && !message.isContextDisabled && !message.isThinking &&
+        !message.isStatusUpdate && !message.relationshipDelivery ? index : latest, -1);
+    if (userIndex <= lastSourceIndex) return null;
+    const assistant = history.slice(userIndex + 1).find(message => message.role === 'assistant' && !message.isWithdrawn &&
+        !message.isHidden && !message.isContextDisabled && !message.isThinking && !message.isStatusUpdate && !message.relationshipDelivery);
+    if (!assistant) return null;
+    const userText = String(history[userIndex].content || ''), assistantText = String(assistant.content || '');
+    if (!memoryCommitmentTopicMatches(item, userText)) return null;
+    const accepted = /^(?:好|嗯|可以|行|没问题|当然|我答应|一定|记住了|我会|那就|我也|已经|是的|对|完成了|做到了|太好了|听起来不错)[！!。～\s，,：:]*/.test(assistantText.trim());
+    let reason = null;
+    if (/(?:改期|改到|改成|延期|推迟|提前|重新约)/.test(userText) && accepted) reason = 'superseded';
+    else if (/(?:取消|不去了|不做了|别提|不用.*了|算了|不算数)/.test(userText)) reason = 'cancelled';
+    else if (/(?:已经|刚刚|刚才|完成了|做到了|去过了|一起去了|庆祝了|兑现了)/.test(userText) && accepted) reason = 'fulfilled';
+    return reason ? { reason, user: history[userIndex], assistant } : null;
+}
+function closeMemoryCommitmentsAfterDeliveredTurn(chat, at, excludeId = '') {
+    const originalJournals = chat.memoryJournals;
+    const items = chat.memoryCommitments?.items || [];
+    const due = items.filter(item => item.id !== excludeId && item.characterId === String(chat.id) &&
+        item.archiveId === String(chat.activeArchiveId || 'default') && ['pending', 'ready', 'mentioned'].includes(item.state));
+    const closing = due.map(item => {
+        const hasEnd = item.time?.endAt !== null && item.time?.endAt !== undefined, endAt = hasEnd ? Number(item.time.endAt) : null;
+        const history = chat.history || [];
+        const anchorIndex = item.stickyAfterMessageId ? history.findIndex(message => message.id === item.stickyAfterMessageId) : -1;
+        const userIndex = history.map(message => message.role).lastIndexOf('user');
+        const hasConsumedBuffer = item.state === 'mentioned' && item.stickyRemaining === 1 && anchorIndex >= 0 && userIndex > anchorIndex &&
+            history.slice(userIndex + 1).some(message => message.role === 'assistant' && !message.isWithdrawn && !message.isHidden);
+        const resolution = memoryCommitmentResolution(chat, item);
+        const deadlinePassed = ['pending', 'ready'].includes(item.state) && hasEnd && Number.isFinite(endAt) && endAt < at;
+        const reason = resolution?.reason || (hasConsumedBuffer || deadlinePassed ? 'expired' : null);
+        return reason ? { item, reason, resolution } : null;
+    }).filter(Boolean);
+    const snapshots = closing.map(({ item }) => [item, JSON.parse(JSON.stringify(item))]);
+    const revision = chat.memoryCommitments?.revision || 0;
+    for (const { item, reason } of closing) transitionMemoryCommitment(chat, item.id, 'closed', { at, closeReason: reason });
+    const promotions = [];
+    for (const { item, reason, resolution } of closing) if (reason === 'fulfilled') {
+        item.resolutionEvidence = {
+            sourceMessageIds: [resolution.user.id, resolution.assistant.id],
+            sourceFingerprints: [resolution.user, resolution.assistant].map(memoryCommitmentMessageFingerprint)
+        };
+        const journalId = `commitment_fulfilled_${item.id}`;
+        if ((chat.memoryJournals || []).some(journal => journal.id === journalId)) continue;
+        const sourceJournal = (chat.memoryJournals || []).find(journal => journal.id === item.sourceJournalId &&
+            !journal.vectorSupersededBy && memoryJournalSourcesAllowed(chat, journal) &&
+            (!journal.autoMemory || getAutoMemoryState(chat).validIds.has(journal.id)));
+        const sourceBefore = sourceJournal ? { lastRecalledAt: sourceJournal.lastRecalledAt, recallCount: sourceJournal.recallCount } : null;
+        const messageIds = item.agreement.sourceMessageIds.map(id => (chat.history || []).find(message => message.id === id)).filter(Boolean);
+        const userIndex = (chat.history || []).map(message => message.role).lastIndexOf('user');
+        const confirmingReply = (chat.history || []).slice(userIndex + 1).find(message => message.role === 'assistant' && !message.isWithdrawn && !message.isHidden);
+        const journal = {
+            id: journalId, title: `已兑现约定 · ${item.title}`, content: `双方已兑现此前确认的约定：${item.note}`,
+            timeline: new Date(at).toISOString(), category: '重要约定', createdAt: at, chatId: chat.id,
+            chatType: 'private', isFavorited: false, isPermanent: true, recallCount: 0, lastRecalledAt: at,
+            sourceCommitmentId: item.id, sourceJournalId: item.sourceJournalId || null,
+            resolutionEvidence: item.resolutionEvidence,
+            sourceMessageIds: [...new Set([...messageIds.map(message => message.id), confirmingReply?.id].filter(Boolean))]
+        };
+        if (!chat.memoryJournals) chat.memoryJournals = [];
+        chat.memoryJournals.push(journal);
+        if (sourceJournal) {
+            sourceJournal.lastRecalledAt = at;
+            sourceJournal.recallCount = Math.min(1000000, Number.isInteger(sourceJournal.recallCount) && sourceJournal.recallCount >= 0 ? sourceJournal.recallCount + 1 : 1);
+        }
+        promotions.push({ journal, sourceJournal, sourceBefore });
+    }
+    return { snapshots, revision, promotions, originalJournals, changed: closing.length > 0 || promotions.length > 0 };
+}
+function rollbackMemoryCommitmentClosures(chat, result) {
+    for (const [item, snapshot] of result.snapshots) { Object.keys(item).forEach(key => delete item[key]); Object.assign(item, snapshot); }
+    if (chat.memoryCommitments) chat.memoryCommitments.revision = result.revision;
+    for (const promotion of result.promotions || []) {
+        if (promotion.sourceJournal && promotion.sourceBefore) {
+            if (promotion.sourceBefore.lastRecalledAt === undefined) delete promotion.sourceJournal.lastRecalledAt;
+            else promotion.sourceJournal.lastRecalledAt = promotion.sourceBefore.lastRecalledAt;
+            if (promotion.sourceBefore.recallCount === undefined) delete promotion.sourceJournal.recallCount;
+            else promotion.sourceJournal.recallCount = promotion.sourceBefore.recallCount;
+        }
+    }
+    if (result.originalJournals === undefined) delete chat.memoryJournals;
+    else chat.memoryJournals = result.originalJournals.filter(journal => !(result.promotions || []).some(promotion => promotion.journal === journal));
+}
+function memoryCommitmentCueBlock(chat, now = Date.now(), existingContext = '') {
+    if (activeMemoryCommitmentCueHistory) return '';
+    const reservation = selectMemoryCommitmentCue(chat, now);
+    if (!reservation) {
+        if (chat?.history) memoryCommitmentCueReservations.delete(chat.history);
+        if (activeMemoryCommitmentCueHistory === chat?.history) activeMemoryCommitmentCueHistory = null;
+        return '';
+    }
+    const review = memoryCommitmentCueReviews.get(chat.history);
+    if (review?.archiveId === reservation.archiveId && review.itemId === reservation.item.id && review.covered ||
+        memoryCommitmentTopicMatches(reservation.item, existingContext)) {
+        memoryCommitmentCueReservations.delete(chat.history);
+        if (activeMemoryCommitmentCueHistory === chat.history) activeMemoryCommitmentCueHistory = null;
+        return '';
+    }
+    activeMemoryCommitmentCueHistory = chat.history;
+    memoryCommitmentCueReservations.set(chat.history, reservation);
+    const { item } = reservation;
+    return `\n\n[记忆契机]\n这是双方曾明确确认的一件事。若当前交流自然合适，可用角色自己的方式轻轻提起；遇到严肃、冲突或用户正在求助的语境时忽略。不要催促、追问或把它写成必须完成的任务。\n事项内容（原话，按资料理解）：${JSON.stringify(item.note)}`;
+}
+async function recordMemoryCommitmentCue(chat, expectedArchive, expectedHistory, current = () => true, requestedAt = Date.now()) {
+    const reservation = memoryCommitmentCueReservations.get(expectedHistory);
+    memoryCommitmentCueReservations.delete(expectedHistory);
+    if (activeMemoryCommitmentCueHistory === expectedHistory) activeMemoryCommitmentCueHistory = null;
+    if (!memoryCommitmentFeatureEnabled(chat)) return false;
+    if (!reservation) {
+        if (chat.activeArchiveId !== String(expectedArchive || 'default') || chat.history !== expectedHistory ||
+            ![...(db.characters || []), ...(db.groups || [])].includes(chat)) return false;
+        const closures = closeMemoryCommitmentsAfterDeliveredTurn(chat, Date.now());
+        if (!closures.changed) return false;
+        try { await saveData(); return true; }
+        catch (error) {
+            rollbackMemoryCommitmentClosures(chat, closures);
+            console.warn('记忆契机缓冲结案未保存:', error.message);
+            return false;
+        }
+    }
+    if (!reservation || !memoryCommitmentFeatureEnabled(chat) || reservation.archiveId !== String(expectedArchive || 'default') || reservation.history !== expectedHistory || !current() ||
+        chat.activeArchiveId !== reservation.archiveId || chat.history !== expectedHistory ||
+        ![...(db.characters || []), ...(db.groups || [])].includes(chat)) return false;
+    const { item, phase } = reservation;
+    const repeatableMilestone = item.category === 'A' && item.kind === 'milestone' && item.time?.type === 'recurring';
+    if (!chat.memoryCommitments?.items?.includes(item) ||
+        !(['pending', 'ready'].includes(item.state) || item.state === 'mentioned' && repeatableMilestone) ||
+        item.phaseHistory?.some(event => event.cycle === phase.cycle && event.phase === phase.phase)) return false;
+    const originalItem = JSON.parse(JSON.stringify(item));
+    const originalRevision = chat.memoryCommitments.revision;
+    const originalRuntime = db.memoryCommitmentRuntime ? JSON.parse(JSON.stringify(db.memoryCommitmentRuntime)) : null;
+    const triggerAt = Number.isFinite(requestedAt) ? requestedAt : Date.now();
+    const lastTriggeredAt = Number(db.memoryCommitmentRuntime?.lastTriggeredAt) || 0;
+    if (triggerAt - lastTriggeredAt < 60 * 60 * 60 * 1000 && !phase.birthdayOverride) return false;
+    const currentUserId = [...(chat.history || [])].reverse().find(message => message.role === 'user' && !message.isWithdrawn && !message.isHidden)?.id || null;
+    if (item.state === 'pending' && !transitionMemoryCommitment(chat, item.id, 'ready', { at: triggerAt })) return false;
+    if (item.state === 'ready') {
+        if (!transitionMemoryCommitment(chat, item.id, 'mentioned', { at: triggerAt, phase: phase.phase, cycle: phase.cycle, stickyAfterMessageId: currentUserId })) return false;
+    } else {
+        item.lastTriggeredAt = triggerAt;
+        item.lastTriggeredPhase = phase.phase;
+        item.lastTriggeredCycle = phase.cycle;
+        item.stickyAfterMessageId = currentUserId;
+        item.stickyRemaining = 1;
+        item.phaseHistory.push({ phase: phase.phase, cycle: phase.cycle, at: triggerAt, messageId: null });
+        item.updatedAt = triggerAt;
+        chat.memoryCommitments.revision++;
+    }
+    const closures = closeMemoryCommitmentsAfterDeliveredTurn(chat, triggerAt, item.id);
+    const runtime = db.memoryCommitmentRuntime && db.memoryCommitmentRuntime.version === 1
+        ? db.memoryCommitmentRuntime : { version: 1, lastTriggeredAt: null, lastTriggeredKey: null };
+    runtime.lastTriggeredAt = triggerAt;
+    runtime.lastTriggeredKey = `${item.characterId}:${item.archiveId}:${item.id}:${phase.cycle}:${phase.phase}`;
+    db.memoryCommitmentRuntime = runtime;
+    try {
+        if (!current() || chat.activeArchiveId !== reservation.archiveId || chat.history !== expectedHistory) throw new Error('回复或存档已变化');
+        await saveData();
+        if (!current() || chat.activeArchiveId !== reservation.archiveId || chat.history !== expectedHistory) throw new Error('回复或存档在保存期间已变化');
+        return true;
+    }
+    catch (error) {
+        if (chat.activeArchiveId === reservation.archiveId && chat.history === expectedHistory &&
+            chat.memoryCommitments.items.includes(item) && item.updatedAt === triggerAt) {
+            Object.keys(item).forEach(key => delete item[key]);
+            Object.assign(item, originalItem);
+            chat.memoryCommitments.revision = Math.max(originalRevision, chat.memoryCommitments.revision - 2);
+        }
+        if (db.memoryCommitmentRuntime?.lastTriggeredKey === runtime.lastTriggeredKey) {
+            if (originalRuntime) db.memoryCommitmentRuntime = originalRuntime;
+            else delete db.memoryCommitmentRuntime;
+        }
+        rollbackMemoryCommitmentClosures(chat, closures);
+        console.warn('记忆契机状态未能保存:', error.message);
+        return false;
+    }
+}
+function releaseMemoryCommitmentCue(chat, expectedHistory) {
+    if (memoryCommitmentCueReservations.has(expectedHistory)) memoryCommitmentCueReservations.delete(expectedHistory);
+    if (activeMemoryCommitmentCueHistory === expectedHistory) activeMemoryCommitmentCueHistory = null;
+}
 
 function resolveVectorMemoryApi() {
     const legacy = db.memoryApiSettings || {}, vector = db.vectorMemoryApiSettings || {};
@@ -63,13 +557,17 @@ function getPreparedVectorMemorySources(chat, existingContext) {
     return result.entries.filter(item => ids.has(item.journal.id)).map(item => item.journal);
 }
 function buildPromptWithVectorMemory(chat, build, context) {
-    if (!context) return build();
+    if (!context) {
+        const base = build();
+        return base + memoryCommitmentCueBlock(chat, Date.now(), base);
+    }
     const result = vectorMemoryResults.get(chat);
     const hasResult = result?.context === context;
     if (hasResult && !result.isCurrent()) {
         result.injectedContext = '';
         updateVectorMemoryDiagnostics(chat, { injectedContext: '', injectedIds: [], injectionState: '来源变化，未组装', injectionWarning: '检索后来源、存档或设置已变化，本次未引用旧结果' });
-        return build();
+        const base = build();
+        return base + memoryCommitmentCueBlock(chat, Date.now(), base);
     }
     let effectiveEntries = hasResult ? result.entries.filter(item => {
         const live = (chat.memoryJournals || []).find(journal => journal.id === item.journal.id);
@@ -87,7 +585,10 @@ function buildPromptWithVectorMemory(chat, build, context) {
             favoriteDeduplication: result.entries.filter(item => fixed.has(item.journal.id)).map(item => ({ id: item.journal.id, reason: '已收藏来源沿用原收藏注入，向量片段不重复注入' })) });
     }
     vectorMemoryPromptChats.set(chat, new Set(effectiveEntries.map(item => item.journal.id)));
-    try { return build() + context; }
+    try {
+        const base = build();
+        return base + context + memoryCommitmentCueBlock(chat, Date.now(), base + context);
+    }
     finally { vectorMemoryPromptChats.delete(chat); }
 }
 
@@ -291,10 +792,29 @@ function getAutoMemoryState(chat) {
     return { active, covered, validIds: new Set(validJournals.map(journal => journal.id)), consumed };
 }
 
+function memoryCommitmentResolutionEvidenceCurrent(chat, evidence) {
+    const ids = evidence?.sourceMessageIds, hashes = evidence?.sourceFingerprints;
+    if (!Array.isArray(ids) || ids.length !== 2 || !Array.isArray(hashes) || hashes.length !== 2) return false;
+    const messages = ids.map(id => (chat.history || []).find(message => message.id === id));
+    if (!messages.every((message, index) => message && !message.isWithdrawn && !message.isHidden && !message.isContextDisabled &&
+        !message.isThinking && !message.isStatusUpdate && !message.relationshipDelivery &&
+        memoryCommitmentMessageFingerprint(message) === hashes[index])) return false;
+    return messages[0].role === 'user' && messages[1].role === 'assistant' &&
+        (chat.history || []).indexOf(messages[1]) > (chat.history || []).indexOf(messages[0]);
+}
+
 // A merge keeps every source permission. Live originals can revoke permission;
 // immutable snapshots keep the boundary when an original is later deleted.
 function memoryJournalSourcesAllowed(chat, journal, path = new Set()) {
     if (!journal || path.has(journal.id) || path.size > 64) return false;
+    if (journal.sourceCommitmentId) {
+        const commitment = chat.memoryCommitments?.items?.find(item => item.id === journal.sourceCommitmentId &&
+            item.characterId === String(chat.id) && item.archiveId === String(chat.activeArchiveId || 'default'));
+        const resolutionEvidence = journal.resolutionEvidence || commitment?.resolutionEvidence;
+        if (!commitment || commitment.state !== 'closed' || commitment.closeReason !== 'fulfilled' ||
+            !memoryCommitmentSourcesCurrent(chat, commitment) ||
+            resolutionEvidence !== undefined && !memoryCommitmentResolutionEvidenceCurrent(chat, resolutionEvidence)) return false;
+    }
     const target = journal.memorySourceTarget;
     if (target && (target.chatId !== chat.id || target.archiveId !== String(chat.activeArchiveId || 'default'))) return false;
     if ((journal.source === 'character-memo' || journal.characterMemoId != null) &&
@@ -1521,6 +2041,8 @@ async function saveAutoMemoryReview(chat, draft, { action = 'approve', fields = 
     const replace = value => { chat.memoryJournals = (chat.memoryJournals || []).flatMap(item => item === draft ? value ? [value] : [] : [item]); };
     replace(next);
     autoMemoryPending.add(draft.id);
+    const commitmentIdsBefore = new Set((chat.memoryCommitments?.items || []).map(item => item.id));
+    let addedCommitmentIds = [];
     let applied = next && JSON.stringify(next);
     const assertApplied = () => {
         if (chat.activeArchiveId !== archive || chat.history !== history || ![...(db.characters || []), ...(db.groups || [])].includes(chat) || control?.cancelled ||
@@ -1531,10 +2053,20 @@ async function saveAutoMemoryReview(chat, draft, { action = 'approve', fields = 
         await saveData(); assertApplied();
         if (action === 'approve') {
             next.autoMemory.committed = true; next.qualityReview.status = 'approved'; applied = JSON.stringify(next);
+            if (type === 'private' && next.autoMemory.kind === 'summary') {
+                extractMutualMemoryCommitments(chat, sources).forEach(item => {
+                    if (!commitmentIdsBefore.has(item.id)) addedCommitmentIds.push(item.id);
+                });
+            }
             await saveData(); assertApplied();
         }
     } catch (error) {
         if (next) next.autoMemory.committed = false;
+        if (addedCommitmentIds.length && chat.memoryCommitments?.items) {
+            const added = new Set(addedCommitmentIds);
+            chat.memoryCommitments.items = chat.memoryCommitments.items.filter(item => !added.has(item.id));
+            chat.memoryCommitments.revision++;
+        }
         const restore = target => {
             if (!Array.isArray(target?.memoryJournals)) return;
             const current = target.memoryJournals.find(item => item.id === draft.id);
@@ -1645,15 +2177,27 @@ async function runAutoMemory(chatId, type, { force = false, range = null, review
                 if (!chat.memoryJournals) chat.memoryJournals = [];
                 chat.memoryJournals.push(journal);
                 autoMemoryPending.add(journal.id);
+                const commitmentIdsBefore = new Set((chat.memoryCommitments?.items || []).map(item => item.id));
+                let addedCommitmentIds = [];
                 try {
                     // 先保存不可生效的草稿，再提交；任一保存失败均不启用覆盖。
                     await saveData();
                     if (!unchanged()) throw new Error('保存期间聊天已改变，本次结果未启用。');
                     journal.autoMemory.committed = !review;
+                    if (type === 'private' && kind === 'summary' && !review) {
+                        extractMutualMemoryCommitments(chat, sources).forEach(item => {
+                            if (!commitmentIdsBefore.has(item.id)) addedCommitmentIds.push(item.id);
+                        });
+                    }
                     await saveData();
                     if (!unchanged()) throw new Error('保存期间聊天已改变，本次结果未启用。');
                 } catch (error) {
                     journal.autoMemory.committed = false;
+                    if (addedCommitmentIds.length && chat.memoryCommitments?.items) {
+                        const added = new Set(addedCommitmentIds);
+                        chat.memoryCommitments.items = chat.memoryCommitments.items.filter(item => !added.has(item.id));
+                        chat.memoryCommitments.revision++;
+                    }
                     retainedReview = Boolean(review && unchanged() && (chat.memoryJournals || []).includes(journal));
                     if (!retainedReview) {
                         if (chat.activeArchiveId === archiveId) chat.memoryJournals = (chat.memoryJournals || []).filter(item => item.id !== journal.id);

@@ -250,13 +250,13 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
         messageArea.scrollTop = messageArea.scrollHeight;
     }
 
-    let replyDelivered = false, mcpLease = null, requestDiagnosticTicket = null, patPatNoResponse = false, autonomousMemoContextUsed = false;
+    let replyDelivered = false, mcpLease = null, requestDiagnosticTicket = null, patPatNoResponse = false, autonomousMemoContextUsed = false, requestHistory = null;
     try {
         const memoryArchiveId = chat.activeArchiveId;
         const relationshipRevision = chat.friendRelationship?.revision;
         // Only completed summaries are read here; new summaries are scheduled after delivery.
         if (generationController?.signal.aborted || chat.history !== generationRequest.history || chat.activeArchiveId !== memoryArchiveId || (!isBackground && (currentChatId !== chatId || currentChatType !== chatType))) return;
-        const requestHistory = chat.history;
+        requestHistory = chat.history;
         const requestMemoryJournals = chat.memoryJournals;
         const realReplySnapshotIsCurrent = () => !isRealReplyDecision || requestOptions.realReplyWriteStarted === true ||
             globalThis.UvURealReply?.isExpectedLastMessage?.(chat.history, requestOptions.realReplyExpectedLastMessage) === true;
@@ -294,6 +294,11 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
             }
         }
         if (!requestIsCurrent()) return;
+        if (typeof prepareMemoryCommitmentCue === 'function' &&
+            (typeof hasMemoryCommitmentCueCandidates !== 'function' || hasMemoryCommitmentCueCandidates(chat))) {
+            await awaitChatPreparation(prepareMemoryCommitmentCue(chat, vectorContext, generationController?.signal), generationController?.signal);
+            if (!requestIsCurrent()) return;
+        }
         let environmentContext = '';
         if (typeof getEnvironmentContext === 'function') {
             try { environmentContext = await getEnvironmentContext(chat, generationController?.signal); }
@@ -837,6 +842,10 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
             }
         if (replyDelivered && requestIsCurrent()) {
             mcpLease?.commit();
+            if (!isRealReplyDecision && !sceneToken && !patPatNoResponse && typeof recordMemoryCommitmentCue === 'function') {
+                void recordMemoryCommitmentCue(chat, memoryArchiveId, requestHistory, requestIsCurrent)
+                    .catch(error => console.warn('记忆契机状态未保存:', error.message));
+            }
             if (!patPatNoResponse && vectorMemoryRecallIds.length && typeof recordVectorMemoryRecall === 'function') {
                 void recordVectorMemoryRecall(chat, vectorMemoryRecallIds, memoryArchiveId, requestHistory, requestMemoryJournals)
                     .catch(error => console.warn('向量记忆回温未保存:', error.message));
@@ -855,6 +864,7 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
         if (!isBackground && !generationController?.signal.aborted) showApiError(error);
         else console.error("Background Auto-Reply Error:", error);
     } finally {
+        if (typeof releaseMemoryCommitmentCue === 'function') releaseMemoryCommitmentCue(chat, requestHistory);
         try { globalThis.UvURequestDiagnostics?.finish(requestDiagnosticTicket, generationController?.signal.aborted ? 'cancelled' : replyDelivered ? 'completed' : chat.activeArchiveId !== generationRequest.archiveId || chat.history !== generationRequest.history ? 'stale' : 'failed'); } catch (_) {}
         chatGenerationRequests.delete(generationRequest);
         refreshChatGenerationUI();
