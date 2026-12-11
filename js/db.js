@@ -168,7 +168,7 @@ const globalSettingKeys = [
     'cotSettings', 'cotPresets', 'hasSeenVideoCallDisclaimer', 'hasSeenVideoCallAvatarHint',
     'workshopSettings', 'workshopLlmPresets', 'workshopPromptPresets', 'homeLayoutOrder',
     'homeLayoutPages', 'homeLayoutSlots', 'widgetTemplates', 'addedWidgets', 'backupReminderSettings',
-    'stUnlocked', 'memoryApiSettings', 'vectorMemoryApiSettings', 'memoryCommitmentRuntime', 'environmentSettings', 'calendarData', 'minimaxTtsSettings', 'uvuStoryBridgeSettings', 'mcpSettings', 'musicSettings', 'musicLibrary', 'uvuWallet'
+    'stUnlocked', 'memoryApiSettings', 'vectorMemoryApiSettings', 'memoryCommitmentRuntime', 'environmentSettings', 'calendarData', 'minimaxTtsSettings', 'uvuStoryBridgeSettings', 'mcpSettings', 'musicSettings', 'musicLibrary', 'musicStats', 'uvuWallet'
 ];
 
 
@@ -867,6 +867,7 @@ const loadData = async () => {
             backupReminderSettings: { enabled: true, interval: 3, lastReminderTime: 0 },
             stUnlocked: false,
             memoryCommitmentRuntime: { version: 1, lastTriggeredAt: null, lastTriggeredKey: null },
+            musicStats: { schemaVersion: 1, updatedAt: 0, user: { totalMs: 0, tracks: {}, receipts: [] }, characters: {} },
             uvuWallet: { version: 1, balance: 0, cards: [], family: [], rows: [], pending: [], pin: null }
         };
         db[key] = settings[key] !== undefined ? settings[key] : (defaultValue[key] !== undefined ? JSON.parse(JSON.stringify(defaultValue[key])) : undefined);

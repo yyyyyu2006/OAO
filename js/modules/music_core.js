@@ -565,6 +565,7 @@
     function resetShuffle(current=state.track){shuffleBag=state.queue.map(key).filter(id=>!current||id!==key(current));for(let i=shuffleBag.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[shuffleBag[i],shuffleBag[j]]=[shuffleBag[j],shuffleBag[i]];}}
     function queueChanged(){state.index=state.track?state.queue.findIndex(t=>key(t)===key(state.track)):-1;const ids=new Set(state.queue.map(key));shuffleBag=shuffleBag.filter(id=>ids.has(id));priority=priority.filter(id=>ids.has(id));saveQueue();emit();}
     let restored = false, restoredLibrary, playerTouched = false, audio = null, objectURL = '', intent = 0, seekRevision = 0, loadController, metadataKey = '', stallTimer, audioCleanup, sleepRule=null, voiceLease=null,playingSourceTrack=null,playingVersionKnown=true;
+    const sleepStorageKey = 'uvu.music.sleep.v1:' + (root.location?.pathname || '/');
     function restore(touch = false) {
         const raw = database().musicLibrary;
         if (!restored || (!playerTouched && raw !== restoredLibrary)) {
@@ -770,14 +771,35 @@
         if (audio) { try { audio.volume = state.volume; state.volume = audio.volume; } catch (_) {} }
         emit();
     }
-    function stop() { ++intent; unload(); state.track = null; state.index = -1; state.position = state.duration = 0; state.playing = false; state.phase = 'idle'; state.error = ''; clearTimeout(sleepTimer); state.sleepAt = 0;sleepRule=null;try{localStorage.removeItem(persistentKey);}catch(_){} emit(); }
-    function pauseForSleep(){++intent;unload();state.playing=false;state.phase=state.track?'paused':'idle';state.sleepAt=0;sleepRule=null;clearTimeout(sleepTimer);emit();}
+    function saveSleepRule() {
+        try {
+            if (!state.sleepAt && !sleepRule) localStorage.removeItem(sleepStorageKey);
+            else localStorage.setItem(sleepStorageKey, JSON.stringify({ deadlineAt: state.sleepAt, rule: sleepRule }));
+        } catch (_) {}
+    }
+    function restoreSleepRule() {
+        try {
+            const saved = JSON.parse(localStorage.getItem(sleepStorageKey) || 'null');
+            if (!saved || !Number.isFinite(saved.deadlineAt) || saved.deadlineAt < 0) return;
+            const rule = saved.rule;
+            if (rule && (!['track', 'album'].includes(rule.mode) || typeof rule.track !== 'string' || typeof rule.album !== 'string')) return;
+            if (!saved.deadlineAt && !rule) return;
+            state.sleepAt = saved.deadlineAt;
+            sleepRule = rule || null;
+            state.sleepMode = sleepRule?.mode || '';
+            if (state.sleepAt && state.sleepAt <= Date.now()) pauseForSleep();
+            else if (state.sleepAt) { sleepTimer = setTimeout(checkSleep, state.sleepAt - Date.now()); sleepTimer?.unref?.(); }
+        } catch (_) {}
+    }
+    function stop() { ++intent; unload(); state.track = null; state.index = -1; state.position = state.duration = 0; state.playing = false; state.phase = 'idle'; state.error = ''; clearTimeout(sleepTimer); state.sleepAt = 0;sleepRule=null;state.sleepMode='';saveSleepRule();try{localStorage.removeItem(persistentKey);}catch(_){} emit(); }
+    function pauseForSleep(){++intent;unload();state.playing=false;state.phase=state.track?'paused':'idle';state.sleepAt=0;sleepRule=null;state.sleepMode='';clearTimeout(sleepTimer);saveSleepRule();emit();}
     function checkSleep(){if(state.sleepAt&&Date.now()>=state.sleepAt){pauseForSleep();return true;}return false;}
     function setSleep(minutes) {
         clearTimeout(sleepTimer);sleepRule=typeof minutes==='object'&&['track','album'].includes(minutes?.mode)&&state.track?{mode:minutes.mode,track:key(state.track),album:state.track.album}:null;
         const delay = typeof minutes==='object'?0:number(minutes, 1440) * 60000; state.sleepAt = delay ? Date.now() + delay : 0;
         if (delay) { sleepTimer = setTimeout(checkSleep, delay); sleepTimer?.unref?.(); }
         state.sleepMode=sleepRule?.mode||'';
+        saveSleepRule();
         emit();
     }
     function suspendVoice() {
@@ -796,6 +818,8 @@
         checkpoint, checkpointEnabled, setCheckpoint,
         resumeCheckpoint() { const last = checkpoint(); if(last?.mode)setMode(last.mode);return last ? play(last.track, last.queue, { reloadSource: true, resumeAt: last.position }) : Promise.resolve(); } };
     root.document?.addEventListener?.('visibilitychange',checkSleep);
+    root.addEventListener?.('pageshow',checkSleep);
+    restoreSleepRule();
     root.addEventListener?.('pagehide', () => { if (state.playing || state.phase === 'paused') saveCheckpoint(); });
     if (typeof navigator !== 'undefined' && navigator.mediaSession?.setActionHandler) {
         for (const [name, action] of Object.entries({ play: () => { if (!state.playing) toggle(); }, pause: () => { if (state.playing) toggle(); }, previoustrack: player.previous, nexttrack: player.next, stop,

@@ -12,7 +12,7 @@ const STORAGE_CATEGORIES = [
 ];
 
 const STORAGE_IMPORT_SETTING_KEYS = [
-    'apiSettings', 'memoryApiSettings', 'vectorMemoryApiSettings', 'memoryCommitmentRuntime', 'environmentSettings', 'calendarData', 'minimaxTtsSettings', 'mcpSettings', 'musicSettings', 'musicLibrary', 'apiPresets', 'cotSettings', 'cotPresets', 'homeScreenMode',
+    'apiSettings', 'memoryApiSettings', 'vectorMemoryApiSettings', 'memoryCommitmentRuntime', 'environmentSettings', 'calendarData', 'minimaxTtsSettings', 'mcpSettings', 'musicSettings', 'musicLibrary', 'musicStats', 'apiPresets', 'cotSettings', 'cotPresets', 'homeScreenMode',
     'customIcons', 'insWidgetSettings', 'homeWidgetSettings', 'chatFolders', 'fontSizeScale', 'savedKeyboardHeight',
     'statusBarPresets', 'globalSendSound', 'globalReceiveSound', 'multiMsgSoundEnabled', 'soundPresets', 'galleryPresets',
     'hasSeenVideoCallDisclaimer', 'hasSeenVideoCallAvatarHint', 'workshopSettings', 'workshopLlmPresets',
@@ -1203,6 +1203,10 @@ function storageValidateModules(modules) {
         window.MCPServices.normalize(modules.mcpSettings, true);
     }
     if (modules.musicSettings !== undefined) storagePortableMusicSettings(modules.musicSettings);
+    if (modules.musicStats !== undefined) {
+        if (!window.UvUMusicStats) throw new Error('音乐统计模块尚未加载，请刷新后导入');
+        pending.musicStats = window.UvUMusicStats.normalize(modules.musicStats);
+    }
     if (modules.musicLibrary !== undefined) {
         object(modules.musicLibrary, 'musicLibrary');
         if (!window.UvUMusic) throw new Error('音乐模块未加载，请刷新后导入');
