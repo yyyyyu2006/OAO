@@ -59,3 +59,46 @@ test('successful vector recall updates each valid journal once and skips stale a
     assert.equal(row.lastRecalledAt, undefined);
     assert.equal(row.recallCount, undefined);
 });
+
+test('queued vector recall is discarded when the delivered reply is removed by regeneration', async () => {
+    const { c, chat } = fixture();
+    chat.autoMemorySettings = { memoryDecayEnabled: true, memoryRecallRefreshEnabled: true };
+    const journal = { id: 'remembered', content: '已确认的记忆', createdAt: 1 };
+    chat.memoryJournals = [journal];
+    const reply = { id: 'reply-to-reroll', role: 'assistant', content: '刚生成的回复' };
+    chat.history.push(reply);
+
+    const write = c.recordVectorMemoryRecall(chat, ['remembered'], chat.activeArchiveId, chat.history, chat.memoryJournals, [reply.id]);
+    chat.history.splice(chat.history.indexOf(reply), 1);
+
+    assert.equal(await write, 0);
+    assert.equal(journal.recallCount, undefined);
+    assert.equal(journal.lastRecalledAt, undefined);
+});
+
+test('legacy callers may still record recall without a reply-id snapshot', async () => {
+    const { c, chat } = fixture();
+    chat.autoMemorySettings = { memoryDecayEnabled: true, memoryRecallRefreshEnabled: true };
+    const journal = { id: 'remembered', content: '旧调用约定', createdAt: 1 };
+    chat.memoryJournals = [journal];
+
+    assert.equal(await c.recordVectorMemoryRecall(chat, [journal.id], chat.activeArchiveId, chat.history, chat.memoryJournals), 1);
+    assert.equal(journal.recallCount, 1);
+});
+
+test('vector recall skips only source journals edited after they were assembled into the reply', async () => {
+    const { c, chat } = fixture();
+    chat.autoMemorySettings = { memoryDecayEnabled: true, memoryRecallRefreshEnabled: true };
+    const edited = { id: 'edited', title: '旧标题', content: '旧内容' };
+    const unchanged = { id: 'unchanged', title: '稳定标题', content: '稳定内容' };
+    chat.memoryJournals = [edited, unchanged];
+    const snapshots = chat.memoryJournals.map(journal => ({ id: journal.id, fingerprint: c.autoMemoryJournalHash(journal) }));
+
+    const write = c.recordVectorMemoryRecall(chat, ['edited', 'unchanged'], chat.activeArchiveId, chat.history,
+        chat.memoryJournals, null, snapshots);
+    edited.content = '编辑后的新事实';
+
+    assert.equal(await write, 1);
+    assert.equal(edited.recallCount, undefined);
+    assert.equal(unchanged.recallCount, 1);
+});

@@ -556,6 +556,13 @@ function getPreparedVectorMemorySources(chat, existingContext) {
     const ids = new Set(getVectorMemoryDiagnostics(chat).injectedIds || []);
     return result.entries.filter(item => ids.has(item.journal.id)).map(item => item.journal);
 }
+function getPreparedVectorMemoryRecallSnapshots(chat, existingContext) {
+    return getPreparedVectorMemorySources(chat, existingContext).flatMap(source => {
+        const journal = (chat.memoryJournals || []).find(item => item.id === source.id);
+        return journal && !journal.vectorSupersededBy && memoryJournalSourcesAllowed(chat, journal)
+            ? [{ id: journal.id, fingerprint: autoMemoryJournalHash(journal) }] : [];
+    });
+}
 function buildPromptWithVectorMemory(chat, build, context) {
     if (!context) {
         const base = build();
@@ -655,17 +662,22 @@ function getMemoryDecayState(journal, settings, now = Date.now()) {
     if (weight >= 0.6) return '渐淡';
     return '较淡';
 }
-async function recordVectorMemoryRecall(chat, ids, expectedArchive, expectedHistory, expectedJournals) {
+async function recordVectorMemoryRecall(chat, ids, expectedArchive, expectedHistory, expectedJournals, expectedReplyIds = null, expectedSources = null) {
     const previous = vectorMemoryRecallQueues.get(chat) || Promise.resolve();
     const task = previous.catch(() => {}).then(async () => {
         const settings = getAutoMemorySettings(chat);
         if (!settings.memoryDecayEnabled || !settings.memoryRecallRefreshEnabled || !Array.isArray(ids) || !ids.length ||
             chat.activeArchiveId !== expectedArchive || chat.history !== expectedHistory || chat.memoryJournals !== expectedJournals ||
             ![...(db.characters || []), ...(db.groups || [])].includes(chat)) return 0;
+        if (Array.isArray(expectedReplyIds) && (!expectedReplyIds.length || !expectedReplyIds.some(id =>
+            chat.history.some(message => message.id === id && message.role === 'assistant' &&
+                !message.isWithdrawn && !message.isHidden && !message.isContextDisabled)))) return 0;
+        const sourceFingerprints = Array.isArray(expectedSources) ? new Map(expectedSources.map(source => [source.id, source.fingerprint])) : null;
         const uniqueIds = [...new Set(ids)], now = Date.now(), changed = [];
         for (const id of uniqueIds) {
             const journal = chat.memoryJournals.find(item => item.id === id);
-            if (!journal || journal.vectorSupersededBy || !memoryJournalSourcesAllowed(chat, journal)) continue;
+            if (!journal || journal.vectorSupersededBy || !memoryJournalSourcesAllowed(chat, journal) ||
+                sourceFingerprints && sourceFingerprints.get(id) !== autoMemoryJournalHash(journal)) continue;
             const old = { lastRecalledAt: journal.lastRecalledAt, recallCount: journal.recallCount };
             journal.lastRecalledAt = now;
             journal.recallCount = Math.min(1000000, Number.isFinite(journal.recallCount) && journal.recallCount >= 0 ? Math.floor(journal.recallCount) + 1 : 1);
@@ -1852,10 +1864,12 @@ async function retrieveVectorMemoryContext(chat, queryText, signal, options = {}
         ranked = ranked.flatMap(item => {
             if (remaining <= 0) { excluded.push({ id: item.journal.id, stage: 'character-budget', reason: '上下文字数预算' }); return []; }
             if (settings.vectorNeighborExpansionEnabled && item.journal.content.length > remaining) {
-                excluded.push({ id: item.journal.id, stage: 'character-budget', reason: '预算不足，跳过整段相邻资料，避免丢失后续限定' }); return [];
+                excluded.push({ id: item.journal.id, stage: 'character-budget', reason: '预算不足，跳过整条记忆及其相邻资料，避免丢失后续限定' }); return [];
             }
-            const content = tools ? tools.sentenceBudget(item.journal.content, remaining) : item.journal.content.slice(0, remaining); remaining -= content.length;
-            if (content.length < item.journal.content.length) excluded.push({ id: item.journal.id, stage: 'character-budget', reason: '按上下文字数预算截断' });
+            if (item.journal.content.length > remaining) {
+                excluded.push({ id: item.journal.id, stage: 'character-budget', reason: '预算不足，跳过整条记忆，避免遗漏后续限定' }); return [];
+            }
+            const content = item.journal.content; remaining -= content.length;
             return [{ ...item, journal: { ...item.journal, content } }];
         });
     }
@@ -1865,13 +1879,11 @@ async function retrieveVectorMemoryContext(chat, queryText, signal, options = {}
         const selected = [];
         ranked = ranked.flatMap(item => {
             const prefix = header + selected.join('\n\n') + (selected.length ? '\n\n' : '') + format({ ...item, journal: { ...item.journal, content: '' } }, selected.length);
-            let content = tools.tokenBudget(item.journal.content, Math.max(0, settings.vectorContextMaxTokens - tools.tokens(prefix)));
-            while (content && tools.tokens(prefix + content) > settings.vectorContextMaxTokens) content = tools.sentenceBudget(content, content.length - 1);
-            if (settings.vectorNeighborExpansionEnabled && content.length < item.journal.content.length) {
-                excluded.push({ id: item.journal.id, stage: 'token-budget', reason: '预算不足，跳过整段相邻资料，避免丢失后续限定' }); return [];
+            const content = tools.tokenBudget(item.journal.content, Math.max(0, settings.vectorContextMaxTokens - tools.tokens(prefix)));
+            if (content.length < item.journal.content.length) {
+                excluded.push({ id: item.journal.id, stage: 'token-budget', reason: '预算不足，跳过整条记忆及其相邻资料，避免丢失后续限定' }); return [];
             }
             if (!content) { excluded.push({ id: item.journal.id, stage: 'token-budget', reason: 'Token 预算（含标题与说明）' }); return []; }
-            if (content.length < item.journal.content.length) excluded.push({ id: item.journal.id, stage: 'token-budget', reason: '按 Token 预算截断（含标题与说明）' });
             const result = { ...item, journal: { ...item.journal, content } }; selected.push(format(result, selected.length)); return [result];
         });
     }

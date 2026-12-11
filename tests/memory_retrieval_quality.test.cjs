@@ -218,7 +218,27 @@ test('neighbor expansion retains following cancellation, bounds readable old-mes
     chat.memoryJournals = [{ id: 'large', content: '答应。' + '后来取消安排。'.repeat(40) }]; chat.history = [];
     Object.assign(chat.autoMemorySettings, { vectorContextBudgetEnabled: true, vectorContextMaxChars: 200 });
     assert.equal(await c.getVectorMemoryContext(chat, '答应'), '');
-    assert.ok(c.getVectorMemoryDiagnostics(chat).excluded.some(item => /跳过整段/.test(item.reason)));
+    assert.ok(c.getVectorMemoryDiagnostics(chat).excluded.some(item => /跳过整条记忆/.test(item.reason)));
+});
+test('character and token budgets skip an oversized memory as a whole and continue with a shorter source', async () => {
+    for (const budget of [
+        { vectorContextBudgetEnabled: true, vectorContextMaxChars: 200 },
+        { vectorTokenBudgetEnabled: true, vectorContextMaxTokens: 300 }
+    ]) {
+        const { c, chat } = fixture({ vectorSearchEnabled: true, vectorThreshold: 0, vectorTopK: 2, ...budget });
+        const long = { id: 'long', title: '长记忆', content: '事情曾约定周五完成。后来双方取消了原计划。' + '附加背景。'.repeat(80) };
+        const short = { id: 'short', title: '短记忆', content: '独立事实已确认。' };
+        chat.memoryJournals = [long, short];
+        c.scoreVectorMemoryChunks = async (_query, hits) => hits.map(hit => hit.journal.id === 'long' ? 0.99 : 0.9);
+
+        const context = await c.getVectorMemoryContext(chat, '约定与事实');
+        const diagnostics = c.getVectorMemoryDiagnostics(chat);
+
+        assert.doesNotMatch(context, /事情曾约定|后来双方取消|附加背景/);
+        assert.match(context, /独立事实已确认/);
+        assert.deepEqual(Array.from(diagnostics.selected, item => item.id), ['short']);
+        assert.ok(diagnostics.excluded.some(item => item.id === 'long' && /完整记忆|整条记忆/.test(item.reason)));
+    }
 });
 test('new empty retrieval and cache reuse cannot inherit an earlier assembled injection state', async () => {
     const { c, chat } = fixture({ vectorSearchEnabled: true, vectorThreshold: 0, vectorQueryCache: true });

@@ -250,13 +250,17 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
         messageArea.scrollTop = messageArea.scrollHeight;
     }
 
-    let replyDelivered = false, mcpLease = null, requestDiagnosticTicket = null, patPatNoResponse = false, autonomousMemoContextUsed = false, requestHistory = null;
+    let replyDelivered = false, mcpLease = null, requestDiagnosticTicket = null, patPatNoResponse = false, autonomousMemoContextUsed = false, requestHistory = null, requestHistoryMessageIds = null, requestMemoryRecallTracking = false;
+    let vectorMemoryRecallSources = [];
     try {
         const memoryArchiveId = chat.activeArchiveId;
         const relationshipRevision = chat.friendRelationship?.revision;
         // Only completed summaries are read here; new summaries are scheduled after delivery.
         if (generationController?.signal.aborted || chat.history !== generationRequest.history || chat.activeArchiveId !== memoryArchiveId || (!isBackground && (currentChatId !== chatId || currentChatType !== chatType))) return;
         requestHistory = chat.history;
+        const recallSettings = typeof getAutoMemorySettings === 'function' ? getAutoMemorySettings(chat) : null;
+        requestMemoryRecallTracking = recallSettings?.memoryDecayEnabled === true && recallSettings.memoryRecallRefreshEnabled === true;
+        if (requestMemoryRecallTracking) requestHistoryMessageIds = new Set(requestHistory.map(message => message.id));
         const requestMemoryJournals = chat.memoryJournals;
         const realReplySnapshotIsCurrent = () => !isRealReplyDecision || requestOptions.realReplyWriteStarted === true ||
             globalThis.UvURealReply?.isExpectedLastMessage?.(chat.history, requestOptions.realReplyExpectedLastMessage) === true;
@@ -344,7 +348,12 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
         systemPrompt = typeof buildPromptWithVectorMemory === 'function'
             ? buildPromptWithVectorMemory(chat, buildBasePrompt, vectorContext) : buildBasePrompt() + vectorContext;
         if (typeof getPreparedVectorMemorySources === 'function') {
-            vectorMemoryRecallIds = getPreparedVectorMemorySources(chat, systemPrompt).map(journal => journal.id);
+            if (requestMemoryRecallTracking && typeof getPreparedVectorMemoryRecallSnapshots === 'function') {
+                vectorMemoryRecallSources = getPreparedVectorMemoryRecallSnapshots(chat, systemPrompt);
+                vectorMemoryRecallIds = vectorMemoryRecallSources.map(source => source.id);
+            } else {
+                vectorMemoryRecallIds = getPreparedVectorMemorySources(chat, systemPrompt).map(journal => journal.id);
+            }
         }
 
         if (!sceneToken && patPatRequestSettings?.characterEnabled) systemPrompt += window.UvUPatPat.rolePrompt(patPatRequestSettings);
@@ -847,7 +856,9 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
                     .catch(error => console.warn('记忆契机状态未保存:', error.message));
             }
             if (!patPatNoResponse && vectorMemoryRecallIds.length && typeof recordVectorMemoryRecall === 'function') {
-                void recordVectorMemoryRecall(chat, vectorMemoryRecallIds, memoryArchiveId, requestHistory, requestMemoryJournals)
+                const deliveredReplyIds = requestMemoryRecallTracking ? chat.history.filter(message => !requestHistoryMessageIds.has(message.id) &&
+                    message.role === 'assistant' && !message.isWithdrawn && !message.isHidden && !message.isContextDisabled).map(message => message.id) : [];
+                void recordVectorMemoryRecall(chat, vectorMemoryRecallIds, memoryArchiveId, requestHistory, requestMemoryJournals, deliveredReplyIds, vectorMemoryRecallSources)
                     .catch(error => console.warn('向量记忆回温未保存:', error.message));
             }
         }

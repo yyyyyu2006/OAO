@@ -204,15 +204,14 @@ test('retrieval diagnostics distinguish passed hybrid matches excluded by TopK f
     assert.match(excluded.reason, /候选 TopK/);
 });
 
-test('retrieval diagnostics mark token-truncated memories while keeping the actual injected text', async () => {
+test('retrieval diagnostics skip token-overbudget memories without injecting partial facts', async () => {
     const { c, chat } = fixture({ vectorTokenBudgetEnabled: true, vectorContextMaxTokens: 200 });
     chat.memoryJournals = [{ id: 'long', title: '海边', content: '我们约好海边再见。'.repeat(60) }];
     const text = await c.getVectorMemoryContext(chat, '海边');
     const diag = c.getVectorMemoryDiagnostics(chat);
-    assert.equal(diag.selected.length, 1);
-    assert.ok(diag.selected[0].content.length < chat.memoryJournals[0].content.length);
-    assert.ok(text.includes(diag.selected[0].content));
-    assert.ok(diag.excluded.some(item => item.id === 'long' && item.stage === 'token-budget' && /截断/.test(item.reason)));
+    assert.equal(diag.selected.length, 0);
+    assert.equal(text, '');
+    assert.ok(diag.excluded.some(item => item.id === 'long' && item.stage === 'token-budget' && /跳过整条记忆/.test(item.reason)));
 });
 test('source dedup avoids recalling text already in the actual recent history window', async () => {
     const { c, chat } = fixture({ vectorDeduplicateSources: true, vectorStableSources: true });

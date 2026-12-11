@@ -462,6 +462,28 @@ test('current memory, character-memo, and couple-space facts suppress a duplicat
     assert.equal(item.state, 'pending');
 });
 
+test('vector recall and approved character memos each suppress an already-covered milestone cue', async () => {
+    for (const source of ['vector', 'favorite', 'character-memo']) {
+        const { context, chat } = fixture();
+        const now = Date.now(), date = new Date(now);
+        const month = String(date.getUTCMonth() + 1).padStart(2, '0'), day = String(date.getUTCDate()).padStart(2, '0');
+        context.createMemoryCommitment(chat, {
+            kind: 'milestone', category: 'A', title: '生日一起庆祝', note: '我们生日一起庆祝。',
+            agreement: { status: 'mutual', sourceMessageIds: ['u1', 'a1'] },
+            time: { type: 'recurring', startAt: Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate(), 12),
+                timezone: 'UTC', recurrence: `yearly:${month}-${day}`, leapDayPolicy: 'feb28' }
+        }, now - 100);
+
+        if (source === 'favorite') chat.memoryJournals.push({ id: 'birthday-memory', title: '生日一起庆祝',
+            content: '我们生日一起庆祝。', isFavorited: true });
+        if (source === 'character-memo') context.getCharacterMemoContext = () => '【已确认备忘录】我们生日一起庆祝。';
+        const vectorContext = source === 'vector' ? '生日一起庆祝' : '';
+
+        assert.equal(await context.prepareMemoryCommitmentCue(chat, vectorContext), false, source);
+        assert.equal(chat.memoryCommitments.items[0].state, 'pending', source);
+    }
+});
+
 test('failed persistence rolls back a cue state transition and global cooldown', async () => {
     const { context, chat } = fixture();
     const now = Date.now();
