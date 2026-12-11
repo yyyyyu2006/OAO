@@ -1,7 +1,7 @@
 # test 测试与 main 发布
 
-- 正式站：https://yyyyyu2006.github.io/UvU/
-- 测试站：https://yyyyyu2006.github.io/UvU/test/
+- 正式站：https://yyyyyu2006.github.io/OAO/
+- 测试站：https://yyyyyu2006.github.io/OAO/test/
 
 默认在 `main` 完成本次修改与针对性自检后直接推送；普通“推送”指 `main`。只有用户明确要求先看测试版时，才先推送 `test` 并核对测试站；用户确认后再按要求发布 `main`。用户明确要求暂不推送时，只完成本地修改与检查。每次推送前检查远端差异，禁止强推或覆盖他人提交。
 
