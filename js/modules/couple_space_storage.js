@@ -2,6 +2,10 @@
     'use strict';
 
     const DB_NAME = 'uvu-couple-space-v1';
+    const MISS_QUIET_WINDOW_MS = 8000;
+    const MISS_MAX_WINDOW_MS = 30000;
+    const MISS_DAILY_LIMIT = 20;
+    const ROLE_JOB_LEASE_MS = 60000;
     let database;
 
     function open() {
@@ -26,6 +30,15 @@
             anniversaries: '&id, spaceId, date, createdAt',
             letters: '&id, spaceId, sender, recipient, createdAt, openAtUtc, status',
             requests: '&id, spaceId, sourceId, status, createdAt'
+        });
+        database.version(3).stores({
+            spaces: '&id, [characterId+archiveId], characterId, archiveId, status, updatedAt',
+            events: '&id, spaceId, kind, actor, occurredAt, localDate, visibility, opId, [spaceId+occurredAt]',
+            ledger: '&id, spaceId, opId, resource, occurredAt, localDate, [spaceId+resource]',
+            wishes: '&id, spaceId, category, status, createdAt',
+            anniversaries: '&id, spaceId, date, createdAt',
+            letters: '&id, spaceId, sender, recipient, createdAt, openAtUtc, status',
+            requests: '&id, spaceId, sourceId, status, createdAt, batchKind, batchLeaderId, batchDueAt, batchHardDueAt, batchLocalDate'
         });
         return database.open().then(() => database).catch(error => {
             database = null;
@@ -166,7 +179,15 @@
             if (event) await requireActiveSpace(db, event.spaceId);
             await db.events.delete(eventId);
             const requests = await db.requests.where('sourceId').equals(eventId).toArray();
-            for (const request of requests) await db.requests.put({ ...request, status: 'cancelled', draft: null, updatedAt: new Date().toISOString() });
+            for (const request of requests) {
+                await db.requests.put({ ...request, status: 'cancelled', draft: null, updatedAt: new Date().toISOString() });
+                if (request.batchKind === 'miss' && request.batchLeaderId === request.id) {
+                    const siblings = await db.requests.where('spaceId').equals(request.spaceId).toArray();
+                    for (const sibling of siblings.filter(item => item.batchKind === 'miss' && item.batchLeaderId === request.id && item.status === 'pending')) {
+                        await db.requests.put({ ...sibling, status: 'cancelled', draft: null, outcome: 'source_deleted', error: '互动来源已删除', updatedAt: new Date().toISOString() });
+                    }
+                }
+            }
         });
     }
 
@@ -199,10 +220,91 @@
             await db.events.add(event);
             let roleRequestId = '';
             if (shareWithCharacter) {
-                roleRequestId = id();
-                await db.requests.add({ id: roleRequestId, spaceId, sourceId: event.id, sourceKind: 'event', status: 'pending', createdAt: fields.occurredAt, attempts: 0 });
+                const now = Date.parse(fields.occurredAt);
+                const requests = await db.requests.where('spaceId').equals(spaceId).toArray();
+                const batch = requests.find(request => request.batchKind === 'miss' && request.batchLeaderId === request.id && request.status === 'pending' && request.batchLocalDate === fields.localDate && Number(request.batchHardDueAt) > now && Number(request.batchDueAt) > 0);
+                if (batch) {
+                    const startedAt = Number(batch.batchStartedAt) || now;
+                    const dueAt = Math.min(now + MISS_QUIET_WINDOW_MS, startedAt + MISS_MAX_WINDOW_MS);
+                    const sourceEventIds = [...new Set([...(Array.isArray(batch.sourceEventIds) ? batch.sourceEventIds : [batch.sourceId]), event.id])];
+                    await db.requests.put({ ...batch, sourceEventIds, aggregateCount: sourceEventIds.length, batchDueAt: dueAt, updatedAt: fields.occurredAt });
+                    const childRequestId = id();
+                    await db.requests.add({ id: childRequestId, spaceId, sourceId: event.id, sourceKind: 'event', status: 'pending', createdAt: fields.occurredAt, attempts: 0, batchKind: 'miss', batchLeaderId: batch.id });
+                    roleRequestId = batch.id;
+                } else {
+                    roleRequestId = id();
+                    await db.requests.add({ id: roleRequestId, spaceId, sourceId: event.id, sourceKind: 'event', status: 'pending', createdAt: fields.occurredAt, attempts: 0, batchKind: 'miss', batchLeaderId: roleRequestId, sourceEventIds: [event.id], aggregateCount: 1, batchStartedAt: now, batchDueAt: now + MISS_QUIET_WINDOW_MS, batchHardDueAt: now + MISS_MAX_WINDOW_MS, batchLocalDate: fields.localDate });
+                }
             }
             return { duplicate: false, roleRequestId, rows: [...totals, ...rows] };
+        });
+    }
+
+    async function listReadyMissBatches(spaceId = '') {
+        const db = await open(), now = Date.now();
+        const rows = await db.requests.toArray();
+        return rows.filter(request => (!spaceId || request.spaceId === spaceId) && request.batchKind === 'miss' && request.batchLeaderId === request.id && (request.status === 'pending' && Number(request.batchDueAt) <= now || request.status === 'processing' && Number(request.leaseUntil) <= now));
+    }
+
+    async function claimMissBatch(requestId, ownerId) {
+        const db = await open();
+        return db.transaction('rw', db.spaces, db.requests, db.events, async () => {
+            const request = await db.requests.get(requestId);
+            if (!request || request.batchKind !== 'miss' || request.batchLeaderId !== request.id) return { claimed: false };
+            const now = Date.now();
+            if (request.status === 'processing' && Number(request.leaseUntil) > now) return { claimed: false };
+            if (request.status !== 'pending' && request.status !== 'processing') return { claimed: false };
+            if (request.status === 'pending' && Number(request.batchDueAt) > now) return { claimed: false, dueAt: Number(request.batchDueAt) };
+            const space = await db.spaces.get(request.spaceId);
+            if (!space || space.status !== 'active' || space.settings?.roleParticipationEnabled !== true) {
+                await db.requests.put({ ...request, status: 'cancelled', error: '角色参与已关闭', updatedAt: new Date().toISOString() });
+                return { claimed: false };
+            }
+            const today = localDay();
+            const completedToday = (await db.requests.where('spaceId').equals(request.spaceId).toArray()).filter(row => row.batchKind === 'miss' && row.batchLeaderId === row.id && row.batchLocalDate === today && Number(row.attempts) > 0).length;
+            if (completedToday >= MISS_DAILY_LIMIT) {
+                const batchRows = await db.requests.where('spaceId').equals(request.spaceId).toArray();
+                for (const row of batchRows.filter(item => (item.id === request.id || item.batchKind === 'miss' && item.batchLeaderId === request.id) && ['pending', 'processing'].includes(item.status))) {
+                    await db.requests.put({ ...row, status: 'cancelled', outcome: 'daily_limit', error: '今日角色回应次数已达上限', updatedAt: new Date().toISOString() });
+                }
+                return { claimed: false, limited: true };
+            }
+            const claimed = { ...request, status: 'processing', attempts: (request.attempts || 0) + 1, leaseOwner: String(ownerId || ''), leaseUntil: now + ROLE_JOB_LEASE_MS, updatedAt: new Date().toISOString() };
+            await db.requests.put(claimed);
+            const ids = Array.isArray(request.sourceEventIds) ? request.sourceEventIds : [request.sourceId];
+            const events = await db.events.bulkGet(ids);
+            const validEvents = events.filter(event => event && event.spaceId === request.spaceId && event.kind === 'miss' && event.shareWithCharacter === true && event.visibility === 'public');
+            if (!validEvents.length) {
+                await db.requests.put({ ...claimed, status: 'cancelled', error: '分享来源已撤回', updatedAt: new Date().toISOString() });
+                const siblings = await db.requests.where('spaceId').equals(request.spaceId).toArray();
+                for (const sibling of siblings.filter(item => item.batchKind === 'miss' && item.batchLeaderId === request.id && item.status === 'pending')) {
+                    await db.requests.put({ ...sibling, status: 'cancelled', outcome: 'source_withdrawn', error: '分享来源已撤回', updatedAt: new Date().toISOString() });
+                }
+                return { claimed: false };
+            }
+            return { claimed: true, request: claimed, space, events: validEvents };
+        });
+    }
+
+    async function finishMissBatch(requestId, changes) {
+        const db = await open();
+        return db.transaction('rw', db.requests, async () => {
+            const leader = await db.requests.get(requestId);
+            if (!leader || leader.batchKind !== 'miss' || leader.batchLeaderId !== leader.id) throw new Error('想你互动批次已失效');
+            await db.requests.put({ ...leader, ...changes, leaseOwner: '', leaseUntil: 0, updatedAt: new Date().toISOString() });
+            const siblings = await db.requests.where('spaceId').equals(leader.spaceId).toArray();
+            for (const row of siblings.filter(item => item.id !== leader.id && item.batchKind === 'miss' && item.batchLeaderId === leader.id && item.status === 'pending' && changes.status !== 'pending')) {
+                const cancelled = changes.status === 'cancelled';
+                await db.requests.put({
+                    ...row,
+                    status: cancelled ? 'cancelled' : 'done',
+                    outcome: cancelled ? changes.outcome || 'cancelled' : 'merged',
+                    error: cancelled ? changes.error || '' : '',
+                    resultId: changes.resultId || '',
+                    updatedAt: new Date().toISOString()
+                });
+            }
+            return true;
         });
     }
 
@@ -256,7 +358,7 @@
         const sendAt = input.openAt ? new Date(input.openAt) : new Date();
         if (Number.isNaN(sendAt.getTime())) throw new Error('开启时间无效');
         const fields = nowFields();
-        const record = { id: id(), spaceId, sender: 'user', recipient: 'character', title: String(input.title || '').slice(0, 80), content: content.slice(0, 8000), status: sendAt.getTime() > Date.now() ? 'sealed' : 'delivered', openAtUtc: sendAt.toISOString(), createdInTimeZone: fields.timeZone, createdAt: fields.occurredAt, deliveredAt: sendAt.getTime() <= Date.now() ? fields.occurredAt : null, shareWithCharacter: space.settings?.roleParticipationEnabled === true && input.shareWithCharacter === true };
+        const record = { id: id(), spaceId, sender: 'user', recipient: 'character', title: String(input.title || '').slice(0, 80), content: content.slice(0, 8000), motif: ['starlight', 'cassette', 'moon'].includes(input.motif) ? input.motif : 'starlight', status: sendAt.getTime() > Date.now() ? 'sealed' : 'delivered', openAtUtc: sendAt.toISOString(), createdInTimeZone: fields.timeZone, createdAt: fields.occurredAt, deliveredAt: sendAt.getTime() <= Date.now() ? fields.occurredAt : null, shareWithCharacter: space.settings?.roleParticipationEnabled === true && input.shareWithCharacter === true };
         let roleRequestId = '';
         await db.transaction('rw', db.letters, db.requests, async () => {
             await db.letters.add(record);
@@ -350,7 +452,7 @@
             ledger: ['opId', 'resource', 'amount', 'sourceKind', 'occurredAt', 'localDate', 'timeZone'],
             wishes: ['title', 'category', 'status', 'createdAt', 'completedAt'],
             anniversaries: ['title', 'date', 'yearly', 'createdAt', 'updatedAt'],
-            letters: ['sender', 'recipient', 'title', 'content', 'status', 'openAtUtc', 'createdInTimeZone', 'createdAt', 'deliveredAt', 'shareWithCharacter']
+            letters: ['sender', 'recipient', 'title', 'content', 'motif', 'status', 'openAtUtc', 'createdInTimeZone', 'createdAt', 'deliveredAt', 'shareWithCharacter']
         };
         for (const key of collectionKeys) for (const row of data[key]) {
             if (!row || typeof row !== 'object' || Array.isArray(row)) throw new Error('备份包含无效记录');
@@ -418,5 +520,5 @@
         });
     }
 
-    root.UvUCoupleSpaceStorage = { open, getSpace, createSpace, updateSpace, list, addEvent, addComment, toggleLike, deleteEvent, setEventMemoryJournal, performAction, addWish, setWishStatus, addAnniversary, updateAnniversary, deleteAnniversary, addLetter, deliverLetter, updateRequest, publishRoleDraft, rejectRoleDraft, exportSpace, importSpace, archiveSpace, restoreSpace, deleteArchive, localDay };
+    root.UvUCoupleSpaceStorage = { open, getSpace, createSpace, updateSpace, list, addEvent, addComment, toggleLike, deleteEvent, setEventMemoryJournal, performAction, listReadyMissBatches, claimMissBatch, finishMissBatch, addWish, setWishStatus, addAnniversary, updateAnniversary, deleteAnniversary, addLetter, deliverLetter, updateRequest, publishRoleDraft, rejectRoleDraft, exportSpace, importSpace, archiveSpace, restoreSpace, deleteArchive, localDay };
 })(typeof window !== 'undefined' ? window : globalThis);

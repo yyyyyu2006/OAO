@@ -191,3 +191,38 @@
     #uvu-couple-space-root .cs-header { min-height: 58px; }
     #uvu-couple-space-root .cs-body { padding-left: 16px; padding-right: 16px; }
 }
+
+/* V2 mailbox studio, scoped to the approved couple-space panel. */
+#uvu-couple-space-root .cs-body.is-mailbox-mode{padding:8px 18px 20px;overflow-y:auto;display:block}
+#uvu-couple-space-root .cs-mail-studio{width:100%;max-width:none;margin:4px auto 18px;display:flex;flex-direction:column;align-items:center;gap:14px}
+#uvu-couple-space-root .cs-mail-rail{width:100%;min-height:36px;display:flex;align-items:center;justify-content:space-between;color:var(--cs-muted);font-size:12px}
+#uvu-couple-space-root .cs-mail-rail button{min-width:36px;min-height:36px;display:grid;place-items:center;border:0;border-radius:50%;background:var(--cs-subtle);color:var(--cs-accent-deep)}
+#uvu-couple-space-root .cs-mail-rail button:last-child svg{transform:rotate(180deg)}
+#uvu-couple-space-root .cs-envelope{position:relative;width:100%;min-height:202px;display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-end;gap:9px;overflow:hidden;padding:22px 24px 24px;border:1px solid rgba(34,41,47,.12);border-radius:8px;background:#fff;color:#22292f;text-align:left;box-shadow:0 12px 28px rgba(28,43,52,.12),inset 0 0 0 7px #fff,inset 0 0 0 8px rgba(34,41,47,.07);cursor:pointer}
+#uvu-couple-space-root .cs-envelope-recipient{font-size:10px;letter-spacing:.12em;color:#71808a}
+#uvu-couple-space-root .cs-envelope strong{max-width:78%;font-family:Georgia,"Songti SC",serif;font-size:19px}
+#uvu-couple-space-root .cs-envelope small{font-size:11px;color:#71808a}
+#uvu-couple-space-root .cs-envelope-seal{position:absolute;right:24px;top:22px;width:46px;height:46px;display:grid;place-items:center;border:1px solid rgba(108,154,184,.34);border-radius:50%;color:var(--cs-accent-deep)}
+#uvu-couple-space-root .cs-envelope-ribbon{position:absolute;right:0;bottom:18px;width:8px;height:48px;background:var(--cs-accent-soft);border-left:1px solid rgba(108,154,184,.25)}
+#uvu-couple-space-root .cs-mail-empty{min-height:180px;justify-content:center;border:1px dashed var(--cs-line);border-radius:18px;color:var(--cs-muted)}
+#uvu-couple-space-root .cs-mail-empty .cs-envelope-seal{position:static;width:48px;height:48px;background:var(--cs-accent-soft)}
+#uvu-couple-space-root .cs-letter-paper{width:100%;max-width:none;min-height:290px;margin:0 auto 18px;padding:20px 22px 16px;border:1px solid rgba(34,41,47,.12);background:#fff;color:#22292f;box-shadow:0 10px 26px rgba(34,41,47,.08),inset 0 0 0 5px #fff,inset 0 0 0 6px rgba(34,41,47,.055);display:flex;flex-direction:column}
+#uvu-couple-space-root .cs-letter-paper header{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;border-bottom:1px solid rgba(34,41,47,.09);padding-bottom:10px}
+#uvu-couple-space-root .cs-letter-paper h2{margin:0;font-family:Georgia,"Songti SC",serif;font-size:17px;font-style:normal;line-height:1.5;padding-right:8px}
+#uvu-couple-space-root .cs-letter-paper header button,#uvu-couple-space-root .cs-letter-paper footer button{width:32px;height:32px;display:grid;place-items:center;flex:none;border:1px solid rgba(34,41,47,.1);border-radius:50%;background:#fff;color:#5d7483}
+#uvu-couple-space-root .cs-paper-recipient{margin-top:16px;font-family:Georgia,"Songti SC",serif;font-size:14px}
+#uvu-couple-space-root .cs-paper-content{min-height:150px;max-height:230px;overflow:auto;overscroll-behavior:contain;padding:4px 2px;color:#303a40;font-family:Georgia,"Songti SC",serif;font-size:14px;line-height:1.9}
+#uvu-couple-space-root .cs-paper-content p{margin:0 0 8px;text-indent:2em;overflow-wrap:anywhere}
+#uvu-couple-space-root .cs-letter-paper footer{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:auto;padding-top:12px;border-top:1px solid rgba(34,41,47,.08);color:#71808a;font-size:10px}
+#uvu-couple-space-root .cs-letter-paper footer div{display:flex;align-items:center;gap:7px}
+#uvu-couple-space-root .cs-letter-paper footer button:last-child svg{transform:rotate(180deg)}
+#uvu-couple-space-root .cs-letter-row{width:100%;min-height:64px;display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--cs-line);border-radius:14px;background:var(--cs-surface);color:var(--cs-ink);text-align:left;cursor:pointer}
+#uvu-couple-space-root .cs-letter-row.is-selected{border-color:var(--cs-accent);background:var(--cs-accent-soft)}
+#uvu-couple-space-root .cs-letter-copy{min-width:0;flex:1;display:grid;gap:4px}
+#uvu-couple-space-root .cs-letter-copy b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#uvu-couple-space-root .cs-letter-copy small{color:var(--cs-muted);font-size:11px}
+#uvu-couple-space-root .cs-motif-picker{display:flex;flex-wrap:wrap;gap:6px;border:0;padding:0}
+#uvu-couple-space-root .cs-motif-picker legend{width:100%;padding:0 0 6px}
+#uvu-couple-space-root .cs-motif-picker label{display:flex;align-items:center;gap:5px;padding:7px 9px;border-radius:10px;background:var(--cs-subtle);font-size:11px}
+#uvu-couple-space-root .cs-panel[data-theme="night"] .cs-envelope,#uvu-couple-space-root .cs-panel[data-theme="night"] .cs-letter-paper{background:#fff;color:#22292f}
+@media(max-width:360px){#uvu-couple-space-root .cs-body.is-mailbox-mode{padding-right:14px;padding-left:14px}#uvu-couple-space-root .cs-envelope{min-height:184px;padding:18px 18px 20px}#uvu-couple-space-root .cs-letter-paper{padding:16px 17px 14px}}

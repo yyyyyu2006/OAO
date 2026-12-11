@@ -88,7 +88,14 @@ async function main() {
         await page.locator('[data-cs-form="letter"] textarea').fill('未来再读');
         await page.locator('[data-cs-form="letter"] input[name="openAt"]').fill(await page.evaluate(() => new Date(Date.now() + 86400000).toISOString().slice(0, 16)));
         await page.locator('[data-cs-form="letter"] button[type="submit"]').click();
-        await page.getByText('未开启').waitFor();
+        await page.locator('.cs-envelope').waitFor();
+        await page.getByText('尚未开启').waitFor();
+        const mailboxWidths = await page.locator('.cs-mail-studio,.cs-envelope,.cs-letter-row').evaluateAll(nodes => nodes.map(node => Math.round(node.getBoundingClientRect().width)));
+        if (new Set(mailboxWidths).size !== 1) throw new Error(`Mailbox inner surfaces should share the panel content width: ${mailboxWidths}`);
+        if (await page.locator('.cs-letter-paper .cs-paper-content').innerText().then(text => text.includes('未来再读'))) throw new Error('Sealed letter content must stay hidden before its open time');
+        await page.locator('.cs-letter-row').click();
+        await page.locator('.cs-letter-paper').waitFor();
+        if (await page.locator('.cs-paper-content').innerText() !== '这封信还没有到开启时间，正文暂时保密。') throw new Error('Future letter reader should show only the sealed state');
         await page.locator('.cs-tab[data-cs-view="home"]').click();
         await page.locator('.cs-header [data-cs-more]').click();
         const menuVisible = await page.locator('.cs-menu-shade').count();
@@ -102,6 +109,10 @@ async function main() {
         await page.locator('[data-cs-form="roleSettings"] input[name="allowDiary"]').check();
         await page.locator('[data-cs-form="roleSettings"] input[name="allowLetters"]').check();
         await page.locator('[data-cs-form="roleSettings"] button[type="submit"]').click();
+        await page.evaluate(async () => {
+            const space = await window.UvUCoupleSpaceStorage.getSpace('char-1', 'archive-1');
+            await window.UvUCoupleSpaceStorage.performAction(space.id, `${space.id}:browser-role-miss-2`, { kind: 'miss', label: 'Mina 又想了 Ren 一下', resources: { love: 2 } });
+        });
         await page.evaluate(async () => {
             const space = await window.UvUCoupleSpaceStorage.getSpace('char-1', 'archive-1');
             await window.UvUCoupleSpaceStorage.performAction(space.id, `${space.id}:browser-role-miss`, { kind: 'miss', label: 'Mina 想了 Ren 一下', resources: { love: 2 } });
@@ -118,24 +129,55 @@ async function main() {
             const requests = await window.UvUCoupleSpaceStorage.list('requests', space.id);
             return { missEvents, requests };
         });
-        const missRequest = missState.requests.find(item => missState.missEvents.some(event => event.id === item.sourceId));
-        if (!missRequest || missRequest.sourceKind !== 'event' || !missState.missEvents.find(event => event.id === missRequest.sourceId)?.shareWithCharacter) throw new Error('The character request was not linked to the shared miss event');
+        const missRequest = missState.requests.find(item => item.batchKind === 'miss' && item.batchLeaderId === item.id && item.sourceEventIds?.length === 2);
+        if (!missRequest || missRequest.aggregateCount !== 2 || !missState.missEvents.filter(event => missRequest.sourceEventIds.includes(event.id)).every(event => event.shareWithCharacter)) throw new Error('The rapid miss actions were not retained as events and merged into one role request');
+        await page.evaluate(() => {
+            window.__missApiCalls = 0;
+            window.resolveAutoMemoryApi = () => ({ url: 'https://example.test/v1', key: 'test-key', model: 'test-model', provider: 'newapi' });
+            window.buildChatApiRequest = (_config, messages) => { window.__missMessages = messages; return { requestBody: {}, headers: {}, endpoint: 'https://example.test/v1/chat/completions' }; };
+            window.fetchAiResponse = async () => { window.__missApiCalls++; return JSON.stringify({ action: 'no_action', title: '', content: '' }); };
+        });
+        await page.evaluate(async () => {
+            const space = await window.UvUCoupleSpaceStorage.getSpace('char-1', 'archive-1');
+            window.__missBatchId = (await window.UvUCoupleSpaceStorage.list('requests', space.id)).find(item => item.batchKind === 'miss' && item.batchLeaderId === item.id && item.sourceEventIds?.length === 2)?.id;
+        });
+        await page.waitForFunction(() => window.__missApiCalls === 1, { timeout: 11000 });
+        await page.waitForFunction(async () => {
+            const space = await window.UvUCoupleSpaceStorage.getSpace('char-1', 'archive-1');
+            return (await window.UvUCoupleSpaceStorage.list('requests', space.id)).find(item => item.id === window.__missBatchId)?.status === 'done';
+        }, { timeout: 5000 });
+        const missPrompt = await page.evaluate(() => ({ calls: window.__missApiCalls, payload: JSON.parse(window.__missMessages[1].content) }));
+        if (missPrompt.calls !== 1 || !missPrompt.payload.context.includes('"count":2')) throw new Error(`Merged miss actions should make one API request with aggregate count: ${JSON.stringify(missPrompt)}`);
+        await page.evaluate(() => {
+            window.db.worldBooks = [
+                { id: 'wb-guide', position: 'guidelines', depth: 1, content: 'WORLD_GUIDELINES' },
+                { id: 'wb-before', position: 'before', depth: 1, content: 'WORLD_BEFORE' },
+                { id: 'wb-limit', position: 'limit_break', depth: 1, content: 'WORLD_LIMIT' },
+                { id: 'wb-after', position: 'after', depth: 1, content: 'WORLD_AFTER' },
+                { id: 'wb-style', position: 'before', depth: 20, content: 'CUSTOM_DIARY_STYLE' }
+            ];
+            window.db.cotSettings = { enabled: true, activePresetId: 'active-cot' };
+            window.db.cotPresets = [{ id: 'active-cot', items: [{ enabled: true, content: 'ACTIVE_COT_STYLE' }] }];
+            window.memoryJournalSourcesAllowed = () => true;
+            window.db.characters[0].worldBookIds = ['wb-guide', 'wb-before', 'wb-limit', 'wb-after'];
+            window.db.characters[0].journalStyleSettings = { mode: 'custom', customWorldBookIds: ['wb-style'] };
+            window.db.characters[0].memoryJournals = [{ id: 'favorite', title: '收藏主题', content: 'FAVORITED_MEMORY', isFavorited: true }];
+            window.resolveAutoMemoryApi = options => { window.__roleApiSource = options.apiSource; return { url: 'https://example.test/v1', key: 'test-key', model: 'test-model', provider: 'newapi' }; };
+            window.buildChatApiRequest = (_config, messages) => { window.__roleMessages = messages; return { requestBody: {}, headers: {}, endpoint: 'https://example.test/v1/chat/completions' }; };
+            window.fetchAiResponse = async () => JSON.stringify({ action: 'diary', title: 'TA 的时光', content: '我读到了你的分享，想把这段留在我们的空间。' });
+        });
         await page.locator('.cs-tab[data-cs-view="diary"]').click();
         await page.locator('[data-cs-compose="diary"]').click();
         await page.locator('[data-cs-form="diary"] textarea').fill('这条记录允许角色阅读');
         await page.locator('[data-cs-form="diary"] input[name="shareWithCharacter"]').check();
         await page.locator('[data-cs-form="diary"] button[type="submit"]').click();
         await page.getByText('这条记录允许角色阅读').waitFor();
-        await page.evaluate(() => {
-            window.db.characters[0].history = [{ role: 'user', content: '不得进入情侣空间请求的秘密聊天文本' }];
-            window.resolveAutoMemoryApi = options => { window.__roleApiSource = options.apiSource; return { url: 'https://example.test/v1', key: 'test-key', model: 'test-model', provider: 'newapi' }; };
-            window.buildChatApiRequest = (_config, messages) => { window.__roleMessages = messages; return { requestBody: {}, headers: {}, endpoint: 'https://example.test/v1/chat/completions' }; };
-            window.fetchAiResponse = async () => JSON.stringify({ action: 'diary', title: 'TA 的时光', content: '我读到了你的分享，想把这段留在我们的空间。' });
-        });
-        await page.locator('[data-cs-role-generate]').click();
+        await page.evaluate(() => { window.db.characters[0].history = [{ role: 'user', content: '不得进入情侣空间请求的秘密聊天文本' }]; });
         await page.locator('[data-cs-role-approve]').waitFor();
         const isolation = await page.evaluate(() => ({ source: window.__roleApiSource, messages: JSON.stringify(window.__roleMessages) }));
         if (isolation.source !== 'primary' || isolation.messages.includes('不得进入情侣空间请求的秘密聊天文本')) throw new Error('Couple-space role request used the wrong API source or included ordinary chat history');
+        const promptOrder = ['WORLD_LIMIT', 'WORLD_BEFORE', 'WORLD_AFTER', 'WORLD_GUIDELINES', 'ACTIVE_COT_STYLE', 'CUSTOM_DIARY_STYLE', 'FAVORITED_MEMORY'].map(text => isolation.messages.indexOf(text));
+        if (promptOrder.some(index => index < 0) || promptOrder[0] > promptOrder[1] || promptOrder[1] > promptOrder[2] || promptOrder[2] > promptOrder[3] || promptOrder[3] > promptOrder[4] || promptOrder[4] > promptOrder[5] || promptOrder[5] > promptOrder[6]) throw new Error(`Role prompt should retain read-only context order and optional sources: ${JSON.stringify(promptOrder)}`);
         await page.locator('[data-cs-role-approve]').click();
         await page.getByText('我读到了你的分享，想把这段留在我们的空间。').waitFor();
         await page.evaluate(() => {
@@ -143,9 +185,12 @@ async function main() {
             window.saveGeneratedJournal = async (target, journal) => { target.chat.memoryJournals ||= []; target.chat.memoryJournals.push(journal); window.__promotedJournal = journal; };
         });
         await page.locator('[data-cs-promote-memory]').click();
-        await page.waitForFunction(() => window.db.characters[0].memoryJournals.length === 1);
-        const promotion = await page.evaluate(() => ({ count: window.db.characters[0].memoryJournals.length, source: window.db.characters[0].memoryJournals[0].source, link: window.db.characters[0].memoryJournals[0].coupleSpaceSource?.eventId }));
-        if (promotion.count !== 1 || promotion.source !== 'couple-space' || !promotion.link) throw new Error(`Role diary did not retain its explicit source link: ${JSON.stringify(promotion)}`);
+        await page.waitForFunction(() => window.db.characters[0].memoryJournals.some(item => item.source === 'couple-space'));
+        const promotion = await page.evaluate(() => {
+            const journal = window.db.characters[0].memoryJournals.find(item => item.source === 'couple-space');
+            return { count: window.db.characters[0].memoryJournals.length, source: journal?.source, link: journal?.coupleSpaceSource?.eventId };
+        });
+        if (promotion.count !== 2 || promotion.source !== 'couple-space' || !promotion.link) throw new Error(`Role diary did not retain its explicit source link: ${JSON.stringify(promotion)}`);
         await page.locator('[data-cs-compose="diary"]').click();
         await page.locator('[data-cs-form="diary"] textarea').fill('角色可以选择不回应');
         await page.locator('[data-cs-form="diary"] input[name="shareWithCharacter"]').check();

@@ -22,8 +22,9 @@ legacy.version(1).stores({
     require('../js/modules/couple_space_storage.js');
     const upgraded = await global.UvUCoupleSpaceStorage.open();
     try {
-        assert.equal(upgraded.verno, 2);
+        assert.equal(upgraded.verno, 3);
         assert.deepEqual(upgraded.tables.map(table => table.name).sort(), ['anniversaries', 'events', 'ledger', 'letters', 'requests', 'spaces', 'wishes']);
+        assert.deepEqual(upgraded.requests.schema.indexes.map(index => index.name), ['spaceId', 'sourceId', 'status', 'createdAt', 'batchKind', 'batchLeaderId', 'batchDueAt', 'batchHardDueAt', 'batchLocalDate']);
         assert.equal((await upgraded.spaces.get('legacy-space')).characterId, 'legacy-char');
         assert.equal((await upgraded.events.get('legacy-event')).content, '保留的旧记录');
         const request = { id: 'post-upgrade-request', spaceId: 'legacy-space', sourceId: 'legacy-event', status: 'pending', createdAt: new Date().toISOString() };
