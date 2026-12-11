@@ -19,6 +19,12 @@ test('backup validation accepts legacy journals and validates optional decay met
  assert.throws(()=>c.storageValidateModules({characters:[{id:'bad',memoryJournals:[{id:'j',recallCount:-1}]}]}),/recallCount/);
  assert.throws(()=>c.storageValidateModules({characters:[{id:'bad',autoMemorySettings:{memoryDecayPreset:'instant'}}]}),/memoryDecayPreset/);
 });
+test('backup validation accepts the opt-in user-avatar permission and archive-scoped undo image',()=>{
+ const c=fixture(),avatar='data:image/png;base64,YQ==',fingerprint='a'.repeat(64);
+ assert.doesNotThrow(()=>c.storageValidateModules({characters:[{id:'new',avatarAutonomy:{allowDirectUserAvatarChange:true},myAvatar:avatar,myAvatarPrevious:avatar,myAvatarUndoFingerprint:fingerprint,archives:[{id:'a',data:{myAvatar:avatar,myAvatarPrevious:avatar,myAvatarUndoFingerprint:fingerprint}}]}]}));
+ assert.throws(()=>c.storageValidateModules({characters:[{id:'bad',avatarAutonomy:{allowDirectUserAvatarChange:'yes'}}]}),/allowDirectUserAvatarChange/);
+ assert.throws(()=>c.storageValidateModules({characters:[{id:'bad',myAvatarUndoFingerprint:'stale'}]}),/myAvatarUndoFingerprint/);
+});
 test('backup export can omit API credentials and reproducible vector indexes without changing live data',()=>{
  const c=fixture(), modules={apiSettings:{key:'SECRET',secondary:{key:'SECOND'},model:'m'},minimaxTtsSettings:{apiKey:'VOICE',director:{apiKey:'DIR'}},
  characters:[{id:'x',persona:'原提示词',history:[{content:'原消息'}],memoryVectorIndex:{big:{chunks:[{vector:[1]}]}},archives:[{id:'a',data:{memoryVectorIndex:{x:1},history:[]}}]}]};

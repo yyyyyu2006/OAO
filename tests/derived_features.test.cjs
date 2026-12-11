@@ -211,11 +211,24 @@ test('avatar user-change permissions default off and crop rectangles are bounded
     const { c, chat } = fixture();
     const settings = c.characterAvatarSettings(chat);
     assert.equal(settings.allowUserAvatarChange, false);
+    assert.equal(settings.allowDirectUserAvatarChange, false);
     assert.equal(settings.allowCropUserAvatarForCharacter, false);
     assert.deepEqual(plain(c.normalizeAvatarCropRect({ x: 0.1, y: 0.2, width: 0.4, height: 0.4 })), { x: 0.1, y: 0.2, width: 0.4, height: 0.4 });
     for (const rect of [null, { x: -0.1, y: 0, width: 0.5, height: 0.5 }, { x: 0.8, y: 0.8, width: 0.3, height: 0.3 }, { x: 0, y: 0, width: 0, height: 0.5 }]) {
         assert.equal(c.normalizeAvatarCropRect(rect), null);
     }
+});
+test('avatar follow-up request recognizes a clear "快换上嘛" after an anchored image-choice request', () => {
+    const { c } = fixture();
+    const history = [
+        { id: 'ask', role: 'user', content: '我发了几张照片，你挑一张做你的头像吧' },
+        { id: 'reply', role: 'assistant', content: '第二张我最喜欢。' },
+        { id: 'confirm', role: 'user', content: '快换上嘛' }
+    ];
+    assert.deepEqual(plain(c.characterAvatarRequest(history)), {
+        key: JSON.stringify(['confirm', '快换上嘛']), text: '快换上嘛', intent: 'followup', previousRequest: '我发了几张照片，你挑一张做你的头像吧'
+    });
+    assert.equal(c.characterAvatarRequest([...history.slice(0, 2), { id: 'cancel', role: 'user', content: '算了，不要换' }]), null);
 });
 test('avatar candidates only include real delivered images from the current character archive', async () => {
     const { c, chat } = fixture();
@@ -298,6 +311,61 @@ test('char may only suggest a user avatar when separately enabled and never appl
     assert.equal(await f.c.applyCharacterAvatarSuggestion(f.chat), true);
     assert.equal(f.chat.myAvatar, 'data:image/png;base64,Yg==');
     assert.equal(f.chat.avatar, 'https://test.invalid/old.png');
+});
+test('char can directly change the user avatar only after a separately enabled, explicit request', async () => {
+    const f = fixture(); enableAvatar(f);
+    f.chat.myAvatar = 'https://test.invalid/user-old.png';
+    f.chat.avatarAutonomy.allowDirectUserAvatarChange = true;
+    f.chat.history.push({ id: 'request', role: 'user', content: '把这张换成我的头像' });
+    f.c.recognizeStickerImage = async () => '用户发送的清晰人像';
+    f.c.fetchAiResponse = async (_, body) => {
+        const payload = JSON.parse(body.messages[1].content);
+        assert.equal(payload.explicitRequest.intent, 'direct');
+        assert.equal(payload.allowDirectUserAvatarChange, true);
+        return '{"action":"set_user_avatar","imageId":"message:u:0","reason":"这张照片适合作为你的头像"}';
+    };
+    f.c.fetch = async () => ({ ok: true, blob: async () => new Blob(['avatar'], { type: 'image/png' }) });
+    f.c.compressImage = async () => 'data:image/png;base64,Yg==';
+    f.c.refreshUserAvatar = () => {};
+    assert.equal(await f.c.checkCharacterAvatar(f.chat), true);
+    assert.equal(f.chat.myAvatar, 'data:image/png;base64,Yg==');
+    assert.equal(f.chat.avatar, 'https://test.invalid/old.png');
+    assert.equal(f.chat.myAvatarPrevious, 'https://test.invalid/user-old.png');
+    assert.equal(f.chat.avatarAutonomy.lastChangedAt, 0, 'user avatar changes do not reset character avatar cooldown');
+    assert.equal(f.chat.avatarAutonomy.currentImageId, '', 'user avatar images are not recorded as the character avatar source');
+    assert.equal(await f.c.undoUserAvatarChange(f.chat), true);
+    assert.equal(f.chat.myAvatar, 'https://test.invalid/user-old.png');
+    assert.equal(f.chat.myAvatarPrevious, '');
+});
+test('char cannot directly change the user avatar when the permission is off or the request is absent', async () => {
+    for (const { permitted, request } of [{ permitted: false, request: true }, { permitted: true, request: false }]) {
+        const f = fixture(); enableAvatar(f); f.chat.myAvatar = 'https://test.invalid/user-old.png';
+        f.chat.avatarAutonomy.allowDirectUserAvatarChange = permitted;
+        if (request) f.chat.history.push({ id: 'request', role: 'user', content: '把这张换成我的头像' });
+        f.c.recognizeStickerImage = async () => '用户照片';
+        f.c.fetchAiResponse = async () => '{"action":"set_user_avatar","imageId":"message:u:0"}';
+        await assert.rejects(f.c.checkCharacterAvatar(f.chat), /头像判断返回格式不正确/);
+        assert.equal(f.chat.myAvatar, 'https://test.invalid/user-old.png');
+    }
+});
+test('user-avatar undo refuses to overwrite a later manual avatar change', async () => {
+    const { c, chat } = fixture();
+    chat.myAvatar = 'data:image/png;base64,Yg==';
+    chat.myAvatarPrevious = 'https://test.invalid/user-before.png';
+    chat.myAvatarUndoFingerprint = await c.avatarImageFingerprint(chat.myAvatar);
+    chat.myAvatar = 'data:image/png;base64,Yw==';
+    assert.equal(await c.undoUserAvatarChange(chat), false);
+    assert.equal(chat.myAvatar, 'data:image/png;base64,Yw==');
+    assert.equal(chat.myAvatarPrevious, 'https://test.invalid/user-before.png');
+});
+test('direct user-avatar action cannot select a character image', async () => {
+    const f = fixture(); enableAvatar(f); f.chat.avatarAutonomy.allowDirectUserAvatarChange = true;
+    f.chat.history.push({ id: 'request', role: 'user', content: '把这张换成我的头像' },
+        { id: 'char-image', role: 'assistant', parts: [{ type: 'image', data: 'data:image/png;base64,Yw==' }] });
+    f.c.recognizeStickerImage = async () => '照片';
+    f.c.fetchAiResponse = async () => '{"action":"set_user_avatar","imageId":"message:char-image:0"}';
+    await assert.rejects(f.c.checkCharacterAvatar(f.chat), /只能把用户发送的图片设为用户头像/);
+    assert.equal(f.chat.myAvatar, undefined);
 });
 test('confirm policy stores an avatar suggestion and applies it only after a fresh user action', async () => {
     const f = fixture(); enableAvatar(f); f.chat.avatarAutonomy.changePolicy = 'confirm';

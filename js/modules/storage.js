@@ -571,7 +571,7 @@ function storageValidateModules(modules) {
             const a = item.avatarAutonomy, prefix = path + '.avatarAutonomy';
             optional(a.enabled, prefix + '.enabled', 'boolean'); optional(a.every, prefix + '.every', 'number');
             optional(a.initiative, prefix + '.initiative', 'string'); optional(a.cooldownHours, prefix + '.cooldownHours', 'number');
-            for (const key of ['allowImageAnalysis', 'sharePersona', 'shareRecentChat']) optional(a[key], prefix + '.' + key, 'boolean');
+            for (const key of ['allowImageAnalysis', 'allowDirectUserAvatarChange', 'sharePersona', 'shareRecentChat']) optional(a[key], prefix + '.' + key, 'boolean');
             if (a.candidateSources !== undefined) {
                 object(a.candidateSources, prefix + '.candidateSources');
                 for (const key of ['user', 'character', 'generated']) optional(a.candidateSources[key], prefix + '.candidateSources.' + key, 'boolean');
@@ -730,6 +730,8 @@ function storageValidateModules(modules) {
         }
     };
     const runtime = (item, path) => {
+        for (const key of ['myAvatar', 'myAvatarPrevious', 'myAvatarUndoFingerprint']) optional(item[key], path + '.' + key, 'string');
+        if (item.myAvatarUndoFingerprint !== undefined && !/^[a-f0-9]{64}$/.test(item.myAvatarUndoFingerprint)) fail(path + '.myAvatarUndoFingerprint', '有效的头像指纹');
         if (item.sceneMode !== undefined) {
             if (!globalThis.UvUScene) throw new Error(path + '.sceneMode：旁白模块未加载，请刷新后导入');
             try { globalThis.UvUScene.validateMode(item.sceneMode); } catch (error) { throw new Error(path + '.sceneMode：' + error.message); }
@@ -945,7 +947,7 @@ function storageValidateModules(modules) {
             try { window.UvUMoments.validateData(item); }
             catch (error) { throw storageSocialError(error, path); }
         }
-        for (const key of ['persona', 'myPersona', 'realName', 'remarkName', 'myName', 'name', 'avatar']) optional(item[key], path + '.' + key, 'string');
+        for (const key of ['persona', 'myPersona', 'realName', 'remarkName', 'myName', 'name', 'avatar', 'myAvatar', 'myAvatarPrevious', 'myAvatarUndoFingerprint']) optional(item[key], path + '.' + key, 'string');
         for (const key of ['privateSessions', 'gossipSessions']) {
             if (item[key]) Object.entries(item[key]).forEach(([id, session]) => {
                 object(session, path + '.' + key + '.' + id);
