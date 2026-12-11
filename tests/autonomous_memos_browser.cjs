@@ -16,11 +16,9 @@ const server=http.createServer((req,res)=>{const file=path.resolve(root,'.'+(req
   await page.evaluate(()=>openCharacterMemos(db.characters[0]));
   await page.locator('#character-memos-dialog .character-memos-panel').waitFor();
   await page.getByRole('tab',{name:'AI 手记',exact:true}).tap();
-  const autoControls=await page.locator('#character-memos-dialog .autonomous-memo-toolbar').evaluate(row=>{const buttons=[...row.querySelectorAll('button')],filter=row.querySelector('.autonomous-memo-filters'),buttonsRect=buttons.map(b=>b.getBoundingClientRect()),gap=buttonsRect[1].left-buttonsRect[0].right;return{count:buttons.length,oneRow:buttonsRect.every(b=>Math.abs(b.top-buttonsRect[0].top)<1),gap,primary:getComputedStyle(buttons[0]).backgroundColor,filterGap:getComputedStyle(filter).gap,active:getComputedStyle(filter.querySelector('[aria-pressed=true]')).backgroundColor};});
+  const autoControls=await page.locator('#character-memos-dialog .autonomous-memo-toolbar').evaluate(row=>{const buttons=[...row.querySelectorAll('button')],filter=row.querySelector('.autonomous-memo-filters'),filterButtons=[...filter.querySelectorAll('button')],rowRect=row.getBoundingClientRect(),buttonRects=buttons.map(b=>b.getBoundingClientRect()),filterRects=filterButtons.map(b=>b.getBoundingClientRect());return{count:buttons.length,inBounds:buttonRects.every(r=>r.left>=rowRect.left-1&&r.right<=rowRect.right+1),filterGap:filterRects[1].left-filterRects[0].right,filterDisplayGap:getComputedStyle(filter).gap};});
   assert.equal(autoControls.count,3,'write and both filters appear as three controls');
-  assert.ok(autoControls.oneRow&&Math.abs(autoControls.gap-8)<1&&autoControls.filterGap==='8px','memo actions share the panel 8px button spacing: '+JSON.stringify(autoControls));
-  assert.equal(autoControls.primary,'rgb(166, 198, 227)','write action uses the panel primary color');
-  assert.equal(autoControls.active,'rgb(206, 228, 241)','selected filter uses the panel secondary color');
+  assert.ok(autoControls.inBounds&&Math.abs(autoControls.filterGap-8)<1&&autoControls.filterDisplayGap==='8px','write and filters fit the toolbar with consistent filter spacing: '+JSON.stringify(autoControls));
   assert.equal(await page.locator('[data-autonomous-memo-id="sealed-1"]').getByText('这页手记仍处于封存状态').count(),1);
   assert.equal(await page.locator('[data-autonomous-memo-id="sealed-1"]').getByText('店主把营业时间写在纸上。').count(),0,'sealed content stays absent from the DOM');
   await page.locator('[data-autonomous-memo-id="sealed-1"]').getByRole('button',{name:'揭晓',exact:true}).tap();

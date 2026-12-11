@@ -37,13 +37,15 @@ const { fullApp } = require('./helpers/full_app_browser.cjs');
                     });
                     assert.equal(await page.locator('#character-memos-dialog').count(), 1, 'late simulated result leaves the factual panel open');
                 }
-                await click(page.getByRole('button', { name: '备忘录设置', exact: true }));
+                await click(page.getByRole('tab', { name: '整理设置', exact: true }));
                 if (scenario === 'busy') {
+                    await click(page.getByRole('tab', { name: '事实记录', exact: true }));
                     await page.evaluate(() => {
                         runCharacterMemos = () => new Promise(resolve => { window.finishMemoJob = resolve; });
                     });
                     await click(page.getByRole('button', { name: '整理聊天', exact: true }));
                     await page.waitForFunction(() => typeof window.finishMemoJob === 'function');
+                    await click(page.getByRole('tab', { name: '整理设置', exact: true }));
                 }
                 if (scenario === 'stale') await page.evaluate(() => { db.characters[0].myPersona = 'CHANGED_USER'; });
                 await click(page.getByRole('button', { name: '模拟便签', exact: true }));
@@ -53,7 +55,7 @@ const { fullApp } = require('./helpers/full_app_browser.cjs');
                     assert.equal(await page.evaluate(() => window.routeCalls), 0);
                     if (scenario === 'busy') {
                         await page.evaluate(() => window.finishMemoJob({ added: 0 }));
-                        await page.waitForFunction(() => !document.querySelector('#character-memos-dialog .sheet-close').disabled);
+                        await page.waitForFunction(() => document.querySelector('#character-memos-dialog .memo-feedback')?.textContent.includes('已整理，新增 0 条'));
                         await click(page.getByRole('button', { name: '模拟便签', exact: true }));
                         await page.locator('#character-memos-dialog').waitFor({ state: 'detached' });
                     } else {

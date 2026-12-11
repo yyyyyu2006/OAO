@@ -150,7 +150,7 @@ const server = http.createServer((req, res) => {
         await page.waitForFunction(()=>db.characters[0].characterMemos.trash.some(item=>item.note.fact==='待审核删除项'));
         const pendingAfterReview=await page.evaluate(()=>db.characters[0].characterMemos.notes.filter(note=>note.status==='pending').map(note=>({id:note.id,fact:note.fact,owner:note.owner})));
         assert.deepEqual(pendingAfterReview,[],'all pending records were reviewed');
-        await page.waitForFunction(()=>document.querySelector('#character-memos-dialog .gp-memo-nav [role="tab"]:nth-child(3)')?.innerText==='待审核0');
+        await page.waitForFunction(()=>/待审核\s*0/.test(document.querySelector('#character-memos-dialog .gp-memo-nav [role="tab"]:nth-child(3)')?.innerText||''));
         assert.match(await reviewTab.innerText(),/0/,'pending badge clears after review actions');
         assert.equal(errors.length,0,errors.join('\n'));
         console.log('PASS four-tab memo navigation, compact cards, expanded glass menu, source geometry, CRUD, recall, diary and stale identity');
