@@ -109,6 +109,24 @@ async function main() {
 
         await openShelf();
         assert.equal(await page.locator('#reader-bookshelf-screen > .app-header').evaluate(node => getComputedStyle(node).backgroundColor),'rgb(255, 255, 255)');
+        await page.locator('#reader-bookshelf-screen').evaluate(shelf =>
+            Promise.all(shelf.getAnimations().map(animation => animation.finished)));
+        for (const width of [320,390,578]) {
+            await page.setViewportSize({width,height:868});
+            const layout = await page.locator('#reader-bookshelf-screen').evaluate(shelf => {
+                const tabs = shelf.querySelector('.uvu-cinema-tabs').getBoundingClientRect();
+                const content = shelf.querySelector('.reader-bookshelf-content').getBoundingClientRect();
+                const container = shelf.getBoundingClientRect();
+                const button = shelf.querySelector('button[data-tab="cinema"]').getBoundingClientRect();
+                const hit = document.elementFromPoint(button.x+button.width/2,button.y+button.height/2);
+                return { tabsBottom:tabs.bottom, contentBottom:content.bottom, tabsTop:tabs.top,
+                    visibleBottom:Math.min(container.bottom,innerHeight), hittable:hit?.closest('button')?.dataset.tab === 'cinema' };
+            });
+            assert.ok(layout.tabsBottom <= layout.visibleBottom + 1, `Cinema tabs clipped at ${width}px: ${JSON.stringify(layout)}`);
+            assert.ok(layout.contentBottom <= layout.tabsTop + 1, 'Bookshelf content overlaps cinema tabs');
+            assert.equal(layout.hittable,true,'Cinema tab must be clickable without scrolling the bookshelf');
+        }
+        await page.setViewportSize({width:390,height:844});
         assert.equal(await page.evaluate(() => Dexie.exists('OAO_CINEMA')),false);
         assert.equal(seen.some(url => /\/cinema\//.test(url)),false);
         assert.equal(requests.length,0);

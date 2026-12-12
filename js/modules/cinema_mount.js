@@ -27,7 +27,7 @@
         function initialize() {
             const style = document.createElement('link');
             style.rel = 'stylesheet';
-            style.href = new URL('css/modules/cinema_shell.css', document.baseURI);
+            style.href = new URL('css/modules/cinema_shell.css?v=20261212-cinema-tabs', document.baseURI);
             document.head.append(style);
             host = document.createElement('div');
             host.id = 'uvu-cinema-root';

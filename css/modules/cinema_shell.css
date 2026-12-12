@@ -1,6 +1,7 @@
 #reader-bookshelf-screen[data-cinema-shell] { background: #fff; }
 #reader-bookshelf-screen[data-cinema-shell="bookshelf"] > .app-header,
 #reader-bookshelf-screen[data-cinema-shell="bookshelf"] > .reader-bookshelf-content { background: #fff; }
+#reader-bookshelf-screen[data-cinema-shell="bookshelf"] > .reader-bookshelf-content { min-height: 0; }
 #reader-bookshelf-screen[data-cinema-shell="cinema"] > :is(.app-header, .reader-bookshelf-content) { display: none; }
 #uvu-cinema-root { display: block; flex: 1; min-height: 0; overflow: hidden; }
 #reader-bookshelf-screen > .uvu-cinema-tabs {
