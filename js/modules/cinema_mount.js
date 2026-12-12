@@ -5,7 +5,7 @@
     function mount() {
         const shelf = document.getElementById('reader-bookshelf-screen');
         if (!shelf) return;
-        const scriptUrl = new URL('js/modules/cinema/ui.js', document.baseURI).href;
+        const scriptUrl = new URL('js/modules/cinema/ui.js?v=20261212-cinema-auto-vision', document.baseURI).href;
         let tabs, host, app, pending = false, generation = 0;
         function select(cinema) {
             shelf.dataset.cinemaShell = cinema ? 'cinema' : 'bookshelf';

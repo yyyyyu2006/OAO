@@ -1,7 +1,7 @@
 import { openCinema, listCinema, saveMovie, deleteMovie, clearCinema, saveProgress, playbackKey, newId, exportCinema, importCinema } from './storage.js';
 import { parseLink, parseCues, currentCues, captureVideo, captureImage, mountEmbed } from './media.js';
 import { identity, identityCurrent, makeSession, watchTick, startTurn, cancelTurn, WATCH_INTERVAL } from './session.js';
-import { cinemaSystem, cinemaService, serviceHost, requestComment, reportsUnsupportedVision, safeRequestError, retryDelay } from './ai.js';
+import { cinemaSystem, cinemaService, requestComment, reportsUnsupportedVision, safeRequestError, retryDelay } from './ai.js';
 import { getCinemaSpace, storeTicket, ticketStatus, syncTicket } from './sync.js';
 
 const stamp = sec => {
@@ -26,7 +26,7 @@ function avatar(node,name,src) {
     node.replaceChildren(image);
 }
 const isEmbed = s => s.movie.source === 'embed';
-const visual = s => !!(s.visionAllowed && !s.visionUnsupported && s.service.vision);
+const visual = s => !!(!s.visionUnsupported && s.service.vision);
 const readable = s => visual(s) && !isEmbed(s) && !s.frameUnavailable;
 const sourceLabel = {file:'本地视频',direct:'视频直链',youtube:'YouTube · 手动贴帧',bilibili:'B站 · 手动贴帧'};
 const destinationLabel = {memory:'记忆日记',couple:'情侣空间'};
@@ -42,6 +42,8 @@ export async function createCinema(root, options) {
     ]);
     if (!options.isActive()) return null;
     root.innerHTML = markup;
+    // Older cached cinema entry scripts still need the checkbox in the shared template.
+    root.getElementById('vision-consent')?.remove();
     const style = element('link');
     style.rel = 'stylesheet';
     style.href = new URL('../../../css/modules/cinema.css',import.meta.url);
@@ -52,7 +54,7 @@ export async function createCinema(root, options) {
     const set = (id,value) => { const node = byId(id); if (node.textContent !== value) node.textContent = value; };
     const video = byId('real-video');
     let iframe = byId('embed-frame');
-    const files = new Map(), directUrls = new Map(), allowedHosts = new Set();
+    const files = new Map(), directUrls = new Map();
     let room, pending, picker, review, toastTimer, renderId = 0, intent = 0, filter = 'all', addMode = 'local';
     const active = () => !signal.aborted && options.isActive();
     const live = s => active() && room === s && !s.controller.signal.aborted && identityCurrent(s.owner);
@@ -176,18 +178,15 @@ export async function createCinema(root, options) {
         try {
             const [subtitle,resume] = await Promise.all([storage.subtitles.get(movie.id),storage.playback.get(playbackKey(current,movie.id))]);
             if (!active() || ticketIntent !== intent || !identityCurrent(current) || owner()?.chat !== current.chat) return;
-            const service = cinemaService(), host = service.vision && serviceHost(service.vision);
+            const service = cinemaService();
             const opening = current.chat.bilingualModeEnabled ? '灯暗了。一起看看吧。' : '我坐你旁边。开场了。';
-            pending = {movie,owner:current,subtitle,resume,service,opening,host};
+            pending = {movie,owner:current,subtitle,resume,service};
             set('ticket-movie-name',movie.title);
             set('ticket-guests',(current.chat.myName || '你')+' & '+nameOf(current.chat));
             set('ticket-time',new Date().toLocaleString('zh-CN',{hour12:false}));
             set('ticket-number','NO. '+new Date().toLocaleDateString('sv-SE').replaceAll('-',''));
-            set('ticket-source',movie.source === 'embed' ? '外链 · 手动贴帧' : service.vision ? '每 60 秒看一眼' : '文字陪看');
+            set('ticket-source',!service.vision ? '文字陪看' : movie.source === 'embed' ? '外链 · 手动贴帧' : '每 60 秒看一眼');
             set('ticket-opening-line',opening);
-            byId('vision-consent').hidden = !host;
-            byId('vision-consent-check').checked = allowedHosts.has(host);
-            set('vision-consent-note',host ? '允许向 '+host+' 发送单帧截图和当前字幕。入场后可关闭自动看画面。' : '');
             if (!byId('ticket-dialog').open) byId('ticket-dialog').showModal();
         } catch { toast('入场票根暂时无法打开，请重试'); }
     }
@@ -238,10 +237,10 @@ export async function createCinema(root, options) {
             if (live(s) && error.name !== 'AbortError') warning('点银幕下方的播放按钮重试，或重新选择可播放的视频。');
         });
     }
-    function enter(ticket,visionAllowed) {
+    function enter(ticket) {
         const s = room = makeSession(ticket.movie,ticket.owner,{
-            subtitle:ticket.subtitle, service:ticket.service, visionAllowed,
-            system:cinemaSystem(ticket.owner.chat), auto:visionAllowed && ticket.movie.source !== 'embed',
+            subtitle:ticket.subtitle, service:ticket.service,
+            system:cinemaSystem(ticket.owner.chat), auto:!!ticket.service.vision && ticket.movie.source !== 'embed',
             movieName:nameOf(ticket.owner.chat), resume:ticket.resume?.positionSec || 0, measured:false
         });
         showRoom(true);
@@ -555,10 +554,8 @@ export async function createCinema(root, options) {
         if (!pending || !identityCurrent(pending.owner)) { byId('ticket-dialog').close(); return toast('角色或存档已变化，请重新选片'); }
         const ticket = pending;
         pending = null;
-        const allow = !!(ticket.host && byId('vision-consent-check').checked);
-        if (allow) allowedHosts.add(ticket.host); else allowedHosts.delete(ticket.host);
         byId('ticket-dialog').close();
-        enter(ticket,allow);
+        enter(ticket);
     });
     on('exit-room-btn','click',returnLobby);
     on('play-pause-btn','click',() => { if (room) video.paused ? playVideo(room) : video.pause(); });

@@ -151,8 +151,9 @@ async function main() {
         await page.locator('.movie-row').filter({hasText:'影院短片'}).click();
         await page.locator('#ticket-dialog[open]').waitFor();
         assert.match(await text('ticket-guests'),/林知予/);
-        assert.equal(await page.locator('#vision-consent-check').isChecked(),false);
-        await page.locator('#vision-consent-check').check();
+        assert.equal(await page.locator('#ticket-dialog input[type="checkbox"]').count(),0);
+        assert.equal(await text('ticket-source'),'每 60 秒看一眼');
+        assert.equal(requests.length,0,'Opening a ticket must not send anything to the model');
         if (process.env.UVU_BROWSER_OUTPUT_DIR) await page.screenshot({path:path.join(process.env.UVU_BROWSER_OUTPUT_DIR,'cinema-'+engine+'-entry.png')});
         await click('confirm-enter-room-btn');
         const player = page.locator('#real-video');
@@ -167,6 +168,13 @@ async function main() {
             console.log('WebKit did not decode the local test clip:',mediaError);
         } else {
             localPlayed = true;
+            const autoVision = page.locator('#auto-vision-switch');
+            assert.equal(await autoVision.getAttribute('aria-checked'),'true');
+            await autoVision.click();
+            assert.equal(await autoVision.getAttribute('aria-checked'),'false');
+            assert.equal(await page.locator('#trigger-auto-now-btn').isHidden(),true);
+            await autoVision.click();
+            assert.equal(await autoVision.getAttribute('aria-checked'),'true');
             assert.match(await text('subtitle-line'),/本地字幕验证/);
             assert.equal(await player.isVisible(),true);
             assert.equal(await page.locator('button[data-tab="cinema"]').isHidden(),true);
@@ -193,6 +201,7 @@ async function main() {
             if (process.env.UVU_BROWSER_OUTPUT_DIR) await page.screenshot({path:path.join(process.env.UVU_BROWSER_OUTPUT_DIR,'cinema-'+engine+'-room.png')});
             await click('quick-pause-talk-btn');
             assert.equal(await player.evaluate(video => video.paused),true);
+            assert.equal(await page.locator('#trigger-auto-now-btn').isDisabled(),true);
         }
         await click('open-sync-btn');
         assert.equal(await page.locator('#sync-opt-memory').isChecked(),false);
@@ -240,6 +249,7 @@ async function main() {
         await click('confirm-enter-room-btn');
         const embed = page.locator('#embed-frame');
         await embed.contentFrame().getByRole('button',{name:'Platform control'}).waitFor();
+        assert.equal(await page.locator('#auto-vision-switch').isHidden(),true);
         const src = await embed.getAttribute('src');
         await click('capture-look-btn');
         assert.equal(await embed.getAttribute('src'),src);
@@ -310,6 +320,14 @@ async function main() {
         await openShelf();
         await openCinema();
         await page.locator('.movie-row').filter({hasText:'影院短片'}).getByText('重新选择来源可续播').waitFor();
+        await page.evaluate(() => { db.apiSettings = {}; });
+        await page.locator('.movie-row').filter({hasText:'外链片源'}).click();
+        await page.locator('#ticket-dialog[open]').waitFor();
+        assert.equal(await text('ticket-source'),'文字陪看');
+        await click('confirm-enter-room-btn');
+        await page.locator('#view-room.active').waitFor();
+        assert.equal(await page.locator('#auto-vision-switch').isHidden(),true);
+        assert.equal(await text('capture-look-label'),'聊聊这一幕');
         assert.deepEqual(errors,[]);
         console.log(engine+': full OAO entry, 1900 reader, inline embed upload, independent sync retry, JSON/EE backups and vision fallback passed. Local playback/capture: '+(localPlayed ? 'passed' : 'codec fallback exercised'));
     } catch (error) {
