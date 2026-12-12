@@ -16,6 +16,7 @@ const { fullApp, stableUI } = require('./helpers/full_app_browser.cjs');
             return canvas.toDataURL('image/png');
         });
         await page.evaluate(async image => {
+            db.apiSettings.secondary = { enabled: true, provider: 'newapi', url: 'https://test.invalid', key: 'fake', model: 'vision', routes: { imageRecognition: true } };
             const chat = {
                 id: 'avatar-direct-browser', realName: '测试角色', remarkName: '测试角色', myName: '我',
                 persona: '温和细致。', avatar: '', myAvatar: 'https://test.invalid/user-old.png', history: [], memoryJournals: [],
@@ -29,8 +30,15 @@ const { fullApp, stableUI } = require('./helpers/full_app_browser.cjs');
             ensureAllChatArchives(); await saveData(); openChatRoom(chat.id, 'private');
             chat.history = [{ id: 'photo', role: 'user', content: '', timestamp: Date.now(), parts: [{ type: 'image', data: image }] },
                 { id: 'request', role: 'user', timestamp: Date.now() + 1, content: '把这张换成我的头像' }];
-            window.recognizeStickerImage = async () => '一张清晰的人像照片';
-            window.fetchAiResponse = async () => '{"action":"set_user_avatar","imageId":"message:photo:0","reason":"适合作为你的头像"}';
+            window.avatarApiProof = [];
+            window.recognizeStickerImage = async (_image, _signal, _purpose, config) => {
+                window.avatarApiProof.push({ kind: 'recognition', url: config?.url, key: config?.key, model: config?.model });
+                return '一张清晰的人像照片';
+            };
+            window.fetchAiResponse = async (config) => {
+                window.avatarApiProof.push({ kind: 'decision', url: config?.url, key: config?.key, model: config?.model });
+                return '{"action":"set_user_avatar","imageId":"message:photo:0","reason":"适合作为你的头像"}';
+            };
             openCharacterAvatarSettings();
         }, image);
 
@@ -45,17 +53,55 @@ const { fullApp, stableUI } = require('./helpers/full_app_browser.cjs');
         const report = await page.evaluate(async () => {
             const chat = db.characters[0];
             const changed = await checkCharacterAvatar(chat);
-            return { changed, changedTo: chat.myAvatar, previous: chat.myAvatarPrevious };
+            return { changed, changedTo: chat.myAvatar, previous: chat.myAvatarPrevious, result: chat.avatarAutonomy.lastResult,
+                proof: window.avatarApiProof };
         });
-        assert.equal(report.changed, true);
+        assert.equal(report.changed, true, JSON.stringify(report));
         assert.match(report.changedTo, /^data:image\/(?:png|jpeg);base64,/);
         assert.equal(report.previous, 'https://test.invalid/user-old.png');
+        const apiProof = await page.evaluate(() => window.avatarApiProof);
+        assert.deepEqual(apiProof.map(item => item.kind), ['recognition', 'decision']);
+        assert.ok(apiProof.every(item => item.url === 'https://test.invalid' && item.key === 'fake' && item.model === 'vision'), JSON.stringify(apiProof));
+
+        const characterChange = await page.evaluate(async image => {
+            const chat = db.characters[0];
+            chat.avatarAutonomy = {
+                ...characterAvatarSettings(chat), enabled: true, allowImageAnalysis: true,
+                candidateSources: { user: true, character: false, generated: false },
+                changePolicy: 'automatic', every: 100, lastRequestKey: '', lastChangedAt: 0,
+                shareRecentChat: false
+            };
+            chat.history = [
+                { id: 'proposal', role: 'assistant', content: '我们用双胞胎头像' },
+                { id: 'photo', role: 'user', content: '', parts: [{ type: 'image', data: image }] },
+                { id: 'accept', role: 'user', content: '那你换' }
+            ];
+            window.recognizeStickerImage = async () => '适合角色使用的照片';
+            window.fetchAiResponse = async (_config, body) => {
+                const payload = JSON.parse(body.messages[1].content);
+                if (payload.explicitRequest?.intent !== 'role_offer_followup' || payload.explicitRequest?.proposalType !== 'character_proposed_matching_avatar') {
+                    throw new Error('角色提出的配对头像没有进入副 API 判断请求');
+                }
+                if (Object.hasOwn(payload, 'recentChat')) throw new Error('近期聊天未授权却发送了原文');
+                return '{"action":"set_avatar","imageId":"message:photo:0","reason":"已按配对头像提议更换"}';
+            };
+            return { before: chat.avatar, changed: await checkCharacterAvatar(chat), after: chat.avatar, result: chat.avatarAutonomy.lastResult };
+        }, image);
+        assert.equal(characterChange.changed, true);
+        assert.notEqual(characterChange.after, characterChange.before);
+        assert.match(characterChange.result, /^角色已自主更换头像：/);
+        await panel.locator('[data-test-avatar]').click();
+        await page.waitForTimeout(250);
+        const avatarTestStatus = await page.locator('.derived-status').allTextContents();
+        assert.ok(avatarTestStatus.some(text => text.includes('副 API 可用')), avatarTestStatus.join(' | '));
+
         await panel.locator('.gp-head>button').first().click();
         await page.evaluate(() => openCharacterAvatarSettings());
         await panel.waitFor({ state: 'visible' });
         assert.equal(await panel.locator('[data-restore-user]').isVisible(), true);
         await panel.getByRole('button', { name: '撤销上次换用户头像', exact: true }).click();
         await page.waitForFunction(() => db.characters[0].myAvatar === 'https://test.invalid/user-old.png' && db.characters[0].myAvatarPrevious === '');
+        await page.waitForFunction(() => document.querySelector('[data-restore-user]')?.hidden === true);
         assert.equal(await panel.locator('[data-restore-user]').isVisible(), false);
         await page.setViewportSize({ width: 320, height: 640 });
         await stableUI(page, '.gp-panel');

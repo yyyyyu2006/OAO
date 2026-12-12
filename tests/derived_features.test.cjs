@@ -8,7 +8,7 @@ const plain = value => JSON.parse(JSON.stringify(value));
 function fixture() {
     const storage = new Map(), requests = [];
     const chat = { id: 'char', activeArchiveId: 'a', avatar: 'https://test.invalid/old.png', persona: '角色人设', history: [], archives: [{ id: 'a', data: {} }] };
-    const c = vm.createContext({ db: { characters: [chat], groups: [] }, AbortController, DOMException, URL, Intl, Date, TextEncoder, TextDecoder,
+    const c = vm.createContext({ db: { characters: [chat], groups: [], apiSettings: { secondary: { enabled: true, provider: 'newapi', url: 'https://test.invalid', key: 'fake', model: 'vision', routes: { imageRecognition: true } } } }, AbortController, DOMException, URL, Intl, Date, TextEncoder, TextDecoder,
         crypto: require('node:crypto').webcrypto, structuredClone, setTimeout, clearTimeout, setInterval, clearInterval, console: { log() {}, warn() {}, error() {} },
         localStorage: { getItem: key => storage.get(key) || null, setItem: (key, value) => storage.set(key, value) },
         navigator: {}, window: {}, currentChatId: 'char', currentChatType: 'private',
@@ -256,6 +256,36 @@ test('avatar feature requires explicit image-analysis consent before calling rec
     assert.equal(await f.c.checkCharacterAvatar(f.chat, true), false);
     assert.equal(recognition, 0); assert.equal(decision, 0); assert.equal(f.requests.length, 0);
 });
+test('avatar image description and decision calls both use the configured secondary API only', async () => {
+    const f = fixture(); enableAvatar(f);
+    f.c.db.apiSettings = {
+        provider: 'openai', url: 'https://primary.invalid/v1', key: 'primary-secret', model: 'primary-model',
+        secondary: { enabled: true, provider: 'gemini', url: 'https://secondary.invalid/v1', key: 'secondary-secret', model: 'secondary-model', routes: { imageRecognition: true } }
+    };
+    let recognitionConfig, decisionConfig;
+    f.c.recognizeStickerImage = async (_image, _signal, _purpose, config) => { recognitionConfig = config; return '图片描述'; };
+    f.c.fetchAiResponse = async (config) => { decisionConfig = config; return '{"action":"keep"}'; };
+    assert.equal(await f.c.checkCharacterAvatar(f.chat, true), false);
+    for (const config of [recognitionConfig, decisionConfig]) {
+        assert.equal(config.provider, 'gemini');
+        assert.equal(config.url, 'https://secondary.invalid/v1');
+        assert.equal(config.key, 'secondary-secret');
+        assert.equal(config.model, 'secondary-model');
+        assert.notEqual(config.url, 'https://primary.invalid/v1');
+        assert.notEqual(config.key, 'primary-secret');
+    }
+});
+test('avatar checking refuses to fall back to the primary API when secondary image recognition is unavailable', async () => {
+    const f = fixture(); enableAvatar(f);
+    f.c.db.apiSettings = { provider: 'openai', url: 'https://primary.invalid/v1', key: 'primary-secret', model: 'primary-model',
+        secondary: { enabled: false, url: 'https://secondary.invalid/v1', key: 'secondary-secret', model: 'secondary-model', routes: { imageRecognition: true } } };
+    let recognition = 0, decision = 0;
+    f.c.recognizeStickerImage = async () => { recognition++; return '图片描述'; };
+    f.c.fetchAiResponse = async () => { decision++; return '{"action":"keep"}'; };
+    await assert.rejects(f.c.checkCharacterAvatar(f.chat, true), /请先配置支持图片的副 API/);
+    assert.equal(recognition, 0);
+    assert.equal(decision, 0);
+});
 test('avatar candidate sources are independently opt-in', async () => {
     const f = fixture(); enableAvatar(f);
     f.chat.avatarAutonomy.candidateSources = { user: true };
@@ -411,7 +441,7 @@ test('avatar action uses validated image ID, compresses a Blob and can preserve 
     assert.equal(f.chat.avatarChangeHistory[0].action, 'automatic');
     f.c.fetchAiResponse = async () => '{"action":"keep"}';
     assert.equal(await f.c.checkCharacterAvatar(f.chat, true), false); assert.equal(descriptions, 1); assert.equal(decisions, 1);
-    f.c.resolveAuxiliaryApiConfig = () => ({ url: 'https://test.invalid', provider: 'newapi', model: 'different', key: 'fake' });
+    f.c.db.apiSettings.secondary.model = 'different';
     await f.c.checkCharacterAvatar(f.chat, true); assert.equal(descriptions, 2);
 });
 test('invalid avatar IDs and stale archive decisions cannot change the avatar', async () => {
@@ -683,6 +713,66 @@ test('avatar request recognition accepts indirect photo assignments and image se
     ]).intent, 'image_selection');
 });
 
+test('avatar request recognition follows a character proposal such as matching avatars with "那你换"', () => {
+    const { c } = fixture();
+    const request = c.characterAvatarRequest([
+        { id: 'offer-1', role: 'assistant', content: '那我也换一模一样的' },
+        { id: 'offer-2', role: 'assistant', content: '我们用双胞胎头像' },
+        { id: 'photo', role: 'user', parts: [{ type: 'image', data: 'data:image/png;base64,YQ==' }] },
+        { id: 'accept', role: 'user', content: '那你换' }
+    ]);
+    assert.equal(request.intent, 'role_offer_followup');
+    assert.equal(request.previousRequest, '我们用双胞胎头像');
+    assert.equal(request.text, '那你换');
+    assert.equal(c.characterAvatarRequest([
+        { id: 'offer', role: 'assistant', content: '我们用双胞胎头像' },
+        { id: 'other', role: 'user', content: '那你换工作吧' }
+    ]), null, 'unrelated short phrasing must not start an avatar action');
+    assert.equal(c.characterAvatarRequest([
+        { id: 'offer', role: 'assistant', content: '我们用双胞胎头像' },
+        { id: 'cancel', role: 'user', content: '还是不要换了' },
+        { id: 'later', role: 'user', content: '那你换' }
+    ]), null, 'a rejection closes the earlier proposal');
+});
+
+test('role avatar proposal follow-up reaches only the auxiliary decision API and can save the selected avatar', async () => {
+    const f = fixture(); enableAvatar(f);
+    f.chat.avatarAutonomy.every = 100;
+    f.chat.avatarAutonomy.changePolicy = 'automatic';
+    f.chat.avatarAutonomy.shareRecentChat = false;
+    f.chat.history = [
+        { id: 'offer', role: 'assistant', content: '我们用双胞胎头像' },
+        { id: 'photo', role: 'user', parts: [{ type: 'image', data: 'data:image/png;base64,YQ==' }] },
+        { id: 'accept', role: 'user', content: '那你换' }
+    ];
+    f.c.recognizeStickerImage = async () => '一张适合作为头像的图片';
+    f.c.fetch = async () => ({ ok: true, blob: async () => new Blob(['image'], { type: 'image/png' }) });
+    f.c.refreshCharacterAvatar = () => {};
+    f.c.fetchAiResponse = async (_config, body) => {
+        const payload = JSON.parse(body.messages[1].content);
+        assert.deepEqual(JSON.parse(JSON.stringify(payload.explicitRequest)), {
+            intent: 'role_offer_followup', proposalType: 'character_proposed_matching_avatar'
+        });
+        assert.equal(Object.hasOwn(payload, 'recentChat'), false, 'recent chat text remains excluded without its separate permission');
+        assert.equal(payload.triggerReason, 'user_request');
+        return '{"action":"set_avatar","imageId":"message:photo:0","reason":"按刚才的提议选择"}';
+    };
+    assert.equal(await f.c.checkCharacterAvatar(f.chat), true);
+    assert.match(f.chat.avatar, /^data:image\/png;base64,/);
+    assert.match(f.chat.avatarAutonomy.lastResult, /^角色已自主更换头像：/);
+});
+
+test('explicit avatar request reports a missing candidate without calling the secondary API', async () => {
+    const f = fixture(); enableAvatar(f);
+    f.chat.avatarAutonomy.candidateSources = { user: false, character: false, generated: false };
+    f.chat.history.push({ id: 'request', role: 'user', content: '请换头像' });
+    let calls = 0;
+    f.c.fetchAiResponse = async () => { calls++; return '{"action":"keep"}'; };
+    assert.equal(await f.c.checkCharacterAvatar(f.chat), false);
+    assert.equal(calls, 0);
+    assert.match(f.chat.avatarAutonomy.lastResult, /没有符合已授权来源的图片候选/);
+});
+
 test('a newly received image can trigger one proactive avatar decision before the routine interval', async () => {
     const f = fixture(); enableAvatar(f); f.chat.avatarAutonomy.every = 100;
     let decisions = 0, descriptions = 0;
@@ -780,6 +870,7 @@ test('failed explicit avatar calls cool down but a new selection request can ret
     let calls = 0;
     f.c.fetchAiResponse = async () => { calls++; throw Error('API unavailable'); };
     await assert.rejects(f.c.checkCharacterAvatar(f.chat), /头像辅助请求失败/);
+    assert.match(f.chat.avatarAutonomy.lastResult, /^头像检查失败：/);
     await f.c.checkCharacterAvatar(f.chat); assert.equal(calls, 1);
     f.chat.history.push({ id: 'pick', role: 'user', content: '你用男生' });
     await assert.rejects(f.c.checkCharacterAvatar(f.chat), /头像辅助请求失败/);
