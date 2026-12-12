@@ -6,7 +6,7 @@
     let host, currentSpace, currentView = 'home', currentFilter = 'all', formKind = '', scrollTop = 0, currentRequests = [];
     const roleJobs = new Map();
     const missBatchTimers = new Map();
-    let currentLetterId = '', openedLetterId = '', currentLetterPage = 0, mailboxMode = 'envelope', composeMotif = 'starlight', composeDelivery = 'now', composeDraftTitle = '', composeDraftContent = '', composeOpenAt = '', composeShare = true, mailboxSoundEnabled = false, mailboxAudioContext = null;
+    let currentLetterId = '', mailboxMode = 'envelope', mailboxMotionToken = 0, composeMotif = 'starlight', composeDelivery = 'now', composeDraftTitle = '', composeDraftContent = '', composeOpenAt = '', composeShare = true, mailboxSoundEnabled = false, mailboxAudioContext = null;
     const missBatchOwner = uuid();
     const ICONS = {
         house: '<path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-6v-6h-4v6H4a1 1 0 0 1-1-1z"/>',
@@ -25,10 +25,34 @@
         music: '<path d="M9 18V5l12-2v13M9 10l12-2"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>',
         moon: '<path d="M20.9 13A9 9 0 0 1 11 3.1 9 9 0 1 0 20.9 13Z"/>',
         'volume-2': '<path d="M11 5 6 9H3v6h3l5 4zM15.5 8.5a5 5 0 0 1 0 7m3-10a9 9 0 0 1 0 13"/>',
-        'volume-x': '<path d="M11 5 6 9H3v6h3l5 4zM16 9l5 6m0-6-5 6"/>'
+        'volume-x': '<path d="M11 5 6 9H3v6h3l5 4zM16 9l5 6m0-6-5 6"/>',
+        'arrow-left': '<path d="M19 12H5"/><path d="m12 19-7-7 7-7"/>',
+        'arrow-right': '<path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>'
     };
 
     function icon(name, size = 20) { return `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ICONS.heart}</svg>`; }
+    function mailboxMotionAnimations(selector) {
+        const element = host?.querySelector(selector);
+        return element?.getAnimations({ subtree: true }).filter(animation => animation.animationName?.startsWith('uvu-mailbox-')) || [];
+    }
+    function waitForMailboxMotion(animations, token) {
+        if (!animations.length) return Promise.resolve(token === mailboxMotionToken);
+        return Promise.all(animations.map(animation => animation.finished.catch(() => {}))).then(() => token === mailboxMotionToken);
+    }
+    function playPaperSound(frequency = 720) {
+        if (!mailboxSoundEnabled || mailboxAudioContext?.state !== 'running') return;
+        const audio = mailboxAudioContext, duration = 0.14;
+        const rustle = audio.createBufferSource();
+        rustle.buffer = audio.createBuffer(1, Math.ceil(audio.sampleRate * duration), audio.sampleRate);
+        const samples = rustle.buffer.getChannelData(0);
+        for (let index = 0; index < samples.length; index++) samples[index] = Math.random() * 2 - 1;
+        const filter = audio.createBiquadFilter(), gain = audio.createGain(), now = audio.currentTime;
+        filter.type = 'bandpass'; filter.frequency.value = frequency; filter.Q.value = 0.7;
+        gain.gain.setValueAtTime(0.001, now); gain.gain.linearRampToValueAtTime(0.025, now + 0.012);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+        rustle.connect(filter).connect(gain).connect(audio.destination);
+        rustle.start(now); rustle.stop(now + duration);
+    }
     function esc(value) { return String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char])); }
     function toast(message) { if (typeof root.showToast === 'function') root.showToast(message); }
     function uuid() { return root.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`; }
@@ -167,6 +191,7 @@
 
     function close() {
         if (!host) return;
+        mailboxMotionToken++;
         for (const timer of missBatchTimers.values()) clearTimeout(timer);
         missBatchTimers.clear();
         host.querySelector('.cs-overlay').hidden = true;
@@ -327,29 +352,10 @@
         const title = mail?.title || '写给你的一封信';
         const to = mail?.recipient === 'user' ? currentSpace.userName : currentSpace.characterName;
         const from = mail?.sender === 'character' ? currentSpace.characterName : currentSpace.userName;
-        const pages = mail ? letterPages(mail.content) : [];
-        currentLetterPage = Math.min(currentLetterPage, Math.max(0, pages.length - 1));
-        const page = pages[currentLetterPage] || '';
-        const envelopeScene = mail ? `<section class="envelope-scene${['envelope','opening'].includes(mailboxMode) ? '' : ' is-hidden'}" id="envelopeScene"><div class="envelope-assembly${locked ? ' is-locked' : ''}${mailboxMode === 'opening' ? ' is-opening' : ''}" id="envelopeAssembly" role="button" tabindex="0" data-cs-open-letter="${esc(mail.id)}"><div class="envelope-floor-shadow"></div><div class="env-back-shell"></div><div class="env-back-flap"></div><div class="env-inner-paper"><p class="env-inner-paper-title">${esc(title)}</p><div class="env-inner-paper-line"></div><div class="env-inner-paper-line" style="width:82%"></div><div class="env-inner-paper-line" style="width:64%"></div></div><div class="env-front-face"><div class="env-deboss-frame"></div><div class="env-foil-cluster"><div class="foil-meta"><strong>${motif[0]}</strong><span>${motif[1]}</span></div><div class="foil-ring">${icon(motif[3], 16)}</div></div><div class="env-ribbon-tab">${motif[2]}</div><div class="env-address"><p class="env-to-kicker">ADDRESSED TO</p><p class="env-to">${esc(to)}${locked ? '<span class="env-badge-mini">定时</span>' : mail.unread ? '<span class="env-badge-mini">未拆</span>' : ''}</p><p class="env-date">${esc(mail.createdAt ? new Date(mail.createdAt).toLocaleDateString() : '')}</p></div></div></div><div class="env-status-caption" id="envCaption">${locked ? `将于 ${esc(new Date(mail.openAtUtc).toLocaleString())} 开启` : '轻触信封，拆开这封信...'}</div><div class="mailbox-dots"><button class="mail-nav-btn" type="button" data-cs-mail-prev aria-label="上一封" ${index <= 0 ? 'disabled' : ''}>${icon('back', 14)}</button><span class="mail-counter">${index + 1} / ${letters.length}</span><button class="mail-nav-btn" type="button" data-cs-mail-next aria-label="下一封" ${index >= letters.length - 1 ? 'disabled' : ''}>${icon('back', 14)}</button></div></section>` : `<section class="envelope-scene"><div class="mail-empty-note">${icon('mail-heart', 30)}<strong>信箱里还没有信</strong><span>写一封信，留给未来的你们</span></div></section>`;
-        const reader = mail && !locked ? `<section class="reader-scene${mailboxMode === 'reader' ? ' is-active' : ''}" id="readerScene"><div class="paper-stack-wrap"><div class="paper-stack-layer layer-3"></div><div class="paper-stack-layer layer-2"></div><article class="letter-sheet"><button class="sheet-close-btn" type="button" data-cs-reader-close aria-label="收起">${icon('close', 14)}</button><div class="sheet-page-content"><h2 class="sheet-heading">${esc(title)}</h2><p class="sheet-salutation">${esc(to)}：</p>${page.split(/\n+/).filter(Boolean).map(text => `<p class="sheet-paragraph">${esc(text)}</p>`).join('')}<div class="sheet-signoff"><div class="sheet-signoff-name">${esc(from)}</div><div>${esc(new Date(mail.createdAt || Date.now()).toLocaleDateString())}</div></div>${currentLetterPage === pages.length - 1 ? `<div class="sheet-end-actions">${mail.sender === 'character' && currentSpace.status === 'active' ? `<button class="ink-pill-btn" type="button" data-cs-reply-letter="${esc(mail.id)}">回一封信</button>` : ''}${mail.sender === 'user' && mail.shareWithCharacter ? `<button class="ink-pill-btn" type="button" data-cs-letter-role="${esc(mail.id)}">请 TA 看</button>` : ''}<button class="ink-pill-btn" type="button" data-cs-reader-close>收进信封</button></div>` : ''}</div></article></div><div class="sheet-pager"><button class="pager-circle" type="button" data-cs-page="-1" ${currentLetterPage <= 0 ? 'disabled' : ''} aria-label="上一页">${icon('back', 14)}</button><span class="pager-label">${currentLetterPage + 1} / ${Math.max(1, pages.length)}</span><button class="pager-circle" type="button" data-cs-page="1" ${currentLetterPage >= pages.length - 1 ? 'disabled' : ''} aria-label="下一页">${icon('back', 14)}</button></div></section>` : '';
-        const compose = `<section class="compose-scene${mailboxMode === 'compose' ? ' is-active' : ''}" id="composeScene"><div class="compose-card"><button class="sheet-close-btn" type="button" data-cs-compose-close aria-label="关闭">${icon('close', 14)}</button><input class="compose-title-input" name="letterTitle" maxlength="80" value="${esc(composeDraftTitle)}" placeholder="给这封信起个标题..."/><textarea class="compose-textarea" name="letterContent" maxlength="8000" placeholder="写给 ${esc(currentSpace.characterName)} 的话...&#10;&#10;（较长内容会在阅读时自动分成多页纯白信纸）">${esc(composeDraftContent)}</textarea><div class="compose-options"><div class="compose-row"><span>箔印装饰</span><div class="stamp-group">${[['starlight','星芒箔印'],['cassette','磁带编号'],['moonphase','月相印记']].map(([id,label])=>`<button class="stamp-opt${composeMotif===id?' active':''}" type="button" data-cs-motif="${id}">${label}</button>`).join('')}</div></div><div class="compose-row"><span>送达</span><div class="stamp-group"><button class="stamp-opt${composeDelivery==='now'?' active':''}" type="button" data-cs-delivery="now">立即</button><button class="stamp-opt${composeDelivery==='future'?' active':''}" type="button" data-cs-delivery="future">定时</button></div></div><input type="datetime-local" name="letterOpenAt" value="${esc(composeOpenAt)}" ${composeDelivery!=='future'?'hidden':''}/><div class="compose-row"><label class="compose-share"><input type="checkbox" name="letterShare" ${composeShare?'checked':''}/><span>分享给 TA</span></label><button class="ink-pill-btn" type="button" data-cs-letter-send><span>折纸装封</span>${icon('back', 13)}</button></div></div></div></section>`;
+        const envelopeScene = mail ? `<section class="envelope-scene${['envelope','opening','closing'].includes(mailboxMode) ? '' : ' is-hidden'}" id="envelopeScene"><div class="envelope-assembly${locked ? ' is-locked' : ''}${mailboxMode === 'opening' ? ' is-unsealing' : ''}${mailboxMode === 'closing' ? ' is-resealing' : ''}" id="envelopeAssembly" role="button" tabindex="0" data-cs-open-letter="${esc(mail.id)}"><div class="envelope-floor-shadow"></div><div class="env-back-shell"></div><div class="env-back-flap"></div><div class="env-inner-paper"><p class="env-inner-paper-title">${esc(title)}</p><div class="env-inner-paper-line"></div><div class="env-inner-paper-line" style="width:82%"></div><div class="env-inner-paper-line" style="width:64%"></div></div><div class="env-front-face"><div class="env-deboss-frame"></div><div class="env-foil-cluster"><div class="foil-meta"><strong>${motif[0]}</strong><span>${motif[1]}</span></div><div class="foil-ring">${icon(motif[3], 16)}</div></div><div class="env-ribbon-tab">${motif[2]}</div><div class="env-address"><p class="env-to-kicker">ADDRESSED TO</p><p class="env-to">${esc(to)}${locked ? '<span class="env-badge-mini">定时</span>' : mail.unread ? '<span class="env-badge-mini">未拆</span>' : ''}</p><p class="env-date">${esc(mail.createdAt ? new Date(mail.createdAt).toLocaleDateString() : '')}</p></div></div></div><div class="env-status-caption" id="envCaption">${locked ? `将于 ${esc(new Date(mail.openAtUtc).toLocaleString())} 开启` : '轻触信封，拆开这封信...'}</div><div class="mailbox-dots"><button class="mail-nav-btn" type="button" data-cs-mail-prev aria-label="上一封" ${index <= 0 ? 'disabled' : ''}>${icon('arrow-left', 14)}</button><span class="mail-counter">${index + 1} / ${letters.length}</span><button class="mail-nav-btn" type="button" data-cs-mail-next aria-label="下一封" ${index >= letters.length - 1 ? 'disabled' : ''}>${icon('arrow-right', 14)}</button></div></section>` : `<section class="envelope-scene"><div class="mail-empty-note">${icon('mail-heart', 30)}<strong>信箱里还没有信</strong><span>写一封信，留给未来的你们</span></div></section>`;
+        const reader = mail && !locked ? `<section class="reader-scene${mailboxMode === 'reader' ? ' is-active' : ''}${mailboxMode === 'opening' ? ' is-unfolding' : ''}${mailboxMode === 'closing' ? ' is-closing' : ''}" id="readerScene"><div class="paper-stack-wrap"><div class="paper-stack-layer layer-3"></div><div class="paper-stack-layer layer-2"></div><article class="letter-sheet"><button class="sheet-close-btn" type="button" data-cs-reader-close aria-label="收起">${icon('close', 14)}</button><div class="sheet-page-content"><h2 class="sheet-heading">${esc(title)}</h2><p class="sheet-salutation">${esc(to)}：</p>${String(mail.content || '').split(/[\r\n]+/).filter(Boolean).map(text => `<p class="sheet-paragraph">${esc(text)}</p>`).join('')}<div class="sheet-signoff"><div class="sheet-signoff-name">${esc(from)}</div><time datetime="${esc(mail.createdAt || '')}">${esc(new Date(mail.createdAt || Date.now()).toLocaleDateString())}</time></div><div class="sheet-end-actions">${mail.sender === 'character' && currentSpace.status === 'active' ? `<button class="ink-pill-btn" type="button" data-cs-reply-letter="${esc(mail.id)}">回一封信</button>` : ''}${mail.sender === 'user' && mail.shareWithCharacter ? `<button class="ink-pill-btn" type="button" data-cs-letter-role="${esc(mail.id)}">请 TA 看</button>` : ''}<button class="ink-pill-btn" type="button" data-cs-reader-close>收进信封</button></div></div></article></div></section>` : '';
+        const compose = `<section class="compose-scene${mailboxMode === 'compose' ? ' is-active' : ''}" id="composeScene"><div class="compose-card"><button class="sheet-close-btn" type="button" data-cs-compose-close aria-label="关闭">${icon('close', 14)}</button><input class="compose-title-input" name="letterTitle" maxlength="80" value="${esc(composeDraftTitle)}" placeholder="给这封信起个标题..."/><textarea class="compose-textarea" name="letterContent" maxlength="8000" placeholder="写给 ${esc(currentSpace.characterName)} 的话...&#10;&#10;（较长内容可在信纸内上下滚动）">${esc(composeDraftContent)}</textarea><div class="compose-options"><div class="compose-row"><span>箔印装饰</span><div class="stamp-group">${[['starlight','星芒箔印'],['cassette','磁带编号'],['moonphase','月相印记']].map(([id,label])=>`<button class="stamp-opt${composeMotif===id?' active':''}" type="button" data-cs-motif="${id}">${label}</button>`).join('')}</div></div><div class="compose-row"><span>送达</span><div class="stamp-group"><button class="stamp-opt${composeDelivery==='now'?' active':''}" type="button" data-cs-delivery="now">立即</button><button class="stamp-opt${composeDelivery==='future'?' active':''}" type="button" data-cs-delivery="future">定时</button></div></div><input type="datetime-local" name="letterOpenAt" value="${esc(composeOpenAt)}" ${composeDelivery!=='future'?'hidden':''}/><div class="compose-row"><label class="compose-share"><input type="checkbox" name="letterShare" ${composeShare?'checked':''}/><span>分享给 TA</span></label><button class="ink-pill-btn" type="button" data-cs-letter-send><span>折纸装封</span>${icon('back', 13)}</button></div></div></div></section>`;
         return `<div class="mail-studio"><div class="mail-subbar"><span class="mail-subbar-label">${esc(currentSpace.userName)} & ${esc(currentSpace.characterName)} 的信匣</span>${currentSpace.status === 'active' ? `<button class="mail-whisper-btn" type="button" data-cs-compose="letter">${icon('pen-line', 13)}<span>写一封信</span></button>` : ''}</div><div class="mail-stage">${envelopeScene}${reader}${compose}</div><button class="sound-btn" type="button" data-cs-sound>${icon(mailboxSoundEnabled?'volume-2':'volume-x',13)}<span>${mailboxSoundEnabled?'Sound on':'Sound off'}</span></button>${renderRoleDrafts()}</div>`;
-    }
-
-    function letterPages(content) {
-        const paragraphs = String(content || '').split(/\n+/).map(value => value.trim()).filter(Boolean);
-        const pages = []; let current = [], length = 0;
-        for (const paragraph of paragraphs) {
-            const units = typeof Intl.Segmenter === 'function' ? [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(paragraph)].map(part => part.segment) : Array.from(paragraph);
-            const chunks = [];
-            for (let index = 0; index < units.length; index += 130) chunks.push(units.slice(index, index + 130).join(''));
-            for (const chunk of chunks) {
-                if (current.length && (length + chunk.length > 390 || current.length >= 3)) { pages.push(current.join('\n')); current = []; length = 0; }
-                current.push(chunk); length += chunk.length;
-            }
-        }
-        if (current.length || !pages.length) pages.push(current.join('\n'));
-        return pages;
     }
 
     function formMarkup(kind) {
@@ -357,7 +363,7 @@
             diary: `<label>写下此刻<textarea name="content" maxlength="4000" required rows="5"></textarea></label><label>心情<select name="mood"><option value="">不选心情</option><option>开心</option><option>心动</option><option>想念</option><option>平静</option></select></label><label class="cs-check-line"><input name="private" type="checkbox">悄悄话</label>${currentSpace?.settings?.roleParticipationEnabled ? '<label class="cs-check-line"><input name="shareWithCharacter" type="checkbox">分享给角色</label>' : ''}`,
             wish: `<label>心愿<input name="title" maxlength="120" placeholder="一起完成的小事" required></label><label>分类<select name="category"><option>约会</option><option>旅行</option><option>日常</option><option>其他</option></select></label>`,
             date: `<label>纪念日名称<input name="title" maxlength="80" value="${esc(formKind === 'editDate' ? host.dataset.editDateTitle : '')}" required></label><label>日期<input name="date" type="date" value="${esc(formKind === 'editDate' ? host.dataset.editDateValue : '')}" required></label><label class="cs-check-line"><input name="yearly" type="checkbox" ${formKind !== 'editDate' || host.dataset.editDateYearly === 'true' ? 'checked' : ''}>每年重复</label>`,
-            letter: `<div class="cs-letter-compose"><input class="cs-letter-compose-title" name="title" maxlength="80" placeholder="给这封信起个标题..."><textarea class="cs-letter-compose-content" name="content" maxlength="8000" rows="8" required placeholder="写给 TA 的话...\n\n较长的内容会在信纸内滚动"></textarea><div class="cs-letter-compose-options"><span>送达时间</span><label><input type="radio" name="deliveryMode" value="now" checked>立即</label><label><input type="radio" name="deliveryMode" value="future">定时</label><input name="openAt" type="datetime-local" hidden>${currentSpace?.settings?.roleParticipationEnabled ? '<label class="cs-check-line"><input name="shareWithCharacter" type="checkbox">送达后分享给角色</label>' : ''}<button type="submit" class="cs-primary">折纸装封</button></div></div>`,
+            letter: `<div class="cs-letter-compose"><input class="cs-letter-compose-title" name="title" maxlength="80" placeholder="给这封信起个标题..."><textarea class="cs-letter-compose-content" name="content" maxlength="8000" rows="8" required placeholder="写给 TA 的话...\r\n\r\n较长的内容会在信纸内滚动"></textarea><div class="cs-letter-compose-options"><span>送达时间</span><label><input type="radio" name="deliveryMode" value="now" checked>立即</label><label><input type="radio" name="deliveryMode" value="future">定时</label><input name="openAt" type="datetime-local" hidden>${currentSpace?.settings?.roleParticipationEnabled ? '<label class="cs-check-line"><input name="shareWithCharacter" type="checkbox">送达后分享给角色</label>' : ''}<button type="submit" class="cs-primary">折纸装封</button></div></div>`,
             roleSettings: `<label class="cs-check-line"><input name="enabled" type="checkbox" ${currentSpace?.settings?.roleParticipationEnabled ? 'checked' : ''}>允许角色参与</label><label class="cs-check-line"><input name="allowDiary" type="checkbox" ${currentSpace?.settings?.allowCharacterDiary ? 'checked' : ''}>允许角色写时光</label><label class="cs-check-line"><input name="allowLetters" type="checkbox" ${currentSpace?.settings?.allowCharacterLetters ? 'checked' : ''}>允许角色写信</label><label class="cs-check-line"><input name="autoPublish" type="checkbox" ${currentSpace?.settings?.publishMode === 'auto' ? 'checked' : ''}>自动发布角色内容</label>`,
             startDate: `<label>恋爱开始日<input name="startDate" type="date" max="${S().localDay()}" value="${esc(currentSpace?.startDate || '')}" required></label>`
         };
@@ -439,7 +445,7 @@
             } else if (kind === 'wish') await S().addWish(currentSpace.id, data.get('title'), data.get('category'));
             else if (kind === 'date') await S().addAnniversary(currentSpace.id, { title: data.get('title'), date: data.get('date'), yearly: data.get('yearly') === 'on' });
             else if (kind === 'editDate') await S().updateAnniversary(host.dataset.editDateId, { title: data.get('title'), date: data.get('date'), yearly: data.get('yearly') === 'on' });
-            else if (kind === 'letter') { const openAt = data.get('deliveryMode') === 'future' && data.get('openAt') ? new Date(data.get('openAt')).toISOString() : ''; const created = await S().addLetter(currentSpace.id, { title: data.get('title'), content: data.get('content'), motif: data.get('motif'), shareWithCharacter: data.get('shareWithCharacter') === 'on', openAt }); roleRequestId = created.roleRequestId; currentLetterId = created.id; openedLetterId = ''; currentLetterPage = 0; }
+            else if (kind === 'letter') { const openAt = data.get('deliveryMode') === 'future' && data.get('openAt') ? new Date(data.get('openAt')).toISOString() : ''; const created = await S().addLetter(currentSpace.id, { title: data.get('title'), content: data.get('content'), motif: data.get('motif'), shareWithCharacter: data.get('shareWithCharacter') === 'on', openAt }); roleRequestId = created.roleRequestId; currentLetterId = created.id; }
             else if (kind === 'roleSettings') {
                 const wasEnabled = currentSpace.settings?.roleParticipationEnabled === true;
                 currentSpace = await S().updateSpace(currentSpace, { settings: { ...currentSpace.settings, roleParticipationEnabled: data.get('enabled') === 'on', allowCharacterDiary: data.get('allowDiary') === 'on', allowCharacterLetters: data.get('allowLetters') === 'on', publishMode: data.get('autoPublish') === 'on' ? 'auto' : 'review' } });
@@ -645,11 +651,11 @@
                 }
                 return;
             }
-            if (target.dataset.csView) { const body = host.querySelector('.cs-body'); scrollTop = body?.scrollTop || 0; currentView = target.dataset.csView; scrollTop = 0; if (currentView === 'letters') { mailboxMode = 'envelope'; currentLetterId = ''; openedLetterId = ''; currentLetterPage = 0; } await render(); return; }
-            if (target.dataset.csSelectLetter) { currentLetterId = target.dataset.csSelectLetter; openedLetterId = ''; currentLetterPage = 0; mailboxMode = 'envelope'; await render(); return; }
+            if (target.dataset.csView) { const body = host.querySelector('.cs-body'); scrollTop = body?.scrollTop || 0; currentView = target.dataset.csView; scrollTop = 0; if (currentView === 'letters') { mailboxMotionToken++; mailboxMode = 'envelope'; currentLetterId = ''; } await render(); return; }
+            if (target.dataset.csSelectLetter) { mailboxMotionToken++; currentLetterId = target.dataset.csSelectLetter; mailboxMode = 'envelope'; await render(); return; }
             if (target.hasAttribute('data-cs-mail-prev') || target.hasAttribute('data-cs-mail-next')) {
                 const letters = await S().list('letters', currentSpace.id, 'createdAt'), index = letters.findIndex(letter => letter.id === currentLetterId), delta = target.hasAttribute('data-cs-mail-prev') ? -1 : 1;
-                if (letters[index + delta]) { currentLetterId = letters[index + delta].id; currentLetterPage = 0; await render(); }
+                if (letters[index + delta]) { mailboxMotionToken++; currentLetterId = letters[index + delta].id; mailboxMode = 'envelope'; await render(); }
                 return;
             }
             if (target.dataset.csReplyLetter) { const letter = await (await S().open()).letters.get(target.dataset.csReplyLetter); if (!letter) return; composeDraftTitle = `回复：${letter.title || 'TA 的来信'}`; composeDraftContent = ''; composeOpenAt = ''; composeShare = false; composeMotif = 'starlight'; composeDelivery = 'now'; mailboxMode = 'compose'; await render(); return; }
@@ -660,7 +666,16 @@
                 if (mailboxSoundEnabled && Audio) { mailboxAudioContext ||= new Audio(); if (mailboxAudioContext.state !== 'running') await mailboxAudioContext.resume().catch(() => {}); }
                 await render(); return;
             }
-            if (target.hasAttribute('data-cs-reader-close')) { mailboxMode = 'envelope'; openedLetterId = ''; await render(); return; }
+            if (target.hasAttribute('data-cs-reader-close')) {
+                if (mailboxMode === 'closing' || mailboxMode === 'opening') return;
+                const token = ++mailboxMotionToken;
+                mailboxMode = 'closing'; playPaperSound(640); await render();
+                if (await waitForMailboxMotion(mailboxMotionAnimations('.mail-stage'), token)) {
+                    mailboxMode = 'envelope'; await render();
+                    host.querySelector('#envelopeAssembly')?.focus({ preventScroll: true });
+                }
+                return;
+            }
             if (target.hasAttribute('data-cs-compose-close')) { composeDraftTitle = host.querySelector('[name="letterTitle"]')?.value || ''; composeDraftContent = host.querySelector('[name="letterContent"]')?.value || ''; composeOpenAt = host.querySelector('[name="letterOpenAt"]')?.value || ''; composeShare = host.querySelector('[name="letterShare"]')?.checked === true; mailboxMode = 'envelope'; await render(); return; }
             if (target.dataset.csMotif) { composeMotif = target.dataset.csMotif; host.querySelectorAll('[data-cs-motif]').forEach(button => button.classList.toggle('active', button === target)); return; }
             if (target.dataset.csDelivery) { composeDelivery = target.dataset.csDelivery; host.querySelectorAll('[data-cs-delivery]').forEach(button => button.classList.toggle('active', button === target)); const dateInput = host.querySelector('[name="letterOpenAt"]'); if (dateInput) dateInput.hidden = composeDelivery !== 'future'; return; }
@@ -680,17 +695,11 @@
                 if (currentSpace?.id !== spaceId || currentView !== 'letters') return;
                 try {
                     const created = await S().addLetter(spaceId, { title: form.querySelector('[name="letterTitle"]')?.value.trim(), content, motif: composeMotif === 'moonphase' ? 'moon' : composeMotif, shareWithCharacter, openAt });
-                    currentLetterId = created.id; openedLetterId = ''; currentLetterPage = 0; mailboxMode = 'envelope'; composeMotif = 'starlight'; composeDelivery = 'now'; composeDraftTitle = ''; composeDraftContent = ''; composeOpenAt = ''; composeShare = true;
+                    currentLetterId = created.id; mailboxMode = 'envelope'; composeMotif = 'starlight'; composeDelivery = 'now'; composeDraftTitle = ''; composeDraftContent = ''; composeOpenAt = ''; composeShare = true;
                     await render(); toast(openAt ? '定时信已封存' : '信纸已装封，轻触信封可拆开预览');
                     if (created.roleRequestId) void generateRoleAction(created.roleRequestId);
                 } catch (error) { toast(error.message || '信件没有保存'); await render(); }
                 return;
-            }
-            if (target.dataset.csPage) {
-                const delta = Number(target.dataset.csPage), sheet = host.querySelector('.letter-sheet');
-                sheet?.classList.add(delta > 0 ? 'turn-out-next' : 'turn-out-prev');
-                if (mailboxSoundEnabled && mailboxAudioContext?.state === 'running') { const oscillator = mailboxAudioContext.createOscillator(), gain = mailboxAudioContext.createGain(); oscillator.frequency.value = 720; gain.gain.value = 0.012; oscillator.connect(gain); gain.connect(mailboxAudioContext.destination); oscillator.start(); oscillator.stop(mailboxAudioContext.currentTime + 0.035); }
-                setTimeout(async () => { currentLetterPage = Math.max(0, currentLetterPage + delta); await render(); }, 220); return;
             }
             if (target.dataset.csFilter) { currentFilter = target.dataset.csFilter; await render(); return; }
             if (target.dataset.csCompose) { if (target.dataset.csCompose === 'letter') { mailboxMode = 'compose'; composeMotif = 'starlight'; composeDelivery = 'now'; composeDraftTitle = ''; composeDraftContent = ''; composeOpenAt = ''; composeShare = true; await render(); } else showForm(target.dataset.csCompose); return; }
@@ -719,14 +728,21 @@
                 if (locked) { toast(`未到开启时间（${new Date(stored.openAtUtc).toLocaleString()}）`); return; }
                 const letter = await S().deliverLetter(stored.id);
                 if (!letter) return;
-                if (mailboxMode === 'opening') return;
+                if (['opening', 'closing'].includes(mailboxMode)) return;
                 const openingSpaceId = currentSpace.id;
-                currentLetterId = letter.id; currentLetterPage = 0; openedLetterId = letter.id; mailboxMode = 'opening'; await render();
-                await new Promise(resolve => setTimeout(resolve, 480)); host.querySelector('#envelopeAssembly')?.classList.add('is-fading');
-                await new Promise(resolve => setTimeout(resolve, 280));
+                const token = ++mailboxMotionToken;
+                currentLetterId = letter.id; mailboxMode = 'opening'; await render();
+                playPaperSound(640);
+                const animations = mailboxMotionAnimations('.mail-stage');
+                if (!animations.length) { mailboxMode = 'reader'; await render(); }
+                else {
+                    const soundTimers = [250, 530, 790].map((delay, index) => setTimeout(() => { if (token === mailboxMotionToken) playPaperSound([720, 820, 640][index]); }, delay));
+                    const completed = await waitForMailboxMotion(animations, token);
+                    soundTimers.forEach(clearTimeout);
+                    if (!completed) return;
+                    mailboxMode = 'reader'; await render();
+                }
                 if (currentSpace?.id !== openingSpaceId || currentView !== 'letters' || host.querySelector('.cs-overlay').hidden) return;
-                mailboxMode = 'reader';
-                await render();
                 const request = (await S().list('requests', currentSpace.id)).find(item => item.sourceId === letter.id && item.status === 'pending');
                 if (request) void generateRoleAction(request.id);
                 return;

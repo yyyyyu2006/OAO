@@ -1,6 +1,7 @@
 const http = require('node:http');
 const path = require('node:path');
 const fs = require('node:fs');
+const assert = require('node:assert/strict');
 const { chromium } = require('playwright');
 
 const root = path.resolve(__dirname, '..');
@@ -100,21 +101,124 @@ async function main() {
         await page.locator('[data-cs-compose="letter"]').click();
         await page.locator('.compose-scene.is-active').waitFor();
         await page.locator('[name="letterTitle"]').fill('拆信动画测试');
-        await page.locator('[name="letterContent"]').fill(Array.from({ length: 7 }, (_, index) => `第${index + 1}段正文，用于验证多页中文信纸翻页与拆信动画。`).join('\n'));
+        const letterParagraphs = Array.from({ length: 12 }, (_, index) => `第${index + 1}段正文。走到路灯下时，才发现我们已经聊了很久。今晚的风很轻，我想把这一刻留下来。`);
+        await page.locator('[name="letterContent"]').fill(letterParagraphs.join('\r\n\r\n'));
         await page.locator('[data-cs-letter-send]').click();
         await page.locator('.envelope-assembly:not(.is-locked)').waitFor();
-        await page.locator('[data-cs-open-letter]').click();
-        await page.locator('.envelope-assembly.is-opening').waitFor();
+        const envelope = page.locator('.envelope-assembly');
+        const reader = page.locator('.reader-scene');
+        const paper = reader.locator('.sheet-page-content');
+        const previousLetter = page.getByRole('button', { name: '上一封' });
+        const nextLetter = page.getByRole('button', { name: '下一封' });
+        const shots = path.join(root, 'outputs', 'mailbox-scroll-motion');
+        fs.mkdirSync(shots, { recursive: true });
+        assert.equal(await previousLetter.isDisabled(), true);
+        assert.equal(await nextLetter.isEnabled(), true);
+        assert.deepEqual(await previousLetter.locator('svg path').evaluateAll(paths => paths.map(node => node.getAttribute('d'))), ['M19 12H5', 'm12 19-7-7 7-7']);
+        assert.deepEqual(await nextLetter.locator('svg path').evaluateAll(paths => paths.map(node => node.getAttribute('d'))), ['M5 12h14', 'm12 5 7 7-7 7']);
+        await page.screenshot({ path: path.join(shots, '01-envelope-arrows.png') });
+        await nextLetter.click();
+        await page.locator('.envelope-assembly.is-locked').waitFor();
+        assert.equal(await nextLetter.isDisabled(), true);
+        assert.equal(await previousLetter.isEnabled(), true);
+        await previousLetter.click();
+        await page.locator('.envelope-assembly:not(.is-locked)').waitFor();
+        await page.evaluate(() => {
+            const original = AudioContext.prototype.createBiquadFilter;
+            window.__mailboxSoundFrequencies = [];
+            AudioContext.prototype.createBiquadFilter = function () {
+                const filter = original.call(this);
+                const frequency = filter.frequency;
+                Object.defineProperty(frequency, 'value', { set(value) { window.__mailboxSoundFrequencies.push(value); }, get() { return 0; } });
+                return filter;
+            };
+        });
+        await page.getByRole('button', { name: 'Sound off' }).click();
+        await page.getByRole('button', { name: 'Sound on' }).waitFor();
+        await page.evaluate(() => {
+            window.__mailboxAnimations = [];
+            window.__mailboxObserver = new MutationObserver(() => {
+                const stage = document.querySelector('.mail-stage');
+                if (!stage) return;
+                if (!stage.querySelector('.envelope-assembly.is-unsealing')) return;
+                requestAnimationFrame(() => {
+                    const activeStage = document.querySelector('.mail-stage');
+                    window.__mailboxAnimations = activeStage?.getAnimations({ subtree: true }).filter(animation => animation.animationName?.startsWith('uvu-mailbox-')) || [];
+                    window.__mailboxAnimations.forEach(animation => animation.pause());
+                    window.__mailboxObserver.disconnect();
+                });
+            });
+            window.__mailboxObserver.observe(document.querySelector('#uvu-couple-space-root'), { childList: true, subtree: true, attributes: true });
+        });
+        await envelope.click();
+        await page.waitForFunction(() => window.__mailboxAnimations.length === 4);
+        const captureFrame = async (time, name, verify) => {
+            await page.evaluate(value => window.__mailboxAnimations.forEach(animation => { animation.currentTime = value; }), time);
+            await verify();
+            await page.screenshot({ path: path.join(shots, `${name}.png`) });
+        };
+        const getMotion = () => page.evaluate(() => {
+            const stage = document.querySelector('.mail-stage');
+            const flap = new DOMMatrixReadOnly(getComputedStyle(stage.querySelector('.env-back-flap')).transform);
+            const insert = new DOMMatrixReadOnly(getComputedStyle(stage.querySelector('.env-inner-paper')).transform);
+            return { flap: flap.m22, paperY: insert.m42, envelopeOpacity: Number(getComputedStyle(stage.querySelector('.envelope-assembly')).opacity), readerOpacity: Number(getComputedStyle(stage.querySelector('.reader-scene')).opacity) };
+        });
+        await captureFrame(270, '02-flap-open', async () => { const motion = await getMotion(); assert(motion.flap < -.5 && motion.paperY === 0 && motion.readerOpacity === 0); });
+        await captureFrame(510, '03-paper-pulled', async () => { const motion = await getMotion(); assert(motion.paperY < -40 && motion.envelopeOpacity === 1 && motion.readerOpacity === 0); });
+        await captureFrame(730, '04-paper-unfolding', async () => { const motion = await getMotion(); assert(motion.paperY < -80 && motion.envelopeOpacity < 1 && motion.readerOpacity > 0 && motion.readerOpacity < 1); });
+        await page.waitForTimeout(850);
+        await page.evaluate(() => window.__mailboxAnimations.forEach(animation => animation.finish()));
         await page.locator('.reader-scene.is-active').waitFor();
+        assert.deepEqual(await page.evaluate(() => window.__mailboxSoundFrequencies), [640, 720, 820, 640]);
         await page.locator('.sheet-page-content').getByText('第1段正文', { exact: false }).waitFor();
         const paperRight = await page.locator('.letter-sheet').evaluate(node => node.getBoundingClientRect().right);
         if (paperRight > 390) throw new Error(`Letter paper should fit inside the phone panel, right edge was ${paperRight}`);
-        await page.screenshot({ path: path.join(require('node:os').tmpdir(), 'uvu-mailbox-reader.png') });
-        if (!(await page.locator('.sheet-pager').count())) throw new Error('A long letter should show the paper pager');
-        await page.locator('[data-cs-page="1"]').click();
-        await page.locator('.sheet-page-content').getByText('第4段正文', { exact: false }).waitFor();
-        await page.locator('[data-cs-reader-close]').click();
+        assert.equal(await paper.locator('.sheet-heading').count(), 1);
+        assert.equal(await paper.locator('.sheet-salutation').count(), 1);
+        assert.equal(await paper.locator('.sheet-signoff').count(), 1);
+        assert.equal(await paper.locator('.sheet-signoff time').count(), 1);
+        assert.deepEqual(await paper.locator('.sheet-paragraph').allTextContents(), letterParagraphs);
+        assert.equal(await page.locator('.sheet-pager').count(), 0);
+        assert.equal(await page.locator('.mail-counter').isVisible(), false);
+        await page.screenshot({ path: path.join(shots, '05-reader-top.png') });
+        const tuckLetter = paper.getByRole('button', { name: '收进信封' });
+        await tuckLetter.scrollIntoViewIfNeeded();
+        assert(await paper.evaluate(node => node.scrollTop > 0 && node.scrollHeight > node.clientHeight));
+        await page.screenshot({ path: path.join(shots, '06-reader-signoff.png') });
+        await page.evaluate(() => {
+            window.__mailboxAnimations = [];
+            window.__mailboxObserver = new MutationObserver(() => {
+                if (!document.querySelector('.envelope-assembly.is-resealing')) return;
+                requestAnimationFrame(() => {
+                    const stage = document.querySelector('.mail-stage');
+                    window.__mailboxAnimations = stage?.getAnimations({ subtree: true }).filter(animation => animation.animationName?.startsWith('uvu-mailbox-')) || [];
+                    window.__mailboxAnimations.forEach(animation => animation.pause());
+                    window.__mailboxObserver.disconnect();
+                });
+            });
+            window.__mailboxObserver.observe(document.querySelector('#uvu-couple-space-root'), { childList: true, subtree: true, attributes: true });
+        });
+        await tuckLetter.click();
+        await page.waitForFunction(() => window.__mailboxAnimations.length === 4);
+        await page.evaluate(() => window.__mailboxAnimations.forEach(animation => { animation.currentTime = 180; }));
+        const returnFrame = await page.evaluate(() => ({
+            envelopeOpacity: Number(getComputedStyle(document.querySelector('.envelope-assembly')).opacity),
+            readerOpacity: Number(getComputedStyle(document.querySelector('.reader-scene')).opacity),
+            insertY: new DOMMatrixReadOnly(getComputedStyle(document.querySelector('.env-inner-paper')).transform).m42
+        }));
+        assert(returnFrame.envelopeOpacity > 0 && returnFrame.readerOpacity < 1 && returnFrame.insertY < 0);
+        await page.screenshot({ path: path.join(shots, '07-paper-returning.png') });
+        assert.deepEqual(await page.evaluate(() => window.__mailboxSoundFrequencies), [640, 720, 820, 640, 640]);
+        await page.evaluate(() => window.__mailboxAnimations.forEach(animation => animation.finish()));
         await page.locator('.reader-scene.is-active').waitFor({ state: 'detached' });
+        await page.waitForFunction(() => document.activeElement?.id === 'envelopeAssembly');
+        await envelope.click();
+        await page.locator('.reader-scene.is-active').waitFor();
+        assert.equal(await paper.evaluate(node => node.scrollTop), 0);
+        await page.emulateMedia({ reducedMotion: 'reduce' });
+        await page.locator('.reader-scene.is-active .sheet-close-btn').click();
+        await page.locator('.reader-scene.is-active').waitFor({ state: 'detached' });
+        await page.emulateMedia({ reducedMotion: 'no-preference' });
         await page.locator('.cs-tab[data-cs-view="home"]').click();
         await page.locator('.cs-header [data-cs-more]').click();
         const menuVisible = await page.locator('.cs-menu-shade').count();
@@ -298,7 +402,7 @@ async function main() {
             return { id: space.id, status: space.status, participation: space.settings.roleParticipationEnabled };
         });
         if (importedState.status !== 'active' || importedState.participation !== false) throw new Error(`Import did not apply safe active defaults: ${JSON.stringify(importedState)}`);
-        console.log(JSON.stringify({ ok: true, metrics, checks: ['entry', 'setup', 'check-in', 'tree action', 'diary', 'wish completion', 'anniversary add/edit/delete', 'future letter lock', 'theme persistence', 'role opt-in/share', 'isolated role-generation request', 'reviewed character diary', 'explicit memory-journal promotion', 'valid no-action response', 'shared public comment queues character action', 'reviewed character comment', 'chat switch cancels an in-flight role request', 'archive readonly/restore', 'backup import with previous version archived'], errors }, null, 2));
+        console.log(JSON.stringify({ ok: true, metrics, checks: ['entry', 'setup', 'check-in', 'tree action', 'diary', 'wish completion', 'anniversary add/edit/delete', 'future letter lock', 'letter navigation arrow directions and disabled states', 'single continuous letter scroll with one title/salutation/sign-off', 'three-stage envelope opening animation and Sound on cues', 'reverse paper-to-envelope animation and focus restoration', 'reopening resets scroll', 'reduced-motion envelope close', 'theme persistence', 'role opt-in/share', 'isolated role-generation request', 'reviewed character diary', 'explicit memory-journal promotion', 'valid no-action response', 'shared public comment queues character action', 'reviewed character comment', 'chat switch cancels an in-flight role request', 'archive readonly/restore', 'backup import with previous version archived'], errors }, null, 2));
     } finally {
         await context.close(); await browser.close(); await new Promise(resolve => server.close(resolve));
     }
