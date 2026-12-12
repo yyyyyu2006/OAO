@@ -1,0 +1,404 @@
+<div class="app-shell" id="app-shell">
+<section class="view" id="view-cinema" aria-label="二人影院大厅">
+      <header class="top-bar">
+        <button class="icon-btn" id="cinema-back-home" title="返回桌面" aria-label="返回桌面">
+          <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><use href="#lucide-chevron-left"></use></svg>
+        </button>
+        <h1>二人影院</h1>
+        <div class="header-actions">
+          <button class="icon-btn" id="open-add-movie-btn" title="添加影片" aria-label="添加影片">
+            <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><use href="#lucide-plus"></use></svg>
+          </button>
+        </div>
+      </header>
+
+      <div class="scroll-body">
+        <!-- Companion Selector -->
+        <div class="companion-bar">
+          <div class="companion-left">
+            <div class="avatar-circle" id="lobby-avatar"></div>
+            <div class="companion-meta">
+              <div class="companion-name" id="lobby-char-name"></div>
+              <div class="companion-sub" id="lobby-char-note">默认每 60 秒看一眼画面</div>
+            </div>
+          </div>
+          <select class="select-compact" id="companion-select" aria-label="选择陪看角色">
+          </select>
+        </div>
+
+        <!-- Direct Upload Local Video & Paste Link Actions -->
+        <div class="source-entry-grid">
+          <button class="source-entry-btn" id="quick-upload-local-btn" type="button">
+            <div class="source-entry-icon">
+              <svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true"><use href="#lucide-upload"></use></svg>
+            </div>
+            <div>
+              <div class="source-entry-title">上传本地视频</div>
+              <div class="source-entry-sub">相册/文件 · 自动抽帧</div>
+            </div>
+          </button>
+          <button class="source-entry-btn" id="quick-paste-link-btn" type="button">
+            <div class="source-entry-icon">
+              <svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true"><use href="#lucide-link-2"></use></svg>
+            </div>
+            <div>
+              <div class="source-entry-title">粘贴链接一起看</div>
+              <div class="source-entry-sub">B站 / YouTube / 直链</div>
+            </div>
+          </button>
+        </div>
+
+        <!-- Featured Tonight Screening -->
+        <button class="featured-stage" id="featured-movie-btn" type="button">
+
+          <div class="featured-scrim">
+            <div class="featured-title"></div>
+            <div class="featured-desc">
+              <span>继续上次放映</span>
+              <span class="play-cta-inline">
+                <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><use href="#lucide-ticket"></use></svg>
+                出票开看
+              </span>
+            </div>
+          </div>
+        </button>
+
+        <!-- Playlist + Source Filter -->
+        <div class="section-head">
+          <h2>片单</h2>
+          <div class="segmented" role="group" aria-label="按来源筛选">
+            <button type="button" class="active" aria-pressed="true" data-filter="all">全部</button>
+            <button type="button" data-filter="local">本地/直链</button>
+            <button type="button" data-filter="embed">外链</button>
+          </div>
+        </div>
+
+        <div class="movie-list" id="movie-list"></div>
+
+        <!-- Screening History Stubs -->
+        <div class="section-head" style="margin-top: 22px;">
+          <h2>最近票根</h2>
+        </div>
+        <div class="history-list" id="history-list"></div>
+        <div class="cinema-backup"><button class="link-btn" id="cinema-backup-open">影院备份与清理</button></div>
+      </div>
+    </section>
+
+    <!-- VIEW 2: BOOKSHELF (一起看小说 · 1900 原版共存示意) -->
+    <!-- VIEW 3: SCREENING ROOM (放映厅 · 实时边看边吐槽) -->
+    <section class="view" id="view-room" aria-label="放映厅">
+      <header class="room-header">
+        <button class="icon-btn" id="exit-room-btn" title="返回影院大厅" aria-label="返回影院大厅">
+          <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><use href="#lucide-chevron-left"></use></svg>
+        </button>
+        <div class="room-title-wrap">
+          <div class="room-title" id="room-movie-title"></div>
+          <div class="room-sub" id="room-status-sub"></div>
+        </div>
+        <button class="text-action-btn" id="open-sync-btn" type="button">
+          <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><use href="#lucide-ticket-check"></use></svg>
+          散场留档
+        </button>
+      </header>
+
+      <!-- 16:9 Cinema Screen -->
+      <div class="screen-stage" id="screen-stage">
+        <video id="real-video" playsinline preload="metadata"></video>
+        <iframe id="embed-frame" title="外链视频播放器" allow="fullscreen; picture-in-picture; encrypted-media" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>
+        <div class="danmaku-layer" id="danmaku-layer"></div>
+        <div class="subtitle-line" id="subtitle-line"><span></span></div>
+        <div class="player-controls" id="player-controls">
+          <div class="progress-row tabular">
+            <span id="time-current">00:00</span>
+            <input type="range" id="seek-slider" min="0" max="0" value="0" aria-label="播放进度">
+            <span id="time-total">—</span>
+          </div>
+          <div class="ctrl-bar">
+            <div class="ctrl-group">
+              <button class="ctrl-btn" id="play-pause-btn" type="button" aria-label="播放或暂停">
+                <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><use href="#lucide-pause"></use></svg>
+                <span id="play-pause-label">暂停</span>
+              </button>
+              <button class="ctrl-btn tabular" id="speed-btn" type="button">1.0x</button>
+            </div>
+            <div class="ctrl-group">
+              <button class="ctrl-btn on" id="toggle-sub-btn" type="button">
+                <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><use href="#lucide-captions"></use></svg>
+                字幕
+              </button>
+              <button class="ctrl-btn on" id="toggle-danmaku-btn" type="button">
+                <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><use href="#lucide-message-square-dashed"></use></svg>
+                弹幕
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 60s Auto Vision Glance Bar -->
+      <div class="vision-strip" id="vision-strip">
+        <div class="vision-left">
+          <svg width="15" height="15" style="color: var(--cinema-accent-text); flex-shrink:0;" viewBox="0 0 24 24" aria-hidden="true"><use href="#lucide-eye"></use></svg>
+          <span id="vision-status-text" class="tabular"></span>
+        </div>
+        <div class="vision-actions">
+          <button class="link-btn" id="trigger-auto-now-btn" type="button">试一次</button>
+          <button class="switch-btn" id="auto-vision-switch" role="switch" aria-checked="true" aria-label="每 60 秒自动看一眼开关" type="button"></button>
+        </div>
+      </div>
+
+      <!-- Live Co-Watch Comments -->
+      <div class="room-meta"><button class="link-btn" id="playback-only" hidden>仅播放这条直链</button> <span id="room-warning" role="status"></span> <a id="original-link" target="_blank" rel="noopener noreferrer" hidden>去原站看</a></div><div id="room-preview-note" class="room-preview-note draft-note"></div><div class="comment-feed" id="comment-feed" role="log" aria-label="影院吐槽"></div>
+
+      <!-- Quick Interaction + Input -->
+      <div class="composer-wrap">
+        <div class="quick-bar">
+          <button class="quick-action primary" id="capture-look-btn" aria-controls="paste-frame-dialog" aria-expanded="false" type="button">
+            <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><use href="#lucide-aperture"></use></svg>
+            <span id="capture-look-label">拉TA看这幕</span>
+          </button>
+          <button class="quick-action" id="quick-popcorn-btn" type="button">
+            <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><use href="#lucide-coffee"></use></svg>
+            递爆米花
+          </button>
+          <button class="quick-action" id="quick-pause-talk-btn" type="button">
+            <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><use href="#lucide-pause-circle"></use></svg>
+            暂停聊这句
+          </button>
+        </div>
+        <section id="paste-frame-dialog" class="inline-frame-panel" aria-label="贴一帧给 TA 看" hidden><div class="inline-frame-heading"><strong>贴一帧给 TA 看</strong><button class="icon-btn" type="button" id="close-frame-panel" aria-label="收起贴图"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><use href="#lucide-x"></use></svg></button></div><p id="paste-frame-instructions" class="draft-note" tabindex="-1">在这里粘贴截图，或从相册选图。</p><div class="inline-frame-inputs"><label for="manual-frame-time">片中时间（可选）<input class="field-input" id="manual-frame-time" placeholder="12:34"></label><label for="paste-frame-file">选择截图<input class="field-input" type="file" id="paste-frame-file" accept="image/png,image/jpeg,image/webp,image/gif"></label></div></section><form class="input-row" id="comment-form">
+          <input type="text" id="comment-input" maxlength="400" aria-label="吐槽内容" placeholder="小声吐槽一句…" autocomplete="off">
+          <button class="send-btn" type="submit">
+            <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><use href="#lucide-send"></use></svg>
+            发送
+          </button>
+        </form>
+      </div>
+    </section>
+
+    <!-- BOTTOM TAB BAR (Visible on Lobby & Bookshelf) -->
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  </div>
+
+  <!-- DIALOG 1: TICKET ENTRY (开场仪式感) -->
+  <dialog id="ticket-dialog" aria-labelledby="ticket-heading">
+    <div class="dialog-head">
+      <h3 id="ticket-heading">双人入场票根</h3>
+      <button class="icon-btn" data-close-dialog="ticket-dialog" aria-label="关闭">
+        <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><use href="#lucide-x"></use></svg>
+      </button>
+    </div>
+    <div class="dialog-body">
+      <div class="ticket-card">
+        <div class="ticket-header-strip tabular">
+          <span>OAO PRIVATE CINEMA</span>
+          <span><span id="ticket-number"></span></span>
+        </div>
+        <div class="ticket-top">
+          <div class="ticket-movie" id="ticket-movie-name"></div>
+          <div class="ticket-grid tabular">
+            <div><span class="ticket-label">观影人</span><span class="ticket-val" id="ticket-guests">你 &amp; </span></div>
+            <div><span class="ticket-label">座位</span><span class="ticket-val">05排 07座 · 08座</span></div>
+            <div><span class="ticket-label">场次</span><span class="ticket-val" id="ticket-time"></span></div>
+            <div><span class="ticket-label">画面模式</span><span class="ticket-val" id="ticket-source">自动视觉抽帧</span></div>
+          </div>
+        </div>
+        <div class="ticket-bottom">
+          <div id="ticket-opening-line"></div>
+          <div class="ticket-barcode tabular">
+            <span>ADMIT TWO · 副券留存</span>
+            <div class="barcode-bars" aria-hidden="true">
+              <span style="width:2px"></span><span style="width:1px"></span><span style="width:3px"></span>
+              <span style="width:1px"></span><span style="width:2px"></span><span style="width:1px"></span>
+              <span style="width:3px"></span><span style="width:2px"></span><span style="width:1px"></span>
+              <span style="width:2px"></span><span style="width:3px"></span><span style="width:1px"></span>
+            </div>
+          </div>
+        </div>
+      </div>
+      <label class="cinema-setting" id="vision-consent"><input type="checkbox" id="vision-consent-check"><span id="vision-consent-note"></span></label>
+      <button class="btn-primary-full" id="confirm-enter-room-btn" autofocus type="button">
+        <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><use href="#lucide-play"></use></svg>
+        撕票入场
+      </button>
+    </div>
+  </dialog>
+
+  <!-- DIALOG 2: ADD MOVIE (双来源添加) -->
+  <dialog id="add-movie-dialog" aria-labelledby="add-movie-heading">
+    <div class="dialog-head">
+      <h3 id="add-movie-heading">添加影片</h3>
+      <button class="icon-btn" data-close-dialog="add-movie-dialog" aria-label="关闭">
+        <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><use href="#lucide-x"></use></svg>
+      </button>
+    </div>
+    <div class="dialog-body">
+      <div class="segmented" style="width: 100%; display: grid; grid-template-columns: 1fr 1fr;" id="add-mode-seg">
+        <button type="button" class="active" data-add-mode="local">本地视频</button>
+        <button type="button" data-add-mode="embed">粘贴链接</button>
+      </div>
+
+      <div id="add-local-fields" class="field-group">
+        <label for="local-video-input">从相册或文件选择视频</label>
+        <input class="field-input" type="file" id="local-video-input" accept="video/*">
+      </div>
+
+      <div id="add-embed-fields" class="field-group" style="display: none;">
+        <label for="embed-url-input">B站、YouTube 或 HTTPS 视频直链</label>
+        <input class="field-input" type="url" id="embed-url-input" placeholder="https://www.bilibili.com/video/BV...">
+      </div>
+
+      <div class="field-group">
+        <label for="new-movie-title">影片名称</label>
+        <input class="field-input" type="text" id="new-movie-title" maxlength="100" placeholder="例如：海街日记 / 某集动漫">
+      </div>
+
+<div class="field-group"><label for="subtitle-file">字幕文件（可选，SRT / VTT）</label><input class="field-input" type="file" id="subtitle-file" accept=".srt,.vtt"></div><div class="field-group"><label for="movie-description">影片简介（可选）</label><textarea class="field-input" id="movie-description" rows="2" maxlength="400" placeholder="外链陪聊时用得上"></textarea></div><label class="cinema-setting">字幕时间修正（秒）<input class="field-input" type="number" id="subtitle-offset" min="-30" max="30" step="0.1" value="0"></label>
+      <p class="draft-note" id="add-error" role="alert"></p><button class="btn-primary-full" id="save-new-movie-btn" type="button">加入片单</button>
+    </div>
+  </dialog>
+
+  <!-- DIALOG 3: SYNC STUB TO MEMORY / COUPLE SPACE (散场留档) -->
+  <dialog id="sync-dialog" aria-labelledby="sync-heading">
+    <div class="dialog-head">
+      <h3 id="sync-heading">散场票根与同步</h3>
+      <button class="icon-btn" data-close-dialog="sync-dialog" autofocus aria-label="关闭">
+        <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><use href="#lucide-x"></use></svg>
+      </button>
+    </div>
+    <div class="dialog-body">
+      <div class="ticket-card">
+        <div class="ticket-header-strip tabular">
+          <span>观影纪念票根</span>
+          <span id="sync-status">待保存</span>
+        </div>
+        <div class="ticket-top">
+          <div class="ticket-movie" id="sync-movie-name"></div>
+          <div class="ticket-grid tabular">
+            <div><span class="ticket-label">陪看</span><span class="ticket-val" id="sync-char-name"></span></div>
+            <div><span class="ticket-label">吐槽互动</span><span class="ticket-val" id="sync-msg-count">0 条</span></div><div><span class="ticket-label">有效观影时长</span><span class="ticket-val" id="sync-duration">00:00</span></div>
+          </div>
+        </div>
+        <div class="ticket-bottom" id="sync-summary-text"></div>
+      </div>
+
+      <div id="sync-actions"><label class="check-row">
+        <span>同步存为角色记忆日记</span>
+        <input type="checkbox" id="sync-opt-memory">
+      </label>
+      <label class="check-row">
+        <span>同步发布到情侣空间时光</span>
+        <input type="checkbox" id="sync-opt-couple">
+      </label>
+
+      <button class="btn-primary-full" id="confirm-sync-btn" type="button">
+        <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><use href="#lucide-check"></use></svg>
+        一键保存并同步
+      </button></div>
+    </div>
+  </dialog>
+
+<input id="reopen-video" type="file" accept="video/*" hidden><!-- Lucide Static 0.460.0 license
+ISC License
+
+Copyright (c) for portions of Lucide are held by Cole Bemis 2013-2022 as part of Feather (MIT). All other copyright (c) for Lucide are held by Lucide Contributors 2022.
+
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+
+-->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><symbol id="lucide-book-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 7v14" />
+  <path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z" /></symbol>
+<symbol id="lucide-chevron-left" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6" /></symbol>
+<symbol id="lucide-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14" />
+  <path d="M12 5v14" /></symbol>
+<symbol id="lucide-upload" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+  <polyline points="17 8 12 3 7 8" />
+  <line x1="12" x2="12" y1="3" y2="15" /></symbol>
+<symbol id="lucide-link-2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 17H7A5 5 0 0 1 7 7h2" />
+  <path d="M15 7h2a5 5 0 1 1 0 10h-2" />
+  <line x1="8" x2="16" y1="12" y2="12" /></symbol>
+<symbol id="lucide-ticket" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z" />
+  <path d="M13 5v2" />
+  <path d="M13 17v2" />
+  <path d="M13 11v2" /></symbol>
+<symbol id="lucide-sliders-horizontal" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="21" x2="14" y1="4" y2="4" />
+  <line x1="10" x2="3" y1="4" y2="4" />
+  <line x1="21" x2="12" y1="12" y2="12" />
+  <line x1="8" x2="3" y1="12" y2="12" />
+  <line x1="21" x2="16" y1="20" y2="20" />
+  <line x1="12" x2="3" y1="20" y2="20" />
+  <line x1="14" x2="14" y1="2" y2="6" />
+  <line x1="8" x2="8" y1="10" y2="14" />
+  <line x1="16" x2="16" y1="18" y2="22" /></symbol>
+<symbol id="lucide-ticket-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z" />
+  <path d="m9 12 2 2 4-4" /></symbol>
+<symbol id="lucide-pause" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="14" y="4" width="4" height="16" rx="1" />
+  <rect x="6" y="4" width="4" height="16" rx="1" /></symbol>
+<symbol id="lucide-captions" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="14" x="3" y="5" rx="2" ry="2" />
+  <path d="M7 15h4M15 15h2M7 11h2M13 11h4" /></symbol>
+<symbol id="lucide-message-square-dashed" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 17H7l-4 4v-7" />
+  <path d="M14 17h1" />
+  <path d="M14 3h1" />
+  <path d="M19 3a2 2 0 0 1 2 2" />
+  <path d="M21 14v1a2 2 0 0 1-2 2" />
+  <path d="M21 9v1" />
+  <path d="M3 9v1" />
+  <path d="M5 3a2 2 0 0 0-2 2" />
+  <path d="M9 3h1" /></symbol>
+<symbol id="lucide-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0" />
+  <circle cx="12" cy="12" r="3" /></symbol>
+<symbol id="lucide-aperture" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10" />
+  <path d="m14.31 8 5.74 9.94" />
+  <path d="M9.69 8h11.48" />
+  <path d="m7.38 12 5.74-9.94" />
+  <path d="M9.69 16 3.95 6.06" />
+  <path d="M14.31 16H2.83" />
+  <path d="m16.62 12-5.74 9.94" /></symbol>
+<symbol id="lucide-coffee" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2v2" />
+  <path d="M14 2v2" />
+  <path d="M16 8a1 1 0 0 1 1 1v8a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1h14a4 4 0 1 1 0 8h-1" />
+  <path d="M6 2v2" /></symbol>
+<symbol id="lucide-pause-circle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10" />
+  <line x1="10" x2="10" y1="15" y2="9" />
+  <line x1="14" x2="14" y1="15" y2="9" /></symbol>
+<symbol id="lucide-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18" />
+  <path d="m6 6 12 12" /></symbol>
+<symbol id="lucide-send" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z" />
+  <path d="m21.854 2.147-10.94 10.939" /></symbol>
+<symbol id="lucide-clapperboard" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.2 6 3 11l-.9-2.4c-.3-1.1.3-2.2 1.3-2.5l13.5-4c1.1-.3 2.2.3 2.5 1.3Z" />
+  <path d="m6.2 5.3 3.1 3.9" />
+  <path d="m12.4 3.4 3.1 4" />
+  <path d="M3 11h18v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z" /></symbol>
+<symbol id="lucide-play" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 3 20 12 6 21 6 3" /></symbol>
+<symbol id="lucide-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5" /></symbol>
+<symbol id="lucide-film" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2" />
+  <path d="M7 3v18" />
+  <path d="M3 7.5h4" />
+  <path d="M3 12h18" />
+  <path d="M3 16.5h4" />
+  <path d="M17 3v18" />
+  <path d="M17 7.5h4" />
+  <path d="M17 16.5h4" /></symbol>
+<symbol id="lucide-chevron-right" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6" /></symbol>
+</defs></svg>
+
+<dialog id="cinema-backup-dialog" aria-label="影院备份与清理">
+  <div class="dialog-head"><h3>影院备份与清理</h3><button class="icon-btn" data-close-dialog="cinema-backup-dialog" aria-label="关闭"><svg width="18" height="18" aria-hidden="true"><use href="#lucide-x"></use></svg></button></div>
+  <div class="dialog-body">
+    <label class="cinema-setting"><input type="checkbox" id="backup-subtitles">同时备份字幕</label>
+    <button class="btn-primary-full" id="cinema-export">导出影院 JSON</button>
+    <label class="cinema-setting">导入影院 JSON<input class="field-input" id="cinema-import" type="file" accept=".json,application/json"></label>
+    <div class="cinema-backup"><label>清理 <select id="cinema-clear-kind"><option value="playback">续播进度</option><option value="tickets">观影票根</option><option value="movies">片单</option></select></label> <button class="link-btn" id="cinema-clear">清理选中内容</button></div>
+    <div class="draft-note" id="backup-status" role="status"></div>
+  </div>
+</dialog>

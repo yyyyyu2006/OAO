@@ -146,6 +146,30 @@
         return { ...record, roleRequestId };
     }
 
+    async function putCinemaTicketEvent(spaceId, ticket, owner, isCurrent) {
+        const database = await open();
+        const id = 'cinema_' + ticket.id;
+        return database.transaction('rw', database.spaces, database.events, async () => {
+            const space = await requireActiveSpace(database, spaceId);
+            if (!isCurrent() || space.characterId !== owner.characterId || space.archiveId !== owner.archiveId)
+                throw new Error('情侣空间或存档已变化');
+            const previous = await database.events.get(id);
+            if (previous) {
+                if (previous.spaceId === spaceId && previous.cinemaSource?.ticketId === ticket.id) return previous;
+                throw new Error('这张票根已绑定到其他时光记录');
+            }
+            const content = String(ticket.summary || '').trim().slice(0, 1200);
+            if (!content) throw new Error('票根内容为空');
+            if (!isCurrent()) throw new Error('存档已变化');
+            const record = { id, spaceId, kind: 'diary', actor: 'user', visibility: 'public',
+                shareWithCharacter: false, comments: [], title: ('二人影院 · ' + ticket.title).slice(0, 80),
+                content, mood: '', source: 'cinema', cinemaSource: { ticketId: ticket.id, movieId: ticket.movieId }, ...nowFields() };
+            await database.events.add(record);
+            if (!isCurrent()) throw new Error('存档已变化');
+            return record;
+        });
+    }
+
     async function addComment(eventId, content, actor = 'user') {
         const db = await open();
         const event = await db.events.get(eventId);
@@ -520,5 +544,5 @@
         });
     }
 
-    root.UvUCoupleSpaceStorage = { open, getSpace, createSpace, updateSpace, list, addEvent, addComment, toggleLike, deleteEvent, setEventMemoryJournal, performAction, listReadyMissBatches, claimMissBatch, finishMissBatch, addWish, setWishStatus, addAnniversary, updateAnniversary, deleteAnniversary, addLetter, deliverLetter, updateRequest, publishRoleDraft, rejectRoleDraft, exportSpace, importSpace, archiveSpace, restoreSpace, deleteArchive, localDay };
+    root.UvUCoupleSpaceStorage = { open, getSpace, createSpace, updateSpace, list, addEvent, putCinemaTicketEvent, addComment, toggleLike, deleteEvent, setEventMemoryJournal, performAction, listReadyMissBatches, claimMissBatch, finishMissBatch, addWish, setWishStatus, addAnniversary, updateAnniversary, deleteAnniversary, addLetter, deliverLetter, updateRequest, publishRoleDraft, rejectRoleDraft, exportSpace, importSpace, archiveSpace, restoreSpace, deleteArchive, localDay };
 })(typeof window !== 'undefined' ? window : globalThis);

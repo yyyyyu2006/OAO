@@ -88,7 +88,7 @@ function storageResolveImportOptions(modules, options = {}) {
 
 function storageDescribeImport(selection, modules, metadata) {
     const lines = ['仅处理本次勾选的分类；未勾选的聊天、人设、提示词和设置保留。'];
-    const labels = { contacts: '角色资料', chats: '聊天与存档', worldbooks: '世界书', personas: '用户设定', wallpapers: '外观与表情', fonts: '字体', settings: '基础设置', other: '相册／工坊／阅读数据' };
+    const labels = { contacts: '角色资料', chats: '聊天与存档', worldbooks: '世界书', personas: '用户设定', wallpapers: '外观与表情', fonts: '字体', settings: '基础设置', other: '相册／工坊／阅读／影院数据' };
     if (metadata) {
         const date = metadata.timestamp ? new Date(metadata.timestamp) : null;
         const validDate = date && Number.isFinite(date.getTime());
@@ -124,12 +124,13 @@ function storageDescribeImport(selection, modules, metadata) {
                 `${selection.contacts ? '角色设定' : '保留本地角色设定'}；${selection.chats ? '合并同ID聊天与存档' : '保留本地聊天与存档'}。`);
         }
     }
-    for (const [key, name] of [['worldbooks', '世界书'], ['wallpapers', '壁纸与外观'], ['personas', '用户设定'], ['fonts', '字体'], ['settings', '基础设置'], ['other', '相册／工坊／阅读数据']]) {
+    for (const [key, name] of [['worldbooks', '世界书'], ['wallpapers', '壁纸与外观'], ['personas', '用户设定'], ['fonts', '字体'], ['settings', '基础设置'], ['other', '相册／工坊／阅读／影院数据']]) {
         if (!selection[key]) continue;
         lines.push(name + (key === 'worldbooks' ? `：整表替换 ${modules.worldBooks?.length || 0} 项（文件缺少此表则保留）。`
             : key === 'wallpapers' ? `：恢复文件中提供的外观；表情整表替换 ${modules.myStickers?.length || 0} 项。`
             : key === 'other' ? '：恢复提供的缓存快照；未选择的类别保留。' : '：恢复文件中提供的字段；缺少的字段保留。'));
     }
+    if ((selection.other || selection.replaceAll) && modules.cinema) lines.push('影院片单、进度和票根按记录合并。影院备份不会自动同步到日记或情侣空间。');
     const available = new Set((selection.worldbooks && Array.isArray(modules.worldBooks) ? modules.worldBooks : db.worldBooks || []).map(book => book.id));
     let missing = 0;
     for (const key of ['characters', 'groups']) for (const chat of modules[key] || []) missing += (chat.worldBookIds || []).filter(id => !available.has(id)).length;

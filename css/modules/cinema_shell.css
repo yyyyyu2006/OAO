@@ -1,0 +1,31 @@
+#reader-bookshelf-screen[data-cinema-shell] { background: #fff; }
+#reader-bookshelf-screen[data-cinema-shell="bookshelf"] > .app-header,
+#reader-bookshelf-screen[data-cinema-shell="bookshelf"] > .reader-bookshelf-content { background: #fff; }
+#reader-bookshelf-screen[data-cinema-shell="cinema"] > :is(.app-header, .reader-bookshelf-content) { display: none; }
+#uvu-cinema-root { display: block; flex: 1; min-height: 0; overflow: hidden; }
+#reader-bookshelf-screen > .uvu-cinema-tabs {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    flex: none;
+    padding: 6px 12px calc(6px + env(safe-area-inset-bottom, 0px));
+    border-top: 1px solid rgba(30, 44, 62, .08);
+    background: rgba(255, 255, 255, .95);
+}
+#reader-bookshelf-screen > :is(#uvu-cinema-root, .uvu-cinema-tabs)[hidden] { display: none; }
+#reader-bookshelf-screen .uvu-cinema-tabs button {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    min-height: 48px;
+    border: 0;
+    border-radius: 14px;
+    background: transparent;
+    color: #5b6775;
+    font: 500 13px system-ui, sans-serif;
+}
+#reader-bookshelf-screen .uvu-cinema-tabs button[aria-pressed="true"] { background: #D2E2EF; color: #1B2430; font-weight: 600; }
+#reader-bookshelf-screen .uvu-cinema-tabs button[aria-busy="true"] { opacity: .55; }
+#reader-bookshelf-screen .uvu-cinema-tabs svg { width: 19px; height: 19px; }

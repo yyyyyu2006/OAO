@@ -8,7 +8,7 @@ const STORAGE_CATEGORIES = [
     { key: 'wallpapers', name: '壁纸与外观', desc: '自定义壁纸、主题、表情包' },
     { key: 'fonts', name: '字体', desc: '自定义字体文件' },
     { key: 'settings', name: '基础设置', desc: 'API配置、UI偏好等' },
-    { key: 'other', name: '相册／工坊／阅读数据', desc: '可选大数据迁移；导入会按备份快照替换工坊和阅读数据' }
+    { key: 'other', name: '相册／工坊／阅读／影院数据', desc: '可选大数据迁移；导入会按备份快照替换工坊和阅读数据' }
 ];
 
 const STORAGE_IMPORT_SETTING_KEYS = [
@@ -305,7 +305,7 @@ function renderStorageUI() {
     
     backupOptions.innerHTML += `
         <div style="font-size: 12px; color: #888; margin-top: 15px; text-align: center;">
-            * 相册／工坊／阅读数据默认不勾选。跨设备迁移时可另外导出；导入只恢复已存在角色与存档的相册，并替换包内的工坊／阅读数据表。JSON／EE 格式保持兼容，旧版可能忽略此新增分类。
+            * 相册／工坊／阅读／影院数据默认不勾选。跨设备迁移时可另外导出；导入只恢复已存在角色与存档的相册，替换包内的工坊／阅读数据表，并合并影院片单、进度和票根。JSON／EE 格式保持兼容，旧版可能忽略此新增分类。
         </div>
     `;
 
@@ -1397,6 +1397,16 @@ async function storageExportMediaCache(snapshot = db, tableSnapshot, gallerySnap
     return result;
 }
 
+function storageCinemaModule() {
+    return globalThis.UvUCinemaBackup?.();
+}
+
+async function storageExportCinemaModule(modules) {
+    const cinema = await storageCinemaModule();
+    const snapshot = await cinema?.exportCinema({ existingOnly: true });
+    if (snapshot) modules.cinema = snapshot;
+}
+
 async function storageBuildRecoveryBackup(selection) {
     const modules = {};
     const options = { includeCredentials: true, includeVectorIndex: true, socialWarnings: [] };
@@ -1422,6 +1432,7 @@ async function storageBuildRecoveryBackup(selection) {
         fonts: selection.fonts, other: selection.other
     }) : {};
     if (selection.other || selection.replaceAll) modules.mediaCache = await storageExportMediaCache(db, portableRows, gallerySnapshot);
+    if ((selection.other || selection.replaceAll) && typeof document !== 'undefined') await storageExportCinemaModule(modules);
     if (selection.fonts) modules.customFonts = await storageExportFonts(portableRows.customFonts || []);
     if (selection.chats && typeof VectorMemoryTools !== 'undefined') await VectorMemoryTools.portableExport(modules);
     if (typeof storageApplyExportOptions === 'function') Object.assign(modules, storageApplyExportOptions(modules, options));
@@ -1472,7 +1483,7 @@ function storageBackupImportKeys(selection) {
     return ['_uvuBackup', ...(selection.replaceAll ? ['_exportVersion', '__chunks__'] : []),
         ...(selection.contacts || selection.chats ? ['characters', 'groups'] : []),
         ...(selection.worldbooks ? ['worldBooks'] : []), ...(selection.wallpapers ? ['myStickers'] : []),
-        ...(selection.fonts ? ['customFonts'] : []), ...(selection.other || selection.replaceAll ? ['mediaCache'] : []),
+        ...(selection.fonts ? ['customFonts'] : []), ...(selection.other || selection.replaceAll ? ['mediaCache', 'cinema'] : []),
         ...Object.entries(STORAGE_IMPORT_CATEGORY_KEYS).flatMap(([category, items]) => selection[category] ? items : [])];
 }
 async function storageReadBackup(file, selection, { signal, onProgress, onMetadata } = {}) {
@@ -1761,6 +1772,7 @@ async function handleExport() {
             exportSelection.fonts ? storageExportFonts(portableRows.customFonts || []).then(fonts => { exportData.modules.customFonts = fonts; }) : undefined,
             exportSelection.chats && exportOptions.includeVectorIndex && typeof VectorMemoryTools !== 'undefined' ? VectorMemoryTools.portableExport(exportData.modules) : undefined
         ]);
+        if (exportSelection.other) await storageExportCinemaModule(exportData.modules);
         if (typeof storageApplyExportOptions === 'function') exportData.modules = storageApplyExportOptions(exportData.modules, exportOptions);
         exportData.backupManifest = { version: 1, categories: Object.keys(exportSelection).filter(key => exportSelection[key]),
             ...exportOptions, resources: 'external-links-preserved',
@@ -1848,6 +1860,9 @@ async function handleImport(event) {
         if (typeof storageResolveImportOptions === 'function') mods = storageResolveImportOptions(mods, {
             credentialMode: document.getElementById('storage-import-credentials')?.value || 'preserve' });
         storageValidateModules(mods);
+        const cinema = (importSelection.other || importSelection.replaceAll) && mods.cinema !== undefined
+            ? await storageCinemaModule() : null;
+        const cinemaData = cinema?.validateCinemaBackup(mods.cinema);
         if (controls?.signal.aborted || (typeof storageConfirmImport === 'function' && !await storageConfirmImport(importSelection, mods, importMetadata)))
             throw Object.assign(new Error('备份导入已取消'), { name: 'AbortError' });
         if (controls?.signal.aborted) throw Object.assign(new Error('备份导入已取消'), { name: 'AbortError' });
@@ -1856,6 +1871,18 @@ async function handleImport(event) {
         if (controls?.signal.aborted) throw Object.assign(new Error('备份导入已取消'), { name: 'AbortError' });
         controls?.committing();
         await storageCommitImport(importSelection, mods);
+        if (cinemaData) {
+            try { await cinema.importCinema(cinemaData); }
+            catch {
+                controls?.finish('其他资料已导入，影院资料仍保留原样。', '可从影院备份入口再次导入。');
+                showToast('其他资料已导入，影院资料未更新。请保存备份后单独重试。');
+                storageBackupBusy = false;
+                importLabel.classList.remove('disabled');
+                importText.textContent = '导入备份';
+                input.value = '';
+                return;
+            }
+        }
         controls?.finish('导入已成功提交。');
         showToast('导入成功，即将刷新页面');
         setTimeout(() => { window.location.reload(); }, 1500);
