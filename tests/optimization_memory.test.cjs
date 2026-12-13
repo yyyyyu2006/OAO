@@ -10,7 +10,7 @@ function fixture(settings = {}) {
         document: { getElementById() { return null; } }, getRandomValue: x => x, saveData: async () => {},
         fetch: async (_url, request) => { const input = JSON.parse(request.body).input; inputs.push(input);
             return { ok: true, json: async () => ({ data: (Array.isArray(input) ? input : [input]).map(() => ({ embedding: [1, 0] })) }) }; } });
-    for (const name of ['auto_memory', 'memory_library']) vm.runInContext(fs.readFileSync(path.join(__dirname, `../js/modules/${name}.js`), 'utf8'), c);
+    for (const name of ['auto_memory', 'vector_memory_tools', 'memory_library']) vm.runInContext(fs.readFileSync(path.join(__dirname, `../js/modules/${name}.js`), 'utf8'), c);
     return { chat, c, inputs };
 }
 test('vector candidates remove binary image content, keep descriptions once and do not mutate messages', () => {
@@ -51,6 +51,46 @@ test('source status identifies changed, orphaned and wrong-dimension index entri
     assert.equal(c.getVectorMemorySourceStates(chat)[0].status, 'changed');
     chat.memoryJournals = [];
     assert.equal(c.getVectorMemorySourceStates(chat)[0].status, 'missing');
+});
+test('timeline and category headers improve embeddings and only reindex changed metadata', async () => {
+    const { c, chat, inputs } = fixture();
+    assert.equal(c.getAutoMemorySettings(chat).vectorChunkContextEnabled, false);
+    chat.autoMemorySettings.vectorChunkContextEnabled = true;
+    chat.memoryJournals = [
+        { id: 'dated', title: '海边约定', timeline: '2026-03-12', category: '关系纪念', content: '我们在海边看日落。' },
+        { id: 'legacy', title: '旧记忆', content: '这条旧记录没有时间线和分类。' }
+    ];
+    await c.getVectorMemoryContext(chat, 'ignored', undefined, { indexOnly: true, fullIndex: true });
+    assert.equal(inputs.length, 2);
+    assert.ok(inputs.some(text => text.includes('[时间线：2026-03-12 | 分类：关系纪念 | 标题：海边约定]')));
+    assert.ok(inputs.some(text => text === '旧记忆\n这条旧记录没有时间线和分类。'));
+
+    inputs.length = 0;
+    chat.memoryJournals[0].timeline = '2026-03-13';
+    const states = c.getVectorMemorySourceStates(chat);
+    assert.equal(states.find(row => row.id === 'dated').status, 'changed');
+    assert.equal(states.find(row => row.id === 'legacy').status, 'valid');
+    await c.getVectorMemoryContext(chat, 'ignored', undefined, { indexOnly: true, fullIndex: true });
+    assert.equal(inputs.length, 1);
+    assert.ok(inputs[0].includes('[时间线：2026-03-13 | 分类：关系纪念 | 标题：海边约定]'));
+
+    inputs.length = 0;
+    chat.memoryJournals[0].category = '旅行';
+    await c.getVectorMemoryContext(chat, 'ignored', undefined, { indexOnly: true, fullIndex: true });
+    assert.equal(inputs.length, 1);
+    assert.ok(inputs[0].includes('[时间线：2026-03-13 | 分类：旅行 | 标题：海边约定]'));
+
+    inputs.length = 0;
+    chat.autoMemorySettings.vectorChunkContextEnabled = false;
+    await c.getVectorMemoryContext(chat, 'ignored', undefined, { indexOnly: true, fullIndex: true });
+    assert.equal(inputs.length, 1);
+    assert.equal(inputs[0], '海边约定\n我们在海边看日落。');
+
+    inputs.length = 0;
+    chat.autoMemorySettings.vectorChunkContextEnabled = true;
+    await c.getVectorMemoryContext(chat, 'ignored', undefined, { indexOnly: true, fullIndex: true });
+    assert.equal(inputs.length, 1);
+    assert.ok(inputs[0].includes('[时间线：2026-03-13 | 分类：旅行 | 标题：海边约定]'));
 });
 test('memory filters search body, source, timeline, status and cap rendered pages', () => {
     const { c } = fixture();

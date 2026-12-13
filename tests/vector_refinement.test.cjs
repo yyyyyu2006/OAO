@@ -275,8 +275,9 @@ test('result cache avoids rewrite and query calls until source or settings chang
 });
 
 test('optional chunk token budgets preserve text ranges and bound each embedding input', async () => {
-    const { c, chat, calls } = fixture({ vectorChunkTokenBudgetEnabled: true, vectorChunkMaxTokens: 100, vectorBatchMaxTokens: 200 });
-    chat.memoryJournals = [{ id: 'j', content: Array.from({ length: 100 }, (_, i) => `第${i}天海边约定。`).join('') }];
+    const { c, chat, calls } = fixture({ vectorChunkContextEnabled: true, vectorChunkTokenBudgetEnabled: true, vectorChunkMaxTokens: 100, vectorBatchMaxTokens: 200 });
+    chat.memoryJournals = [{ id: 'j', title: '海边约定', timeline: '2026-03-12', category: '关系纪念',
+        content: Array.from({ length: 100 }, (_, i) => `第${i}天海边约定。`).join('') }];
     await c.getVectorMemoryContext(chat, 'ignored', undefined, { indexOnly: true, fullIndex: true });
     const tool = vm.runInContext('VectorMemoryTools', c);
     assert.ok(calls.length > 1);
@@ -284,6 +285,7 @@ test('optional chunk token budgets preserve text ranges and bound each embedding
         const texts = Array.isArray(call.body.input) ? call.body.input : [call.body.input];
         assert.ok(texts.every(text => tool.tokens(text) <= 100), 'per-document token budget');
         assert.ok(texts.reduce((n, text) => n + tool.tokens(text), 0) <= 200, 'total batch token budget');
+        assert.ok(texts.every(text => text.includes('[时间线：2026-03-12 | 分类：关系纪念 | 标题：海边约定]')));
     }
     const chunks = chat.memoryVectorIndex.j.chunks;
     assert.equal(chunks[0].start, 0); assert.equal(chunks.at(-1).end, chat.memoryJournals[0].content.length);

@@ -30,6 +30,8 @@ const { fullApp, root, stableUI } = require('./helpers/full_app_browser.cjs');
         await page.locator('[name="smartVectorQueryEnabled"]').check();
         await page.locator('[name="vectorTopK"]').fill('3');
         await page.locator('[name="vectorThreshold"]').fill('0.72');
+        assert.equal(await page.locator('[name="vectorChunkContextEnabled"]').isChecked(), false);
+        await page.locator('[name="vectorChunkContextEnabled"]').check();
         await page.evaluate(() => document.getElementById('auto-memory-form').requestSubmit());
         await page.waitForFunction(() => db.characters[0].autoMemorySettings.vectorTopK === 3 && db.characters[0].autoMemorySettings.vectorThreshold === 0.72);
         await page.reload({ waitUntil: 'domcontentloaded' });
@@ -37,8 +39,9 @@ const { fullApp, root, stableUI } = require('./helpers/full_app_browser.cjs');
         assert.deepEqual(await page.evaluate(() => ({ smart: db.characters[0].autoMemorySettings.summarySmartBatchEnabled,
             tokens: db.characters[0].autoMemorySettings.summaryInputMaxTokens, vectorEnabled: db.characters[0].autoMemorySettings.vectorSearchEnabled,
             smartVectorQuery: db.characters[0].autoMemorySettings.smartVectorQueryEnabled,
+            vectorChunkContext: db.characters[0].autoMemorySettings.vectorChunkContextEnabled,
             topK: db.characters[0].autoMemorySettings.vectorTopK, threshold: db.characters[0].autoMemorySettings.vectorThreshold })),
-        { smart: true, tokens: 9000, vectorEnabled: false, smartVectorQuery: true, topK: 3, threshold: 0.72 });
+        { smart: true, tokens: 9000, vectorEnabled: false, smartVectorQuery: true, vectorChunkContext: true, topK: 3, threshold: 0.72 });
         await page.evaluate(async () => {
             const chat = db.characters[0]; currentChatId = chat.id; currentChatType = 'private';
             Object.assign(chat.autoMemorySettings, { vectorSearchEnabled: true, vectorHybridEnabled: true, vectorThreshold: 0 });

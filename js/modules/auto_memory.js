@@ -4,7 +4,7 @@ const AUTO_MEMORY_DEFAULTS = Object.freeze({
     summarySmartBatchEnabled: false, summaryInputMaxTokens: 6000,
     keepRecent: 20, threshold: 30, batchSize: 30, targetLength: 800,
     mergeEnabled: true, mergeThreshold: 6, mergeBatchSize: 6, mergeTargetLength: 1500,
-    vectorSearchEnabled: false, smartVectorQueryEnabled: false, vectorRerankEnabled: false, vectorTopK: 3, vectorThreshold: 0.25,
+    vectorSearchEnabled: false, smartVectorQueryEnabled: false, vectorChunkContextEnabled: false, vectorRerankEnabled: false, vectorTopK: 3, vectorThreshold: 0.25,
     vectorIndexBudgetEnabled: false, vectorIndexMaxBatches: 2, vectorIndexTimeBudgetMs: 5000, vectorContextBudgetEnabled: false, vectorContextMaxChars: 6000,
     vectorBodyTags: '', vectorExcludeTags: '', vectorStableSources: false, vectorRetrievalOnly: false, vectorQueryCache: false,
     vectorHybridEnabled: false, vectorDeduplicateSources: false, vectorRewriteEnabled: false, vectorRerankThresholdEnabled: false,
@@ -614,7 +614,7 @@ function getAutoMemorySettings(chat) {
         const value = Number(settings[key]);
         settings[key] = Number.isFinite(value) ? Math.max(min, Math.min(max, ['vectorThreshold', 'vectorRerankThreshold', 'memoryDecayFloor'].includes(key) ? Math.round(value * 100) / 100 : Math.floor(value))) : AUTO_MEMORY_DEFAULTS[key];
     }
-    for (const key of ['enabled', 'useMemory', 'hideSummarized', 'useTargetLength', 'mergeEnabled', 'vectorSearchEnabled', 'smartVectorQueryEnabled', 'vectorRerankEnabled', 'vectorIndexBudgetEnabled', 'vectorContextBudgetEnabled', 'summaryQualityReviewEnabled', 'vectorStableSources', 'vectorRetrievalOnly', 'vectorQueryCache', 'vectorHybridEnabled', 'vectorDeduplicateSources', 'vectorRewriteEnabled', 'vectorRerankThresholdEnabled', 'vectorTokenBudgetEnabled', 'vectorExternalIndex', 'memoryDecayEnabled', 'memoryRecallRefreshEnabled']) settings[key] = settings[key] === true;
+    for (const key of ['enabled', 'useMemory', 'hideSummarized', 'useTargetLength', 'mergeEnabled', 'vectorSearchEnabled', 'smartVectorQueryEnabled', 'vectorChunkContextEnabled', 'vectorRerankEnabled', 'vectorIndexBudgetEnabled', 'vectorContextBudgetEnabled', 'summaryQualityReviewEnabled', 'vectorStableSources', 'vectorRetrievalOnly', 'vectorQueryCache', 'vectorHybridEnabled', 'vectorDeduplicateSources', 'vectorRewriteEnabled', 'vectorRerankThresholdEnabled', 'vectorTokenBudgetEnabled', 'vectorExternalIndex', 'memoryDecayEnabled', 'memoryRecallRefreshEnabled']) settings[key] = settings[key] === true;
     if (!['fast', 'standard', 'slow'].includes(settings.memoryDecayPreset)) settings.memoryDecayPreset = 'standard';
     // Retired execution flags. Raw saved values remain intact for export and rollback,
     // including inactive archives and imported backups; all readers use this projection.
@@ -1374,6 +1374,11 @@ function vectorMemoryApiFingerprint(config) {
     return autoMemoryFingerprint([config.provider, config.url, config.embeddingModel,
         ...(adaptation ? [config.documentPrefix || '', config.provider === 'gemini' ? config.embeddingTaskMode || 'default' : 'default'] : [])]);
 }
+function vectorMemoryChunkEmbeddingText(chat, journal, chunk) {
+    if (typeof VectorMemoryTools !== 'undefined' && typeof VectorMemoryTools.chunkEmbeddingText === 'function')
+        return VectorMemoryTools.chunkEmbeddingText(chat, journal, chunk);
+    return `${journal.title || ''}\n${chunk.text}`;
+}
 function vectorMemoryIndexDescriptor(chat, config) {
     return { model: config.embeddingModel || '', provider: config.provider || 'newapi', cleanerVersion: 'story-cleaner-2', chunkerVersion: 'sentence-offsets-2',
         taskMode: config.provider === 'gemini' ? config.embeddingTaskMode || 'default' : 'default', documentPrefixHash: autoMemoryFingerprint(config.documentPrefix || ''),
@@ -1386,7 +1391,7 @@ function getVectorMemorySourceStates(chat) {
     const rows = candidates.map(journal => {
         const sizing = typeof VectorMemoryTools !== 'undefined' ? VectorMemoryTools.chunkSettings(chat) : { size: 1200, overlap: 180 };
         const cached = index[journal.id], chunks = typeof VectorMemoryTools !== 'undefined' ? VectorMemoryTools.chunks(chat, journal) : splitMemoryIntoChunks(journal.content, sizing.size, sizing.overlap);
-        const hashes = new Set(chunks.map(item => autoMemoryFingerprint([apiFingerprint, journal.title || '', item.text])));
+        const hashes = new Set(chunks.map(item => autoMemoryFingerprint([apiFingerprint, vectorMemoryChunkEmbeddingText(chat, journal, item)])));
         const reusable = new Set((cached?.version === 2 ? cached.chunks || [] : []).filter(chunk => validMemoryVector(chunk.vector) && (!dimension || chunk.vector.length === dimension) && hashes.has(chunk.key)).map(chunk => chunk.key));
         let status = !cached ? 'pending' : cached.version !== 2 ? 'changed' : 'valid';
         if (cached?.version === 2) {
@@ -1554,13 +1559,19 @@ function sameMemoryVectorIndex(previous, next, deep = false) {
 async function planVectorMemoryChunks(chat, candidates, apiFingerprint, assertCurrent) {
     const old = vectorChunkPlans.get(chat);
     const reusable = old?.archiveId === chat.activeArchiveId && old.apiFingerprint === apiFingerprint ? old.entries : new Map();
+    const contextEnabled = getAutoMemorySettings(chat).vectorChunkContextEnabled;
     const entries = new Map(), planned = [];
     for (let i = 0; i < candidates.length; i++) {
         const journal = candidates[i], cached = reusable.get(journal.id);
         const sizing = typeof VectorMemoryTools !== 'undefined' ? VectorMemoryTools.chunkSettings(chat) : { size: 1200, overlap: 180 };
-        const chunks = cached?.content === journal.content && cached.title === journal.title && cached.size === sizing.size && cached.overlap === sizing.overlap && cached.tokenLimit === sizing.tokenLimit ? cached.chunks
-            : (typeof VectorMemoryTools !== 'undefined' ? VectorMemoryTools.chunks(chat, journal) : splitMemoryIntoChunks(journal.content, sizing.size, sizing.overlap)).map(chunk => ({ chunk, hash: autoMemoryFingerprint([apiFingerprint, journal.title || '', chunk.text]) }));
-        entries.set(journal.id, { title: journal.title, content: journal.content, ...sizing, chunks });
+        const chunks = cached?.content === journal.content && cached.title === journal.title && cached.timeline === journal.timeline && cached.category === journal.category &&
+            cached.contextEnabled === contextEnabled &&
+            cached.size === sizing.size && cached.overlap === sizing.overlap && cached.tokenLimit === sizing.tokenLimit ? cached.chunks
+            : (typeof VectorMemoryTools !== 'undefined' ? VectorMemoryTools.chunks(chat, journal) : splitMemoryIntoChunks(journal.content, sizing.size, sizing.overlap)).map(chunk => {
+                const embeddingText = vectorMemoryChunkEmbeddingText(chat, journal, chunk);
+                return { chunk, embeddingText, hash: autoMemoryFingerprint([apiFingerprint, embeddingText]) };
+            });
+        entries.set(journal.id, { title: journal.title, timeline: journal.timeline, category: journal.category, contextEnabled, content: journal.content, ...sizing, chunks });
         for (const item of chunks) planned.push({ journal, ...item });
         if (i % 32 === 31) { await new Promise(resolve => setTimeout(resolve, 0)); assertCurrent(); }
     }
@@ -1725,11 +1736,11 @@ async function retrieveVectorMemoryContext(chat, queryText, signal, options = {}
             if (budgeted && (completedBatches >= settings.vectorIndexMaxBatches || Date.now() >= deadline)) break;
             const batch = pending.slice(i, i + batchSize);
             if (settings.vectorChunkTokenBudgetEnabled && tools) {
-                while (batch.length > 1 && batch.reduce((n, item) => n + tools.tokens(`${config.documentPrefix || ''}${item.journal.title || ''}\n${item.chunk.text}`), 0) > settings.vectorBatchMaxTokens) batch.pop();
+                while (batch.length > 1 && batch.reduce((n, item) => n + tools.tokens(`${config.documentPrefix || ''}${item.embeddingText}`), 0) > settings.vectorBatchMaxTokens) batch.pop();
             }
             const boundedConfig = budgeted ? { ...config, timeoutSec: Math.max(1, Math.min(Number(config.timeoutSec) || 30, (deadline - Date.now()) / 1000)) } : config;
             let values;
-            try { values = await requestMemoryEmbeddings(batch.map(item => `${item.journal.title || ''}\n${item.chunk.text}`), boundedConfig, signal); }
+            try { values = await requestMemoryEmbeddings(batch.map(item => item.embeddingText), boundedConfig, signal); }
             catch (error) { if (budgeted && !signal?.aborted && Date.now() >= deadline) break; throw error; }
             assertCurrent();
             if (!queryVector.length) queryVector = values[0];

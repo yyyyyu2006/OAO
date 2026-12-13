@@ -335,6 +335,15 @@ const VectorMemoryTools = (() => {
         const s = getAutoMemorySettings(chat); return { size: s.vectorChunkSize || 1200, overlap: s.vectorChunkOverlap ?? 180,
             tokenLimit: s.vectorChunkTokenBudgetEnabled ? s.vectorChunkMaxTokens : 0 };
     }
+    function chunkEmbeddingText(chat, journal, chunk) {
+        if (!getAutoMemorySettings(chat).vectorChunkContextEnabled) return `${journal.title || ''}\n${chunk.text}`;
+        const clean = (value, limit) => String(value || '').replace(/[\r\n\t|\[\]]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, limit);
+        const timeline = clean(journal.timeline, 100), category = clean(journal.category, 60);
+        if (!timeline && !category) return `${journal.title || ''}\n${chunk.text}`;
+        const title = clean(journal.title, 160) || '记忆';
+        const context = [timeline && `时间线：${timeline}`, category && `分类：${category}`, `标题：${title}`].filter(Boolean);
+        return `[${context.join(' | ')}]\n${chunk.text}`;
+    }
     function chunks(chat, journal) {
         const sizing = chunkSettings(chat);
         const origin = journal.content.length - journal.content.trimStart().length;
@@ -345,7 +354,7 @@ const VectorMemoryTools = (() => {
             return { start, end, text: journal.content.slice(start, end) };
         });
         if (!sizing.tokenLimit) return base;
-        const available = sizing.tokenLimit - tokens((journal.title || '') + '\n' + (resolveVectorMemoryApi().documentPrefix || ''));
+        const available = sizing.tokenLimit - tokens(`${resolveVectorMemoryApi().documentPrefix || ''}${chunkEmbeddingText(chat, journal, { text: '' })}`);
         if (available < 4) throw Error('记忆标题或文档前缀超出分块 Token 预算');
         return base.flatMap(chunk => {
             const out = []; let offset = 0;
@@ -487,5 +496,5 @@ const VectorMemoryTools = (() => {
         text.textContent = '先保存向量设置，在记忆库点击“续建索引”。暂停后可续建；“只检索已有索引”不会在回复前补建。正文预览不修改聊天。修改正文标签、分块或模型后再次续建即可。混合检索偏重精确词，重排最低分仅适用于返回分数的专用接口。Token 是本机估算，按所用模型留出余量；重叠也计入用量。独立索引先保留旧数据，完整备份会带上有效缓存；关闭后下一次建库改回原保存方式。查询整理失败会用原查询。';
         help.append(text);
     }
-    return Object.freeze({ clean, tags, sentenceBudget, tokens, tokenBudget, lexical, vocabulary, weightedLexical, fuseRanks, diversify, expandRange, queryEmbedding, rewrite, sourceIds, coveredBy, chunkSettings, chunks, topK, cachedResult, invalidateResultCache, indexScope, portableExport, setupForm, planRecallQuery, resolveDateQuery, matchQueryHints, validFollowUpSources });
+    return Object.freeze({ clean, tags, sentenceBudget, tokens, tokenBudget, lexical, vocabulary, weightedLexical, fuseRanks, diversify, expandRange, queryEmbedding, rewrite, sourceIds, coveredBy, chunkSettings, chunkEmbeddingText, chunks, topK, cachedResult, invalidateResultCache, indexScope, portableExport, setupForm, planRecallQuery, resolveDateQuery, matchQueryHints, validFollowUpSources });
 })();

@@ -3345,6 +3345,8 @@ node setup-server-plugin.js</code></pre>
                     </div></details>
                     <details class="uvu-am-detail"><summary><span>检索质量</span></summary><div class="uvu-am-detail-body">
                         <label class="auto-memory-check"><input name="smartVectorQueryEnabled" type="checkbox">智能查询与寒暄预筛（含短句关联和连续追问）</label>
+                        <label class="auto-memory-check"><input name="vectorChunkContextEnabled" type="checkbox">为记忆分块加入时间线与分类上下文（仅重嵌变更的记忆块）</label>
+                        <p class="auto-memory-help">默认关闭。开启后，带时间线或分类的记忆会使用新增的嵌入文本，可能产生对应分块的嵌入请求。</p>
                     </div></details></div>
                 </section>
             </div>
@@ -3354,8 +3356,8 @@ node setup-server-plugin.js</code></pre>
 </div>
 <script src="js/modules/journal.js?v=20261122-summary-reading"></script>   <!-- 回忆日记生成 -->
 <script src="js/modules/vector_index_store.js?v=20261122-memory-maintenance"></script>
-<script src="js/modules/vector_memory_tools.js?v=20261213-vector-recall-p1"></script>
-<script src="js/modules/auto_memory.js?v=20261213-vector-recall-p1"></script>
+<script src="js/modules/vector_memory_tools.js?v=20261213-vector-context-p2"></script>
+<script src="js/modules/auto_memory.js?v=20261213-vector-context-p2"></script>
 <script src="js/modules/autonomous_memos.js?v=20261207-memo-autonomous-v1"></script>
 <script src="js/modules/vector_memory_maintenance.js?v=20261122-memory-maintenance"></script>
 <script src="js/modules/character_memos.js?v=20261122-fact-review"></script>
