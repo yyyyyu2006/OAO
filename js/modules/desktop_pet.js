@@ -99,9 +99,7 @@ function desktopPetApiTarget() {
 
 function desktopPetQuickSource(destination) {
     const binding = destination?.chat.exclusiveApiEnabled ? destination.chat.exclusiveApiPreset : '';
-    const primary = !binding && typeof resolveAuxiliaryApiConfig === 'function'
-        ? resolveAuxiliaryApiConfig('desktopPet')
-        : (db.apiSettings || {});
+    const primary = db.apiSettings || {};
     const matches = binding ? _getApiPresets().filter(preset => preset?.name === binding) : [];
     const preset = matches.length === 1 ? matches[0] : null;
     const data = preset?.data;

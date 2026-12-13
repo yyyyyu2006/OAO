@@ -322,7 +322,6 @@ function getDefaultSecondaryApiRoutes() {
         patPat: true,
         otome: true,
         gomoku: true,
-        desktopPet: true,
         cinemaText: true
     };
 }
