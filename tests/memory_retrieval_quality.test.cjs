@@ -240,6 +240,42 @@ test('character and token budgets skip an oversized memory as a whole and contin
         assert.ok(diagnostics.excluded.some(item => item.id === 'long' && /完整记忆|整条记忆/.test(item.reason)));
     }
 });
+test('default TopK backfills after favorite deduplication or a complete memory is rejected by budget', async () => {
+    for (const mode of ['favorite', 'character-budget']) {
+        const { c, chat } = fixture({ vectorSearchEnabled: true, vectorTopK: 1, vectorThreshold: 0,
+            vectorDeduplicateSources: true, vectorContextBudgetEnabled: mode === 'character-budget', vectorContextMaxChars: 200 });
+        chat.memoryJournals = [
+            { id: 'first', title: '第一候选', content: mode === 'favorite' ? '已经收藏的完整事实。' : '超预算的完整记忆。'.repeat(60), isFavorited: mode === 'favorite' },
+            { id: 'second', title: '可用候选', content: '符合预算且可注入的完整事实。' }
+        ];
+        c.scoreVectorMemoryChunks = async (_query, hits) => hits.map(hit => hit.journal.id === 'first' ? 0.99 : 0.90);
+
+        const context = await c.getVectorMemoryContext(chat, '查询相关记忆');
+        c.buildPromptWithVectorMemory(chat, () => 'BASE', context);
+
+        assert.match(c.getInjectedVectorMemoryContext(chat, context), /可用候选/);
+        assert.deepEqual(Array.from(c.getVectorMemoryDiagnostics(chat).injectedIds), ['second']);
+    }
+});
+test('a backfilled replacement suppresses its favorited source during the same prompt build', async () => {
+    const { c, chat } = fixture({ vectorSearchEnabled: true, vectorTopK: 1, vectorThreshold: 0, vectorDeduplicateSources: true });
+    chat.memoryJournals = [
+        { id: 'favorite-candidate', title: '已收藏候选', content: '已收藏候选事实。', isFavorited: true },
+        { id: 'old-favorite', title: '旧收藏', content: '旧事实。', isFavorited: true, vectorSupersededBy: 'replacement' },
+        { id: 'replacement', title: '新替代记忆', content: '已确认的新事实。' }
+    ];
+    c.scoreVectorMemoryChunks = async (_query, hits) => hits.map(hit => hit.journal.id === 'favorite-candidate' ? 0.99 : 0.90);
+
+    const context = await c.getVectorMemoryContext(chat, '查询相关记忆');
+    const prompt = c.buildPromptWithVectorMemory(chat, () => {
+        const favorites = c.getContextMemoryJournals(chat);
+        return `BASE ${favorites.map(item => item.id).join(',')}`;
+    }, context);
+
+    assert.match(c.getInjectedVectorMemoryContext(chat, context), /已确认的新事实/);
+    assert.doesNotMatch(prompt, /old-favorite/);
+    assert.deepEqual(Array.from(c.getVectorMemoryDiagnostics(chat).injectedIds), ['replacement']);
+});
 test('new empty retrieval and cache reuse cannot inherit an earlier assembled injection state', async () => {
     const { c, chat } = fixture({ vectorSearchEnabled: true, vectorThreshold: 0, vectorQueryCache: true });
     chat.memoryJournals = [{ id: 'note', content: '合成事实' }];
@@ -251,6 +287,21 @@ test('new empty retrieval and cache reuse cannot inherit an earlier assembled in
     assert.equal(c.getVectorMemoryDiagnostics(chat).injectedIds.length, 0);
     chat.memoryJournals = []; await c.getVectorMemoryContext(chat, '合成');
     assert.equal(c.getVectorMemoryDiagnostics(chat).selected.length, 0);
+    assert.equal(c.getVectorMemoryDiagnostics(chat).injectedIds.length, 0);
+});
+test('a skipped greeting clears the previous prepared retrieval sources without a second lookup', async () => {
+    const { c, chat, calls } = fixture({ vectorSearchEnabled: true, vectorThreshold: 0 });
+    chat.memoryJournals = [{ id: 'note', title: '旧事', content: '过去的合成事实' }];
+    const context = await c.getVectorMemoryContext(chat, '合成事实');
+    const prompt = c.buildPromptWithVectorMemory(chat, () => 'BASE', context);
+    assert.equal(c.getPreparedVectorMemorySources(chat, prompt).length, 1);
+    const embeddingsBeforeSkip = calls.length;
+
+    c.clearPreparedVectorMemoryRecall(chat, 'plain-greeting-or-symbol');
+
+    assert.equal(c.getPreparedVectorMemorySources(chat, prompt).length, 0);
+    assert.equal(calls.length, embeddingsBeforeSkip);
+    assert.equal(c.getVectorMemoryDiagnostics(chat).queryState, 'skipped');
     assert.equal(c.getVectorMemoryDiagnostics(chat).injectedIds.length, 0);
 });
 test('copy report strips all raw text and configuration secrets and source navigation refuses edited originals', async () => {

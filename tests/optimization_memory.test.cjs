@@ -123,7 +123,7 @@ test('retrieval diagnostics explain weak/TopK exclusions and preserve before/aft
     c.fetch = async (_url, request) => { const input = JSON.parse(request.body).input;
         return { ok: true, json: async () => ({ data: [{ embedding: input.includes('weak') ? [0, 1] : input.includes('later') ? [0.9, 0.1] : [1, 0] }] }) }; };
     await c.getVectorMemoryContext(chat, 'question'); const diagnostics = c.getVectorMemoryDiagnostics(chat);
-    assert.deepEqual(Array.from(diagnostics.beforeRerank), ['good']); assert.deepEqual(Array.from(diagnostics.afterRerank), ['good']);
+    assert.deepEqual(Array.from(diagnostics.beforeRerank), ['good', 'later']); assert.deepEqual(Array.from(diagnostics.afterRerank), ['good', 'later']);
     assert.ok(diagnostics.excluded.some(item => item.id === 'weak' && /阈值/.test(item.reason)));
     assert.ok(diagnostics.excluded.some(item => item.id === 'later' && /Top/.test(item.reason)));
 });

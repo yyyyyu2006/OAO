@@ -4,7 +4,7 @@ const AUTO_MEMORY_DEFAULTS = Object.freeze({
     summarySmartBatchEnabled: false, summaryInputMaxTokens: 6000,
     keepRecent: 20, threshold: 30, batchSize: 30, targetLength: 800,
     mergeEnabled: true, mergeThreshold: 6, mergeBatchSize: 6, mergeTargetLength: 1500,
-    vectorSearchEnabled: false, vectorRerankEnabled: false, vectorTopK: 3, vectorThreshold: 0.25,
+    vectorSearchEnabled: false, smartVectorQueryEnabled: false, vectorRerankEnabled: false, vectorTopK: 3, vectorThreshold: 0.25,
     vectorIndexBudgetEnabled: false, vectorIndexMaxBatches: 2, vectorIndexTimeBudgetMs: 5000, vectorContextBudgetEnabled: false, vectorContextMaxChars: 6000,
     vectorBodyTags: '', vectorExcludeTags: '', vectorStableSources: false, vectorRetrievalOnly: false, vectorQueryCache: false,
     vectorHybridEnabled: false, vectorDeduplicateSources: false, vectorRewriteEnabled: false, vectorRerankThresholdEnabled: false,
@@ -554,7 +554,7 @@ function getPreparedVectorMemorySources(chat, existingContext) {
     const result = vectorMemoryResults.get(chat);
     if (!result?.injectedContext || !existingContext.includes(result.injectedContext) || !result.isCurrent()) return [];
     const ids = new Set(getVectorMemoryDiagnostics(chat).injectedIds || []);
-    return result.entries.filter(item => ids.has(item.journal.id)).map(item => item.journal);
+    return (result.backfillEntries || result.entries).filter(item => ids.has(item.journal.id)).map(item => item.journal);
 }
 function getPreparedVectorMemoryRecallSnapshots(chat, existingContext) {
     return getPreparedVectorMemorySources(chat, existingContext).flatMap(source => {
@@ -576,7 +576,7 @@ function buildPromptWithVectorMemory(chat, build, context) {
         const base = build();
         return base + memoryCommitmentCueBlock(chat, Date.now(), base);
     }
-    let effectiveEntries = hasResult ? result.entries.filter(item => {
+    let effectiveEntries = hasResult ? (result.backfillEntries || result.entries).filter(item => {
         const live = (chat.memoryJournals || []).find(journal => journal.id === item.journal.id);
         return item.journal.derivedHistory || live && !live.vectorSupersededBy && memoryJournalSourcesAllowed(chat, live);
     }) : [];
@@ -584,14 +584,15 @@ function buildPromptWithVectorMemory(chat, build, context) {
         const fixed = new Set(getContextMemoryJournals(chat).map(journal => journal.id));
         const covered = getAutoMemorySettings(chat).vectorDeduplicateSources && typeof VectorMemoryTools !== 'undefined' ?
             getContextMemoryJournals(chat).map(journal => ({ ...journal, content: cleanVectorStoryText(chat, journal.content) })) : [];
-        const entries = effectiveEntries.filter(item => !fixed.has(item.journal.id) && !(covered.length && VectorMemoryTools.coveredBy?.(item.journal, covered, chat)));
+        const entries = effectiveEntries.filter(item => !fixed.has(item.journal.id) && !(covered.length && VectorMemoryTools.coveredBy?.(item.journal, covered, chat)))
+            .slice(0, getAutoMemorySettings(chat).vectorTopK);
         context = entries.length ? result.header + entries.map(result.format).join('\n\n') : '';
         result.injectedContext = context;
         updateVectorMemoryDiagnostics(chat, { injectedContext: context, injectedIds: entries.map(item => item.journal.id), injectionState: context ? '已组装至上下文，发送状态另见请求诊断' : '无新增片段',
             provenanceDeduplication: effectiveEntries.filter(item => !fixed.has(item.journal.id) && !entries.includes(item)).map(item => ({ id: item.journal.id, reason: '同来源完整事实已在收藏记忆中，保留收藏位置' })),
             favoriteDeduplication: result.entries.filter(item => fixed.has(item.journal.id)).map(item => ({ id: item.journal.id, reason: '已收藏来源沿用原收藏注入，向量片段不重复注入' })) });
     }
-    vectorMemoryPromptChats.set(chat, new Set(effectiveEntries.map(item => item.journal.id)));
+    vectorMemoryPromptChats.set(chat, new Set(getVectorMemoryDiagnostics(chat).injectedIds || []));
     try {
         const base = build();
         return base + context + memoryCommitmentCueBlock(chat, Date.now(), base + context);
@@ -613,7 +614,7 @@ function getAutoMemorySettings(chat) {
         const value = Number(settings[key]);
         settings[key] = Number.isFinite(value) ? Math.max(min, Math.min(max, ['vectorThreshold', 'vectorRerankThreshold', 'memoryDecayFloor'].includes(key) ? Math.round(value * 100) / 100 : Math.floor(value))) : AUTO_MEMORY_DEFAULTS[key];
     }
-    for (const key of ['enabled', 'useMemory', 'hideSummarized', 'useTargetLength', 'mergeEnabled', 'vectorSearchEnabled', 'vectorRerankEnabled', 'vectorIndexBudgetEnabled', 'vectorContextBudgetEnabled', 'summaryQualityReviewEnabled', 'vectorStableSources', 'vectorRetrievalOnly', 'vectorQueryCache', 'vectorHybridEnabled', 'vectorDeduplicateSources', 'vectorRewriteEnabled', 'vectorRerankThresholdEnabled', 'vectorTokenBudgetEnabled', 'vectorExternalIndex', 'memoryDecayEnabled', 'memoryRecallRefreshEnabled']) settings[key] = settings[key] === true;
+    for (const key of ['enabled', 'useMemory', 'hideSummarized', 'useTargetLength', 'mergeEnabled', 'vectorSearchEnabled', 'smartVectorQueryEnabled', 'vectorRerankEnabled', 'vectorIndexBudgetEnabled', 'vectorContextBudgetEnabled', 'summaryQualityReviewEnabled', 'vectorStableSources', 'vectorRetrievalOnly', 'vectorQueryCache', 'vectorHybridEnabled', 'vectorDeduplicateSources', 'vectorRewriteEnabled', 'vectorRerankThresholdEnabled', 'vectorTokenBudgetEnabled', 'vectorExternalIndex', 'memoryDecayEnabled', 'memoryRecallRefreshEnabled']) settings[key] = settings[key] === true;
     if (!['fast', 'standard', 'slow'].includes(settings.memoryDecayPreset)) settings.memoryDecayPreset = 'standard';
     // Retired execution flags. Raw saved values remain intact for export and rollback,
     // including inactive archives and imported backups; all readers use this projection.
@@ -1272,6 +1273,13 @@ function updateVectorMemoryDiagnostics(chat, fields) {
     vectorMemoryDiagnostics.set(chat, next);
     return next;
 }
+function clearPreparedVectorMemoryRecall(chat, reason) {
+    vectorMemoryResults.delete(chat);
+    vectorMemoryPromptChats.delete(chat);
+    updateVectorMemoryDiagnostics(chat, { queryState: 'skipped', queryReason: reason, query: '', originalQuery: '', queries: [],
+        selected: [], excluded: [], scores: [], beforeRerank: [], afterRerank: [], injectedIds: [], injectedContext: '',
+        injectionState: '寒暄白名单跳过', resultCacheHit: false });
+}
 function getRedactedVectorMemoryReport(chat) {
     const diag = getVectorMemoryDiagnostics(chat), number = value => Number.isFinite(value) ? value : null;
     const journals = chat.memoryJournals || [], memoryState = getAutoMemoryState(chat);
@@ -1642,7 +1650,7 @@ async function retrieveVectorMemoryContext(chat, queryText, signal, options = {}
     const rawQuery = getVectorMemoryQuery(chat, queryText);
     if (!rawQuery.trim() && !options.indexOnly) return '';
     const tools = typeof VectorMemoryTools !== 'undefined' ? VectorMemoryTools : null;
-    const resultKey = autoMemoryFingerprint([snapshot, apiSnapshot, rawQuery, archive, candidates.map(item => item.id)]);
+    const resultKey = autoMemoryFingerprint([snapshot, apiSnapshot, rawQuery, archive, candidates.map(item => item.id), options.continuitySourceIds || []]);
     const cachedResult = !trial && !settings.memoryDecayEnabled && !options.indexOnly && !options.rebuild && tools?.cachedResult(chat, resultKey);
     if (cachedResult) {
         assertCurrent(true); vectorMemoryResults.set(chat, { ...cachedResult.result, isCurrent: resultIsCurrent, injectedContext: undefined });
@@ -1753,7 +1761,9 @@ async function retrieveVectorMemoryContext(chat, queryText, signal, options = {}
         updateVectorMemoryDiagnostics(chat, { dimension: queryVector.length });
         recordVectorMemoryStatus(chat, `索引已保存，剩余 ${pendingCount} 块待续建`); return '';
     }
-    const hitLimit = settings.vectorTopK * (settings.vectorRerankEnabled || settings.vectorDiversityEnabled || settings.memoryDecayEnabled ? 3 : 1);
+    // Keep a small backfill pool in every mode. Final budgets and source deduplication
+    // can reject a leading result, so TopK must be applied after those checks.
+    const hitLimit = settings.vectorTopK * 3;
     const byJournal = new Map(), scoreByJournal = new Map();
     const rankingComparisonRows=new Map();
     const scores = await scoreVectorMemoryChunks(queryVector, chunkHits, assertCurrent, signal);
@@ -1847,18 +1857,7 @@ async function retrieveVectorMemoryContext(chat, queryText, signal, options = {}
         }
     }
     if (settings.vectorDiversityEnabled && tools) ranked = tools.diversify(ranked, chat);
-    ranked = ranked.slice(0, settings.vectorTopK);
-    const selectedIds = new Set(ranked.map(item => item.journal.id));
-    const excluded = candidates.flatMap(item => {
-        if (selectedIds.has(item.id)) return [];
-        const [stage, reason] = !scoreByJournal.has(item.id) ? ['index', '尚无有效索引，等待续建'] :
-            !byJournal.has(item.id) ? ['similarity', '未通过向量或关键词阈值'] :
-            incompleteNeighbors.has(item.id) && !candidateIds.has(item.id) ? ['neighbor-budget', '相邻句段过长，未截断引用；可调整分块或关闭相邻扩展后人工核对'] :
-            !candidateIds.has(item.id) ? ['candidate-topk', '超过候选 TopK 限额'] :
-            !rerankedIds.has(item.id) ? ['rerank', '重排未返回此候选'] :
-            !thresholdIds.has(item.id) ? ['rerank-threshold', '重排分数缺失或低于阈值'] : ['final-topk', '超过最终 TopK 限额'];
-        return [{ id: item.id, stage, reason }];
-    });
+    const excluded = [];
     if (settings.vectorContextBudgetEnabled) {
         let remaining = settings.vectorContextMaxChars;
         ranked = ranked.flatMap(item => {
@@ -1887,6 +1886,22 @@ async function retrieveVectorMemoryContext(chat, queryText, signal, options = {}
             const result = { ...item, journal: { ...item.journal, content } }; selected.push(format(result, selected.length)); return [result];
         });
     }
+    // Preserve a bounded post-budget pool so prompt assembly can backfill after
+    // checking which memories the fixed prompt already includes.
+    const backfillEntries = ranked;
+    ranked = ranked.slice(0, settings.vectorTopK);
+    const selectedIds = new Set(ranked.map(item => item.journal.id));
+    const alreadyExcluded = new Set(excluded.map(item => item.id));
+    excluded.push(...candidates.flatMap(item => {
+        if (selectedIds.has(item.id) || alreadyExcluded.has(item.id)) return [];
+        const [stage, reason] = !scoreByJournal.has(item.id) ? ['index', '尚无有效索引，等待续建'] :
+            !byJournal.has(item.id) ? ['similarity', '未通过向量或关键词阈值'] :
+            incompleteNeighbors.has(item.id) && !candidateIds.has(item.id) ? ['neighbor-budget', '相邻句段过长，未截断引用；可调整分块或关闭相邻扩展后人工核对'] :
+            !candidateIds.has(item.id) ? ['candidate-topk', '超过候选 TopK 限额'] :
+            !rerankedIds.has(item.id) ? ['rerank', '重排未返回此候选'] :
+            !thresholdIds.has(item.id) ? ['rerank-threshold', '重排分数缺失或低于阈值'] : ['final-topk', '超过最终 TopK 限额'];
+        return [{ id: item.id, stage, reason }];
+    }));
     const trialReport = diagnostic({ sourceSnapshot: snapshot, originalQuery: rawQuery, queries: rewritten.queries, rerank, beforeRerank, afterRerank, scores: [...scoreByJournal].map(([id, score]) => ({ id, score })), selected: ranked.map(item => ({ id: item.journal.id, title: item.journal.title, score: item.score, vectorScore: item.vectorScore, lexicalScore: item.lexicalScore, rerankScore: item.rerankScore, decayWeight: item.decayWeight, effectiveScore: item.effectiveScore, candidateRanges: item.candidateRanges,
         timeline: item.journal.timeline || '', createdAt: item.journal.createdAt, content: item.journal.content })), excluded,
         ranking: rerank.succeeded ? '重排' : settings.vectorHybridEnabled ? settings.vectorRRFEnabled ? 'RRF名次融合' : '关键词与向量融合' : '余弦相似度', warning, resultCacheHit: false,
@@ -1895,7 +1910,7 @@ async function retrieveVectorMemoryContext(chat, queryText, signal, options = {}
     recordVectorMemoryStatus(chat, warning || `已索引 ${Object.keys(nextIndex).length} 篇，命中 ${ranked.length} 篇相关记忆${pendingCount ? `；剩余 ${pendingCount} 个分块待续建，本轮使用已有有效记忆` : ''}`, Boolean(warning));
     if (!ranked.length) return '';
     const context = header + ranked.map(format).join('\n\n');
-    const result = { context, header, format, entries: ranked, isCurrent: resultIsCurrent };
+    const result = { context, header, format, entries: ranked, backfillEntries, isCurrent: resultIsCurrent };
     vectorMemoryResults.set(chat, result);
     if (!pendingCount && !settings.memoryDecayEnabled) tools?.cachedResult(chat, resultKey, { context, result, diagnostics: getVectorMemoryDiagnostics(chat) });
     return context;
@@ -2329,7 +2344,7 @@ function setupAutoMemory() {
     let editing = null;
     if (typeof VectorMemoryTools !== 'undefined' && VectorMemoryTools.setupForm) VectorMemoryTools.setupForm(form);
     const fields = Object.keys(AUTO_MEMORY_DEFAULTS);
-    const vectorSettingKeys = ['vectorSearchEnabled', 'vectorRerankEnabled', 'vectorTopK', 'vectorThreshold', 'vectorIndexBudgetEnabled', 'vectorIndexMaxBatches', 'vectorIndexTimeBudgetMs', 'vectorContextBudgetEnabled', 'vectorContextMaxChars'];
+    const vectorSettingKeys = ['vectorSearchEnabled', 'smartVectorQueryEnabled', 'vectorRerankEnabled', 'vectorTopK', 'vectorThreshold', 'vectorIndexBudgetEnabled', 'vectorIndexMaxBatches', 'vectorIndexTimeBudgetMs', 'vectorContextBudgetEnabled', 'vectorContextMaxChars'];
     for (const key of fields) if (key.startsWith('vector') && !vectorSettingKeys.includes(key)) vectorSettingKeys.push(key);
     const summarySettingKeys = fields.filter(name => !vectorSettingKeys.includes(name));
     const vectorFields = { provider: 'provider', url: 'url', key: 'key', embeddingModel: 'embedding-model', rerankModel: 'rerank-model',

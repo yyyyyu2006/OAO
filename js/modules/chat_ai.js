@@ -5,6 +5,7 @@ const HUMAN_RUN_PROMPT = `<角色活人运转>\n## [PSYCHOLOGY: HEXACO-SCHEMA-AC
 // AI 交互逻辑
 // Each request owns its controller and archive scope. Navigation only changes visible controls.
 const chatGenerationRequests = new Set();
+const vectorMemoryFollowUpState = new WeakMap();
 function getChatGeneration(chatId = currentChatId, chatType = currentChatType) {
     const chat = (chatType === 'private' ? db.characters : db.groups).find(item => item.id === chatId);
     return [...chatGenerationRequests].find(request => request.chat === chat && request.chatType === chatType &&
@@ -259,6 +260,7 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
         if (generationController?.signal.aborted || chat.history !== generationRequest.history || chat.activeArchiveId !== memoryArchiveId || (!isBackground && (currentChatId !== chatId || currentChatType !== chatType))) return;
         requestHistory = chat.history;
         const recallSettings = typeof getAutoMemorySettings === 'function' ? getAutoMemorySettings(chat) : null;
+        const smartVectorQueryEnabled = recallSettings?.smartVectorQueryEnabled === true && recallSettings?.vectorSearchEnabled === true && chatType === 'private' && !sceneToken;
         requestMemoryRecallTracking = recallSettings?.memoryDecayEnabled === true && recallSettings.memoryRecallRefreshEnabled === true;
         if (requestMemoryRecallTracking) requestHistoryMessageIds = new Set(requestHistory.map(message => message.id));
         const requestMemoryJournals = chat.memoryJournals;
@@ -287,10 +289,33 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
             });
         }
         let vectorContext = '', vectorMemoryRecallIds = [];
+        let smartQueryPlan = null, followUpSourceIds = [];
         if (typeof getVectorMemoryContext === 'function') {
-            const query = typeof getVectorMemoryQuery === 'function' ? getVectorMemoryQuery(chat, historySlice.slice(-4))
+            let query = typeof getVectorMemoryQuery === 'function' ? getVectorMemoryQuery(chat, historySlice.slice(-4))
                 : historySlice.slice(-4).map(message => `${message.role}: ${message.content || ''}`).join('\n');
-            try { vectorContext = await awaitChatPreparation(getVectorMemoryContext(chat, query, generationController?.signal), generationController?.signal); }
+            if (smartVectorQueryEnabled && typeof VectorMemoryTools !== 'undefined') {
+                const continuationSources = VectorMemoryTools.validFollowUpSources?.(chat, vectorMemoryFollowUpState.get(chat), memoryArchiveId,
+                    requestHistory, autoMemoryJournalHash, autoMemoryMessageHash) || [];
+                smartQueryPlan = VectorMemoryTools.planRecallQuery(chat, historySlice, continuationSources);
+                if (smartQueryPlan.state === 'skipped') {
+                    vectorContext = '';
+                    if (typeof clearPreparedVectorMemoryRecall === 'function') clearPreparedVectorMemoryRecall(chat, smartQueryPlan.reason);
+                } else {
+                    query = smartQueryPlan.query;
+                    followUpSourceIds = continuationSources.map(source => source.id);
+                }
+            }
+            try {
+                if (smartQueryPlan?.state === 'skipped') {
+                    vectorContext = '';
+                } else {
+                    const options = followUpSourceIds.length ? { continuitySourceIds: followUpSourceIds } : undefined;
+                    vectorContext = await awaitChatPreparation(getVectorMemoryContext(chat, query, generationController?.signal, options), generationController?.signal);
+                    if (smartQueryPlan && typeof updateVectorMemoryDiagnostics === 'function') updateVectorMemoryDiagnostics(chat, {
+                        queryState: 'searched', queryReason: smartQueryPlan.reason
+                    });
+                }
+            }
             catch (error) {
                 if (error.name === 'AbortError') throw error;
                 console.error('Vector memory lookup failed:', error.message);
@@ -348,7 +373,7 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
         systemPrompt = typeof buildPromptWithVectorMemory === 'function'
             ? buildPromptWithVectorMemory(chat, buildBasePrompt, vectorContext) : buildBasePrompt() + vectorContext;
         if (typeof getPreparedVectorMemorySources === 'function') {
-            if (requestMemoryRecallTracking && typeof getPreparedVectorMemoryRecallSnapshots === 'function') {
+            if ((requestMemoryRecallTracking || smartVectorQueryEnabled) && typeof getPreparedVectorMemoryRecallSnapshots === 'function') {
                 vectorMemoryRecallSources = getPreparedVectorMemoryRecallSnapshots(chat, systemPrompt);
                 vectorMemoryRecallIds = vectorMemoryRecallSources.map(source => source.id);
             } else {
@@ -850,6 +875,15 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
         }
             }
         if (replyDelivered && requestIsCurrent()) {
+            if (smartVectorQueryEnabled && !patPatNoResponse && vectorMemoryRecallSources.length) {
+                const deliveredReply = chat.history.filter(message => message.role === 'assistant' && !message.isWithdrawn && !message.isHidden && !message.isContextDisabled).at(-1);
+                if (deliveredReply?.id) vectorMemoryFollowUpState.set(chat, {
+                    archiveId: memoryArchiveId, history: requestHistory, replyId: deliveredReply.id,
+                    replyFingerprint: typeof autoMemoryMessageHash === 'function' ? autoMemoryMessageHash(deliveredReply) : '',
+                    sources: vectorMemoryRecallSources.slice(0, 3)
+                });
+                else vectorMemoryFollowUpState.delete(chat);
+            } else if (smartVectorQueryEnabled) vectorMemoryFollowUpState.delete(chat);
             mcpLease?.commit();
             if (!isRealReplyDecision && !sceneToken && !patPatNoResponse && typeof recordMemoryCommitmentCue === 'function') {
                 void recordMemoryCommitmentCue(chat, memoryArchiveId, requestHistory, requestIsCurrent)

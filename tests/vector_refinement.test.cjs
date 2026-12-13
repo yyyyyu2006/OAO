@@ -193,15 +193,15 @@ test('hybrid recall can recover an exact rare Chinese name below vector threshol
     const context = await c.getVectorMemoryContext(chat, '青岚'); assert.match(context, /蓝色围巾/);
 });
 
-test('retrieval diagnostics distinguish passed hybrid matches excluded by TopK from threshold failures', async () => {
+test('retrieval diagnostics distinguish passed hybrid matches excluded by final TopK from threshold failures', async () => {
     const { c, chat } = fixture({ vectorHybridEnabled: true, vectorThreshold: 0.9, vectorTopK: 1 });
     chat.memoryJournals = [{ id: 'first', title: '甲', content: '原始约定。' },
         { id: 'second', title: '乙', content: '另一项约定。' }];
     const text = await c.getVectorMemoryContext(chat, 'unrelated');
     assert.match(text, /原始约定/); assert.doesNotMatch(text, /另一项约定/);
     const excluded = c.getVectorMemoryDiagnostics(chat).excluded.find(item => item.id === 'second');
-    assert.equal(excluded.stage, 'candidate-topk');
-    assert.match(excluded.reason, /候选 TopK/);
+    assert.equal(excluded.stage, 'final-topk');
+    assert.match(excluded.reason, /最终 TopK/);
 });
 
 test('retrieval diagnostics skip token-overbudget memories without injecting partial facts', async () => {

@@ -126,6 +126,45 @@ const VectorMemoryTools = (() => {
         return counts.map((row, i) => total ? Math.min(1, row.reduce((n, tf, j) => n + weights[j] *
             (tf ? tf * 2.2 / (tf + 1.2 * (0.25 + 0.75 * texts[i].length / (average || 1))) : 0), 0) / total) : 0);
     }
+    function isPlainGreeting(message) {
+        if (!message || message.quote || message.imageDescription || message.audioTranscript || message.attachments?.length || message.image || message.audio || message.file || message.parts?.some(part => part?.type !== 'text')) return false;
+        const text = String(message.content || '').trim();
+        if (!text) return false;
+        const normalized = text.toLocaleLowerCase().replace(/[\s\p{P}\p{S}\p{M}]+/gu, '');
+        const greetings = new Set(['早安', '早上好', '早', '午安', '晚上好', '晚安', '抱抱', '抱一下', '贴贴', '亲亲', '嗯', '嗯嗯', '哦', '好', '好呀', '好的', '收到']);
+        return greetings.has(normalized) || /^[\p{P}\p{S}\p{M}\s]+$/u.test(text);
+    }
+    function planRecallQuery(chat, messages, continuationSources = []) {
+        const rows = Array.isArray(messages) ? messages : [];
+        let latestUser = null;
+        for (let index = rows.length - 1; index >= 0; index--) {
+            if (rows[index]?.role === 'user' && getVectorMemoryMessageText(chat, rows[index])) { latestUser = rows[index]; break; }
+        }
+        if (!latestUser) return { state: 'search', reason: 'no-user-message', query: getVectorMemoryQuery(chat, rows.slice(-4)) };
+        if (isPlainGreeting(latestUser)) return { state: 'skipped', reason: 'plain-greeting-or-symbol', query: '' };
+        const query = getVectorMemoryMessageText(chat, latestUser);
+        if (query.length >= 20) return { state: 'search', reason: 'latest-user-message', query };
+        const refersToRecentContext = /(?:刚才|刚刚|你(?:刚才|刚刚)?(?:提到|说|讲)|之前(?:说|提过)|上次|那次|那件|那个|那段|那后来|后来呢|之后呢|还记得|提过|说过)/u.test(query);
+        if (!refersToRecentContext) return { state: 'search', reason: 'short-user-message', query };
+        const recentContext = getVectorMemoryQuery(chat, rows.slice(-4));
+        const sourceContext = continuationSources.slice(0, 3).map(source =>
+            `上一轮已使用的记忆来源：${String(source.title || '记忆').slice(0, 120)}\n${String(source.content || '').slice(0, 500)}`
+        ).join('\n');
+        return { state: 'search', reason: 'short-follow-up',
+            query: [recentContext, sourceContext].filter(Boolean).join('\n') };
+    }
+    function validFollowUpSources(chat, state, archiveId, history, fingerprint, messageFingerprint) {
+        if (!state || state.archiveId !== archiveId || state.history !== history || !Array.isArray(history) || history.length < 2 ||
+            typeof fingerprint !== 'function' || typeof messageFingerprint !== 'function') return [];
+        const userMessage = history.at(-1), previousReply = history.at(-2);
+        if (userMessage?.role !== 'user' || previousReply?.role !== 'assistant' || previousReply.id !== state.replyId ||
+            messageFingerprint(previousReply) !== state.replyFingerprint) return [];
+        return (state.sources || []).slice(0, 3).flatMap(source => {
+            const journal = (chat.memoryJournals || []).find(item => item.id === source.id);
+            if (!journal || journal.vectorSupersededBy || (typeof memoryJournalSourcesAllowed === 'function' && !memoryJournalSourcesAllowed(chat, journal)) || fingerprint(journal) !== source.fingerprint) return [];
+            return [{ id: journal.id, title: journal.title || '记忆', content: journal.content || '' }];
+        });
+    }
     function fuseRanks(hits) {
         const scores = new Map(hits.map(hit => [hit, 0]));
         for (const key of ['vectorScore', 'lexical']) {
@@ -371,5 +410,5 @@ const VectorMemoryTools = (() => {
         text.textContent = '先保存向量设置，在记忆库点击“续建索引”。暂停后可续建；“只检索已有索引”不会在回复前补建。正文预览不修改聊天。修改正文标签、分块或模型后再次续建即可。混合检索偏重精确词，重排最低分仅适用于返回分数的专用接口。Token 是本机估算，按所用模型留出余量；重叠也计入用量。独立索引先保留旧数据，完整备份会带上有效缓存；关闭后下一次建库改回原保存方式。查询整理失败会用原查询。';
         help.append(text);
     }
-    return Object.freeze({ clean, tags, sentenceBudget, tokens, tokenBudget, lexical, vocabulary, weightedLexical, fuseRanks, diversify, expandRange, queryEmbedding, rewrite, sourceIds, coveredBy, chunkSettings, chunks, topK, cachedResult, invalidateResultCache, indexScope, portableExport, setupForm });
+    return Object.freeze({ clean, tags, sentenceBudget, tokens, tokenBudget, lexical, vocabulary, weightedLexical, fuseRanks, diversify, expandRange, queryEmbedding, rewrite, sourceIds, coveredBy, chunkSettings, chunks, topK, cachedResult, invalidateResultCache, indexScope, portableExport, setupForm, planRecallQuery, validFollowUpSources });
 })();
