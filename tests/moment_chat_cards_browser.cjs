@@ -51,13 +51,28 @@ async function run() {
             const css = getComputedStyle(el);
             return [css.backgroundColor, css.color, css.fontSize];
         });
-        const fallback = ['rgb(255, 255, 255)', 'rgb(0, 0, 0)', '15px'];
-        await page.addStyleTag({ content: `
-            #message-area { background: repeating-linear-gradient(45deg, #abcded, #304867 15px, #abcded 30px); }
+        const fallback = ['rgb(255, 255, 255)', 'rgb(29, 29, 31)', '13.5px'];
+        const theme = await page.addStyleTag({ content: `
+            #message-area { background: #20242b !important; }
             #message-area button { background: transparent !important; opacity: .6 !important; }
         ` });
         assert.deepEqual(await colors(plain), fallback);
+        assert.deepEqual(await plain.evaluate(el => {
+            const css = getComputedStyle(el);
+            return [css.borderColor, css.borderRadius];
+        }), ['rgb(234, 234, 239)', '12px']);
         assert.equal(await plain.evaluate(el => getComputedStyle(el).opacity), '1');
+        assert.deepEqual(await plain.locator('.uvu-moment-card-summary').evaluate(el => {
+            const css = getComputedStyle(el);
+            return [css.color, css.fontSize, css.fontWeight, css.lineHeight, css.textAlign];
+        }), ['rgb(29, 29, 31)', '13.5px', '400', '20.925px', 'start']);
+        assert.equal(await plain.locator('.uvu-moment-card-stats').textContent(), '0 喜欢 · 0 回复');
+        const cardSizing = await plain.evaluate(el => {
+            const rect = el.getBoundingClientRect();
+            return [rect.width, el.parentElement.clientWidth, getComputedStyle(el).minHeight];
+        });
+        assert.ok(Math.abs(cardSizing[0] - Math.min(cardSizing[1] * 0.8, 304)) < 1);
+        assert.equal(cardSizing[2], 'auto');
 
         const outcomes = await page.evaluate(async () => {
             const chat = db.characters[0];
@@ -87,17 +102,28 @@ async function run() {
         assert.deepEqual([outcomes.same, outcomes.failed, outcomes.rolledBack, outcomes.recovered], [true, true, true, true]);
         assert.equal(await card.count(), 4);
         const covered = cardWith('真实首图');
-        await covered.locator('xpath=self::*[contains(@class, "uvu-moment-card-light-cover")]').waitFor();
-        assert.equal(await covered.locator('.uvu-moment-card-cover').getAttribute('src'), outcomes.preview);
+        const media = covered.locator('.uvu-moment-card-media');
+        await media.waitFor();
+        assert.equal(await media.locator('.uvu-moment-card-image').getAttribute('src'), outcomes.preview);
+        assert.equal(await media.locator('.uvu-moment-card-media-count').textContent(), '2 张');
         assert.deepEqual(await colors(covered), fallback);
+        assert.equal(await covered.locator('.uvu-moment-card-mark, .uvu-moment-card-cover, .uvu-moment-card-has-cover, .uvu-moment-card-light-cover').count(), 0);
+        assert.equal(await covered.locator('.uvu-moment-card-head').textContent(), '小@小满动态提醒');
+        assert.equal(await covered.locator('.uvu-moment-card-link').textContent(), '查看全文');
+        assert.equal(await covered.locator('.uvu-moment-card-link-icon').evaluate(el => el.querySelector('path').getAttribute('d')), 'M7 17 17 7');
+        assert.equal(await covered.locator('.uvu-moment-card-image').getAttribute('loading'), 'lazy');
+        assert.equal(await covered.locator('.uvu-moment-card-image').getAttribute('referrerpolicy'), 'no-referrer');
         async function setCover(images) {
             await page.evaluate(async ({ id, images }) => {
                 await UvUMoments.updatePost(db.characters[0], id, { images });
             }, { id: outcomes.coverId, images });
         }
+        await setCover([outcomes.preview]);
+        await media.locator('.uvu-moment-card-image').waitFor();
+        assert.equal(await media.locator('.uvu-moment-card-media-count').count(), 0);
         await setCover([outcomes.dark, outcomes.preview]);
-        await page.locator('.uvu-moment-card-has-cover').filter({ hasText: '真实首图' }).waitFor();
-        assert.deepEqual((await colors(covered)).slice(1), ['rgb(255, 255, 255)', '15px']);
+        await media.locator('.uvu-moment-card-media-count').waitFor();
+        assert.deepEqual(await colors(covered), fallback);
         const remoteLight = Buffer.from(outcomes.preview.split(',')[1], 'base64');
         const remoteRequests = [];
         imageServer = http.createServer((req, res) => {
@@ -111,19 +137,31 @@ async function run() {
         const remote = 'http://127.0.0.1:' + imageServer.address().port + '/';
         await page.route(remote + '**', route => route.continue());
         await setCover([remote + 'readable']);
-        await page.locator('.uvu-moment-card-light-cover').filter({ hasText: '真实首图' }).waitFor();
+        await media.locator('.uvu-moment-card-image').waitFor();
         await setCover([remote + 'display-only']);
-        await page.locator('.uvu-moment-card-has-cover').filter({ hasText: '真实首图' }).waitFor();
-        assert.deepEqual((await colors(covered)).slice(1), ['rgb(255, 255, 255)', '15px'], JSON.stringify(remoteRequests));
-        assert.deepEqual(remoteRequests.filter(([url]) => url.endsWith('/display-only')).map(([, mode]) => mode), ['cors', 'no-cors']);
-        await setCover([remote + 'missing', outcomes.preview]);
-        await covered.locator('.uvu-moment-card-cover').waitFor({ state: 'detached' });
+        await media.locator('.uvu-moment-card-image').waitFor();
+        await page.waitForFunction(() => {
+            const image = document.querySelector('.uvu-moment-card-image');
+            return image?.src.endsWith('/display-only') && image.complete;
+        });
+        assert.deepEqual(await colors(covered), fallback, JSON.stringify(remoteRequests));
+        assert.equal(remoteRequests.filter(([url]) => url.endsWith('/display-only')).length, 1);
+        await setCover([remote + 'missing']);
+        await media.waitFor({ state: 'detached' });
+        await page.mouse.move(0, 0);
         assert.deepEqual(await colors(covered), fallback);
         await setCover([outcomes.preview, outcomes.dark]);
-        await page.locator('.uvu-moment-card-light-cover').filter({ hasText: '真实首图' }).waitFor();
+        await page.locator('.uvu-moment-card-media-count').filter({ hasText: '2 张' }).waitFor();
+        assert.deepEqual(await colors(covered), fallback);
         const broken = cardWith('首图已失效');
-        await broken.locator('.uvu-moment-card-cover').waitFor({ state: 'detached' });
+        await broken.locator('.uvu-moment-card-media').waitFor({ state: 'detached' });
         assert.deepEqual(await colors(broken), fallback);
+        await theme.evaluate(el => el.remove());
+        await page.addStyleTag({ content: `
+            #message-area { background: #fafafa !important; }
+            #message-area button { background: #252525 !important; color: #fff !important; }
+        ` });
+        assert.deepEqual(await colors(plain), fallback, 'light wallpaper and broad dark button rules do not reduce card contrast');
         await page.locator('#toast-notification.show').waitFor({ state: 'detached' });
         await stableUI(page, '#message-area');
         await page.locator('#message-area').screenshot({ path: path.join(evidence, 'chat-390.png') });
@@ -226,6 +264,7 @@ async function run() {
         const role = cardWith('早上去山里走了一圈。');
         await role.waitFor();
         assert.deepEqual(await colors(role), fallback, 'description alone is not an image');
+        assert.equal(await role.locator('.uvu-moment-card-media').count(), 0);
         assert.equal(await page.evaluate(() => db.characters[0].history.filter(item => item.role === 'system').length), 1);
         await page.evaluate(() => {
             const chat = db.characters[0];
@@ -235,17 +274,8 @@ async function run() {
         });
         assert.equal(await role.evaluate(el => el.parentElement.matches('.system-notification.context-disabled')), true);
         await page.locator('#toast-notification.show').waitFor({ state: 'detached' });
-        const roleShot = await role.screenshot({ path: path.join(evidence, 'role-card-wallpaper.png') });
-        const centerPixel = await page.evaluate(async png => {
-            const image = new Image();
-            image.src = 'data:image/png;base64,' + png;
-            await image.decode();
-            const canvas = document.createElement('canvas');
-            const context = canvas.getContext('2d');
-            context.drawImage(image, 0, 0);
-            return [...context.getImageData(Math.floor(image.width / 2), Math.floor(image.height / 2), 1, 1).data];
-        }, roleShot.toString('base64'));
-        assert.deepEqual(centerPixel, [255, 255, 255, 255], 'the rendered role card must cover the wallpaper');
+        assert.equal(await role.evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(255, 255, 255)');
+        await role.screenshot({ path: path.join(evidence, 'role-card-wallpaper.png') });
         const notice = role.locator('..').locator('.system-notification-bubble');
         assert.equal(await notice.evaluate(el => getComputedStyle(el).display), 'none', 'the theme must not duplicate the reminder');
 
@@ -267,7 +297,19 @@ async function run() {
             await UvUMoments.updatePost(chat, post.id, { content: '已限制可见', audience: [{ kind: 'character', id: chat.id }] });
         });
         await detail.waitFor({ state: 'detached' });
-        await page.getByText('这条动态已无法查看').waitFor();
+        const unavailable = page.locator('#message-area .uvu-moment-card-unavailable');
+        await unavailable.waitFor();
+        assert.equal(await unavailable.locator('.uvu-moment-card-unavailable-icon').count(), 1);
+        assert.deepEqual(await unavailable.evaluate(el => {
+            const css = getComputedStyle(el);
+            return [css.backgroundColor, css.color, css.fontSize, css.borderRadius];
+        }), ['rgb(247, 248, 250)', 'rgb(142, 142, 147)', '12px', '999px']);
+        assert.equal(await unavailable.evaluate(el => el.textContent.trim()), '这条动态已无法查看');
+        await page.evaluate(async () => {
+            const chat = db.characters[0], post = chat.moments.find(item => item.content === '已限制可见');
+            await UvUMoments.removePost(chat, post.id);
+        });
+        await unavailable.waitFor();
         await page.evaluate(async id => { await UvUMoments.removePost(db.characters[0], id); }, outcomes.coverId);
         assert.equal(await covered.count(), 0);
 
@@ -363,7 +405,7 @@ async function run() {
         await page.getByRole('button', { name: '加载更早的消息' }).click();
         await cardWith('切档期间发布').waitFor();
         assert.deepEqual(errors, []);
-        console.log('PASS moment cards settings, first image, fallback, 15px, rollback, dedup, detail, comment and reply, permissions, layout, 1900 request equality, pagination, archive isolation, and .ee restore.');
+        console.log('PASS minimal cards, single/multiple/failed media, theme contrast, unavailable state, rollback, dedup, detail, comment and reply, permissions, layout, 1900 request equality, pagination, archive isolation, and .ee restore.');
     } finally {
         await app.close();
         if (imageServer) await new Promise(resolve => imageServer.close(resolve));

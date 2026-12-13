@@ -122,36 +122,38 @@
     function cardContent(chat, post) {
         const author = root.UvUMoments.actor(chat, post.authorRef);
         const authorName = author?.name || post.author || '动态发布者';
-        const summary = post.content?.trim() || (post.images?.length ? '发布了 ' + post.images.length + ' 张图片' : '查看动态');
-        const cover = root.UvUMomentsUI.safeImage(Array.isArray(post.images) ? post.images[0] : '');
-        return [authorName, root.UvUMomentsUI.safeImage(author?.avatar), summary, cover];
+        const images = Array.isArray(post.images) ? post.images : [];
+        const summary = post.content?.trim() || (images.length ? '发布了 ' + images.length + ' 张图片' : '查看动态');
+        const likeActors = Array.isArray(post.likeActors) ? post.likeActors : null;
+        const legacyLikes = Array.isArray(post.likes) ? post.likes : null;
+        const likes = likeActors?.length ? likeActors.length : legacyLikes?.length ?? likeActors?.length ?? null;
+        const replies = Array.isArray(post.comments)
+            ? post.comments.filter(comment => comment && comment.deleted !== true).length
+            : null;
+        const media = root.UvUMomentsUI.safeImage(images[0] || '');
+        return [authorName, root.UvUMomentsUI.safeImage(author?.avatar), summary, media, images.length, likes, replies];
     }
 
-    function hasLightCover(image, card) {
-        const canvas = document.createElement('canvas');
-        canvas.width = 16;
-        canvas.height = 8;
-        const context = canvas.getContext('2d');
-        if (!context) return false;
-        const ratio = card.clientWidth / Math.max(1, card.clientHeight) || 2.8;
-        const width = Math.min(image.naturalWidth, image.naturalHeight * ratio);
-        const height = Math.min(image.naturalHeight, image.naturalWidth / ratio);
-        try {
-            context.fillStyle = '#fff';
-            context.fillRect(0, 0, canvas.width, canvas.height);
-            context.drawImage(image, (image.naturalWidth - width) / 2, (image.naturalHeight - height) / 2,
-                width, height, 0, 0, canvas.width, canvas.height);
-            const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
-            const linear = value => value <= 10 ? value / 3294.6 : ((value / 255 + 0.055) / 1.055) ** 2.4;
-            let luminance = 0;
-            for (let i = 0; i < pixels.length; i += 4) {
-                luminance += 0.2126 * linear(pixels[i]) + 0.7152 * linear(pixels[i + 1]) + 0.0722 * linear(pixels[i + 2]);
-            }
-            return luminance / (pixels.length / 4) >= 0.179;
-        } catch (_) { return false; }
+    function icon(paths, className) {
+        const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        svg.setAttribute('class', className);
+        svg.setAttribute('viewBox', '0 0 24 24');
+        svg.setAttribute('fill', 'none');
+        svg.setAttribute('stroke', 'currentColor');
+        svg.setAttribute('stroke-width', '1.75');
+        svg.setAttribute('stroke-linecap', 'round');
+        svg.setAttribute('stroke-linejoin', 'round');
+        svg.setAttribute('aria-hidden', 'true');
+        svg.setAttribute('focusable', 'false');
+        for (const pathData of paths) {
+            const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+            path.setAttribute('d', pathData);
+            svg.append(path);
+        }
+        return svg;
     }
 
-    function makeCard([authorName, avatarSrc, summary, cover], onOpen) {
+    function makeCard([authorName, avatarSrc, summary, mediaSrc, imageCount, likes, replies], onOpen) {
         const button = node('button', 'uvu-moment-card');
         button.type = 'button';
         button.setAttribute('aria-label', authorName + '发布了动态，查看原帖');
@@ -165,34 +167,33 @@
             image.src = avatarSrc;
             avatar.append(image);
         }
-        const mark = node('span', 'uvu-moment-card-mark', '✦');
-        mark.setAttribute('aria-hidden', 'true');
-        head.append(avatar, node('span', '', '发布了动态'), mark);
+        const author = node('span', 'uvu-moment-card-author', '@' + authorName);
+        author.title = author.textContent;
+        head.append(avatar, author, node('span', 'uvu-moment-card-status', '动态提醒'));
         button.append(head, node('span', 'uvu-moment-card-summary', summary));
-        if (cover) {
-            const image = node('img', 'uvu-moment-card-cover');
+        if (mediaSrc) {
+            const media = node('span', 'uvu-moment-card-media');
+            const image = node('img', 'uvu-moment-card-image');
             image.alt = '';
             image.loading = 'lazy';
             image.referrerPolicy = 'no-referrer';
-            let canSample = true;
-            if (/^https?:/i.test(cover)) image.crossOrigin = 'anonymous';
-            image.onload = () => {
-                button.classList.toggle('uvu-moment-card-light-cover', canSample && hasLightCover(image, button));
-                button.classList.add('uvu-moment-card-has-cover');
-            };
-            image.onerror = () => {
-                if (image.hasAttribute('crossorigin')) {
-                    // Some hosts allow the image to display but withhold permission to read its pixels.
-                    canSample = false;
-                    image.removeAttribute('crossorigin');
-                    return;
-                }
-                image.remove();
-                button.classList.remove('uvu-moment-card-has-cover', 'uvu-moment-card-light-cover');
-            };
-            button.prepend(image);
-            image.src = cover;
+            image.onerror = () => media.remove();
+            media.append(image);
+            if (imageCount > 1) {
+                media.append(node('span', 'uvu-moment-card-media-count', imageCount + ' 张'));
+            }
+            button.append(media);
+            image.src = mediaSrc;
         }
+        const foot = node('span', 'uvu-moment-card-foot');
+        const stats = [];
+        if (likes !== null) stats.push(likes + ' 喜欢');
+        if (replies !== null) stats.push(replies + ' 回复');
+        if (stats.length) foot.append(node('span', 'uvu-moment-card-stats', stats.join(' · ')));
+        const link = node('span', 'uvu-moment-card-link', '查看全文');
+        link.append(icon(['M7 17 17 7', 'M7 7h10v10'], 'uvu-moment-card-link-icon'));
+        foot.append(link);
+        button.append(foot);
         button.addEventListener('click', event => {
             event.stopPropagation();
             if (!isInMultiSelectMode) onOpen(button);
@@ -244,7 +245,17 @@
                 const latest = visiblePost(chat, entry, indexPosts(chat.moments).get(entry.postId));
                 if (latest) root.UvUMomentsUI.detail(chat, latest, null, { trigger: button, area });
                 else refresh(chat, area);
-            }) : node('span', 'uvu-moment-card-unavailable', '这条动态已无法查看');
+            }) : (() => {
+                const unavailable = node('span', 'uvu-moment-card-unavailable');
+                unavailable.append(icon([
+                    'M10.58 10.58a2 2 0 0 0 2.83 2.83',
+                    'M3 3l18 18',
+                    'M9.88 5.09A10.43 10.43 0 0 1 12 5c5 0 9 4.5 10 7a11.77 11.77 0 0 1-4.17 5.03',
+                    'M6.61 6.61C3.72 8.3 2 11.2 2 12c1 2.5 5 7 10 7 1.08 0 2.1-.18 3-.5'
+                ], 'uvu-moment-card-unavailable-icon'));
+                unavailable.append(node('span', '', '这条动态已无法查看'));
+                return unavailable;
+            })();
             return { button, signature };
         }
 
