@@ -1535,6 +1535,11 @@ function vectorSourceFingerprint(chat) {
         chat.autoMemorySettings, chat.statusPanel?.regexPattern]);
 }
 
+function vectorRetrievalMetadataFingerprint(chat) {
+    return autoMemoryFingerprint((chat.memoryJournals || []).map(item => [item.id, item.title, item.timeline,
+        item.createdAt, item.memoryFacts]));
+}
+
 function sameMemoryVectorIndex(previous, next, deep = false) {
     const ids = Object.keys(previous);
     return ids.length === Object.keys(next).length && ids.every(id => {
@@ -1629,11 +1634,14 @@ async function retrieveVectorMemoryContext(chat, queryText, signal, options = {}
     if (!config.url || !config.key || !config.embeddingModel) throw new Error('向量 API 的地址、密钥或嵌入模型尚未配置完整');
     const archive = chat.activeArchiveId, history = chat.history, journals = chat.memoryJournals;
     const snapshot = vectorSourceFingerprint(chat);
+    const smartQueryEnabled = settings.smartVectorQueryEnabled && typeof VectorMemoryTools !== 'undefined';
+    const retrievalMetadataSnapshot = smartQueryEnabled ? vectorRetrievalMetadataFingerprint(chat) : '';
     const apiSnapshot = autoMemoryFingerprint([db.memoryApiSettings, db.vectorMemoryApiSettings]);
     const assertCurrent = (deep = false, allowAborted = false) => {
         if (signal?.aborted && !allowAborted || chat.activeArchiveId !== archive || chat.history !== history || chat.memoryJournals !== journals ||
             ![...(db.characters || []), ...(db.groups || [])].includes(chat) ||
             autoMemoryFingerprint([db.memoryApiSettings, db.vectorMemoryApiSettings]) !== apiSnapshot ||
+            (smartQueryEnabled && vectorRetrievalMetadataFingerprint(chat) !== retrievalMetadataSnapshot) ||
             (deep && vectorSourceFingerprint(chat) !== snapshot)) {
             const error = new Error('记忆检索已取消或存档内容已变化'); error.name = 'AbortError'; throw error;
         }
@@ -1650,7 +1658,9 @@ async function retrieveVectorMemoryContext(chat, queryText, signal, options = {}
     const rawQuery = getVectorMemoryQuery(chat, queryText);
     if (!rawQuery.trim() && !options.indexOnly) return '';
     const tools = typeof VectorMemoryTools !== 'undefined' ? VectorMemoryTools : null;
-    const resultKey = autoMemoryFingerprint([snapshot, apiSnapshot, rawQuery, archive, candidates.map(item => item.id), options.continuitySourceIds || []]);
+    const dateQuery = smartQueryEnabled ? tools.resolveDateQuery(rawQuery) : null;
+    const resultKey = autoMemoryFingerprint([snapshot, apiSnapshot, rawQuery, archive, candidates.map(item => item.id), options.continuitySourceIds || [],
+        smartQueryEnabled ? [dateQuery?.cacheKey || '', retrievalMetadataSnapshot] : null]);
     const cachedResult = !trial && !settings.memoryDecayEnabled && !options.indexOnly && !options.rebuild && tools?.cachedResult(chat, resultKey);
     if (cachedResult) {
         assertCurrent(true); vectorMemoryResults.set(chat, { ...cachedResult.result, isCurrent: resultIsCurrent, injectedContext: undefined });
@@ -1775,14 +1785,22 @@ async function retrieveVectorMemoryContext(chat, queryText, signal, options = {}
         await tools.weightedLexical(rawQuery, chunkHits.map(item => item.journal.title + '\n' + item.journal.content.slice(item.chunk.start, item.chunk.end)), assertCurrent, settings) : null;
     let scoredHits = chunkHits.map((item, i) => {
         const lexical = settings.vectorHybridEnabled && tools ? lexicalScores?.[i] ?? tools.lexical(rawQuery, item.journal.title + '\n' + item.journal.content.slice(item.chunk.start, item.chunk.end), settings) : 0;
-        return { ...item, vectorScore: scores[i], lexical, score: settings.vectorHybridEnabled ? 0.4 * scores[i] + 0.6 * lexical : scores[i] };
+        const hints = smartQueryEnabled ? tools.matchQueryHints(rawQuery, item.journal, dateQuery, fact => {
+            const source = (chat.memoryJournals || []).find(journal => journal.id === item.journal.id);
+            return Boolean(source && typeof memoryFactValid === 'function' && memoryFactValid(chat, source, fact));
+        }) : null;
+        const hintBoost = hints ? (hints.dateMatch ? 0.08 : 0) + (hints.titleMatch ? 0.06 : 0) : 0;
+        return { ...item, vectorScore: scores[i], lexical, dateMatch: hints?.dateMatch === true, titleMatch: hints?.titleMatch === true,
+            score: (settings.vectorHybridEnabled ? 0.4 * scores[i] + 0.6 * lexical : scores[i]) + hintBoost };
     });
-    if (settings.vectorHybridEnabled && settings.vectorRRFEnabled && tools) scoredHits = tools.fuseRanks(scoredHits);
+    if (settings.vectorHybridEnabled && settings.vectorRRFEnabled && tools) scoredHits = tools.fuseRanks(scoredHits).map(hit => ({
+        ...hit, score: hit.score + (hit.dateMatch ? 0.08 : 0) + (hit.titleMatch ? 0.06 : 0)
+    }));
     for (let i = 0; i < scoredHits.length; i++) {
         const hit = scoredHits[i], item = hit, lexical = hit.lexical;
         if(settings.vectorHybridEnabled){const prior=rankingComparisonRows.get(item.journal.id);rankingComparisonRows.set(item.journal.id,{id:item.journal.id,vector:Math.max(prior?.vector??-1,scores[i]),lexical:Math.max(prior?.lexical??0,lexical)});}
         scoreByJournal.set(hit.journal.id, Math.max(scoreByJournal.get(hit.journal.id) ?? -Infinity, hit.score));
-        if (!calibration && hit.vectorScore < settings.vectorThreshold && (!settings.vectorHybridEnabled || hit.lexical < 0.6)) continue;
+        if (!calibration && !hit.dateMatch && !hit.titleMatch && hit.vectorScore < settings.vectorThreshold && (!settings.vectorHybridEnabled || hit.lexical < 0.6)) continue;
         if (!byJournal.has(hit.journal.id)) byJournal.set(hit.journal.id, []);
         const kept = byJournal.get(hit.journal.id); kept.push(hit);
         if (kept.length > 3) { kept.sort((a, b) => b.score - a.score); kept.length = 3; }
@@ -1804,7 +1822,8 @@ async function retrieveVectorMemoryContext(chat, queryText, signal, options = {}
         const source = hits[0].journal.content;
         const content = [...new Set(ranges.map(range => source.slice(range.start, range.end).trim()))].join('\n[…]\n');
         return { journal: { ...hits[0].journal, content }, score: Math.max(...usableHits.map(hit => hit.score)),
-            vectorScore: Math.max(...usableHits.map(hit => hit.vectorScore)), lexicalScore: Math.max(...usableHits.map(hit => hit.lexical)), candidateRanges: ranges };
+            vectorScore: Math.max(...usableHits.map(hit => hit.vectorScore)), lexicalScore: Math.max(...usableHits.map(hit => hit.lexical)),
+            dateMatch: usableHits.some(hit => hit.dateMatch), titleMatch: usableHits.some(hit => hit.titleMatch), candidateRanges: ranges };
     }).filter(Boolean);
     if (settings.memoryDecayEnabled) {
         const fixedIds = new Set(typeof getContextMemoryJournals === 'function' ? getContextMemoryJournals(chat).map(journal => journal.id) : []);
@@ -1902,7 +1921,7 @@ async function retrieveVectorMemoryContext(chat, queryText, signal, options = {}
             !thresholdIds.has(item.id) ? ['rerank-threshold', '重排分数缺失或低于阈值'] : ['final-topk', '超过最终 TopK 限额'];
         return [{ id: item.id, stage, reason }];
     }));
-    const trialReport = diagnostic({ sourceSnapshot: snapshot, originalQuery: rawQuery, queries: rewritten.queries, rerank, beforeRerank, afterRerank, scores: [...scoreByJournal].map(([id, score]) => ({ id, score })), selected: ranked.map(item => ({ id: item.journal.id, title: item.journal.title, score: item.score, vectorScore: item.vectorScore, lexicalScore: item.lexicalScore, rerankScore: item.rerankScore, decayWeight: item.decayWeight, effectiveScore: item.effectiveScore, candidateRanges: item.candidateRanges,
+    const trialReport = diagnostic({ sourceSnapshot: snapshot, originalQuery: rawQuery, queries: rewritten.queries, rerank, beforeRerank, afterRerank, scores: [...scoreByJournal].map(([id, score]) => ({ id, score })), selected: ranked.map(item => ({ id: item.journal.id, title: item.journal.title, score: item.score, vectorScore: item.vectorScore, lexicalScore: item.lexicalScore, rerankScore: item.rerankScore, decayWeight: item.decayWeight, effectiveScore: item.effectiveScore, dateMatch: item.dateMatch === true, titleMatch: item.titleMatch === true, candidateRanges: item.candidateRanges,
         timeline: item.journal.timeline || '', createdAt: item.journal.createdAt, content: item.journal.content })), excluded,
         ranking: rerank.succeeded ? '重排' : settings.vectorHybridEnabled ? settings.vectorRRFEnabled ? 'RRF名次融合' : '关键词与向量融合' : '余弦相似度', warning, resultCacheHit: false,
         rankingComparison:settings.vectorHybridEnabled&&typeof compareCharacterMemoryRanking==='function'?compareCharacterMemoryRanking([...rankingComparisonRows.values()]):null });

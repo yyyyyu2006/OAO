@@ -71,3 +71,58 @@ test('short follow-ups can reuse only a still-valid source from the immediately 
     chat.memoryJournals[0].vectorSupersededBy = 'j2';
     assert.equal(tools.validFollowUpSources(chat, state, 'archive-a', history, () => 'v1', () => 'reply-v1').length, 0);
 });
+
+test('date queries resolve local relative days, weekdays, explicit dates, and yearless dates', () => {
+    const tools = fixture();
+    const now = new Date(2026, 11, 13, 12, 0, 0);
+    const cases = [
+        ['昨天', '2026-12-12'], ['前天', '2026-12-11'], ['上周三', '2026-12-02'], ['本周三', '2026-12-09'],
+        ['本周一', '2026-12-07'], ['下周二', '2026-12-15'], ['2026年3月12日', '2026-03-12'],
+        ['3月12号', '03-12']
+    ];
+    for (const [query, expected] of cases) {
+        const range = tools.resolveDateQuery(query, now);
+        assert.ok(range, query);
+        assert.equal(range.kind === 'month-day' ? `${String(range.month).padStart(2, '0')}-${String(range.day).padStart(2, '0')}` : range.start, expected, query);
+    }
+    assert.equal(tools.resolveDateQuery('上次聊到的周三那顿饭', now), null);
+    assert.equal(tools.resolveDateQuery('2026年2月30号', now), null);
+});
+
+test('date and title hints match only explicit dates or sufficiently distinctive exact titles', () => {
+    const tools = fixture();
+    const date = tools.resolveDateQuery('上周三那次', new Date(2026, 11, 13, 12));
+    const exact = tools.matchQueryHints('上周三那次，海边烟火', {
+        title: '海边烟火', timeline: '2026-12-02T20:00:00+08:00', createdAt: 1000
+    }, date);
+    assert.equal(exact.dateMatch, true);
+    assert.equal(exact.titleMatch, true);
+    const unrelated = tools.matchQueryHints('上周三那次，海边烟火', {
+        title: '其他标题', timeline: '2026-12-03', createdAt: 1000
+    }, date);
+    assert.equal(unrelated.dateMatch, false);
+    assert.equal(unrelated.titleMatch, false);
+    assert.equal(tools.matchQueryHints('要不要', { title: '要不要' }, null).titleMatch, false);
+    assert.equal(tools.matchQueryHints('海边烟火', { title: '海边烟火之后' }, null).titleMatch, false);
+});
+
+test('relative date cache keys change across local midnight while explicit dates stay stable', () => {
+    const tools = fixture();
+    const beforeMidnight = tools.resolveDateQuery('昨天的事', new Date(2026, 11, 13, 23, 59));
+    const afterMidnight = tools.resolveDateQuery('昨天的事', new Date(2026, 11, 14, 0, 1));
+    assert.notEqual(beforeMidnight.cacheKey, afterMidnight.cacheKey);
+    assert.equal(tools.resolveDateQuery('2026-03-12', new Date(2026, 11, 13)).cacheKey,
+        tools.resolveDateQuery('2026-03-12', new Date(2027, 0, 1)).cacheKey);
+});
+
+test('date hints recognize only confirmed event ranges and can reject stale fact annotations', () => {
+    const tools = fixture(), date = tools.resolveDateQuery('2026-03-12');
+    const journal = { memoryFacts: [
+        { confirmed: false, period: 'range', from: '2026-03-10', to: '2026-03-15' },
+        { confirmed: true, period: 'current', from: '2026-03-10', to: '2026-03-15' },
+        { confirmed: true, period: 'range', from: '2026-03-15', to: '2026-03-10' },
+        { confirmed: true, period: 'range', from: '2026-03-10', to: '2026-03-15' }
+    ] };
+    assert.equal(tools.matchQueryHints('2026-03-12', journal, date).dateMatch, true);
+    assert.equal(tools.matchQueryHints('2026-03-12', journal, date, () => false).dateMatch, false);
+});

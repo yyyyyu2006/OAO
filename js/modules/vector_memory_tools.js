@@ -153,6 +153,83 @@ const VectorMemoryTools = (() => {
         return { state: 'search', reason: 'short-follow-up',
             query: [recentContext, sourceContext].filter(Boolean).join('\n') };
     }
+    function localDateParts(date) {
+        return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+    }
+    function validCalendarDate(year, month, day) {
+        const date = new Date(year, month - 1, day);
+        return date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day ? date : null;
+    }
+    function validIsoDate(value) {
+        if (!/^\d{4}-\d{2}-\d{2}$/u.test(value)) return false;
+        const [year, month, day] = value.split('-').map(Number);
+        const date = new Date(Date.UTC(year, month - 1, day));
+        return date.toISOString().slice(0, 10) === value;
+    }
+    function resolveDateQuery(query, now = new Date()) {
+        const text = String(query || '').normalize('NFKC');
+        let match = text.match(/(?<!\d)(\d{4})[-/.年](\d{1,2})[-/.月](\d{1,2})(?:日|号)?(?!\d)/u);
+        if (match) {
+            const date = validCalendarDate(Number(match[1]), Number(match[2]), Number(match[3]));
+            return date ? { kind: 'date', start: localDateParts(date), end: localDateParts(date), cacheKey: `date:${localDateParts(date)}` } : null;
+        }
+        match = text.match(/(?<!\d)(\d{1,2})月(\d{1,2})(?:日|号)?(?!\d)/u);
+        if (match) {
+            const month = Number(match[1]), day = Number(match[2]);
+            if (!validCalendarDate(2000, month, day)) return null;
+            return { kind: 'month-day', month, day, cacheKey: `month-day:${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}` };
+        }
+        const base = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+        const relativeDays = new Map([['大前天', -3], ['前天', -2], ['昨天', -1], ['今天', 0], ['明天', 1], ['后天', 2]]);
+        const relativeMatch = text.match(/大前天|前天|昨天|今天|明天|后天/u);
+        if (relativeMatch) {
+            base.setDate(base.getDate() + relativeDays.get(relativeMatch[0]));
+            const date = localDateParts(base);
+            return { kind: 'date', start: date, end: date, cacheKey: `relative:${date}` };
+        }
+        match = text.match(/(本周|这周|上周|上星期|下周|下星期|下下周)(?:的)?(?:(?:星期|周))?([一二三四五六日天])/u);
+        if (match) {
+            const weeks = match[1] === '上周' || match[1] === '上星期' ? -1 : match[1] === '下周' || match[1] === '下星期' ? 1 : match[1] === '下下周' ? 2 : 0;
+            const dayNumber = '一二三四五六日天'.indexOf(match[2]) + 1;
+            const mondayOffset = (base.getDay() + 6) % 7;
+            base.setDate(base.getDate() - mondayOffset + weeks * 7 + dayNumber - 1);
+            const date = localDateParts(base);
+            return { kind: 'date', start: date, end: date, cacheKey: `weekday:${date}` };
+        }
+        return null;
+    }
+    function normalizedHintText(value) {
+        return String(value || '').normalize('NFKC').toLocaleLowerCase().replace(/[\s\p{P}\p{S}\p{M}]+/gu, '');
+    }
+    function journalDateMatch(journal, dateQuery, factIsValid) {
+        if (!dateQuery) return false;
+        const dates = [];
+        const timeline = String(journal.timeline || '');
+        for (const match of timeline.matchAll(/(?<!\d)(\d{4}-\d{2}-\d{2})(?!\d)/gu)) dates.push(match[1]);
+        if (Number.isFinite(journal.createdAt)) {
+            const created = new Date(journal.createdAt);
+            if (Number.isFinite(created.getTime())) dates.push(localDateParts(created));
+        }
+        const matchesDate = value => dateQuery.kind === 'month-day' ?
+            value.slice(5) === `${String(dateQuery.month).padStart(2, '0')}-${String(dateQuery.day).padStart(2, '0')}` :
+            value >= dateQuery.start && value <= dateQuery.end;
+        const monthDayInRange = (from, to) => {
+            const target = `${String(dateQuery.month).padStart(2, '0')}-${String(dateQuery.day).padStart(2, '0')}`;
+            const start = from.slice(5), end = to.slice(5);
+            return start <= end ? target >= start && target <= end : target >= start || target <= end;
+        };
+        if (dates.some(matchesDate)) return true;
+        return (Array.isArray(journal.memoryFacts) ? journal.memoryFacts : []).some(fact => fact?.confirmed === true && fact.period === 'range' &&
+            validIsoDate(fact.from) && validIsoDate(fact.to) && fact.to >= fact.from &&
+            (!factIsValid || factIsValid(fact)) && (dateQuery.kind === 'month-day' ? monthDayInRange(fact.from, fact.to) :
+                fact.from <= dateQuery.end && fact.to >= dateQuery.start));
+    }
+    function matchQueryHints(query, journal, dateQuery = null, factIsValid) {
+        const normalizedQuery = normalizedHintText(query);
+        const normalizedTitle = normalizedHintText(journal?.title);
+        const titleMatch = normalizedTitle.length >= 4 && normalizedQuery.includes(normalizedTitle);
+        return { dateMatch: journalDateMatch(journal || {}, dateQuery, factIsValid), titleMatch };
+    }
     function validFollowUpSources(chat, state, archiveId, history, fingerprint, messageFingerprint) {
         if (!state || state.archiveId !== archiveId || state.history !== history || !Array.isArray(history) || history.length < 2 ||
             typeof fingerprint !== 'function' || typeof messageFingerprint !== 'function') return [];
@@ -410,5 +487,5 @@ const VectorMemoryTools = (() => {
         text.textContent = '先保存向量设置，在记忆库点击“续建索引”。暂停后可续建；“只检索已有索引”不会在回复前补建。正文预览不修改聊天。修改正文标签、分块或模型后再次续建即可。混合检索偏重精确词，重排最低分仅适用于返回分数的专用接口。Token 是本机估算，按所用模型留出余量；重叠也计入用量。独立索引先保留旧数据，完整备份会带上有效缓存；关闭后下一次建库改回原保存方式。查询整理失败会用原查询。';
         help.append(text);
     }
-    return Object.freeze({ clean, tags, sentenceBudget, tokens, tokenBudget, lexical, vocabulary, weightedLexical, fuseRanks, diversify, expandRange, queryEmbedding, rewrite, sourceIds, coveredBy, chunkSettings, chunks, topK, cachedResult, invalidateResultCache, indexScope, portableExport, setupForm, planRecallQuery, validFollowUpSources });
+    return Object.freeze({ clean, tags, sentenceBudget, tokens, tokenBudget, lexical, vocabulary, weightedLexical, fuseRanks, diversify, expandRange, queryEmbedding, rewrite, sourceIds, coveredBy, chunkSettings, chunks, topK, cachedResult, invalidateResultCache, indexScope, portableExport, setupForm, planRecallQuery, resolveDateQuery, matchQueryHints, validFollowUpSources });
 })();

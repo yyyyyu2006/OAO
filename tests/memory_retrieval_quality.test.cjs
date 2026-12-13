@@ -140,6 +140,70 @@ test('RRF fuses independent ranked routes with deterministic ties and never repl
     assert.equal(await c.getVectorMemoryContext(chat, '青鹭书店'), ''); assert.equal(n, 1);
     assert.equal(c.getVectorMemoryDiagnostics(chat).ranking, 'RRF名次融合');
 });
+test('opt-in exact date and title hints can rescue and rank the intended memory above the vector threshold', async () => {
+    const { c, chat } = fixture({ vectorSearchEnabled: true, smartVectorQueryEnabled: true, vectorTopK: 1, vectorThreshold: 0.83 });
+    chat.memoryJournals = [
+        { id: 'event', title: '海边烟火', timeline: '2026-12-02T20:00:00+08:00', content: '那晚我们在海边看见烟火。' },
+        { id: 'other', title: '另一段往事', timeline: '2026-12-03', content: '这是另一段与海边无关的回忆。' }
+    ];
+    c.scoreVectorMemoryChunks = async (_query, hits) => hits.map(hit => hit.journal.id === 'event' ? 0.75 : 0.82);
+    const context = await c.getVectorMemoryContext(chat, '2026年12月2日，海边烟火');
+    assert.match(context, /那晚我们在海边看见烟火/);
+    assert.doesNotMatch(context, /另一段与海边无关/);
+    assert.equal(c.getVectorMemoryDiagnostics(chat).selected[0].dateMatch, true);
+    assert.equal(c.getVectorMemoryDiagnostics(chat).selected[0].titleMatch, true);
+});
+test('date hints retain their bounded boost after RRF replaces the base relevance score', async () => {
+    const { c, chat } = fixture({ vectorSearchEnabled: true, smartVectorQueryEnabled: true, vectorHybridEnabled: true,
+        vectorRRFEnabled: true, vectorTopK: 1, vectorThreshold: 0.75 });
+    chat.memoryJournals = [
+        { id: 'other', title: '另一段回忆', timeline: '2026-12-03', content: '这段内容不包含日期线索。' },
+        { id: 'event', title: '那场烟火', timeline: '2026-12-02', content: '这是目标回忆。' }
+    ];
+    c.scoreVectorMemoryChunks = async (_query, hits) => hits.map(hit => hit.journal.id === 'other' ? 0.9 : 0.8);
+    const context = await c.getVectorMemoryContext(chat, '2026-12-02');
+    assert.match(context, /这是目标回忆/);
+    assert.doesNotMatch(context, /不包含日期线索/);
+});
+test('exact date hints do not bypass an enabled native rerank minimum score', async () => {
+    const { c, chat } = fixture({ vectorSearchEnabled: true, smartVectorQueryEnabled: true, vectorRerankEnabled: true,
+        vectorRerankThresholdEnabled: true, vectorRerankThreshold: 0.8, vectorThreshold: 0.95 });
+    chat.memoryJournals = [{ id: 'event', title: '一段往事', timeline: '2026-12-02', content: '低相关的目标日期回忆。' }];
+    c.db.vectorMemoryApiSettings.rerankModel = 'rank';
+    c.db.vectorMemoryApiSettings.rerankMode = 'native';
+    c.scoreVectorMemoryChunks = async (_query, hits) => hits.map(() => 0.2);
+    const normal = c.fetch;
+    c.fetch = async (url, init) => url.includes('/rerank') ? { ok: true, json: async () => ({ results: [{ index: 0, relevance_score: 0.2 }] }) } : normal(url, init);
+    assert.equal(await c.getVectorMemoryContext(chat, '2026-12-02'), '');
+});
+test('smart date result cache invalidates when retrieval-only createdAt metadata changes', async () => {
+    const { c, chat } = fixture({ vectorSearchEnabled: true, smartVectorQueryEnabled: true, vectorQueryCache: true, vectorThreshold: 0.9 });
+    chat.memoryJournals = [{ id: 'event', title: '一件事', createdAt: new Date(2026, 11, 2, 12).getTime(), content: '日期命中的合成回忆。' }];
+    c.scoreVectorMemoryChunks = async (_query, hits) => hits.map(() => 0.3);
+    assert.match(await c.getVectorMemoryContext(chat, '2026-12-02'), /日期命中的合成回忆/);
+    chat.memoryJournals[0].createdAt = new Date(2026, 11, 3, 12).getTime();
+    assert.equal(await c.getVectorMemoryContext(chat, '2026-12-02'), '');
+    assert.notEqual(c.getVectorMemoryDiagnostics(chat).resultCacheHit, true);
+});
+test('date-only recall uses source-validated confirmed facts and rejects invalidated annotations', async () => {
+    async function lookup(factIsCurrent) {
+        const { c, chat } = fixture({ vectorSearchEnabled: true, smartVectorQueryEnabled: true, vectorThreshold: 0.9 });
+        const fact = { confirmed: true, period: 'range', from: '2026-03-10', to: '2026-03-15' };
+        chat.memoryJournals = [{ id: 'event', title: '某段往事', createdAt: new Date(2026, 2, 1).getTime(),
+            memoryFacts: [fact], content: '与春日安排有关的合成回忆。' }];
+        c.memoryFactValid = (_chat, source, candidate) => factIsCurrent && source.id === 'event' && candidate === fact;
+        c.scoreVectorMemoryChunks = async (_query, hits) => hits.map(() => 0.3);
+        return c.getVectorMemoryContext(chat, '2026-03-12');
+    }
+    assert.match(await lookup(true), /与春日安排有关/);
+    assert.equal(await lookup(false), '');
+});
+test('disabling smart query leaves date hints out of the legacy vector threshold path', async () => {
+    const { c, chat } = fixture({ vectorSearchEnabled: true, vectorThreshold: 0.9 });
+    chat.memoryJournals = [{ id: 'event', title: '海边烟火', timeline: '2026-12-02', content: '日期命中的合成回忆。' }];
+    c.scoreVectorMemoryChunks = async (_query, hits) => hits.map(() => 0.3);
+    assert.equal(await c.getVectorMemoryContext(chat, '2026-12-02 海边烟火'), '');
+});
 test('decay reorders only the enabled vector result and bypasses stale final result cache', async () => {
     async function retrieve(decayEnabled) {
         const { c, chat } = fixture({ vectorSearchEnabled: true, vectorThreshold: 0, vectorTopK: 1,
