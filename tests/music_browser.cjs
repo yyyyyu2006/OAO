@@ -1,7 +1,7 @@
 // Real app + local deterministic gateway/audio fixtures; no real account or paid calls.
 const fs = require('node:fs'), path = require('node:path'), http = require('node:http'), assert = require('node:assert/strict');
 const { chromium } = require('./helpers/browser_runtime.cjs').playwright();
-const root = path.resolve(__dirname, '..'), out = path.join(root, 'outputs/music-browser'); fs.mkdirSync(out, { recursive: true });
+const root = path.resolve(__dirname, '..'), out = process.env.UVU_TEST_OUTPUT_DIR ? path.join(process.env.UVU_TEST_OUTPUT_DIR, 'music-browser') : path.join(root, 'outputs/music-browser'); fs.mkdirSync(out, { recursive: true });
 const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
 const libs = require('./helpers/browser_runtime.cjs').assetMap(html);
 const song = id => ({ provider:'netease', id, title:'秋日来信 ' + id, artists:['林间'], album:'来信', duration:10, availability:'full' });
@@ -85,6 +85,10 @@ const server = http.createServer((req,res) => {
         assert.equal(await page.locator('[data-um-tab=search]').evaluate(n=>n.parentElement.className),'um-nav','all five tabs share the screenshot navigation pill');
         assert.equal(await page.locator('#uvu-music-screen').evaluate(n=>n.parentElement.className),'phone-screen');
         await page.getByRole('button',{name:'音乐工具',exact:true}).click();
+        const toolsCard=page.locator('.um-tools-menu-sheet .um-sheet-card');const toolsBounds=await toolsCard.boundingBox();
+        assert.equal(Math.round(toolsBounds.width),340,'music tools panel matches standard width at 390px');
+        assert.equal(Math.round(toolsBounds.height),668,'music tools panel matches standard height at 844px');
+        assert.equal(await toolsCard.evaluate(el=>getComputedStyle(el).borderBottomLeftRadius),'28px','music tools panel has rounded lower corners');
         await page.getByRole('button',{name:'听歌时长与好友榜',exact:true}).click();
         await page.getByRole('heading',{name:'听歌时长与好友榜'}).waitFor();
         await page.getByRole('button',{name:'角色 AI 模拟榜'}).click();
@@ -104,6 +108,9 @@ const server = http.createServer((req,res) => {
         const rankPanelSize = await page.locator('.um-rank-sheet .um-sheet-card').boundingBox();
         assert.equal(Math.round(rankPanelSize.width),340,'rank panel matches standard fixed-panel width at 390px');
         assert.equal(Math.round(rankPanelSize.height),668,'rank panel matches standard fixed-panel height at 844px');
+        assert.equal(await page.locator('.um-rank-sheet .um-sheet-card').evaluate(el=>getComputedStyle(el).borderBottomLeftRadius),'28px','rank panel has matching rounded bottom corners');
+        assert.equal(await page.locator('.um-rank-sheet .um-feature-back').evaluate(el=>Math.round(el.getBoundingClientRect().width)),32,'rank back button is 32px');
+        assert.equal(await page.locator('.um-rank-sheet .um-feature-refresh').evaluate(el=>Math.round(el.getBoundingClientRect().width)),32,'rank refresh button is 32px');
         await page.screenshot({path:path.join(out,'music-stats-390.png')});
         assert.equal(await page.locator('.um-stats-page').evaluate(n=>n.scrollWidth<=n.clientWidth+1),true,'music stats fits phone width');
         await page.setViewportSize({width:1440,height:900});
@@ -320,6 +327,10 @@ const server = http.createServer((req,res) => {
         const togetherId=await page.evaluate(()=>UvUMusicChat.session().id);
         await page.locator('.um-together-float [aria-label="打开一起听陪伴页"]').click();
         const togetherSpace=page.getByRole('dialog',{name:'一起听',exact:true});await togetherSpace.waitFor();
+        const togetherShell=page.locator('.um-together-space-shell');const togetherBounds=await togetherShell.boundingBox();
+        assert.equal(Math.round(togetherBounds.width),340,'together-listening panel matches standard width at 390px');
+        assert.equal(Math.round(togetherBounds.height),668,'together-listening panel matches standard height at 844px');
+        assert.equal(await togetherShell.evaluate(el=>getComputedStyle(el).borderBottomLeftRadius),'28px','together-listening panel has rounded lower corners');
         assert.match(await togetherSpace.innerText(),/正在和 .* 一起听|一起听已暂停/);
         assert.equal(await togetherSpace.getByRole('button',{name:'引用到聊天输入框',exact:true}).count(),1,'companion page has an explicit quote action');
         await page.keyboard.press('Escape');await togetherSpace.waitFor({state:'hidden'});

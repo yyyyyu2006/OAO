@@ -654,6 +654,7 @@
             rank.append(icon('chevron-right'));
             body.append(rank);
         });
+        body.closest('.uvu-music-sheet')?.classList.add('um-tools-menu-sheet');
         if (restoreRankFocus) body.querySelector('.um-rank-entry')?.focus();
     }
     function openMusicRank() {

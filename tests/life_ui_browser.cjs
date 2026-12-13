@@ -6,7 +6,7 @@ const { fullApp, root, stableUI } = require('./helpers/full_app_browser.cjs');
 
 (async () => {
     const app = await fullApp();
-    const out = path.join(root, 'outputs/life-ui');
+    const out = process.env.UVU_TEST_OUTPUT_DIR ? path.join(process.env.UVU_TEST_OUTPUT_DIR, 'life-ui') : path.join(root, 'outputs/life-ui');
     fs.mkdirSync(out, { recursive: true });
     try {
         const { page, errors } = await app.page();
@@ -34,6 +34,10 @@ const { fullApp, root, stableUI } = require('./helpers/full_app_browser.cjs');
         assert.match(await daily.innerText(), /晚间散步/);
         assert.match(await daily.innerText(), /听歌 雨天的歌/);
         assert.equal(await daily.evaluate(panel => panel.scrollWidth <= panel.clientWidth + 1), true);
+        const dailyBounds = await daily.boundingBox();
+        assert.ok(dailyBounds.width >= 328 && dailyBounds.width <= 331, 'today panel fits the standard 92vw width inside its dialog padding');
+        assert.equal(Math.round(dailyBounds.height), 668, 'today panel uses the standard fixed height');
+        assert.ok(await daily.evaluate(panel => panel.querySelector('.life-body').scrollHeight > panel.querySelector('.life-body').clientHeight), 'today content scrolls inside the fixed panel');
         await page.screenshot({ path: path.join(out, 'today-360.png') });
 
         await daily.getByRole('button', { name: '日终小结' }).click();
