@@ -525,7 +525,11 @@
             if (request.batchKind !== 'miss') await S().updateRequest(request.id, { status: 'processing', attempts: (request.attempts || 0) + 1 });
             await render();
             if (typeof resolveAutoMemoryApi !== 'function' || typeof buildChatApiRequest !== 'function' || typeof fetchAiResponse !== 'function') throw new Error('角色生成接口暂不可用');
-            const config = resolveAutoMemoryApi({ apiSource: 'primary' });
+            const resolvedConfig = resolveAuxiliaryApiConfig('coupleSpace');
+            const config = { ...resolvedConfig, streamEnabled: false };
+            if (resolvedConfig._auxiliaryFallbackConfig) {
+                config._auxiliaryFallbackConfig = { ...resolvedConfig._auxiliaryFallbackConfig, streamEnabled: false };
+            }
             const history = await S().list('events', space.id);
             const shared = history.filter(item => item.visibility === 'public' && item.shareWithCharacter === true).slice(0, 8).reverse().map(item => ({ type: '时光', author: item.actor === 'character' ? space.characterName : space.userName, title: item.title, content: item.content }));
             const trigger = request.batchKind === 'miss'
@@ -540,6 +544,7 @@
             const system = `${prompt.system}\n动作权限：${JSON.stringify(permissions)}`;
             const payload = { character: { name: space.characterName }, user: { name: String(chat.myName || space.userName).slice(0, 200) }, context: prompt.context };
             const requestBody = buildChatApiRequest(config, [{ role: 'system', content: system }, { role: 'user', content: JSON.stringify(payload) }], { temperature: 0.7 });
+            requestBody.requestBody.stream = false;
             const raw = await fetchAiResponse(config, requestBody.requestBody, requestBody.headers, requestBody.endpoint, false, { signal: controller.signal });
             if (!stillCurrent() || controller.signal.aborted) throw new DOMException('角色、存档或空间已变化', 'AbortError');
             const latestRequest = (await S().list('requests', space.id)).find(item => item.id === request.id);

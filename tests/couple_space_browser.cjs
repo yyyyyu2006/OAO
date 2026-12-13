@@ -285,7 +285,7 @@ async function main() {
             window.db.characters[0].worldBookIds = ['wb-guide', 'wb-before', 'wb-limit', 'wb-after'];
             window.db.characters[0].journalStyleSettings = { mode: 'custom', customWorldBookIds: ['wb-style'] };
             window.db.characters[0].memoryJournals = [{ id: 'favorite', title: '收藏主题', content: 'FAVORITED_MEMORY', isFavorited: true }];
-            window.resolveAutoMemoryApi = options => { window.__roleApiSource = options.apiSource; return { url: 'https://example.test/v1', key: 'test-key', model: 'test-model', provider: 'newapi' }; };
+            window.resolveAuxiliaryApiConfig = feature => { window.__roleApiSource = feature; return { url: 'https://example.test/v1', key: 'test-key', model: 'test-model', provider: 'newapi' }; };
             window.buildChatApiRequest = (_config, messages) => { window.__roleMessages = messages; return { requestBody: {}, headers: {}, endpoint: 'https://example.test/v1/chat/completions' }; };
             window.fetchAiResponse = async () => JSON.stringify({ action: 'diary', title: 'TA 的时光', content: '我读到了你的分享，想把这段留在我们的空间。' });
         });
@@ -298,7 +298,7 @@ async function main() {
         await page.evaluate(() => { window.db.characters[0].history = [{ role: 'user', content: '不得进入情侣空间请求的秘密聊天文本' }]; });
         await page.locator('[data-cs-role-approve]').waitFor();
         const isolation = await page.evaluate(() => ({ source: window.__roleApiSource, messages: JSON.stringify(window.__roleMessages) }));
-        if (isolation.source !== 'primary' || isolation.messages.includes('不得进入情侣空间请求的秘密聊天文本')) throw new Error('Couple-space role request used the wrong API source or included ordinary chat history');
+        if (isolation.source !== 'coupleSpace' || isolation.messages.includes('不得进入情侣空间请求的秘密聊天文本')) throw new Error('Couple-space role request used the wrong API route or included ordinary chat history');
         const promptOrder = ['WORLD_LIMIT', 'WORLD_BEFORE', 'WORLD_AFTER', 'WORLD_GUIDELINES', 'ACTIVE_COT_STYLE', 'CUSTOM_DIARY_STYLE', 'FAVORITED_MEMORY'].map(text => isolation.messages.indexOf(text));
         if (promptOrder.some(index => index < 0) || promptOrder[0] > promptOrder[1] || promptOrder[1] > promptOrder[2] || promptOrder[2] > promptOrder[3] || promptOrder[3] > promptOrder[4] || promptOrder[4] > promptOrder[5] || promptOrder[5] > promptOrder[6]) throw new Error(`Role prompt should retain read-only context order and optional sources: ${JSON.stringify(promptOrder)}`);
         await page.locator('[data-cs-role-approve]').click();

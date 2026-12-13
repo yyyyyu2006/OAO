@@ -24,7 +24,7 @@ function fixture(provider, placeholder, type, injectedRole, sourceRoot = repoRoo
         console:{log(){},error(){},warn(){}}, currentChatId:chat.id,currentChatType:type,isGenerating:false,
         AudioManager:{unlock(){}},getReplyBtn:{},regenerateBtn:{},typingIndicator:{style:{}},messageArea:{},
         filterHistoryForAI:(chat,history)=>history.map(m=>({...m})),pad:n=>String(n).padStart(2,'0'),getRandomValue:v=>v,
-        fetch:async (url,init)=>{requests.push(JSON.parse(init.body)); return {ok:true,json:async()=>provider==='gemini'?{candidates:[{content:{parts:[{text:'reply'}]}}]}:{choices:[{message:{content:'reply'}}]}};},
+        fetch:async (url,init)=>{requests.push(JSON.parse(init.body)); const payload=provider==='gemini'?{candidates:[{content:{parts:[{text:'reply'}]}}]}:{choices:[{message:{content:'reply'}}]}; return {ok:true,headers:{get:()=>''},text:async()=>JSON.stringify(payload),json:async()=>payload};},
         showApiError:error=>errors.push(error.message),
     });
     require('./helpers/api_transport.cjs')(c);

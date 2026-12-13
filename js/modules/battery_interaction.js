@@ -158,42 +158,11 @@ ${recentHistory}
 `;
 
             // 2. 调用 API
-            const apiConfig = resolveAuxiliaryApiConfig('batteryReminder');
-            let {url, key, model, provider} = apiConfig;
-            if (!url || !key || !model) return;
-
-            if (url.endsWith('/')) url = url.slice(0, -1);
-
-            let responseText = '';
-
-            if (provider === 'gemini') {
-                const endpoint = `${url}/v1beta/models/${model}:generateContent?key=${getRandomValue(key)}`;
-                const response = await fetch(endpoint, {
-                    method: 'POST',
-                    headers: {'Content-Type': 'application/json'},
-                    body: JSON.stringify({
-                        contents: [{ role: 'user', parts: [{ text: systemPrompt }] }]
-                    })
-                });
-                const data = await response.json();
-                responseText = data.candidates?.[0]?.content?.parts?.[0]?.text || "";
-            } else {
-                const endpoint = `${url}/v1/chat/completions`;
-                const response = await fetch(endpoint, {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'Authorization': `Bearer ${key}`
-                    },
-                    body: JSON.stringify({
-                        model: model,
-                        messages: [{ role: 'user', content: systemPrompt }],
-                        temperature: 0.7
-                    })
-                });
-                const data = await response.json();
-                responseText = data.choices[0].message.content;
-            }
+            const apiConfig = { ...resolveAuxiliaryApiConfig('batteryReminder'), streamEnabled: false };
+            if (!apiConfig.url || !apiConfig.key || !apiConfig.model) return;
+            const request = buildChatApiRequest(apiConfig, [{ role: 'user', content: systemPrompt }], { temperature: 0.7 });
+            request.requestBody.stream = false;
+            const responseText = await fetchAiResponse(apiConfig, request.requestBody, request.headers, request.endpoint);
 
             // 3. 处理结果
             responseText = responseText.trim();

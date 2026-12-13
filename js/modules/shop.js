@@ -804,40 +804,11 @@ async function fetchShopData(target = captureChatSendTarget(currentChatId, 'priv
 
     // 调用 API
     const apiConfig = resolveAuxiliaryApiConfig('shop');
-    let { url, key, model, provider } = apiConfig;
-    
-    // 兼容 Gemini 和其他 OpenAI 格式接口
-    let requestBody, endpoint, headers;
-
-    if (provider === 'gemini') {
-        endpoint = `${url}/v1beta/models/${model}:generateContent?key=${key}`;
-        headers = { 'Content-Type': 'application/json' };
-        requestBody = {
-            contents: [{
-                role: 'user',
-                parts: [{ text: "你是一个只输出 XML 数据的 API 接口。" + shopPrompt }]
-            }],
-            generationConfig: {
-                temperature: 0.8
-            }
-        };
-    } else {
-        endpoint = `${url}/v1/chat/completions`;
-        headers = {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${key}`
-        };
-        requestBody = {
-            model: model,
-            messages: [
-                { role: "system", content: "你是一个只输出 XML 数据的 API 接口。" },
-                { role: "user", content: shopPrompt }
-            ],
-            temperature: 0.8
-        };
-    }
-
-    let content = await fetchAiResponse(apiConfig, requestBody, headers, endpoint);
+    const request = buildChatApiRequest(apiConfig, [
+        { role: 'system', content: '你是一个只输出 XML 数据的 API 接口。' },
+        { role: 'user', content: shopPrompt }
+    ], { temperature: 0.8 });
+    let content = await fetchAiResponse(apiConfig, request.requestBody, request.headers, request.endpoint);
     if (!valid()) return;
 
     // 清洗 XML

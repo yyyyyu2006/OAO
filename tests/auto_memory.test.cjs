@@ -456,7 +456,7 @@ test('API source routing supports primary, secondary, follow and rejects incompl
     assert.equal(c.resolveAutoMemoryApi({ apiSource: 'secondary' }).model, 'other');
     delete c.db.apiSettings.secondary.key;
     assert.throws(() => c.resolveAutoMemoryApi({ apiSource: 'secondary' }), /尚未配置完整/);
-    assert.throws(() => c.resolveAutoMemoryApi({ apiSource: 'follow' }), /尚未配置完整/);
+    assert.equal(c.resolveAutoMemoryApi({ apiSource: 'follow' }).url, 'https://primary.test/v1', 'follow route falls back to the primary when secondary credentials are incomplete');
     c.db.apiSettings.secondary.enabled = false;
     assert.throws(() => c.resolveAutoMemoryApi({ apiSource: 'secondary' }), /启用并配置/);
 });

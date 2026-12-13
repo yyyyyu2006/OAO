@@ -39,7 +39,7 @@ export function cinemaSystem(chat, state = globalThis.db) {
 function configured(config) { return !!(config?.url && config?.key && config?.model); }
 export function cinemaService() {
     const vision = resolveAuxiliaryApiConfig('imageRecognition');
-    const text = globalThis.db?.apiSettings || {};
+    const text = resolveAuxiliaryApiConfig('cinemaText');
     return {
         vision: configured(vision) ? { ...vision, streamEnabled:false } : null,
         text: configured(text) ? { ...text, streamEnabled:false } : null
@@ -94,16 +94,10 @@ export async function requestComment(session, input, frame, time, signal) {
         本轮互动: input
     };
     const prompt = JSON.stringify(payload);
-    const request = buildChatApiRequest(config,[{role:'system',content:session.system},{role:'user',content:prompt}]);
-    if (frame) {
-        const data = await readDataUrl(frame,signal);
-        if (config.provider === 'gemini') request.requestBody.contents[0].parts.push({ inline_data:{ mime_type:'image/jpeg', data:data.split(',')[1] } });
-        else {
-            const image = { url:data };
-            if (config.imageDetail === 'low') image.detail = 'low';
-            request.requestBody.messages[1].content = [{type:'text',text:prompt},{type:'image_url',image_url:image}];
-        }
-    }
+    const messages = [{role:'system',content:session.system},{role:'user',content:prompt}];
+    const imageData = frame ? await readDataUrl(frame,signal) : '';
+    if (imageData) messages[1].content = [{ type:'text', text:prompt }, { type:'image_url', image_url:{ url:imageData, ...(config.imageDetail === 'low' ? { detail:'low' } : {}) } }];
+    const request = buildChatApiRequest(config,messages);
     signal.throwIfAborted();
     const raw = await fetchAiResponse(config,request.requestBody,request.headers,request.endpoint,false,{signal});
     signal.throwIfAborted();

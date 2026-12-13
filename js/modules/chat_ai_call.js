@@ -23,7 +23,7 @@ async function getCallReply(chat, callType, callContext, onStreamUpdate, signal)
             };
         }
     }
-    apiConfig = resolveAuxiliaryApiConfig('callReply', apiConfig);
+    if (!chat.exclusiveApiEnabled || !chat.exclusiveApiPreset) apiConfig = resolveAuxiliaryApiConfig('callReply', apiConfig);
 
     let {url, key, model, provider, streamEnabled} = apiConfig;
     
@@ -355,49 +355,54 @@ async function getCallReply(chat, callType, callContext, onStreamUpdate, signal)
     }
     // ===============================
 
-    // 3. 发起请求
-    const requestBody = {
-        model: model,
-        messages: messages,
-        stream: streamEnabled,
-        temperature: apiConfig.temperatureEnabled && apiConfig.temperature !== undefined ? apiConfig.temperature : 0.7 // 通话稍微低一点，保持稳定
-    };
-
-    // 适配 Gemini
-    if (provider === 'gemini') {
-         const contents = messages.filter(m => m.role !== 'system').map(m => ({
-            role: m.role === 'assistant' ? 'model' : 'user',
-            parts: [{text: m.content}]
-        }));
-        requestBody.contents = contents;
-        
-        // 合并所有 system 消息到 system_instruction
-        const allSystemPrompts = messages.filter(m => m.role === 'system').map(m => m.content).join('\n\n');
-        requestBody.system_instruction = {parts: [{text: allSystemPrompts}]};
-        
-        delete requestBody.messages;
-    }
-
-    const endpoint = (provider === 'gemini') ? `${url}/v1beta/models/${model}:${streamEnabled ? 'streamGenerateContent' : 'generateContent'}?key=${getRandomValue(key)}` : resolveChatCompletionsEndpoint(url);
-    const headers = (provider === 'gemini') ? {'Content-Type': 'application/json'} : {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${key}`
+    const buildCallRequest = config => {
+        const requestUrl = String(config.url || '').replace(/\/$/, '');
+        const requestStream = Boolean(config.streamEnabled);
+        const requestMessages = messages;
+        const body = {
+            model: config.model,
+            messages: requestMessages,
+            stream: requestStream,
+            temperature: config.temperatureEnabled && config.temperature !== undefined ? config.temperature : 0.7
+        };
+        if (config.provider === 'gemini') {
+            body.contents = requestMessages.filter(message => message.role !== 'system').map(message => ({
+                role: message.role === 'assistant' ? 'model' : 'user', parts: [{ text: message.content }]
+            }));
+            const systemText = requestMessages.filter(message => message.role === 'system').map(message => message.content).join('\n\n');
+            body.system_instruction = { parts: [{ text: systemText }] };
+            delete body.messages;
+        }
+        return {
+            body,
+            endpoint: config.provider === 'gemini'
+                ? `${requestUrl}/v1beta/models/${config.model}:${requestStream ? 'streamGenerateContent' : 'generateContent'}?key=${getRandomValue(config.key)}`
+                : resolveChatCompletionsEndpoint(requestUrl),
+            headers: config.provider === 'gemini' ? { 'Content-Type': 'application/json' } : {
+                'Content-Type': 'application/json', Authorization: `Bearer ${config.key}`
+            }
+        };
     };
 
     console.log('[VideoCall] Request:', { provider, stream: streamEnabled, messages: messages.length });
 
     try {
         if (isCancelled()) return null;
-        const response = await fetch(endpoint, {
-            method: 'POST',
-            headers: headers,
-            body: JSON.stringify(requestBody),
-            signal
-        });
-
-        if (!response.ok) {
-            const errorText = await response.text();
-            throw new Error(`API Error: ${response.status} ${errorText}`);
+        let activeConfig = apiConfig;
+        let request = buildCallRequest(activeConfig);
+        let response;
+        try {
+            response = await fetch(request.endpoint, { method: 'POST', headers: request.headers, body: JSON.stringify(request.body), signal });
+            if (!response.ok) throw new Error(`API Error: ${response.status} ${await response.text()}`);
+        } catch (error) {
+            const fallback = apiConfig._auxiliaryFallbackConfig;
+            if (!fallback || signal?.aborted || error?.name === 'AbortError') throw error;
+            activeConfig = fallback;
+            request = buildCallRequest(activeConfig);
+            response = await fetch(request.endpoint, { method: 'POST', headers: request.headers, body: JSON.stringify(request.body), signal });
+            if (!response.ok) throw new Error(`API Error: ${response.status} ${await response.text()}`);
+            provider = activeConfig.provider;
+            streamEnabled = Boolean(activeConfig.streamEnabled);
         }
 
         if (!streamEnabled) {
@@ -481,11 +486,13 @@ async function generateCallSummary(chat, callContext) {
             };
         }
     }
-    apiConfig = resolveAuxiliaryApiConfig('callSummary', apiConfig);
+    if (!chat.exclusiveApiEnabled || !chat.exclusiveApiPreset) apiConfig = resolveAuxiliaryApiConfig('callSummary', apiConfig);
+    apiConfig = { ...apiConfig, streamEnabled: false };
+    if (apiConfig._auxiliaryFallbackConfig) {
+        apiConfig._auxiliaryFallbackConfig = { ...apiConfig._auxiliaryFallbackConfig, streamEnabled: false };
+    }
 
-    let {url, key, model, provider} = apiConfig;
-    if (!url || !key || !model) return null;
-    if (url.endsWith('/')) url = url.slice(0, -1);
+    if (!apiConfig.url || !apiConfig.key || !apiConfig.model) return null;
 
     // 获取世界书
     const worldBooksLimitBreak = (chat.worldBookIds || []).map(id => db.worldBooks.find(wb => wb.id === id && wb.position === 'limit_break')).filter(Boolean).sort((a, b) => (a.depth || 100) - (b.depth || 100)).map(wb => wb.content).join('\n');
@@ -531,38 +538,14 @@ async function generateCallSummary(chat, callContext) {
 
     const messages = [{role: 'user', content: prompt}];
     
-    const requestBody = {
-        model: model,
-        messages: messages,
-        stream: false
-    };
-    
-    if (provider === 'gemini') {
-         requestBody.contents = [{role: 'user', parts: [{text: prompt}]}];
-         delete requestBody.messages;
-    }
-
-    const endpoint = (provider === 'gemini') ? `${url}/v1beta/models/${model}:generateContent?key=${getRandomValue(key)}` : resolveChatCompletionsEndpoint(url);
-    const headers = (provider === 'gemini') ? {'Content-Type': 'application/json'} : {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${key}`
-    };
-
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 300000);
     try {
-        const response = await fetch(endpoint, {
-            method: 'POST',
-            headers: headers,
-            body: JSON.stringify(requestBody),
-            signal: controller.signal
-        });
-        if (!response.ok) {
-            const error = new Error('通话总结接口HTTP错误：' + response.status);
-            error.status = response.status;
-            throw error;
-        }
-        return extractAiResponseText(await response.json(), provider).trim();
+        const request = buildChatApiRequest(apiConfig, messages);
+        if (apiConfig.provider === 'gemini') request.requestBody.model = apiConfig.model;
+        request.requestBody.stream = false;
+        return String(await fetchAiResponse(apiConfig, request.requestBody, request.headers, request.endpoint, false,
+            { signal: controller.signal })).trim();
     } catch (e) {
         console.error("Summary API Error:", { name: e.name, status: e.status || null, code: controller.signal.aborted ? "TIMEOUT" : e.code || null });
         return null;

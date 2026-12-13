@@ -16,6 +16,10 @@ function fixture(provider = 'newapi') {
         fetch: async (url, init) => { requests.push({ url, init, body: JSON.parse(init.body) }); return new Response(JSON.stringify({ choices: [{ message: { content: 'ANSWER_SENTINEL' } }] })); } });
     c.window = c;
     require('./helpers/api_transport.cjs')(c);
+    const utils = source('utils.js');
+    const resolverStart = utils.indexOf('function resolveAuxiliaryApiConfig(');
+    const resolverEnd = utils.indexOf('function resolveWorkshopLlmApiConfig(', resolverStart);
+    vm.runInContext(utils.slice(resolverStart, resolverEnd), c);
     vm.runInContext(source('modules/auto_memory.js'), c);
     vm.runInContext(source('modules/chat_ai_call.js'), c);
     return { c, chat, requests, updates, logs, errors };
@@ -72,6 +76,37 @@ test('nonstream malformed and empty responses fail clearly, including null and n
         await assert.rejects(c.fetchAiResponse({}, {}, {}, 'https://api.invalid'), /API.*(文本|格式)/);
     }
 });
+test('selected secondary route retries once on the primary API and rebuilds provider-specific requests', async () => {
+    const { c, requests } = fixture();
+    c.db.apiSettings.secondary = { enabled: true, routePreferencesVersion: 1, routes: { callReply: true },
+        provider: 'gemini', url: 'https://secondary.invalid', key: 'secondary-key', model: 'secondary-model' };
+    c.fetch = async (url, init) => {
+        requests.push({ url, body: JSON.parse(init.body) });
+        if (requests.length === 1) return new Response('unavailable', { status: 503 });
+        return new Response(JSON.stringify(complete('primary reply')));
+    };
+    const config = c.resolveAuxiliaryApiConfig('callReply');
+    const messages = [{ role: 'system', content: 'system prompt' }, { role: 'user', content: [
+        { type: 'text', text: 'request' }, { type: 'image_url', image_url: { url: 'data:image/jpeg;base64,AA==' } }
+    ] }];
+    const request = c.buildChatApiRequest(config, messages);
+    assert.equal(await c.fetchAiResponse(config, request.requestBody, request.headers, request.endpoint), 'primary reply');
+    assert.match(requests[0].url, /secondary\.invalid/);
+    assert.deepEqual(requests[0].body.contents[0].parts, [
+        { text: 'request' }, { inline_data: { mime_type: 'image/jpeg', data: 'AA==' } }
+    ]);
+    assert.match(requests[1].url, /api\.invalid/);
+    assert.deepEqual(requests[1].body.messages[1].content, messages[1].content);
+    assert.equal(requests.length, 2);
+});
+test('older saved route flags use the new secondary defaults until the settings are saved', () => {
+    const { c } = fixture();
+    c.db.apiSettings.secondary = { enabled: true, routes: { calendar: false },
+        provider: 'newapi', url: 'https://secondary.invalid', key: 'secondary-key', model: 'secondary-model' };
+    assert.equal(c.resolveAuxiliaryApiConfig('calendar').url, 'https://secondary.invalid');
+    c.db.apiSettings.secondary.routePreferencesVersion = 1;
+    assert.equal(c.resolveAuxiliaryApiConfig('calendar').url, 'https://api.invalid');
+});
 test('stream business error after partial text fails and cancels instead of returning partial success', async () => {
     const { c } = fixture(), f = trackedResponse([packet('partial'), 'data:{"error":{"message":"upstream failed"}}\n\n']);
     try { await assert.rejects(c.readStreamResponse(f.response, 'newapi'), /upstream failed/); }
@@ -113,6 +148,31 @@ test('Gemini nonstream call selects generateContent and keeps exactly one final 
     const f = fixture('gemini'); f.c.fetch = async (url, init) => { f.requests.push({ url, body: JSON.parse(init.body) }); return new Response(JSON.stringify(gemini('reply'))); };
     assert.equal(await f.c.getCallReply(f.chat, 'voice', [], text => f.updates.push(text)), 'reply');
     assert.match(f.requests[0].url, /:generateContent\?/); assert.deepEqual(f.updates, ['reply']);
+});
+test('call reply uses the secondary API first and retries with the primary API after HTTP failure', async () => {
+    const f = fixture(), sent = [];
+    f.c.db.apiSettings.secondary = { enabled: true, provider: 'newapi', url: 'https://secondary.invalid', key: 'secondary-key', model: 'secondary-model' };
+    f.c.fetch = async (url, init) => {
+        sent.push({ url, body: JSON.parse(init.body) });
+        return sent.length === 1 ? new Response('unavailable', { status: 503 }) : new Response(JSON.stringify(complete('primary reply')));
+    };
+    assert.equal(await f.c.getCallReply(f.chat, 'voice', [], () => {}), 'primary reply');
+    assert.match(sent[0].url, /secondary\.invalid/);
+    assert.match(sent[1].url, /api\.invalid/);
+    assert.equal(sent.length, 2);
+});
+test('call summary uses the secondary API first and retries with the primary API after HTTP failure', async () => {
+    const f = fixture(), sent = [];
+    f.c.db.apiSettings.secondary = { enabled: true, provider: 'gemini', url: 'https://secondary.invalid', key: 'secondary-key', model: 'secondary-model' };
+    f.c.fetch = async (url, init) => {
+        sent.push({ url, body: JSON.parse(init.body) });
+        return sent.length === 1 ? new Response('unavailable', { status: 503 }) : new Response(JSON.stringify(complete('call summary')));
+    };
+    assert.equal(await f.c.generateCallSummary(f.chat, []), 'call summary');
+    assert.match(sent[0].url, /secondary\.invalid/);
+    assert.match(sent[1].url, /api\.invalid/);
+    assert.deepEqual(sent[1].body.messages[0].content.includes('通话记录'), true);
+    assert.equal(sent.length, 2);
 });
 for (const ending of ['\n\n', '\r\n\r\n', '']) test('call streaming accepts no-space data, Unicode and tail: ' + JSON.stringify(ending), async () => {
     const f = fixture(); f.c.db.apiSettings.streamEnabled = true;

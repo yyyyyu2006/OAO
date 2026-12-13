@@ -106,7 +106,8 @@ test('cinema builds one isolated visual request for OpenAI-compatible and Gemini
     };
     globalThis.buildChatApiRequest = (config,messages) => ({
         endpoint:'mock',headers:{},requestBody:config.provider === 'gemini'
-            ? {system_instruction:messages[0].content,contents:[{parts:[{text:messages[1].content}]}]} : {messages}
+            ? {system_instruction:messages[0].content,contents:[{parts:messages[1].content.map(part => part.type === 'text'
+                ? {text:part.text} : {inline_data:{mime_type:'image/jpeg',data:part.image_url.url.split(',')[1]}})}]} : {messages}
     });
     try {
         const {signal} = new AbortController();

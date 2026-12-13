@@ -311,12 +311,7 @@ async function recognizeStickerImage(image, signal, purpose = 'sticker', provide
             const url = new URL(image); if (url.protocol !== 'https:' || url.username || url.password) throw new Error('图片地址无效');
         }
     }
-    const request = buildChatApiRequest(config, [{ role: 'user', content: prompt }]);
-    if (config.provider === 'gemini') {
-        const match = data.match(/^data:(image\/[^;]+);base64,(.*)$/);
-        if (!match) throw new Error('此图片无法提供给 Gemini');
-        request.requestBody.contents[0].parts.push({ inline_data: { mime_type: match[1], data: match[2] } });
-    } else request.requestBody.messages[0].content = [{ type: 'text', text: prompt }, { type: 'image_url', image_url: { url: data } }];
+    const request = buildChatApiRequest(config, [{ role: 'user', content: [{ type: 'text', text: prompt }, { type: 'image_url', image_url: { url: data } }] }]);
     const description = await fetchAiResponse(config, request.requestBody, request.headers, request.endpoint, false, { signal: controller.signal });
     if (controller.signal.aborted) { const error = new Error('识图已取消'); error.name = 'AbortError'; throw error; }
     if (!description?.trim()) throw new Error('模型未返回图片说明');

@@ -114,14 +114,35 @@
 
     async function requestMove({ character, appDb, state, candidates, signal, fetchImpl = root.fetch }) {
         if (!Array.isArray(candidates) || candidates.length === 0) throw new Error('当前没有可用落点。');
-        const config = resolveApiConfig(character, appDb);
+        let config = resolveApiConfig(character, appDb);
+        if ((!character?.exclusiveApiEnabled || !character?.exclusiveApiPreset) && typeof root.resolveAuxiliaryApiConfig === 'function') {
+            config = root.resolveAuxiliaryApiConfig('gomoku', config);
+        }
         let correction = '';
         for (let attempt = 0; attempt < 2; attempt++) {
             if (signal?.aborted) throw Object.assign(new Error('角色思考已取消。'), { name: 'AbortError' });
             const request = toRequestPayload(config, character, state, candidates, correction);
-            const response = await fetchImpl(request.endpoint, {
-                method: 'POST', headers: request.headers, body: JSON.stringify(request.body), signal
-            });
+            let response;
+            try {
+                response = await fetchImpl(request.endpoint, {
+                    method: 'POST', headers: request.headers, body: JSON.stringify(request.body), signal
+                });
+            } catch (error) {
+                if (!config._auxiliaryFallbackConfig || signal?.aborted || error?.name === 'AbortError') throw error;
+                const fallback = toRequestPayload(config._auxiliaryFallbackConfig, character, state, candidates, correction);
+                response = await fetchImpl(fallback.endpoint, {
+                    method: 'POST', headers: fallback.headers, body: JSON.stringify(fallback.body), signal
+                });
+                config = config._auxiliaryFallbackConfig;
+            }
+            if (!response.ok && config._auxiliaryFallbackConfig && !signal?.aborted) {
+                const fallbackConfig = config._auxiliaryFallbackConfig;
+                const fallback = toRequestPayload(fallbackConfig, character, state, candidates, correction);
+                response = await fetchImpl(fallback.endpoint, {
+                    method: 'POST', headers: fallback.headers, body: JSON.stringify(fallback.body), signal
+                });
+                config = fallbackConfig;
+            }
             if (!response.ok) throw new Error(`角色请求失败（HTTP ${response.status}）。`);
             let payload;
             try { payload = await response.json(); } catch (_) { throw new Error('角色接口返回了无法读取的数据。'); }

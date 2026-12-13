@@ -22,23 +22,18 @@
         return config;
     }
 
-    function responseText(payload, provider) {
-        if (provider === 'gemini') {
-            const parts = payload?.candidates?.[0]?.content?.parts;
-            if (!Array.isArray(parts)) throw new Error('模型没有返回可用文本');
-            return parts.map(part => part?.text || '').join('').trim();
-        }
-        const content = payload?.choices?.[0]?.message?.content;
-        if (typeof content === 'string') return content.trim();
-        if (Array.isArray(content)) return content.map(item => item?.text || '').join('').trim();
-        throw new Error('模型没有返回可用文本');
-    }
-
     async function generateText(project, prompt, options = {}) {
         if (!project?.settings?.aiEnabled) throw new Error('请先在本作品中开启 AI 功能');
         if (typeof prompt !== 'string' || prompt.length > 24000) throw new Error('文游模型输入超过 24,000 字符上限，请缩短大纲或分批生成');
         if (typeof global.buildChatApiRequest !== 'function') throw new Error('UvU API 请求适配工具未就绪');
-        const config = apiConfig(project);
+        const baseConfig = apiConfig(project);
+        const resolvedConfig = !project?.settings?.apiPresetId && typeof global.resolveAuxiliaryApiConfig === 'function'
+            ? global.resolveAuxiliaryApiConfig('otome', baseConfig)
+            : baseConfig;
+        const config = { ...resolvedConfig, streamEnabled: false };
+        if (resolvedConfig._auxiliaryFallbackConfig) {
+            config._auxiliaryFallbackConfig = { ...resolvedConfig._auxiliaryFallbackConfig, streamEnabled: false };
+        }
         const request = global.buildChatApiRequest(config, [
             { role: 'system', content: String(options.system || '你是文游编剧，只返回用户要求的 JSON 数据。不要输出 Markdown 或解释文字。') },
             { role: 'user', content: String(prompt) }
@@ -53,17 +48,8 @@
         const controller = typeof AbortController === 'function' ? new AbortController() : null;
         const timeout = global.setTimeout(() => controller?.abort(), 60000);
         try {
-            const response = await global.fetch(request.endpoint, {
-                method: 'POST',
-                headers: request.headers,
-                body: JSON.stringify(request.requestBody),
-                ...(controller ? { signal: controller.signal } : {})
-            });
-            if (!response.ok) throw new Error(`模型请求失败（HTTP ${response.status}）`);
-            const responseBytes = Number(response.headers?.get?.('content-length') || 0);
-            if (responseBytes > 512 * 1024) throw new Error('模型返回内容超过 512 KiB 上限');
-            const payload = await response.json();
-            const text = responseText(payload, config.provider);
+            const text = await global.fetchAiResponse(config, request.requestBody, request.headers, request.endpoint, false,
+                controller ? { signal: controller.signal } : {});
             if (text.length > 120000) throw new Error('模型输出超过 120,000 字符上限');
             return text;
         } catch (error) {

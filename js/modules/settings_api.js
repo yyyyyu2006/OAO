@@ -310,13 +310,20 @@ function setupMiniMaxTtsSettings() {
 
 function getDefaultSecondaryApiRoutes() {
     return {
-        callReply: false,
-        callSummary: false,
-        journal: false,
-        peek: false,
-        shop: false,
-        imageRecognition: false,
-        batteryReminder: false
+        callReply: true,
+        callSummary: true,
+        journal: true,
+        peek: true,
+        shop: true,
+        imageRecognition: true,
+        batteryReminder: true,
+        calendar: true,
+        coupleSpace: true,
+        patPat: true,
+        otome: true,
+        gomoku: true,
+        desktopPet: true,
+        cinemaText: true
     };
 }
 
@@ -338,7 +345,8 @@ function readSecondaryApiSettings() {
         url: urlEl ? urlEl.value.trim() : '',
         key: keyEl ? keyEl.value.trim() : '',
         model: modelEl ? modelEl.value : '',
-        routes
+        routes,
+        routePreferencesVersion: 1
     };
 }
 
@@ -371,7 +379,9 @@ function setupSecondaryApiSettings() {
         savedModelOption.textContent = secondary.model;
         modelEl.appendChild(savedModelOption);
     }
-    const savedRoutes = { ...getDefaultSecondaryApiRoutes(), ...(secondary.routes || {}) };
+    const savedRoutes = Number(secondary.routePreferencesVersion || 0) < 1
+        ? getDefaultSecondaryApiRoutes()
+        : { ...getDefaultSecondaryApiRoutes(), ...(secondary.routes || {}) };
     document.querySelectorAll('[data-secondary-route]').forEach(input => {
         input.checked = Boolean(savedRoutes[input.dataset.secondaryRoute]);
     });

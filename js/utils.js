@@ -872,10 +872,13 @@ function filterHistoryForAI(chat, historySlice, ignoreContextDisabled = false) {
 function resolveAuxiliaryApiConfig(featureKey, fallbackConfig = null) {
     const primaryConfig = fallbackConfig || (db.apiSettings || {});
     const secondary = db.apiSettings && db.apiSettings.secondary;
+    const routeEnabled = Number(secondary?.routePreferencesVersion || 0) < 1
+        ? true
+        : secondary?.routes?.[featureKey] === true;
     const shouldUseSecondary = secondary
         && secondary.enabled
-        && secondary.routes
-        && secondary.routes[featureKey];
+        && routeEnabled
+        && secondary.url && secondary.key && secondary.model;
 
     if (!shouldUseSecondary) return primaryConfig;
 
@@ -884,7 +887,8 @@ function resolveAuxiliaryApiConfig(featureKey, fallbackConfig = null) {
         provider: secondary.provider || 'newapi',
         url: secondary.url || '',
         key: secondary.key || '',
-        model: secondary.model || ''
+        model: secondary.model || '',
+        _auxiliaryFallbackConfig: primaryConfig
     };
 }
 
@@ -961,6 +965,21 @@ function resolveApiEndpoint(value, provider, operation, options = {}) {
     return authority + path + (search ? '?' + search : '');
 }
 
+const chatApiRequestContext = new WeakMap();
+
+function buildGeminiMessageParts(content) {
+    const items = Array.isArray(content) ? content : [{ type: 'text', text: String(content ?? '') }];
+    return items.flatMap(item => {
+        if (item?.type === 'image_url') {
+            const source = item.image_url?.url || '';
+            const match = String(source).match(/^data:(image\/[a-z0-9.+-]+);base64,([\s\S]+)$/i);
+            return match ? [{ inline_data: { mime_type: match[1], data: match[2] } }] : [];
+        }
+        const text = item?.type === 'text' ? item.text : item?.text;
+        return typeof text === 'string' ? [{ text }] : [];
+    });
+}
+
 function buildChatApiRequest(apiConfig, messages, options = {}) {
     const { provider, model } = apiConfig;
     const key = apiConfig.key || '';
@@ -972,12 +991,12 @@ function buildChatApiRequest(apiConfig, messages, options = {}) {
         const contents = [];
         messages.forEach(message => {
             if (message.role === 'system') {
-                systemText += `${message.content}\n\n`;
+                systemText += `${Array.isArray(message.content) ? message.content.map(item => item?.text || '').join('') : message.content}\n\n`;
                 return;
             }
             contents.push({
                 role: message.role === 'assistant' ? 'model' : 'user',
-                parts: [{ text: message.content }]
+                parts: buildGeminiMessageParts(message.content)
             });
         });
 
@@ -991,11 +1010,13 @@ function buildChatApiRequest(apiConfig, messages, options = {}) {
             if (options.topP !== undefined) requestBody.generationConfig.topP = options.topP;
         }
 
-        return {
+        const result = {
             endpoint: resolveApiEndpoint(url, provider, 'chat', { model, key: getRandomValue(key) }),
             headers: { 'Content-Type': 'application/json' },
             requestBody
         };
+        chatApiRequestContext.set(requestBody, { messages, options });
+        return result;
     }
 
     const endpoint = resolveChatCompletionsEndpoint(url);
@@ -1003,7 +1024,7 @@ function buildChatApiRequest(apiConfig, messages, options = {}) {
     if (temperature !== undefined) requestBody.temperature = temperature;
     if (options.topP !== undefined) requestBody.top_p = options.topP;
 
-    return {
+    const result = {
         endpoint,
         headers: {
             'Content-Type': 'application/json',
@@ -1011,6 +1032,8 @@ function buildChatApiRequest(apiConfig, messages, options = {}) {
         },
         requestBody
     };
+    chatApiRequestContext.set(requestBody, { messages, options });
+    return result;
 }
 
 // Transport-only response validation. No prompt, history or CoT decisions belong here.
@@ -1067,6 +1090,28 @@ function parseAiResponseJson(text) {
 
 // 通用 AI 响应获取函数 (支持流式和非流式自动切换)
 async function fetchAiResponse(settings, requestBody, headers, endpoint, forceStream = false, fetchOptions = {}) {
+    try {
+        return await fetchAiResponseOnce(settings, requestBody, headers, endpoint, forceStream, fetchOptions);
+    } catch (error) {
+        const fallbackConfig = settings?._auxiliaryFallbackConfig;
+        const context = requestBody && chatApiRequestContext.get(requestBody);
+        if (!fallbackConfig || !context || fetchOptions.signal?.aborted || error?.name === 'AbortError') throw error;
+        const fallbackSettings = settings.streamEnabled === false
+            ? { ...fallbackConfig, streamEnabled: false }
+            : fallbackConfig;
+        const fallbackRequest = buildChatApiRequest(fallbackSettings, context.messages, context.options);
+        const outputLimit = requestBody.max_tokens ?? requestBody.generationConfig?.maxOutputTokens;
+        if (Number.isFinite(outputLimit) && outputLimit > 0) {
+            if (fallbackSettings.provider === 'gemini') {
+                fallbackRequest.requestBody.generationConfig ||= {};
+                fallbackRequest.requestBody.generationConfig.maxOutputTokens = outputLimit;
+            } else fallbackRequest.requestBody.max_tokens = outputLimit;
+        }
+        return fetchAiResponseOnce(fallbackSettings, fallbackRequest.requestBody, fallbackRequest.headers, fallbackRequest.endpoint, forceStream, fetchOptions);
+    }
+}
+
+async function fetchAiResponseOnce(settings, requestBody, headers, endpoint, forceStream = false, fetchOptions = {}) {
     const { provider } = settings;
     const streamEnabled = forceStream || settings.streamEnabled;
     if (streamEnabled) {

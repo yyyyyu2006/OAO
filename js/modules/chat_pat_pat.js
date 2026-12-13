@@ -336,7 +336,12 @@
         if (!apiConfig?.url || !apiConfig?.key || !apiConfig?.model) throw new Error('请先完成 API 设置');
         const blockedDomains = typeof BLOCKED_API_DOMAINS !== 'undefined' ? BLOCKED_API_DOMAINS : [];
         if (blockedDomains.some(domain => apiConfig.url.includes(domain))) throw new Error('当前 API 站点不可用');
-        if (typeof buildChatApiRequest !== 'function' || typeof extractAiResponseText !== 'function') throw new Error('AI 接口模块尚未就绪');
+        if (typeof buildChatApiRequest !== 'function' || typeof extractAiResponseText !== 'function' || typeof fetchAiResponse !== 'function') throw new Error('AI 接口模块尚未就绪');
+        if (!chat.exclusiveApiEnabled || !chat.exclusiveApiPreset) apiConfig = resolveAuxiliaryApiConfig('patPat', apiConfig);
+        apiConfig = { ...apiConfig, streamEnabled: false };
+        if (apiConfig._auxiliaryFallbackConfig) {
+            apiConfig._auxiliaryFallbackConfig = { ...apiConfig._auxiliaryFallbackConfig, streamEnabled: false };
+        }
 
         const prompt = [
             `你为角色“${String(chat.realName || '').slice(0, 80)}”拟写聊天软件里的“拍一拍”后缀。`,
@@ -352,12 +357,8 @@
         if (signal?.aborted) relayAbort();
         else signal?.addEventListener('abort', relayAbort, { once: true });
         try {
-            const response = await fetch(request.endpoint, {
-                method: 'POST', headers: request.headers, body: JSON.stringify(request.requestBody),
-                ...(controller ? { signal: controller.signal } : {})
-            });
-            if (!response.ok) throw new Error(`API 请求失败（${response.status}）`);
-            const raw = extractAiResponseText(await response.json(), apiConfig.provider).trim()
+            const raw = String(await fetchAiResponse(apiConfig, request.requestBody, request.headers, request.endpoint, false,
+                controller ? { signal: controller.signal } : {})).trim()
                 .replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
             const jsonStart = raw.indexOf('['), jsonEnd = raw.lastIndexOf(']');
             if (jsonStart < 0 || jsonEnd < jsonStart) throw new Error('AI 没有返回可用候选，请重试');

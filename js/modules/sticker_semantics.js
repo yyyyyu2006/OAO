@@ -100,9 +100,7 @@ async function requestStickerSemanticProfile(_source, image, config, signal) {
         data = canvas.toDataURL('image/png');
     } finally { bitmap.close(); }
     const prompt = STICKER_SEMANTIC_PROMPT;
-    const request = buildChatApiRequest(config, [{ role: 'user', content: prompt }]);
-    if (config.provider === 'gemini') request.requestBody.contents[0].parts.push({ inline_data: { mime_type: 'image/png', data: data.split(',')[1] } });
-    else request.requestBody.messages[0].content = [{ type: 'text', text: prompt }, { type: 'image_url', image_url: { url: data } }];
+    const request = buildChatApiRequest(config, [{ role: 'user', content: [{ type: 'text', text: prompt }, { type: 'image_url', image_url: { url: data } }] }]);
     return fetchAiResponse(config, request.requestBody, request.headers, request.endpoint, false, { signal });
 }
 
