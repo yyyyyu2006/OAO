@@ -25,6 +25,7 @@ const autoMemoryControls = new Map();
 const autoMemoryNeedsRefresh = new Set();
 const vectorMemoryPromptChats = new WeakMap();
 const vectorMemoryResults = new WeakMap();
+const vectorPromptValidations = new WeakMap();
 const vectorMemoryQueues = new WeakMap();
 const vectorMemoryRecallQueues = new WeakMap();
 const vectorMemoryStatus = new WeakMap();
@@ -640,9 +641,17 @@ function getInjectedVectorMemoryContext(chat, context) {
     const result = vectorMemoryResults.get(chat);
     return result?.context === context && typeof result.injectedContext === 'string' ? result.injectedContext : context;
 }
+function vectorMemoryResultIsCurrent(chat, result, context) {
+    const validation = vectorPromptValidations.get(chat);
+    if (validation?.result === result && validation.context === context && validation.remaining > 0) {
+        validation.remaining--;
+        return validation.current;
+    }
+    return result?.isCurrent() === true;
+}
 function getPreparedVectorMemorySources(chat, existingContext) {
     const result = vectorMemoryResults.get(chat);
-    if (!result?.injectedContext || !existingContext.includes(result.injectedContext) || !result.isCurrent()) return [];
+    if (!result?.injectedContext || !existingContext.includes(result.injectedContext) || !vectorMemoryResultIsCurrent(chat, result, result.context)) return [];
     const ids = new Set(getVectorMemoryDiagnostics(chat).injectedIds || []);
     return (result.backfillEntries || result.entries).filter(item => ids.has(item.journal.id)).map(item => item.journal);
 }
@@ -652,6 +661,19 @@ function getPreparedVectorMemoryRecallSnapshots(chat, existingContext) {
         return journal && !journal.vectorSupersededBy && memoryJournalSourcesAllowed(chat, journal)
             ? [{ id: journal.id, fingerprint: autoMemoryJournalHash(journal) }] : [];
     });
+}
+async function validateVectorMemoryContextForPrompt(chat, context) {
+    const result = vectorMemoryResults.get(chat);
+    if (!context || result?.context !== context || typeof result.validateCurrentAsync !== 'function') return true;
+    try {
+        await result.validateCurrentAsync();
+        vectorPromptValidations.set(chat, { result, context, current: true, remaining: 2 });
+        return true;
+    } catch (error) {
+        if (error.name !== 'AbortError') throw error;
+        vectorPromptValidations.set(chat, { result, context, current: false, remaining: 2 });
+        return false;
+    }
 }
 function memoryFactReplacementNotice(action) {
     const title = row => String(row?.title || (row?.memoId ? '角色备忘录' : '记忆')).replace(/[\r\n\u0000-\u001f]/g, ' ').trim().slice(0, 60) || '记忆';
@@ -676,7 +698,7 @@ function buildPromptWithVectorMemory(chat, build, context) {
     }
     const result = vectorMemoryResults.get(chat);
     const hasResult = result?.context === context;
-    if (hasResult && !result.isCurrent()) {
+    if (hasResult && !vectorMemoryResultIsCurrent(chat, result, context)) {
         result.injectedContext = '';
         updateVectorMemoryDiagnostics(chat, { injectedContext: '', injectedIds: [], injectionState: '来源变化，未组装', injectionWarning: '检索后来源、存档或设置已变化，本次未引用旧结果' });
         const base = build();
@@ -1435,12 +1457,17 @@ function stripVectorBinary(value) {
 function cleanVectorStoryText(chat, value) {
     const session = vectorCleaningSessions.get(chat), original = String(value || '');
     const cleaningKey = JSON.stringify([chat.autoMemorySettings?.vectorBodyTags, chat.autoMemorySettings?.vectorExcludeTags, chat.statusPanel?.regexPattern]);
-    if (session && session.key !== cleaningKey) { session.key = cleaningKey; session.entries.clear(); session.chars = 0; }
+    if (session && session.key !== cleaningKey) {
+        session.key = cleaningKey; session.entries.clear(); session.chars = 0;
+        const settings = getAutoMemorySettings(chat);
+        session.settings = { vectorBodyTags: settings.vectorBodyTags, vectorExcludeTags: settings.vectorExcludeTags };
+    }
     if (session?.entries.has(original)) { session.hits++; return session.entries.get(original); }
     let text = stripVectorBinary(value);
     let explicitBody = false;
     if (typeof VectorMemoryTools !== 'undefined') {
-        const cleaned = VectorMemoryTools.clean(text, getAutoMemorySettings(chat)); text = cleaned.text; explicitBody = cleaned.bodyMatched;
+        const settings = session?.settings || getAutoMemorySettings(chat);
+        const cleaned = VectorMemoryTools.clean(text, settings); text = cleaned.text; explicitBody = cleaned.bodyMatched;
     }
     text = text.replace(/<(thinking|think|analysis|reasoning|cot|status|statusbar|status_panel)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, '')
         .replace(/<(thinking|think|analysis|reasoning|cot|status|statusbar|status_panel)\b[^>]*>[\s\S]*$/gi, '')
@@ -1487,9 +1514,9 @@ function vectorMemoryApiFingerprint(config) {
     return autoMemoryFingerprint([config.provider, config.url, config.embeddingModel,
         ...(adaptation ? [config.documentPrefix || '', config.provider === 'gemini' ? config.embeddingTaskMode || 'default' : 'default'] : [])]);
 }
-function vectorMemoryChunkEmbeddingText(chat, journal, chunk) {
+function vectorMemoryChunkEmbeddingText(chat, journal, chunk, settings) {
     if (typeof VectorMemoryTools !== 'undefined' && typeof VectorMemoryTools.chunkEmbeddingText === 'function')
-        return VectorMemoryTools.chunkEmbeddingText(chat, journal, chunk);
+        return VectorMemoryTools.chunkEmbeddingText(chat, journal, chunk, settings);
     return `${journal.title || ''}\n${chunk.text}`;
 }
 function vectorMemoryIndexDescriptor(chat, config) {
@@ -1697,6 +1724,20 @@ function getVectorMemoryContext(chat, queryText, signal, options = {}) {
     });
 }
 
+function createVectorFingerprintWriter() {
+    let a = 2166136261, b = 5381, length = 0;
+    return {
+        write(text) {
+            length += text.length;
+            for (let index = 0; index < text.length; index++) {
+                const code = text.charCodeAt(index);
+                a = Math.imul(a ^ code, 16777619);
+                b = Math.imul(b, 33) ^ code;
+            }
+        },
+        finish() { return `${length}:${a >>> 0}:${b >>> 0}`; }
+    };
+}
 function vectorSourceFingerprint(chat) {
     // Only readable vector-relevant data are serialized; large media bytes stay out of temporary JSON.
     return autoMemoryFingerprint([(chat.history || []).map(item => [item.id, item.role, item.timestamp, getVectorMemoryMessageText(chat, item)]),
@@ -1706,16 +1747,10 @@ function vectorSourceFingerprint(chat) {
         chat.autoMemorySettings, chat.statusPanel?.regexPattern]);
 }
 async function vectorSourceFingerprintCooperative(chat, assertCurrent = () => {}) {
-    let a = 2166136261, b = 5381, length = 0, work = 0;
-    const write = text => {
-        length += text.length;
-        for (let index = 0; index < text.length; index++) {
-            const code = text.charCodeAt(index);
-            a = Math.imul(a ^ code, 16777619);
-            b = Math.imul(b, 33) ^ code;
-        }
-    };
+    const fingerprint = createVectorFingerprintWriter();
+    const write = text => fingerprint.write(text);
     const serialize = value => JSON.stringify(value) ?? 'null';
+    let work = 0;
     const checkpoint = async () => {
         if (++work % 32 !== 0) return;
         await yieldVectorMemoryMainThread();
@@ -1741,7 +1776,49 @@ async function vectorSourceFingerprintCooperative(chat, assertCurrent = () => {}
         await checkpoint();
     }
     write('],' + serialize(chat.autoMemorySettings) + ',' + serialize(chat.statusPanel?.regexPattern) + ']');
-    return `${length}:${a >>> 0}:${b >>> 0}`;
+    return fingerprint.finish();
+}
+async function vectorMemoryFactReplacementFingerprintCooperative(chat, assertCurrent = () => {}) {
+    const fingerprint = createVectorFingerprintWriter();
+    const journals = chat.memoryJournals || [];
+    const serialize = value => JSON.stringify(value) ?? 'null';
+    let work = 0;
+    const checkpoint = async () => {
+        if (++work % 32 !== 0) return;
+        await yieldVectorMemoryMainThread();
+        assertCurrent();
+    };
+    fingerprint.write('[[');
+    for (let index = 0; index < journals.length; index++) {
+        if (index) fingerprint.write(',');
+        const item = journals[index];
+        fingerprint.write(serialize([item.id, item.memoryFacts, item.memoryFactRelations]));
+        await checkpoint();
+    }
+    fingerprint.write('],');
+    fingerprint.write(serialize(typeof memoryFactRows === 'function' ? memoryFactRows(chat) : []));
+    fingerprint.write(']');
+    return fingerprint.finish();
+}
+async function vectorRetrievalMetadataFingerprintCooperative(chat, assertCurrent = () => {}) {
+    const fingerprint = createVectorFingerprintWriter();
+    const journals = chat.memoryJournals || [];
+    const serialize = value => JSON.stringify(value) ?? 'null';
+    let work = 0;
+    const checkpoint = async () => {
+        if (++work % 32 !== 0) return;
+        await yieldVectorMemoryMainThread();
+        assertCurrent();
+    };
+    fingerprint.write('[');
+    for (let index = 0; index < journals.length; index++) {
+        if (index) fingerprint.write(',');
+        const item = journals[index];
+        fingerprint.write(serialize([item.id, item.title, item.timeline, item.createdAt, item.memoryFacts]));
+        await checkpoint();
+    }
+    fingerprint.write(']');
+    return fingerprint.finish();
 }
 function vectorMemoryFactReplacementFingerprint(chat) {
     return autoMemoryFingerprint([(chat.memoryJournals || []).map(item => [item.id, item.memoryFacts, item.memoryFactRelations]),
@@ -1767,16 +1844,17 @@ function sameMemoryVectorIndex(previous, next, deep = false) {
 async function planVectorMemoryChunks(chat, candidates, apiFingerprint, assertCurrent) {
     const old = vectorChunkPlans.get(chat);
     const reusable = old?.archiveId === chat.activeArchiveId && old.apiFingerprint === apiFingerprint ? old.entries : new Map();
-    const contextEnabled = getAutoMemorySettings(chat).vectorChunkContextEnabled;
+    const settings = getAutoMemorySettings(chat);
+    const contextEnabled = settings.vectorChunkContextEnabled;
+    const sizing = typeof VectorMemoryTools !== 'undefined' ? VectorMemoryTools.chunkSettings(chat, settings) : { size: 1200, overlap: 180 };
     const entries = new Map(), planned = [];
     for (let i = 0; i < candidates.length; i++) {
         const journal = candidates[i], cached = reusable.get(journal.id);
-        const sizing = typeof VectorMemoryTools !== 'undefined' ? VectorMemoryTools.chunkSettings(chat) : { size: 1200, overlap: 180 };
         const chunks = cached?.content === journal.content && cached.title === journal.title && cached.timeline === journal.timeline && cached.category === journal.category &&
             cached.contextEnabled === contextEnabled &&
             cached.size === sizing.size && cached.overlap === sizing.overlap && cached.tokenLimit === sizing.tokenLimit ? cached.chunks
-            : (typeof VectorMemoryTools !== 'undefined' ? VectorMemoryTools.chunks(chat, journal) : splitMemoryIntoChunks(journal.content, sizing.size, sizing.overlap)).map(chunk => {
-                const embeddingText = vectorMemoryChunkEmbeddingText(chat, journal, chunk);
+            : (typeof VectorMemoryTools !== 'undefined' ? VectorMemoryTools.chunks(chat, journal, settings) : splitMemoryIntoChunks(journal.content, sizing.size, sizing.overlap)).map(chunk => {
+                const embeddingText = vectorMemoryChunkEmbeddingText(chat, journal, chunk, settings);
                 return { chunk, embeddingText, hash: autoMemoryFingerprint([apiFingerprint, embeddingText]) };
             });
         entries.set(journal.id, { title: journal.title, timeline: journal.timeline, category: journal.category, contextEnabled, content: journal.content, ...sizing, chunks });
@@ -1852,38 +1930,47 @@ async function retrieveVectorMemoryContext(chat, queryText, signal, options = {}
     }
     if (!config.url || !config.key || !config.embeddingModel) throw new Error('向量 API 的地址、密钥或嵌入模型尚未配置完整');
     const archive = chat.activeArchiveId, history = chat.history, journals = chat.memoryJournals;
-    const factReplacementSnapshot = vectorMemoryFactReplacementFingerprint(chat);
     const smartQueryEnabled = settings.smartVectorQueryEnabled && typeof VectorMemoryTools !== 'undefined';
-    const retrievalMetadataSnapshot = smartQueryEnabled ? vectorRetrievalMetadataFingerprint(chat) : '';
     const apiSnapshot = autoMemoryFingerprint([db.memoryApiSettings, db.vectorMemoryApiSettings]);
     const assertSnapshotIdentity = () => {
         if (signal?.aborted || chat.activeArchiveId !== archive || chat.history !== history || chat.memoryJournals !== journals ||
             ![...(db.characters || []), ...(db.groups || [])].includes(chat) ||
-            autoMemoryFingerprint([db.memoryApiSettings, db.vectorMemoryApiSettings]) !== apiSnapshot ||
-            vectorMemoryFactReplacementFingerprint(chat) !== factReplacementSnapshot ||
-            (smartQueryEnabled && vectorRetrievalMetadataFingerprint(chat) !== retrievalMetadataSnapshot)) {
+            autoMemoryFingerprint([db.memoryApiSettings, db.vectorMemoryApiSettings]) !== apiSnapshot) {
             const error = new Error('记忆检索已取消或存档内容已变化'); error.name = 'AbortError'; throw error;
         }
     };
+    const factReplacementSnapshot = await vectorMemoryFactReplacementFingerprintCooperative(chat, assertSnapshotIdentity);
+    const retrievalMetadataSnapshot = smartQueryEnabled ?
+        await vectorRetrievalMetadataFingerprintCooperative(chat, assertSnapshotIdentity) : '';
     const snapshot = await vectorSourceFingerprintCooperative(chat, assertSnapshotIdentity);
     const assertCurrent = (deep = false, allowAborted = false) => {
         if (signal?.aborted && !allowAborted || chat.activeArchiveId !== archive || chat.history !== history || chat.memoryJournals !== journals ||
             ![...(db.characters || []), ...(db.groups || [])].includes(chat) ||
             autoMemoryFingerprint([db.memoryApiSettings, db.vectorMemoryApiSettings]) !== apiSnapshot ||
-            vectorMemoryFactReplacementFingerprint(chat) !== factReplacementSnapshot ||
-            (smartQueryEnabled && vectorRetrievalMetadataFingerprint(chat) !== retrievalMetadataSnapshot) ||
-            (deep && vectorSourceFingerprint(chat) !== snapshot)) {
+            (deep && (vectorMemoryFactReplacementFingerprint(chat) !== factReplacementSnapshot ||
+                smartQueryEnabled && vectorRetrievalMetadataFingerprint(chat) !== retrievalMetadataSnapshot ||
+                vectorSourceFingerprint(chat) !== snapshot))) {
             const error = new Error('记忆检索已取消或存档内容已变化'); error.name = 'AbortError'; throw error;
         }
     };
-    const assertCurrentAsync = async (deep = false, allowAborted = false) => {
+    const assertCurrentAsync = async (deep = false, allowAborted = false, confirmStableRead = false) => {
         assertCurrent(false, allowAborted);
         if (!deep) return;
-        const currentSnapshot = await vectorSourceFingerprintCooperative(chat, () => assertCurrent(false, allowAborted));
-        assertCurrent(false, allowAborted);
-        if (currentSnapshot !== snapshot) {
-            const error = new Error('记忆检索已取消或存档内容已变化'); error.name = 'AbortError'; throw error;
-        }
+        const verifySnapshot = async () => {
+            const currentSnapshot = await vectorSourceFingerprintCooperative(chat, () => assertCurrent(false, allowAborted));
+            const currentFactSnapshot = await vectorMemoryFactReplacementFingerprintCooperative(chat, () => assertCurrent(false, allowAborted));
+            const currentMetadataSnapshot = smartQueryEnabled ?
+                await vectorRetrievalMetadataFingerprintCooperative(chat, () => assertCurrent(false, allowAborted)) : '';
+            assertCurrent(false, allowAborted);
+            if (currentSnapshot !== snapshot || currentFactSnapshot !== factReplacementSnapshot ||
+                smartQueryEnabled && currentMetadataSnapshot !== retrievalMetadataSnapshot) {
+                const error = new Error('记忆检索已取消或存档内容已变化'); error.name = 'AbortError'; throw error;
+            }
+        };
+        await verifySnapshot();
+        // Prompt validation can yield between rows. Repeat its snapshot check so
+        // an edit to an already-visited row during a yield cannot pass unnoticed.
+        if (confirmStableRead) await verifySnapshot();
     };
     const resultIsCurrent = () => { try { assertCurrent(true); return true; } catch (_) { return false; } };
     assertCurrent();
@@ -1906,7 +1993,10 @@ async function retrieveVectorMemoryContext(chat, queryText, signal, options = {}
         factReplacementSnapshot]);
     const cachedResult = !trial && !settings.memoryDecayEnabled && !options.indexOnly && !options.rebuild && tools?.cachedResult(chat, resultKey);
     if (cachedResult) {
-        await assertCurrentAsync(true); vectorMemoryResults.set(chat, { ...cachedResult.result, isCurrent: resultIsCurrent, injectedContext: undefined });
+        await assertCurrentAsync(true);
+        vectorPromptValidations.delete(chat);
+        vectorMemoryResults.set(chat, { ...cachedResult.result, isCurrent: resultIsCurrent,
+            validateCurrentAsync: () => assertCurrentAsync(true, false, true), injectedContext: undefined });
         updateVectorMemoryDiagnostics(chat, { ...cachedResult.diagnostics, injectedIds: [], injectedContext: '', injectionState: '未组装', resultCacheHit: true }); return cachedResult.context;
     }
     const external = settings.vectorExternalIndex && typeof VectorIndexStore !== 'undefined' && tools;
@@ -1929,9 +2019,18 @@ async function retrieveVectorMemoryContext(chat, queryText, signal, options = {}
     diagnostic({ query, queries: rewritten.queries, rewriteWarning: rewritten.warning || '', dimension: queryVector.length, selected: [], excluded: [], pendingChunks: 0 });
     assertCurrent();
     const embeddings = new Map();
+    let pendingSliceStarted = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    const yieldPendingSlice = async (allowAborted = false) => {
+        const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+        if (now - pendingSliceStarted < 12) return;
+        await yieldVectorMemoryMainThread();
+        pendingSliceStarted = typeof performance !== 'undefined' ? performance.now() : Date.now();
+        assertCurrent(false, allowAborted);
+    };
     for (const cached of options.rebuild ? [] : Object.values(oldIndex)) {
         for (const chunk of cached?.version === 2 ? cached.chunks || [] : []) {
             if (validMemoryVector(chunk.vector) && (!queryVector.length || chunk.vector.length === queryVector.length)) embeddings.set(chunk.key, chunk.vector);
+            await yieldPendingSlice();
         }
     }
     const chunkHits = [];
@@ -1946,20 +2045,29 @@ async function retrieveVectorMemoryContext(chat, queryText, signal, options = {}
     };
     try {
     const planned = await planVectorMemoryChunks(chat, candidates, apiFingerprint, assertCurrent);
-    const pending = [...new Map(planned.filter(item => !embeddings.has(item.hash)).map(item => [item.hash, item])).values()];
+    const pending = [], pendingHashes = new Set();
+    for (const item of planned) {
+        if (!embeddings.has(item.hash) && !pendingHashes.has(item.hash)) {
+            pendingHashes.add(item.hash);
+            pending.push(item);
+        }
+        await yieldPendingSlice();
+    }
     if (candidate && options.indexOnly && pending.length > 200) throw new Error('候选索引需要新建超过 200 块，本次未发请求');
     pendingCount = pending.length;
     progress = { totalSources: candidates.length, totalChunks: planned.length, pendingChunks: pendingCount, cachedChunks: planned.length - pendingCount };
     report();
     const batchSize = Math.max(1, Math.min(16, Math.floor(Number(config.batchSize) || 1)));
-    const collect = () => {
+    const collect = async () => {
         for (const { journal, chunk, hash } of planned) {
             const embedding = embeddings.get(hash);
-            if (!embedding) continue;
-            if (!nextIndex[journal.id]) nextIndex[journal.id] = { version: 2, chunks: [] };
-            const indexedChunk = { key: hash, start: chunk.start, end: chunk.end, vector: embedding };
-            nextIndex[journal.id].chunks.push(indexedChunk);
-            chunkHits.push({ journal, chunk: indexedChunk, embedding });
+            if (embedding) {
+                if (!nextIndex[journal.id]) nextIndex[journal.id] = { version: 2, chunks: [] };
+                const indexedChunk = { key: hash, start: chunk.start, end: chunk.end, vector: embedding };
+                nextIndex[journal.id].chunks.push(indexedChunk);
+                chunkHits.push({ journal, chunk: indexedChunk, embedding });
+            }
+            await yieldPendingSlice(true);
         }
     };
     try {
@@ -1981,7 +2089,7 @@ async function retrieveVectorMemoryContext(chat, queryText, signal, options = {}
             i += batch.length;
             pendingCount -= batch.length; completedBatches++; report();
         }
-    } finally { collect(); indexCollected = true; }
+    } finally { await collect(); indexCollected = true; }
     report();
     } finally {
         await assertCurrentAsync(true, true);
@@ -2168,16 +2276,17 @@ async function retrieveVectorMemoryContext(chat, queryText, signal, options = {}
     ranked = ranked.slice(0, settings.vectorTopK);
     const selectedIds = new Set(ranked.map(item => item.journal.id));
     const alreadyExcluded = new Set(excluded.map(item => item.id));
-    excluded.push(...candidates.flatMap(item => {
-        if (selectedIds.has(item.id) || alreadyExcluded.has(item.id)) return [];
+    for (const item of candidates) {
+        if (selectedIds.has(item.id) || alreadyExcluded.has(item.id)) continue;
         const [stage, reason] = !scoreByJournal.has(item.id) ? ['index', '尚无有效索引，等待续建'] :
             !byJournal.has(item.id) ? ['similarity', '未通过向量或关键词阈值'] :
             incompleteNeighbors.has(item.id) && !candidateIds.has(item.id) ? ['neighbor-budget', '相邻句段过长，未截断引用；可调整分块或关闭相邻扩展后人工核对'] :
             !candidateIds.has(item.id) ? ['candidate-topk', '超过候选 TopK 限额'] :
             !rerankedIds.has(item.id) ? ['rerank', '重排未返回此候选'] :
             !thresholdIds.has(item.id) ? ['rerank-threshold', '重排分数缺失或低于阈值'] : ['final-topk', '超过最终 TopK 限额'];
-        return [{ id: item.id, stage, reason }];
-    }));
+        excluded.push({ id: item.id, stage, reason });
+        await yieldPendingSlice();
+    }
     const trialReport = diagnostic({ sourceSnapshot: snapshot, originalQuery: rawQuery, queries: rewritten.queries, rerank, beforeRerank, afterRerank, scores: [...scoreByJournal].map(([id, score]) => ({ id, score })), selected: ranked.map(item => ({ id: item.journal.id, title: item.journal.title, score: item.score, vectorScore: item.vectorScore, lexicalScore: item.lexicalScore, rerankScore: item.rerankScore, decayWeight: item.decayWeight, effectiveScore: item.effectiveScore, dateMatch: item.dateMatch === true, titleMatch: item.titleMatch === true, candidateRanges: item.candidateRanges,
         timeline: item.journal.timeline || '', createdAt: item.journal.createdAt, content: item.journal.content })), excluded,
         ranking: rerank.succeeded ? '重排' : settings.vectorHybridEnabled ? settings.vectorRRFEnabled ? 'RRF名次融合' : '关键词与向量融合' : '余弦相似度', warning, resultCacheHit: false,
@@ -2199,7 +2308,10 @@ async function retrieveVectorMemoryContext(chat, queryText, signal, options = {}
             supersededId: item.superseded.journalId || item.superseded.memoId, oldSuppressed: item.oldSuppressed,
             oldAnnotated: item.oldAnnotated, effectiveDate: item.effectiveDate })) };
     updateVectorMemoryDiagnostics(chat, { factReplacement: replacement });
-    const result = { context, header, format, entries: ranked, backfillEntries, replacementActions, replacement, queryMode: factReplacementState.queryMode, isCurrent: resultIsCurrent };
+    const result = { context, header, format, entries: ranked, backfillEntries, replacementActions, replacement,
+        queryMode: factReplacementState.queryMode, isCurrent: resultIsCurrent,
+        validateCurrentAsync: () => assertCurrentAsync(true, false, true) };
+    vectorPromptValidations.delete(chat);
     vectorMemoryResults.set(chat, result);
     if (!pendingCount && !settings.memoryDecayEnabled) tools?.cachedResult(chat, resultKey, { context, result, diagnostics: getVectorMemoryDiagnostics(chat) });
     return context;

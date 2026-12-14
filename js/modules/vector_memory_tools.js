@@ -331,12 +331,12 @@ const VectorMemoryTools = (() => {
             return ids.every(id => covered.has(id)) && normalize(other.content).includes(text);
         });
     }
-    function chunkSettings(chat) {
-        const s = getAutoMemorySettings(chat); return { size: s.vectorChunkSize || 1200, overlap: s.vectorChunkOverlap ?? 180,
+    function chunkSettings(chat, settings = getAutoMemorySettings(chat)) {
+        const s = settings; return { size: s.vectorChunkSize || 1200, overlap: s.vectorChunkOverlap ?? 180,
             tokenLimit: s.vectorChunkTokenBudgetEnabled ? s.vectorChunkMaxTokens : 0 };
     }
-    function chunkEmbeddingText(chat, journal, chunk) {
-        if (!getAutoMemorySettings(chat).vectorChunkContextEnabled) return `${journal.title || ''}\n${chunk.text}`;
+    function chunkEmbeddingText(chat, journal, chunk, settings = getAutoMemorySettings(chat)) {
+        if (!settings.vectorChunkContextEnabled) return `${journal.title || ''}\n${chunk.text}`;
         const clean = (value, limit) => String(value || '').replace(/[\r\n\t|\[\]]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, limit);
         const timeline = clean(journal.timeline, 100), category = clean(journal.category, 60);
         if (!timeline && !category) return `${journal.title || ''}\n${chunk.text}`;
@@ -344,8 +344,8 @@ const VectorMemoryTools = (() => {
         const context = [timeline && `时间线：${timeline}`, category && `分类：${category}`, `标题：${title}`].filter(Boolean);
         return `[${context.join(' | ')}]\n${chunk.text}`;
     }
-    function chunks(chat, journal) {
-        const sizing = chunkSettings(chat);
+    function chunks(chat, journal, settings = getAutoMemorySettings(chat)) {
+        const sizing = chunkSettings(chat, settings);
         const origin = journal.content.length - journal.content.trimStart().length;
         const base = splitMemoryIntoChunks(journal.content, sizing.size, sizing.overlap).map(chunk => {
             let start = chunk.start + origin, end = chunk.end + origin;
@@ -354,7 +354,7 @@ const VectorMemoryTools = (() => {
             return { start, end, text: journal.content.slice(start, end) };
         });
         if (!sizing.tokenLimit) return base;
-        const available = sizing.tokenLimit - tokens(`${resolveVectorMemoryApi().documentPrefix || ''}${chunkEmbeddingText(chat, journal, { text: '' })}`);
+        const available = sizing.tokenLimit - tokens(`${resolveVectorMemoryApi().documentPrefix || ''}${chunkEmbeddingText(chat, journal, { text: '' }, settings)}`);
         if (available < 4) throw Error('记忆标题或文档前缀超出分块 Token 预算');
         return base.flatMap(chunk => {
             const out = []; let offset = 0;

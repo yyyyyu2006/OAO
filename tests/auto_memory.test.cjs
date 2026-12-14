@@ -228,6 +228,73 @@ test('normal vector retrieval uses cooperative fingerprinting and candidate cons
     assert.equal(candidateCalls, 1);
 });
 
+test('cooperative fact and retrieval metadata fingerprints preserve the legacy hash', async () => {
+    const f = fixture(2);
+    f.chat.memoryJournals = Array.from({ length: 100 }, (_, index) => ({
+        id: `journal-${index}`, title: `标题 ${index}`, timeline: `时间 ${index}`, createdAt: index,
+        memoryFacts: [{ id: `fact-${index}`, fact: `事实 ${index}` }],
+        memoryFactRelations: [{ key: `relation-${index}`, decision: 'changed' }]
+    }));
+
+    assert.equal(await f.context.vectorMemoryFactReplacementFingerprintCooperative(f.chat),
+        f.context.vectorMemoryFactReplacementFingerprint(f.chat));
+    assert.equal(await f.context.vectorRetrievalMetadataFingerprintCooperative(f.chat),
+        f.context.vectorRetrievalMetadataFingerprint(f.chat));
+});
+
+test('normal prompt preparation does not fall back to synchronous full-history fingerprints', async () => {
+    const f = fixture(0, { enabled: false, useMemory: false, vectorSearchEnabled: true, vectorThreshold: 0, keepRecent: 0 });
+    f.chat.memoryJournals = Array.from({ length: 100 }, (_, index) => ({
+        id: `note-${index}`, title: `约定 ${index}`, content: `双方约定内容 ${index}`, isFavorited: false
+    }));
+    f.context.db.vectorMemoryApiSettings = { url: 'https://vectors.test/v1', key: 'test', embeddingModel: 'embed' };
+    f.context.fetch = async () => ({ ok: true, json: async () => ({ data: [{ embedding: [1, 0] }] }) });
+    const retrieved = await f.context.getVectorMemoryContext(f.chat, '约定');
+    let sourceCalls = 0, factCalls = 0, metadataCalls = 0;
+    for (const [name, count] of [
+        ['vectorSourceFingerprint', 'source'],
+        ['vectorMemoryFactReplacementFingerprint', 'facts'],
+        ['vectorRetrievalMetadataFingerprint', 'metadata']
+    ]) {
+        const original = f.context[name];
+        f.context[name] = (...args) => {
+            if (count === 'source') sourceCalls++;
+            if (count === 'facts') factCalls++;
+            if (count === 'metadata') metadataCalls++;
+            return original(...args);
+        };
+    }
+
+    assert.equal(await f.context.validateVectorMemoryContextForPrompt(f.chat, retrieved), true);
+    const prompt = f.context.buildPromptWithVectorMemory(f.chat, () => 'BASE', retrieved);
+    f.context.getPreparedVectorMemoryRecallSnapshots(f.chat, prompt);
+    assert.match(prompt, /双方约定内容/);
+    assert.deepEqual([sourceCalls, factCalls, metadataCalls], [0, 0, 0]);
+});
+
+test('async prompt validation rejects a source edit made while its cooperative scan yields', async () => {
+    const f = fixture(0, { enabled: false, useMemory: false, vectorSearchEnabled: true, vectorThreshold: 0, keepRecent: 0 });
+    f.chat.memoryJournals = Array.from({ length: 100 }, (_, index) => ({
+        id: `note-${index}`, title: `约定 ${index}`, content: `双方约定内容 ${index}`, isFavorited: false
+    }));
+    f.context.db.vectorMemoryApiSettings = { url: 'https://vectors.test/v1', key: 'test', embeddingModel: 'embed' };
+    f.context.fetch = async () => ({ ok: true, json: async () => ({ data: [{ embedding: [1, 0] }] }) });
+    const retrieved = await f.context.getVectorMemoryContext(f.chat, '约定');
+    assert.ok(retrieved);
+
+    let edited = false;
+    f.context.yieldVectorMemoryMainThread = async () => {
+        if (edited) return;
+        edited = true;
+        f.chat.memoryJournals[0].content += ' 已编辑';
+    };
+    const current = await f.context.validateVectorMemoryContextForPrompt(f.chat, retrieved);
+
+    assert.equal(edited, true, 'the test must edit a row already visited by the source scan');
+    assert.equal(current, false);
+    assert.equal(f.context.buildPromptWithVectorMemory(f.chat, () => 'BASE', retrieved), 'BASE');
+});
+
 test('successful vector retrieval preserves explicitly favorited legacy memories', () => {
     const f = fixture(1);
     f.chat.memoryJournals.push({ id: 'favorite', title: '旧事', content: '整篇旧记忆', isFavorited: true });

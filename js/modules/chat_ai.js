@@ -370,6 +370,10 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
             }
             return systemPrompt;
         };
+        if (vectorContext && typeof validateVectorMemoryContextForPrompt === 'function') {
+            await awaitChatPreparation(validateVectorMemoryContextForPrompt(chat, vectorContext), generationController?.signal);
+            if (!requestIsCurrent()) return;
+        }
         systemPrompt = typeof buildPromptWithVectorMemory === 'function'
             ? buildPromptWithVectorMemory(chat, buildBasePrompt, vectorContext) : buildBasePrompt() + vectorContext;
         if (typeof getPreparedVectorMemorySources === 'function') {
