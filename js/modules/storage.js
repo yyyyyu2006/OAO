@@ -794,6 +794,13 @@ function storageValidateModules(modules) {
                     if (typeof phase.phase !== 'string' || typeof phase.at !== 'number') fail(phasePath, '有效阶段记录');
                     if (phase.cycle != null) optional(phase.cycle, phasePath + '.cycle', 'string');
                     if (phase.messageId != null) optional(phase.messageId, phasePath + '.messageId', 'string');
+                    if (phase.triggerKey != null) optional(phase.triggerKey, phasePath + '.triggerKey', 'string');
+                    if (phase.previousRuntime != null) {
+                        object(phase.previousRuntime, phasePath + '.previousRuntime');
+                        if (phase.previousRuntime.version !== 1) fail(phasePath + '.previousRuntime', '有效的先前全局冷却状态');
+                        timestamp(phase.previousRuntime.lastTriggeredAt, phasePath + '.previousRuntime.lastTriggeredAt');
+                        optional(phase.previousRuntime.lastTriggeredKey, phasePath + '.previousRuntime.lastTriggeredKey', 'string');
+                    }
                     timestamp(phase.at, phasePath + '.at');
                 });
                 if (entry.stateHistory !== undefined) {
@@ -811,6 +818,15 @@ function storageValidateModules(modules) {
                         if (event.state !== 'closed' && event.closeReason != null) fail(eventPath + '.closeReason', '仅结案状态可有结案原因');
                         if (event.phase != null) optional(event.phase, eventPath + '.phase', 'string');
                         if (event.cycle != null) optional(event.cycle, eventPath + '.cycle', 'string');
+                        if (event.messageId != null) optional(event.messageId, eventPath + '.messageId', 'string');
+                        if (event.stickyAfterMessageId != null) optional(event.stickyAfterMessageId, eventPath + '.stickyAfterMessageId', 'string');
+                        if (event.triggerKey != null) optional(event.triggerKey, eventPath + '.triggerKey', 'string');
+                        if (event.previousRuntime != null) {
+                            object(event.previousRuntime, eventPath + '.previousRuntime');
+                            if (event.previousRuntime.version !== 1) fail(eventPath + '.previousRuntime', '有效的先前全局冷却状态');
+                            timestamp(event.previousRuntime.lastTriggeredAt, eventPath + '.previousRuntime.lastTriggeredAt');
+                            optional(event.previousRuntime.lastTriggeredKey, eventPath + '.previousRuntime.lastTriggeredKey', 'string');
+                        }
                         if (event.stickyRemaining != null && ![0, 1].includes(event.stickyRemaining)) fail(eventPath + '.stickyRemaining', '0 或 1');
                         previousState = event.state; previousAt = event.at;
                     });

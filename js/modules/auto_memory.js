@@ -143,7 +143,9 @@ function transitionMemoryCommitment(chat, id, nextState, options = {}) {
         item.lastTriggeredCycle = options.cycle || null;
         item.stickyAfterMessageId = typeof options.stickyAfterMessageId === 'string' ? options.stickyAfterMessageId : null;
         item.phaseHistory.push({ phase: item.lastTriggeredPhase, cycle: item.lastTriggeredCycle, at,
-            messageId: typeof options.messageId === 'string' ? options.messageId : null });
+            messageId: typeof options.messageId === 'string' ? options.messageId : null,
+            triggerKey: typeof options.triggerKey === 'string' ? options.triggerKey : null,
+            previousRuntime: options.previousRuntime || null });
     }
     if (nextState === 'closed') {
         item.closedAt = at;
@@ -155,7 +157,11 @@ function transitionMemoryCommitment(chat, id, nextState, options = {}) {
         mentionedAt: nextState === 'mentioned' ? at : null,
         phase: nextState === 'mentioned' ? item.lastTriggeredPhase : null,
         cycle: nextState === 'mentioned' ? item.lastTriggeredCycle : null,
-        stickyRemaining: item.stickyRemaining });
+        stickyRemaining: item.stickyRemaining,
+        messageId: typeof options.messageId === 'string' ? options.messageId : null,
+        stickyAfterMessageId: item.stickyAfterMessageId,
+        triggerKey: typeof options.triggerKey === 'string' ? options.triggerKey : null,
+        previousRuntime: options.previousRuntime || null });
     if (item.stateHistory.length > 40) item.stateHistory.splice(1, item.stateHistory.length - 39);
     chat.memoryCommitments.revision++;
     return true;
@@ -368,6 +374,10 @@ function closeMemoryCommitmentsAfterDeliveredTurn(chat, at, excludeId = '') {
     const items = chat.memoryCommitments?.items || [];
     const due = items.filter(item => item.id !== excludeId && item.characterId === String(chat.id) &&
         item.archiveId === String(chat.activeArchiveId || 'default') && ['pending', 'ready', 'mentioned'].includes(item.state));
+    const history = chat.history || [];
+    const userIndex = history.map(message => message.role).lastIndexOf('user');
+    const deliveredReply = [...history.slice(userIndex + 1)].reverse().find(message => message.role === 'assistant' && !message.isWithdrawn &&
+        !message.isHidden && !message.isContextDisabled && !message.isThinking && !message.isStatusUpdate && !message.relationshipDelivery);
     const closing = due.map(item => {
         const hasEnd = item.time?.endAt !== null && item.time?.endAt !== undefined, endAt = hasEnd ? Number(item.time.endAt) : null;
         const history = chat.history || [];
@@ -378,11 +388,11 @@ function closeMemoryCommitmentsAfterDeliveredTurn(chat, at, excludeId = '') {
         const resolution = memoryCommitmentResolution(chat, item);
         const deadlinePassed = ['pending', 'ready'].includes(item.state) && hasEnd && Number.isFinite(endAt) && endAt < at;
         const reason = resolution?.reason || (hasConsumedBuffer || deadlinePassed ? 'expired' : null);
-        return reason ? { item, reason, resolution } : null;
+        return reason ? { item, reason, resolution, messageId: resolution?.assistant?.id || deliveredReply?.id || null } : null;
     }).filter(Boolean);
     const snapshots = closing.map(({ item }) => [item, JSON.parse(JSON.stringify(item))]);
     const revision = chat.memoryCommitments?.revision || 0;
-    for (const { item, reason } of closing) transitionMemoryCommitment(chat, item.id, 'closed', { at, closeReason: reason });
+    for (const { item, reason, messageId } of closing) transitionMemoryCommitment(chat, item.id, 'closed', { at, closeReason: reason, messageId });
     const promotions = [];
     for (const { item, reason, resolution } of closing) if (reason === 'fulfilled') {
         item.resolutionEvidence = {
@@ -404,6 +414,12 @@ function closeMemoryCommitmentsAfterDeliveredTurn(chat, at, excludeId = '') {
             chatType: 'private', isFavorited: false, isPermanent: true, recallCount: 0, lastRecalledAt: at,
             sourceCommitmentId: item.id, sourceJournalId: item.sourceJournalId || null,
             resolutionEvidence: item.resolutionEvidence,
+            sourceRecallBefore: sourceJournal ? {
+                hasLastRecalledAt: Object.prototype.hasOwnProperty.call(sourceJournal, 'lastRecalledAt'),
+                lastRecalledAt: sourceJournal.lastRecalledAt,
+                hasRecallCount: Object.prototype.hasOwnProperty.call(sourceJournal, 'recallCount'),
+                recallCount: sourceJournal.recallCount
+            } : null,
             sourceMessageIds: [...new Set([...messageIds.map(message => message.id), confirmingReply?.id].filter(Boolean))]
         };
         if (!chat.memoryJournals) chat.memoryJournals = [];
@@ -482,16 +498,27 @@ async function recordMemoryCommitmentCue(chat, expectedArchive, expectedHistory,
     const lastTriggeredAt = Number(db.memoryCommitmentRuntime?.lastTriggeredAt) || 0;
     if (triggerAt - lastTriggeredAt < 60 * 60 * 60 * 1000 && !phase.birthdayOverride) return false;
     const currentUserId = [...(chat.history || [])].reverse().find(message => message.role === 'user' && !message.isWithdrawn && !message.isHidden)?.id || null;
-    if (item.state === 'pending' && !transitionMemoryCommitment(chat, item.id, 'ready', { at: triggerAt })) return false;
+    const userIndex = (chat.history || []).map(message => message.role).lastIndexOf('user');
+    const deliveredReply = [...(chat.history || []).slice(userIndex + 1)].reverse().find(message => message.role === 'assistant' && !message.isWithdrawn &&
+        !message.isHidden && !message.isContextDisabled && !message.isThinking && !message.isStatusUpdate && !message.relationshipDelivery);
+    const triggerKey = `${item.characterId}:${item.archiveId}:${item.id}:${phase.cycle}:${phase.phase}`;
+    const previousRuntime = originalRuntime?.version === 1 ? {
+        version: 1,
+        lastTriggeredAt: Number.isFinite(originalRuntime.lastTriggeredAt) ? originalRuntime.lastTriggeredAt : null,
+        lastTriggeredKey: typeof originalRuntime.lastTriggeredKey === 'string' ? originalRuntime.lastTriggeredKey : null
+    } : null;
+    if (item.state === 'pending' && !transitionMemoryCommitment(chat, item.id, 'ready', { at: triggerAt, messageId: deliveredReply?.id })) return false;
     if (item.state === 'ready') {
-        if (!transitionMemoryCommitment(chat, item.id, 'mentioned', { at: triggerAt, phase: phase.phase, cycle: phase.cycle, stickyAfterMessageId: currentUserId })) return false;
+        if (!transitionMemoryCommitment(chat, item.id, 'mentioned', { at: triggerAt, phase: phase.phase, cycle: phase.cycle,
+            stickyAfterMessageId: currentUserId, messageId: deliveredReply?.id, triggerKey, previousRuntime })) return false;
     } else {
         item.lastTriggeredAt = triggerAt;
         item.lastTriggeredPhase = phase.phase;
         item.lastTriggeredCycle = phase.cycle;
         item.stickyAfterMessageId = currentUserId;
         item.stickyRemaining = 1;
-        item.phaseHistory.push({ phase: phase.phase, cycle: phase.cycle, at: triggerAt, messageId: null });
+        item.phaseHistory.push({ phase: phase.phase, cycle: phase.cycle, at: triggerAt, messageId: deliveredReply?.id || null,
+            triggerKey, previousRuntime });
         item.updatedAt = triggerAt;
         chat.memoryCommitments.revision++;
     }
@@ -499,7 +526,7 @@ async function recordMemoryCommitmentCue(chat, expectedArchive, expectedHistory,
     const runtime = db.memoryCommitmentRuntime && db.memoryCommitmentRuntime.version === 1
         ? db.memoryCommitmentRuntime : { version: 1, lastTriggeredAt: null, lastTriggeredKey: null };
     runtime.lastTriggeredAt = triggerAt;
-    runtime.lastTriggeredKey = `${item.characterId}:${item.archiveId}:${item.id}:${phase.cycle}:${phase.phase}`;
+    runtime.lastTriggeredKey = triggerKey;
     db.memoryCommitmentRuntime = runtime;
     try {
         if (!current() || chat.activeArchiveId !== reservation.archiveId || chat.history !== expectedHistory) throw new Error('回复或存档已变化');
@@ -526,6 +553,69 @@ async function recordMemoryCommitmentCue(chat, expectedArchive, expectedHistory,
 function releaseMemoryCommitmentCue(chat, expectedHistory) {
     if (memoryCommitmentCueReservations.has(expectedHistory)) memoryCommitmentCueReservations.delete(expectedHistory);
     if (activeMemoryCommitmentCueHistory === expectedHistory) activeMemoryCommitmentCueHistory = null;
+}
+
+function rollbackMemoryCommitmentCueForSwipe(chat, removedMessageIds) {
+    const removed = new Set((removedMessageIds || []).map(String).filter(Boolean));
+    if (!removed.size || !Array.isArray(chat?.memoryCommitments?.items)) return 0;
+    let changed = 0;
+    for (const item of chat.memoryCommitments.items) {
+        const history = Array.isArray(item.stateHistory) ? item.stateHistory : [];
+        const removedEvents = history.filter(event => event.messageId && removed.has(event.messageId));
+        const phaseHistory = Array.isArray(item.phaseHistory) ? item.phaseHistory : [];
+        const removedPhases = phaseHistory.filter(event => event.messageId && removed.has(event.messageId));
+        if (!removedEvents.length && !removedPhases.length) continue;
+        const triggerEvent = [...removedEvents, ...removedPhases].reverse().find(event => event.triggerKey);
+        if (removedEvents.length) {
+            item.stateHistory = history.filter(event => !event.messageId || !removed.has(event.messageId));
+            const latest = item.stateHistory.at(-1);
+            if (latest) {
+                item.state = latest.state;
+                item.updatedAt = latest.at;
+                item.mentionedAt = latest.state === 'mentioned' ? latest.mentionedAt || latest.at :
+                    latest.state === 'closed' ? item.stateHistory.slice().reverse().find(event => event.state === 'mentioned')?.at ?? null : null;
+                item.closedAt = latest.state === 'closed' ? latest.at : null;
+                item.closeReason = latest.state === 'closed' ? latest.closeReason : null;
+                item.stickyAfterMessageId = latest.state === 'mentioned' ? latest.stickyAfterMessageId || null : null;
+                item.stickyRemaining = latest.stickyRemaining ?? 0;
+            }
+        }
+        item.phaseHistory = phaseHistory.filter(event => !event.messageId || !removed.has(event.messageId));
+        const lastPhase = item.phaseHistory.at(-1);
+        item.lastTriggeredCycle = lastPhase?.cycle || null;
+        item.lastTriggeredPhase = lastPhase?.phase || null;
+        item.lastTriggeredAt = lastPhase?.at ?? null;
+        if (!item.phaseHistory.length && item.state === 'pending') {
+            item.stickyAfterMessageId = null;
+            item.stickyRemaining = 0;
+        }
+        const invalidatedResolution = removedEvents.some(event => event.state === 'closed' && event.closeReason === 'fulfilled');
+        if (invalidatedResolution || item.state !== 'closed' || item.closeReason !== 'fulfilled') delete item.resolutionEvidence;
+        if (invalidatedResolution) {
+            const journalId = `commitment_fulfilled_${item.id}`;
+            const journal = (chat.memoryJournals || []).find(entry => entry.id === journalId && entry.sourceCommitmentId === item.id &&
+                entry.resolutionEvidence?.sourceMessageIds?.some(id => removed.has(id)));
+            if (journal) {
+                const source = (chat.memoryJournals || []).find(entry => entry.id === journal.sourceJournalId);
+                const before = journal.sourceRecallBefore;
+                if (source && before && source.lastRecalledAt === journal.createdAt && source.recallCount === (before.hasRecallCount ?
+                    Math.min(1000000, Number.isInteger(before.recallCount) && before.recallCount >= 0 ? before.recallCount + 1 : 1) : 1)) {
+                    if (before.hasLastRecalledAt) source.lastRecalledAt = before.lastRecalledAt;
+                    else delete source.lastRecalledAt;
+                    if (before.hasRecallCount) source.recallCount = before.recallCount;
+                    else delete source.recallCount;
+                }
+                chat.memoryJournals = chat.memoryJournals.filter(entry => entry !== journal);
+            }
+        }
+        if (triggerEvent && db.memoryCommitmentRuntime?.lastTriggeredKey === triggerEvent.triggerKey) {
+            if (triggerEvent.previousRuntime) db.memoryCommitmentRuntime = { ...triggerEvent.previousRuntime };
+            else delete db.memoryCommitmentRuntime;
+        }
+        changed++;
+    }
+    if (changed) chat.memoryCommitments.revision++;
+    return changed;
 }
 
 function resolveVectorMemoryApi() {

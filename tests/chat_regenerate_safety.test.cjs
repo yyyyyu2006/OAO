@@ -55,3 +55,24 @@ for (const type of ['private', 'group']) {
         assert.equal(f.saves(), 0); assert.equal(f.calls.length, 0);
     });
 }
+
+test('regeneration rolls back memory cue state with the removed reply and restores it if saving fails', async () => {
+    const f = fixture();
+    const originalCommitments = { version: 1, revision: 1, items: [{ id: 'cue', state: 'mentioned' }] };
+    f.chat.memoryCommitments = originalCommitments;
+    f.c.db.memoryCommitmentRuntime = { version: 1, lastTriggeredAt: 100, lastTriggeredKey: 'cue-key' };
+    const rollbackCalls = [];
+    f.c.rollbackMemoryCommitmentCueForSwipe = (chat, ids) => {
+        rollbackCalls.push(ids);
+        chat.memoryCommitments = { version: 1, revision: 2, items: [{ id: 'cue', state: 'pending' }] };
+        f.c.db.memoryCommitmentRuntime = { version: 1, lastTriggeredAt: null, lastTriggeredKey: null };
+    };
+    f.c.saveData = async () => { throw new Error('quota'); };
+    const pending = f.c.handleRegenerate();
+    f.confirm(''); await pending;
+    assert.deepEqual(rollbackCalls, [['ai']]);
+    assert.deepEqual(plain(f.chat.history).map(message => message.id), ['old-user', 'old-ai', 'user', 'ai']);
+    assert.deepEqual(plain(f.chat.memoryCommitments), plain(originalCommitments));
+    assert.deepEqual(plain(f.c.db.memoryCommitmentRuntime), { version: 1, lastTriggeredAt: 100, lastTriggeredKey: 'cue-key' });
+    assert.equal(f.calls.length, 0);
+});

@@ -90,6 +90,34 @@ test('branch inherits only supported commitments and replays lifecycle at the cu
     assert.equal(inherited.lastTriggeredCycle ?? null, null);
 });
 
+test('branch copies cue message identity without inheriting its source archive cooldown rollback snapshot', async () => {
+    const { c, chat } = fixture();
+    const runtimeSnapshot = { version: 1, lastTriggeredAt: 9, lastTriggeredKey: 'older-trigger' };
+    chat.memoryCommitments = { version: 1, revision: 1, items: [{
+        id: 'mentioned-before-cutoff', characterId: 'a', archiveId: 'first',
+        agreement: { sourceMessageIds: ['u1', 'a1'] }, createdAt: 11, updatedAt: 12,
+        state: 'mentioned', mentionedAt: 12, stickyAfterMessageId: 'u1', stickyRemaining: 1,
+        phaseHistory: [{ phase: 'mention', cycle: '2026', at: 12, messageId: 'a1',
+            triggerKey: 'a:first:cue:2026:mention', previousRuntime: runtimeSnapshot }],
+        stateHistory: [
+            { state: 'pending', at: 11 }, { state: 'ready', at: 12, messageId: 'a1' },
+            { state: 'mentioned', at: 12, phase: 'mention', cycle: '2026', messageId: 'a1',
+                stickyAfterMessageId: 'u1', stickyRemaining: 1, triggerKey: 'a:first:cue:2026:mention', previousRuntime: runtimeSnapshot }
+        ]
+    }] };
+
+    await c.createBranchArchiveAtMessage('a1');
+
+    const inherited = chat.memoryCommitments.items[0];
+    assert.equal(inherited.state, 'mentioned');
+    assert.equal(inherited.phaseHistory[0].messageId, 'a1');
+    assert.equal(inherited.phaseHistory[0].triggerKey, undefined);
+    assert.equal(inherited.phaseHistory[0].previousRuntime, undefined);
+    assert.equal(inherited.stateHistory.at(-1).messageId, 'a1');
+    assert.equal(inherited.stateHistory.at(-1).triggerKey, undefined);
+    assert.equal(inherited.stateHistory.at(-1).previousRuntime, undefined);
+});
+
 test('failed switch restores source and keeps concurrent destination arrivals in that archive', async () => {
     const { c, chat, opened } = fixture();
     c.saveData = async () => { c.syncChatActiveArchive(chat); chat.history.push({ id: 'arrival', content: 'new' }); throw Error('quota'); };

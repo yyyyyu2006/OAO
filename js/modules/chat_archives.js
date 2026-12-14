@@ -295,6 +295,14 @@ function inheritBranchMemoryCommitments(data, chatId, sourceArchiveId, archiveId
         item.lastTriggeredPhase = latest.state === 'mentioned' || latest.state === 'closed'
             ? latest.phase ?? retainedHistory.slice().reverse().find(event => event.state === 'mentioned')?.phase ?? null : null;
         item.phaseHistory = (item.phaseHistory || []).filter(event => Number(event.at) <= branchTime);
+        for (const event of item.phaseHistory) {
+            delete event.triggerKey;
+            delete event.previousRuntime;
+        }
+        for (const event of item.stateHistory) {
+            delete event.triggerKey;
+            delete event.previousRuntime;
+        }
         item.stickyRemaining = latest.state === 'mentioned' ? latest.stickyRemaining ?? 1 : 0;
         if (latest.state !== 'closed' || latest.closeReason !== 'fulfilled' ||
             !item.resolutionEvidence?.sourceMessageIds?.every(id => includedMessageIds.has(id))) delete item.resolutionEvidence;

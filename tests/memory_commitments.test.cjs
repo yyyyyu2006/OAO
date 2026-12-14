@@ -286,6 +286,84 @@ test('editing or withdrawing a source message suppresses its old commitment cue'
     assert.equal(context.buildPromptWithVectorMemory(chat, () => 'BASE', ''), 'BASE');
 });
 
+test('regenerating a delivered commitment cue reply restores the pending cue state', async () => {
+    const { context, chat } = fixture();
+    const now = Date.now();
+    const previousRuntime = { version: 1, lastTriggeredAt: now - 80 * 60 * 60 * 1000, lastTriggeredKey: 'older-cue' };
+    context.db.memoryCommitmentRuntime = { ...previousRuntime };
+    const record = context.createMemoryCommitment(chat, {
+        kind: 'dated', category: 'B', title: '周末一起看电影', note: '我们约好周末一起看电影。',
+        agreement: { status: 'mutual', sourceMessageIds: ['u1', 'a1'] },
+        time: { type: 'window', startAt: now - 1000, endAt: now + 60000, timezone: 'UTC' }
+    }, now - 100);
+    chat.history.push({ id: 'u2', role: 'user', content: '周末的电影计划还记得吗？', timestamp: now });
+    assert.match(context.buildPromptWithVectorMemory(chat, () => 'BASE', ''), /\[记忆契机\]/);
+    chat.history.push({ id: 'reply-1', role: 'assistant', content: '我还记得我们约好周末一起看电影。', timestamp: now + 1 });
+    assert.equal(await context.recordMemoryCommitmentCue(chat, 'archive-1', chat.history, () => true, now + 1), true);
+    assert.equal(record.state, 'mentioned');
+    assert.equal(record.stateHistory.at(-1).messageId, 'reply-1');
+
+    chat.history.splice(-1, 1);
+    assert.equal(context.rollbackMemoryCommitmentCueForSwipe(chat, ['reply-1']), 1);
+    assert.equal(record.state, 'pending');
+    assert.equal(record.phaseHistory.length, 0);
+    assert.deepEqual(JSON.parse(JSON.stringify(context.db.memoryCommitmentRuntime)), previousRuntime);
+    assert.match(context.buildPromptWithVectorMemory(chat, () => 'BASE', ''), /\[记忆契机\]/);
+});
+
+test('regenerating a fulfillment reply removes its derived memory and restores source warmth', async () => {
+    const { context, chat } = fixture();
+    const now = Date.now();
+    const source = { id: 'source-journal', title: '电影计划', content: '周末一起看电影', lastRecalledAt: 55, recallCount: 2 };
+    chat.memoryJournals.push(source);
+    const record = context.createMemoryCommitment(chat, {
+        kind: 'dated', category: 'B', title: '周末一起看电影', note: '我们约好周末一起看电影。',
+        agreement: { status: 'mutual', sourceMessageIds: ['u1', 'a1'] },
+        time: { type: 'window', startAt: now - 60000, endAt: now - 1000, timezone: 'UTC' }
+    }, now - 100);
+    record.sourceJournalId = source.id;
+    chat.history.push({ id: 'u2', role: 'user', content: '我已经和你一起看电影了。', timestamp: now - 1 });
+    chat.history.push({ id: 'reply-fulfillment', role: 'assistant', content: '好，完成了。', timestamp: now });
+
+    assert.equal(await context.recordMemoryCommitmentCue(chat, 'archive-1', chat.history, () => true, now), true);
+    assert.equal(record.state, 'closed');
+    assert.equal(record.closeReason, 'fulfilled');
+    assert.equal(source.recallCount, 3);
+    assert.ok(chat.memoryJournals.some(journal => journal.sourceCommitmentId === record.id));
+
+    chat.history.splice(-1, 1);
+    assert.equal(context.rollbackMemoryCommitmentCueForSwipe(chat, ['reply-fulfillment']), 1);
+    assert.equal(record.state, 'pending');
+    assert.equal(record.resolutionEvidence, undefined);
+    assert.equal(source.recallCount, 2);
+    assert.equal(source.lastRecalledAt, 55);
+    assert.equal(chat.memoryJournals.some(journal => journal.sourceCommitmentId === record.id), false);
+});
+
+test('regenerating the prelude of a recurring birthday allows only that phase to be retried', async () => {
+    const { context, chat } = fixture();
+    const now = Date.now(), date = new Date(now);
+    const month = String(date.getUTCMonth() + 1).padStart(2, '0');
+    const day = String(date.getUTCDate()).padStart(2, '0');
+    chat.history[0].content = '我们约好生日一起庆祝。';
+    const item = context.createMemoryCommitment(chat, {
+        kind: 'milestone', category: 'A', title: '生日一起庆祝', note: '我们生日一起庆祝。',
+        agreement: { status: 'mutual', sourceMessageIds: ['u1', 'a1'] },
+        time: { type: 'recurring', startAt: Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()),
+            timezone: 'UTC', recurrence: `yearly:${month}-${day}`, leapDayPolicy: 'feb28' }
+    }, now - 100);
+    assert.match(context.buildPromptWithVectorMemory(chat, () => 'BASE', ''), /\[记忆契机\]/);
+    chat.history.push({ id: 'birthday-reply', role: 'assistant', content: '生日快乐。', timestamp: now });
+    assert.equal(await context.recordMemoryCommitmentCue(chat, 'archive-1', chat.history, () => true, now), true);
+    assert.equal(item.state, 'mentioned');
+
+    chat.history.pop();
+    assert.equal(context.rollbackMemoryCommitmentCueForSwipe(chat, ['birthday-reply']), 1);
+    assert.equal(item.state, 'pending');
+    assert.equal(item.phaseHistory.length, 0);
+    assert.equal(context.selectMemoryCommitmentCue(chat, now).phase.phase, 'day');
+});
+
 test('commitment sources must still show an affirmative agreement about the recorded topic', () => {
     const { context, chat } = fixture();
     const now = Date.now();

@@ -1769,21 +1769,33 @@ async function handleRegenerate() {
         showToast('聊天内容已有变化，请重新打开“重回”后再试');
         return;
     }
-    const mutation = beginChatMutation(chat, target.type);
-
     const originalLength = chat.history.length;
+    const removedMessageIds = chat.history.slice(lastUserMessageIndex + 1).map(message => message.id).filter(Boolean);
+    const previousCommitmentRuntime = db.memoryCommitmentRuntime ? JSON.parse(JSON.stringify(db.memoryCommitmentRuntime)) : null;
+    const mutation = beginChatMutation(chat, target.type, [], ['memoryCommitments', 'memoryJournals']);
     chat.history.splice(lastUserMessageIndex + 1);
 
     if (chat.history.length === originalLength) {
         showToast('未找到AI的回复，无法重新生成。');
         return;
     }
+    if (typeof rollbackMemoryCommitmentCueForSwipe === 'function') {
+        rollbackMemoryCommitmentCueForSwipe(chat, removedMessageIds);
+    }
+    const runtimeAfterSwipeRollback = db.memoryCommitmentRuntime ? JSON.stringify(db.memoryCommitmentRuntime) : null;
     
     if (currentChatType === 'private') {
         recalculateChatStatus(chat);
     }
 
-    if (!await saveChatMutation(mutation)) return;
+    if (!await saveChatMutation(mutation)) {
+        const currentRuntime = db.memoryCommitmentRuntime ? JSON.stringify(db.memoryCommitmentRuntime) : null;
+        if (currentRuntime === runtimeAfterSwipeRollback) {
+            if (previousCommitmentRuntime) db.memoryCommitmentRuntime = previousCommitmentRuntime;
+            else delete db.memoryCommitmentRuntime;
+        }
+        return;
+    }
     if (!isChatTargetVisible(target)) return;
     
     currentPage = 1; 
