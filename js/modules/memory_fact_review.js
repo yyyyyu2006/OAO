@@ -38,6 +38,16 @@ function memoryFactValid(chat, journal, fact) {
     return fact?.confirmed === true && fact.owner === memoryFactOwner(chat) && typeof fact.fact === 'string' &&
         String(journal.content || '').includes(fact.fact) && fact.sourceStamp === memoryFactSourceStamp(chat, journal) && memoryFactJournalAllowed(chat, journal);
 }
+function memoryFactRelationRecords(chat) {
+    const records = new Map();
+    for (const journal of chat.memoryJournals || []) for (const relation of Array.isArray(journal.memoryFactRelations) ? journal.memoryFactRelations : []) {
+        if (!relation || relation.owner !== memoryFactOwner(chat) || typeof relation.key !== 'string') continue;
+        const previous = records.get(relation.key);
+        if (!previous || (Number.isFinite(relation.at) ? relation.at : -Infinity) >= (Number.isFinite(previous.at) ? previous.at : -Infinity))
+            records.set(relation.key, relation);
+    }
+    return records;
+}
 function memoryFactRows(chat) {
     const rows = [];
     for (const journal of (chat.memoryJournals || []).slice(-200)) {
@@ -49,7 +59,7 @@ function memoryFactRows(chat) {
         if (note.status !== 'approved' || note.localOnly || note.useContext === false || !characterMemoAt(note) ||
             !characterMemoSourceValid(chat, note) || !characterMemoPrivacyAllowed(chat, note.fact + ' ' + (note.content || ''))) continue;
         const range = Number.isFinite(note.validFrom) && Number.isFinite(note.validTo);
-        rows.push({ key: 'memo:' + note.id, fact: note.fact, subject: note.subject,
+        rows.push({ key: 'memo:' + note.id, memoId: note.id, title: '角色备忘录', fact: note.fact, subject: note.subject,
             entityId: note.subject === 'char' ? 'char:' + chat.id : note.subject === 'user' ? 'user:' + memoryFactOwner(chat) : '',
             attribute: note.attribute, value: note.value, polarity: note.polarity || 'unknown', period: range ? 'range' : 'unknown',
             from: range ? new Date(note.validFrom).toISOString().slice(0, 10) : '',
@@ -58,7 +68,7 @@ function memoryFactRows(chat) {
     return rows;
 }
 function memoryFactSuggestions(chat, journalId) {
-    const rows = memoryFactRows(chat), suggestions = [], normalize = value => String(value || '').trim().toLocaleLowerCase();
+    const rows = memoryFactRows(chat), relations = memoryFactRelationRecords(chat), suggestions = [], normalize = value => String(value || '').trim().toLocaleLowerCase();
     for (const a of rows.filter(row => row.journalId === journalId)) for (const b of rows) {
         if (a.journalId === b.journalId) continue;
         if (!a.entityId || a.entityId !== b.entityId || !a.attribute || normalize(a.attribute) !== normalize(b.attribute) || !a.value || !b.value) continue;
@@ -67,12 +77,50 @@ function memoryFactSuggestions(chat, journalId) {
         if (normalize(a.value) === normalize(b.value) && a.polarity === b.polarity) continue;
         const key = [a.key, b.key].sort().join('|');
         const stamp = autoMemoryFingerprint([a, b].sort((left, right) => left.key < right.key ? -1 : left.key > right.key ? 1 : 0));
-        const decision = (chat.memoryJournals || []).flatMap(item => Array.isArray(item.memoryFactRelations) ? item.memoryFactRelations : [])
-            .find(item => item.key === key && item.stamp === stamp && item.owner === memoryFactOwner(chat));
-        suggestions.push({ key, stamp, a, b, decision: decision?.decision || '', reason: '同主体、同属性且时期重叠，内容可能不同；请人工判断' });
+        const candidate = relations.get(key);
+        const decision = candidate?.stamp === stamp ? candidate : null;
+        let effectiveDate = '';
+        try { effectiveDate = memoryFactDate(decision?.effectiveDate); } catch (_) {}
+        const directionConfirmed = decision?.decision === 'changed' &&
+            [a.key, b.key].includes(decision.supersedingKey) && [a.key, b.key].includes(decision.supersededKey) &&
+            decision.supersedingKey !== decision.supersededKey;
+        suggestions.push({ key, stamp, a, b, decision: decision?.decision || '', relation: decision || null,
+            directionConfirmed, effectiveDate, reason: '同主体、同属性且时期重叠，内容可能不同；请人工判断' });
         if (suggestions.length === 30) return suggestions;
     }
     return suggestions;
+}
+function memoryFactQueryMode(query) {
+    const value = String(query || '');
+    const explicitDate = value.match(/\b\d{4}[-/]\d{1,2}[-/]\d{1,2}\b|(?<!\d)\d{4}年\d{1,2}月\d{1,2}日?|(?<!\d)\d{1,2}月\d{1,2}[日号]?/);
+    const historical = /当时|那时|那时候|那天|当初|以前|过去|之前|从前|曾经|原来|旧时|旧日期|历史上/.test(value);
+    return { mode: explicitDate || historical ? 'historical' : 'current', explicitDate: Boolean(explicitDate) };
+}
+function memoryFactReplacementState(chat, query, now = Date.now()) {
+    const temporal = memoryFactQueryMode(query), todayDate = new Date(now);
+    const today = `${todayDate.getFullYear()}-${String(todayDate.getMonth() + 1).padStart(2, '0')}-${String(todayDate.getDate()).padStart(2, '0')}`;
+    const rows = memoryFactRows(chat), byKey = new Map(rows.map(row => [row.key, row]));
+    const relations = [];
+    for (const relation of memoryFactRelationRecords(chat).values()) {
+        if (relation?.decision !== 'changed') continue;
+        const [leftKey, rightKey] = String(relation.key || '').split('|');
+        const left = byKey.get(leftKey), right = byKey.get(rightKey);
+        if (!left || !right || !leftKey || !rightKey) continue;
+        const stamp = autoMemoryFingerprint([left, right].sort((a, b) => a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+        if (relation.stamp !== stamp) continue;
+        const directionConfirmed = [leftKey, rightKey].includes(relation.supersedingKey) &&
+            [leftKey, rightKey].includes(relation.supersededKey) && relation.supersedingKey !== relation.supersededKey;
+        if (!directionConfirmed) continue;
+        let effectiveDate = '';
+        try { effectiveDate = memoryFactDate(relation.effectiveDate); } catch (_) { continue; }
+        if (temporal.mode === 'historical' || effectiveDate && effectiveDate > today) continue;
+        const superseding = byKey.get(relation.supersedingKey), superseded = byKey.get(relation.supersededKey);
+        if (!superseding || !superseded) continue;
+        relations.push({ key: relation.key, superseding, superseded, effectiveDate,
+            oldFavorited: Boolean(superseded.journalId && (chat.memoryJournals || []).some(item => item.id === superseded.journalId && item.isFavorited)) });
+    }
+    return { queryMode: temporal.mode, relations, today, signature: autoMemoryFingerprint([temporal.mode, today,
+        relations.map(item => [item.key, item.superseding.key, item.superseded.key, item.effectiveDate, item.oldFavorited])]) };
 }
 function memoryFactSnapshot(chat, journal) {
     const owner = memoryFactOwner(chat), history = chat.history, journals = chat.memoryJournals;
@@ -99,7 +147,16 @@ async function saveMemoryFactReview(chat, journal, action, fields, isCurrent = m
             const pair = memoryFactSuggestions(chat, journal.id).find(item => item.key === fields.key && item.stamp === fields.stamp);
             if (!pair) throw Error('关联来源已变化，请重新核对');
             next = entries.filter(item => item.key !== fields.key);
-            if (fields.decision) next.push({ key: pair.key, stamp: pair.stamp, decision: fields.decision, owner: memoryFactOwner(chat), at: Date.now() });
+            const priorRelation = memoryFactRelationRecords(chat).get(pair.key);
+            const at = Math.max(Date.now(), Number.isFinite(priorRelation?.at) ? priorRelation.at + 1 : 0);
+            if (fields.decision === 'changed') {
+                if (![pair.a.key, pair.b.key].includes(fields.supersedingKey) || ![pair.a.key, pair.b.key].includes(fields.supersededKey) ||
+                    fields.supersedingKey === fields.supersededKey) throw Error('请明确选择哪条新事实替代哪条旧事实');
+                const effectiveDate = memoryFactDate(fields.effectiveDate);
+                next.push({ key: pair.key, stamp: pair.stamp, decision: 'changed', owner: memoryFactOwner(chat),
+                    supersedingKey: fields.supersedingKey, supersededKey: fields.supersededKey,
+                    ...(effectiveDate ? { effectiveDate } : {}), at });
+            } else next.push({ key: pair.key, stamp: pair.stamp, decision: fields.decision, owner: memoryFactOwner(chat), at });
             if (next.length > 60) throw Error('关系记录已达上限，请先撤销不用的确认');
         } else throw Error('未知的事实核对操作');
         journal[key] = next;
@@ -132,7 +189,7 @@ function mountMemoryFactReview({ chat, journal, host, element, button, assertCur
         try { assertCurrent(); guard = memoryFactSnapshot(chat, journal); if (!guard()) throw Error('来源已变化，请重新打开'); }
         catch (error) { body.append(element('p', error.message)); return; }
         const help = element('details'); help.append(element('summary', '?'), element('p',
-            '仅保存你确认的本地标签，不改正文、收藏或聊天提示词。事件时间不从发送时间猜测；未知就留未知。跨记忆建议只比较已确认的同主体、同属性和重叠时期。确认关系只留核对记录，不自动停用旧记忆。'));
+            '仅对方向明确且来源仍有效的人工确认更替关系调整当前事实检索；方向未确认、待核实或来源失效时不压制任何一方。生效日期选填，留空表示未知。事件日期不从日记生成时间推断，不改写原始日记、收藏或聊天提示词。'));
         body.append(help);
         const run = async (action, fields, target) => {
             target.disabled = true;
@@ -167,8 +224,22 @@ function mountMemoryFactReview({ chat, journal, host, element, button, assertCur
         body.append(form);
         for (const pair of memoryFactSuggestions(chat, journal.id)) {
             const row = element('section', undefined, 'memory-fact-pair'); row.append(element('p', pair.reason), element('pre', pair.a.fact + '\n↔\n' + pair.b.fact));
-            row.append(element('p', '已确认关系：' + ({ coexist: '保留并存', changed: '新旧变化', unresolved: '存在矛盾，待核实' }[pair.decision] || '未确认')));
-            for (const [decision, label] of [['coexist', '保留并存'], ['changed', '记录新旧变化'], ['unresolved', '标记待核实'], ['', '撤销关系确认']])
+            const currentKey = pair.a.journalId === journal.id ? pair.a.key : pair.b.key;
+            const status = pair.decision === 'changed' && !pair.directionConfirmed ? '方向未确认（旧记录）' :
+                pair.directionConfirmed ? (pair.relation.supersedingKey === currentKey ? '本篇替代对方' : '对方替代本篇') +
+                    (pair.effectiveDate ? ` · 生效日期：${pair.effectiveDate}` : ' · 生效日期未知') :
+                    ({ coexist: '保留并存', unresolved: '存在矛盾，待核实' }[pair.decision] || '未确认');
+            row.append(element('p', '已确认关系：' + status));
+            if (pair.decision === 'changed' && !pair.directionConfirmed)
+                row.append(element('p', '这条旧记录没有保存替代方向；重新选择后才会影响当前事实检索。'));
+            const dateLabel = element('label', '生效日期（选填）'), dateInput = element('input');
+            dateInput.type = 'date'; dateInput.value = pair.effectiveDate || ''; dateInput.setAttribute('aria-label', '生效日期（选填）');
+            dateLabel.append(dateInput); row.append(dateLabel);
+            const saveDirection = (supersedingKey, supersededKey, target) => run('relation', { key: pair.key, stamp: pair.stamp,
+                decision: 'changed', supersedingKey, supersededKey, effectiveDate: dateInput.value }, target);
+            row.append(button('本篇替代对方', event => saveDirection(currentKey, currentKey === pair.a.key ? pair.b.key : pair.a.key, event.currentTarget)),
+                button('对方替代本篇', event => saveDirection(currentKey === pair.a.key ? pair.b.key : pair.a.key, currentKey, event.currentTarget)));
+            for (const [decision, label] of [['coexist', '保留并存'], ['unresolved', '标记待核实'], ['', '撤销关系确认']])
                 row.append(button(label, event => run('relation', { key: pair.key, stamp: pair.stamp, decision }, event.currentTarget)));
             body.append(row);
         }

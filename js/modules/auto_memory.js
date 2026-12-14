@@ -563,6 +563,22 @@ function getPreparedVectorMemoryRecallSnapshots(chat, existingContext) {
             ? [{ id: journal.id, fingerprint: autoMemoryJournalHash(journal) }] : [];
     });
 }
+function memoryFactReplacementNotice(action) {
+    const title = row => String(row?.title || (row?.memoId ? '角色备忘录' : '记忆')).replace(/[\r\n\u0000-\u001f]/g, ' ').trim().slice(0, 60) || '记忆';
+    return `【事实更替参考：经确认的当前事实见《${title(action.superseding)}》，替代《${title(action.superseded)}》${action.effectiveDate ? `，生效日期 ${action.effectiveDate}` : '，生效日期未知'}。原收藏与原文保留。】`;
+}
+function fitMemoryFactReplacementNotices(chat, context, actions, settings, tools) {
+    const included = [];
+    for (const action of actions || []) {
+        if (!action.oldFavorited || !action.newAvailable) continue;
+        const notice = memoryFactReplacementNotice(action), next = context + (context ? '\n\n' : '') + notice;
+        if (settings.vectorContextBudgetEnabled && next.length > settings.vectorContextMaxChars) continue;
+        if (settings.vectorTokenBudgetEnabled && tools && tools.tokens(next) > settings.vectorContextMaxTokens) continue;
+        context = next;
+        included.push(action.key);
+    }
+    return { context, included };
+}
 function buildPromptWithVectorMemory(chat, build, context) {
     if (!context) {
         const base = build();
@@ -587,8 +603,14 @@ function buildPromptWithVectorMemory(chat, build, context) {
         const entries = effectiveEntries.filter(item => !fixed.has(item.journal.id) && !(covered.length && VectorMemoryTools.coveredBy?.(item.journal, covered, chat)))
             .slice(0, getAutoMemorySettings(chat).vectorTopK);
         context = entries.length ? result.header + entries.map(result.format).join('\n\n') : '';
+        const fitted = fitMemoryFactReplacementNotices(chat, context, result.replacementActions, getAutoMemorySettings(chat),
+            typeof VectorMemoryTools !== 'undefined' ? VectorMemoryTools : null);
+        context = fitted.context;
         result.injectedContext = context;
+        const actualActions = (result.replacementActions || []).map(item => ({ ...item, oldAnnotated: fitted.included.includes(item.key) }));
+        result.replacement = { queryMode: result.queryMode || 'current', triggered: actualActions.some(item => item.oldSuppressed || item.oldAnnotated), relations: actualActions };
         updateVectorMemoryDiagnostics(chat, { injectedContext: context, injectedIds: entries.map(item => item.journal.id), injectionState: context ? '已组装至上下文，发送状态另见请求诊断' : '无新增片段',
+            factReplacement: result.replacement,
             provenanceDeduplication: effectiveEntries.filter(item => !fixed.has(item.journal.id) && !entries.includes(item)).map(item => ({ id: item.journal.id, reason: '同来源完整事实已在收藏记忆中，保留收藏位置' })),
             favoriteDeduplication: result.entries.filter(item => fixed.has(item.journal.id)).map(item => ({ id: item.journal.id, reason: '已收藏来源沿用原收藏注入，向量片段不重复注入' })) });
     }
@@ -1278,7 +1300,8 @@ function clearPreparedVectorMemoryRecall(chat, reason) {
     vectorMemoryPromptChats.delete(chat);
     updateVectorMemoryDiagnostics(chat, { queryState: 'skipped', queryReason: reason, query: '', originalQuery: '', queries: [],
         selected: [], excluded: [], scores: [], beforeRerank: [], afterRerank: [], injectedIds: [], injectedContext: '',
-        injectionState: '寒暄白名单跳过', resultCacheHit: false });
+        injectionState: '寒暄白名单跳过', resultCacheHit: false,
+        factReplacement: { queryMode: 'current', triggered: false, relations: [] } });
 }
 function getRedactedVectorMemoryReport(chat) {
     const diag = getVectorMemoryDiagnostics(chat), number = value => Number.isFinite(value) ? value : null;
@@ -1501,7 +1524,8 @@ function getVectorMemoryContext(chat, queryText, signal, options = {}) {
         if (chat.activeArchiveId !== archive || chat.history !== history || signal?.aborted) throw cancelled();
         if (!options.trial && !options.candidateModel) {
             vectorMemoryResults.delete(chat);
-            vectorMemoryDiagnostics.set(chat, { archiveId: archive, selected: [], excluded: [], injectedIds: [], injectedContext: '', injectionState: '未组装' });
+            vectorMemoryDiagnostics.set(chat, { archiveId: archive, selected: [], excluded: [], injectedIds: [], injectedContext: '', injectionState: '未组装',
+                factReplacement: { queryMode: 'current', triggered: false, relations: [] } });
         }
         const cleaning = { key: '', entries: new Map(), chars: 0, hits: 0 }; vectorCleaningSessions.set(chat, cleaning);
         try {
@@ -1538,6 +1562,10 @@ function vectorSourceFingerprint(chat) {
             item.bridgeReview, item.manualMergeSources, memoryJournalSourcesAllowed(chat, item),
             item.sourceMessageIds, item.timeline, item.category, item.isFavorited]),
         chat.autoMemorySettings, chat.statusPanel?.regexPattern]);
+}
+function vectorMemoryFactReplacementFingerprint(chat) {
+    return autoMemoryFingerprint([(chat.memoryJournals || []).map(item => [item.id, item.memoryFacts, item.memoryFactRelations]),
+        typeof memoryFactRows === 'function' ? memoryFactRows(chat) : []]);
 }
 
 function vectorRetrievalMetadataFingerprint(chat) {
@@ -1645,6 +1673,7 @@ async function retrieveVectorMemoryContext(chat, queryText, signal, options = {}
     if (!config.url || !config.key || !config.embeddingModel) throw new Error('向量 API 的地址、密钥或嵌入模型尚未配置完整');
     const archive = chat.activeArchiveId, history = chat.history, journals = chat.memoryJournals;
     const snapshot = vectorSourceFingerprint(chat);
+    const factReplacementSnapshot = vectorMemoryFactReplacementFingerprint(chat);
     const smartQueryEnabled = settings.smartVectorQueryEnabled && typeof VectorMemoryTools !== 'undefined';
     const retrievalMetadataSnapshot = smartQueryEnabled ? vectorRetrievalMetadataFingerprint(chat) : '';
     const apiSnapshot = autoMemoryFingerprint([db.memoryApiSettings, db.vectorMemoryApiSettings]);
@@ -1652,6 +1681,7 @@ async function retrieveVectorMemoryContext(chat, queryText, signal, options = {}
         if (signal?.aborted && !allowAborted || chat.activeArchiveId !== archive || chat.history !== history || chat.memoryJournals !== journals ||
             ![...(db.characters || []), ...(db.groups || [])].includes(chat) ||
             autoMemoryFingerprint([db.memoryApiSettings, db.vectorMemoryApiSettings]) !== apiSnapshot ||
+            vectorMemoryFactReplacementFingerprint(chat) !== factReplacementSnapshot ||
             (smartQueryEnabled && vectorRetrievalMetadataFingerprint(chat) !== retrievalMetadataSnapshot) ||
             (deep && vectorSourceFingerprint(chat) !== snapshot)) {
             const error = new Error('记忆检索已取消或存档内容已变化'); error.name = 'AbortError'; throw error;
@@ -1670,8 +1700,11 @@ async function retrieveVectorMemoryContext(chat, queryText, signal, options = {}
     if (!rawQuery.trim() && !options.indexOnly) return '';
     const tools = typeof VectorMemoryTools !== 'undefined' ? VectorMemoryTools : null;
     const dateQuery = smartQueryEnabled ? tools.resolveDateQuery(rawQuery) : null;
+    const factReplacementState = !trial && !options.indexOnly && typeof memoryFactReplacementState === 'function'
+        ? memoryFactReplacementState(chat, rawQuery) : { queryMode: 'current', relations: [], signature: '' };
     const resultKey = autoMemoryFingerprint([snapshot, apiSnapshot, rawQuery, archive, candidates.map(item => item.id), options.continuitySourceIds || [],
-        smartQueryEnabled ? [dateQuery?.cacheKey || '', retrievalMetadataSnapshot] : null]);
+        smartQueryEnabled ? [dateQuery?.cacheKey || '', retrievalMetadataSnapshot] : null, factReplacementState.signature,
+        factReplacementSnapshot]);
     const cachedResult = !trial && !settings.memoryDecayEnabled && !options.indexOnly && !options.rebuild && tools?.cachedResult(chat, resultKey);
     if (cachedResult) {
         assertCurrent(true); vectorMemoryResults.set(chat, { ...cachedResult.result, isCurrent: resultIsCurrent, injectedContext: undefined });
@@ -1836,6 +1869,7 @@ async function retrieveVectorMemoryContext(chat, queryText, signal, options = {}
             vectorScore: Math.max(...usableHits.map(hit => hit.vectorScore)), lexicalScore: Math.max(...usableHits.map(hit => hit.lexical)),
             dateMatch: usableHits.some(hit => hit.dateMatch), titleMatch: usableHits.some(hit => hit.titleMatch), candidateRanges: ranges };
     }).filter(Boolean);
+    let replacementActions = [];
     if (settings.memoryDecayEnabled) {
         const fixedIds = new Set(typeof getContextMemoryJournals === 'function' ? getContextMemoryJournals(chat).map(journal => journal.id) : []);
         ranked = ranked.filter(item => !fixedIds.has(item.journal.id));
@@ -1870,6 +1904,19 @@ async function retrieveVectorMemoryContext(chat, queryText, signal, options = {}
     const afterRerank = ranked.map(item => item.journal.id);
     if (needsScore && rerank.succeeded) ranked = ranked.filter(item => Number.isFinite(item.rerankScore) && item.rerankScore >= settings.vectorRerankThreshold);
     const candidateIds = new Set(beforeRerank), rerankedIds = new Set(afterRerank), thresholdIds = new Set(ranked.map(item => item.journal.id));
+    const fixedContextIds = new Set(typeof getContextMemoryJournals === 'function' ? getContextMemoryJournals(chat).map(journal => journal.id) : []);
+    const selectedMemoIds = new Set(typeof selectCharacterMemos === 'function' ? selectCharacterMemos(chat).map(note => note.id) : []);
+    for (const relation of factReplacementState.relations || []) {
+        const newJournalId = relation.superseding.journalId;
+        const oldJournalId = relation.superseded.journalId;
+        const newAvailable = Boolean(newJournalId && (ranked.some(item => item.journal.id === newJournalId) || fixedContextIds.has(newJournalId)) ||
+            relation.superseding.memoId && selectedMemoIds.has(relation.superseding.memoId));
+        if (!newAvailable) continue;
+        const oldSuppressed = Boolean(oldJournalId && ranked.some(item => item.journal.id === oldJournalId));
+        if (oldSuppressed) ranked = ranked.filter(item => item.journal.id !== oldJournalId);
+        replacementActions.push({ key: relation.key, superseding: relation.superseding, superseded: relation.superseded,
+            effectiveDate: relation.effectiveDate, oldFavorited: relation.oldFavorited, newAvailable: true, oldSuppressed });
+    }
     if (settings.memoryDecayEnabled) {
         if (rerank.succeeded) {
             const rankById = new Map(afterRerank.map((item, index) => [item.journal.id, afterRerank.length <= 1 ? 1 : 1 - index / (afterRerank.length - 1)]));
@@ -1935,12 +1982,25 @@ async function retrieveVectorMemoryContext(chat, queryText, signal, options = {}
     const trialReport = diagnostic({ sourceSnapshot: snapshot, originalQuery: rawQuery, queries: rewritten.queries, rerank, beforeRerank, afterRerank, scores: [...scoreByJournal].map(([id, score]) => ({ id, score })), selected: ranked.map(item => ({ id: item.journal.id, title: item.journal.title, score: item.score, vectorScore: item.vectorScore, lexicalScore: item.lexicalScore, rerankScore: item.rerankScore, decayWeight: item.decayWeight, effectiveScore: item.effectiveScore, dateMatch: item.dateMatch === true, titleMatch: item.titleMatch === true, candidateRanges: item.candidateRanges,
         timeline: item.journal.timeline || '', createdAt: item.journal.createdAt, content: item.journal.content })), excluded,
         ranking: rerank.succeeded ? '重排' : settings.vectorHybridEnabled ? settings.vectorRRFEnabled ? 'RRF名次融合' : '关键词与向量融合' : '余弦相似度', warning, resultCacheHit: false,
-        rankingComparison:settings.vectorHybridEnabled&&typeof compareCharacterMemoryRanking==='function'?compareCharacterMemoryRanking([...rankingComparisonRows.values()]):null });
+        rankingComparison:settings.vectorHybridEnabled&&typeof compareCharacterMemoryRanking==='function'?compareCharacterMemoryRanking([...rankingComparisonRows.values()]):null,
+        factReplacement: { queryMode: factReplacementState.queryMode,
+            triggered: replacementActions.some(item => item.oldSuppressed || item.oldFavorited),
+            relations: replacementActions.map(item => ({ supersedingId: item.superseding.journalId || item.superseding.memoId,
+                supersededId: item.superseded.journalId || item.superseded.memoId, oldSuppressed: item.oldSuppressed, oldAnnotated: false,
+                effectiveDate: item.effectiveDate })) } });
     if (trial) { assertCurrent(true); trial({ ...trialReport, pendingCount }); return ''; }
     recordVectorMemoryStatus(chat, warning || `已索引 ${Object.keys(nextIndex).length} 篇，命中 ${ranked.length} 篇相关记忆${pendingCount ? `；剩余 ${pendingCount} 个分块待续建，本轮使用已有有效记忆` : ''}`, Boolean(warning));
-    if (!ranked.length) return '';
-    const context = header + ranked.map(format).join('\n\n');
-    const result = { context, header, format, entries: ranked, backfillEntries, isCurrent: resultIsCurrent };
+    let context = ranked.length ? header + ranked.map(format).join('\n\n') : '';
+    const fittedNotices = fitMemoryFactReplacementNotices(chat, context, replacementActions, settings, tools);
+    context = fittedNotices.context;
+    replacementActions.forEach(item => { item.oldAnnotated = fittedNotices.included.includes(item.key); });
+    if (!context) return '';
+    const replacement = { queryMode: factReplacementState.queryMode, triggered: replacementActions.some(item => item.oldSuppressed || item.oldAnnotated),
+        relations: replacementActions.map(item => ({ supersedingId: item.superseding.journalId || item.superseding.memoId,
+            supersededId: item.superseded.journalId || item.superseded.memoId, oldSuppressed: item.oldSuppressed,
+            oldAnnotated: item.oldAnnotated, effectiveDate: item.effectiveDate })) };
+    updateVectorMemoryDiagnostics(chat, { factReplacement: replacement });
+    const result = { context, header, format, entries: ranked, backfillEntries, replacementActions, replacement, queryMode: factReplacementState.queryMode, isCurrent: resultIsCurrent };
     vectorMemoryResults.set(chat, result);
     if (!pendingCount && !settings.memoryDecayEnabled) tools?.cachedResult(chat, resultKey, { context, result, diagnostics: getVectorMemoryDiagnostics(chat) });
     return context;

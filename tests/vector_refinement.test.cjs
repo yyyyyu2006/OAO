@@ -3,20 +3,33 @@ const assert = require('node:assert/strict');
 const vm = require('node:vm'), fs = require('node:fs'), path = require('node:path');
 const { IDBFactory, IDBKeyRange } = require('fake-indexeddb');
 function fixture(settings = {}) {
+    let factId = 0;
     const chat = { id: 'c', activeArchiveId: 'a', maxMemory: 2, history: [], memoryJournals: [], autoMemorySettings: {
         vectorSearchEnabled: true, keepRecent: 0, vectorThreshold: 0, ...settings } };
     const calls = [];
     const c = vm.createContext({ console, Date, setTimeout, clearTimeout, AbortController, TextEncoder, URL, indexedDB: new IDBFactory(), IDBKeyRange,
         db: { characters: [chat], groups: [], vectorMemoryApiSettings: { provider: 'newapi', url: 'https://test.invalid', key: 'test', embeddingModel: 'embed', batchSize: 4 } },
-        document: { getElementById() { return null; } }, getRandomValue: x => x, saveData: async () => {},
+        document: { getElementById() { return null; } }, getRandomValue: x => x, saveData: async () => {}, characterMemoId: () => 'fact-' + ++factId,
         fetch: async (url, init) => { const body = JSON.parse(init.body); calls.push({ url, body }); const values = Array.isArray(body.input) ? body.input : [body.input];
             return { ok: true, json: async () => ({ data: values.map(() => ({ embedding: [1, 0] })) }) }; } });
     require('./helpers/api_transport.cjs')(c);
-    for (const name of ['vector_index_store', 'vector_memory_tools', 'auto_memory']) {
+    for (const name of ['vector_index_store', 'vector_memory_tools', 'auto_memory', 'memory_fact_review']) {
         const file = path.join(__dirname, `../js/modules/${name}.js`);
         if (fs.existsSync(file)) vm.runInContext(fs.readFileSync(file, 'utf8'), c);
     }
     return { c, chat, calls };
+}
+
+async function addFactRelation(c, chat, decision = 'changed', direction = true, effectiveDate = '') {
+    const [oldJournal, newJournal] = chat.memoryJournals;
+    const makeFields = (journal, polarity) => ({ fact: journal.content, subject: 'user', attribute: '饮品偏好', value: '茶',
+        polarity, period: 'current' });
+    await c.saveMemoryFactReview(chat, oldJournal, 'add', makeFields(oldJournal, 'positive'));
+    await c.saveMemoryFactReview(chat, newJournal, 'add', makeFields(newJournal, 'negative'));
+    const pair = c.memoryFactSuggestions(chat, oldJournal.id)[0];
+    if (direction) await c.saveMemoryFactReview(chat, oldJournal, 'relation', { ...pair, decision,
+        ...(decision === 'changed' ? { supersedingKey: pair.b.key, supersededKey: pair.a.key, effectiveDate } : {}) });
+    else oldJournal.memoryFactRelations = [{ key: pair.key, stamp: pair.stamp, owner: c.memoryFactOwner(chat), decision: 'changed', at: 999 }];
 }
 
 test('chat rerank accepts only complete structured or whole-string legacy permutations', async () => {
@@ -218,6 +231,65 @@ test('source dedup avoids recalling text already in the actual recent history wi
     chat.history = [{ id: 'old', role: 'user', content: '旧约定' }, { id: 'now', role: 'user', content: '现在' }];
     chat.memoryJournals = [{ id: 'summary', title: '重复', content: '旧约定', sourceMessageIds: ['old'] }];
     const text = await c.getVectorMemoryContext(chat, '旧约定'); assert.equal(text, '');
+});
+test('confirmed current fact replacement wins current retrieval while explicit history keeps the older fact available', async () => {
+    const { c, chat } = fixture({ vectorTopK: 1 });
+    chat.memoryJournals = [{ id: 'old', title: '旧偏好', content: '我喜欢喝茶。' }, { id: 'new', title: '新偏好', content: '我不喜欢喝茶。' }];
+    await addFactRelation(c, chat);
+    const current = await c.getVectorMemoryContext(chat, '现在还喜欢喝茶吗');
+    assert.match(current, /新偏好/);
+    assert.doesNotMatch(current, /旧偏好/);
+    assert.equal(c.getVectorMemoryDiagnostics(chat).factReplacement.queryMode, 'current');
+    assert.equal(c.getVectorMemoryDiagnostics(chat).factReplacement.relations[0].oldSuppressed, true);
+    const historical = await c.getVectorMemoryContext(chat, '以前当时喜欢喝茶吗');
+    assert.match(historical, /旧偏好/);
+    assert.equal(c.getVectorMemoryDiagnostics(chat).factReplacement.queryMode, 'historical');
+    assert.equal(c.getVectorMemoryDiagnostics(chat).factReplacement.triggered, false);
+    const datedHistorical = await c.getVectorMemoryContext(chat, '2025-04-03 当时喜欢喝茶吗');
+    assert.match(datedHistorical, /旧偏好/);
+    assert.equal(c.getVectorMemoryDiagnostics(chat).factReplacement.queryMode, 'historical');
+});
+test('old favorite stays unchanged and receives a bounded current-fact notice when both sides remain valid', async () => {
+    const { c, chat } = fixture({ vectorTopK: 1, vectorContextBudgetEnabled: true, vectorContextMaxChars: 5000 });
+    chat.memoryJournals = [{ id: 'old', title: '旧偏好'.repeat(18), content: '我喜欢喝茶。', isFavorited: true },
+        { id: 'new', title: '新偏好'.repeat(18), content: '我不喜欢喝茶。' }];
+    await addFactRelation(c, chat);
+    const originals = chat.memoryJournals.map(item => [item.content, item.isFavorited]);
+    const retrieved = await c.getVectorMemoryContext(chat, '现在还喜欢喝茶吗');
+    const prompt = c.buildPromptWithVectorMemory(chat, () => 'BASE', retrieved);
+    assert.match(prompt, /事实更替参考/);
+    assert.match(prompt, /新偏好/);
+    assert.deepEqual(chat.memoryJournals.map(item => [item.content, item.isFavorited]), originals);
+    assert.equal(c.getVectorMemoryDiagnostics(chat).factReplacement.relations[0].oldAnnotated, true);
+    chat.autoMemorySettings.vectorContextMaxChars = 200;
+    assert.equal(c.getAutoMemorySettings(chat).vectorContextMaxChars, 200);
+    assert.equal(c.getAutoMemorySettings(chat).vectorContextBudgetEnabled, true);
+    assert.equal(c.fitMemoryFactReplacementNotices(chat, 'x'.repeat(300), [{ oldFavorited: true, newAvailable: true,
+        superseding: { title: '新' }, superseded: { title: '旧' } }], c.getAutoMemorySettings(chat), vm.runInContext('VectorMemoryTools', c)).included.length, 0);
+    const bounded = await c.getVectorMemoryContext(chat, '现在具体还喜欢喝茶吗');
+    const boundedPrompt = c.buildPromptWithVectorMemory(chat, () => 'BASE', bounded);
+    assert.doesNotMatch(boundedPrompt, /事实更替参考/);
+    assert.notEqual(c.getVectorMemoryDiagnostics(chat).factReplacement.relations[0].oldAnnotated, true,
+        'the notice is omitted when it would exceed the configured character budget');
+});
+test('legacy, unresolved, and coexist relations never suppress either fact', async () => {
+    for (const kind of ['legacy', 'unresolved', 'coexist']) {
+        const { c, chat } = fixture({ vectorTopK: 2 });
+        chat.memoryJournals = [{ id: 'old', title: '旧偏好', content: '我喜欢喝茶。' }, { id: 'new', title: '新偏好', content: '我不喜欢喝茶。' }];
+        await addFactRelation(c, chat, kind === 'legacy' ? 'changed' : kind, kind !== 'legacy');
+        const context = await c.getVectorMemoryContext(chat, '现在喝茶吗');
+        assert.match(context, /旧偏好/); assert.match(context, /新偏好/);
+        assert.equal(c.getVectorMemoryDiagnostics(chat).factReplacement.triggered, false);
+    }
+});
+test('replacement with a future effective date remains inactive until its date', async () => {
+    const { c, chat } = fixture({ vectorTopK: 1 });
+    chat.memoryJournals = [{ id: 'old', title: '旧偏好', content: '我喜欢喝茶。' }, { id: 'new', title: '新偏好', content: '我不喜欢喝茶。' }];
+    const tomorrow = new Date(Date.now() + 86400000), date = `${tomorrow.getFullYear()}-${String(tomorrow.getMonth() + 1).padStart(2, '0')}-${String(tomorrow.getDate()).padStart(2, '0')}`;
+    await addFactRelation(c, chat, 'changed', true, date);
+    const context = await c.getVectorMemoryContext(chat, '现在喝茶吗');
+    assert.match(context, /旧偏好/);
+    assert.equal(c.getVectorMemoryDiagnostics(chat).factReplacement.triggered, false);
 });
 test('context budget truncates at complete sentence and respects total allowance', () => {
     const { c } = fixture(); const tool = vm.runInContext('VectorMemoryTools', c);

@@ -41,15 +41,41 @@ test('manual relationships retain both originals, can be undone and expire after
     const { c, chat, a, b, fields } = fixture();
     await c.saveMemoryFactReview(chat, a, 'add', fields(a)); await c.saveMemoryFactReview(chat, b, 'add', fields(b));
     const pair = c.memoryFactSuggestions(chat, b.id)[0], originals = [a.content, b.content];
-    await c.saveMemoryFactReview(chat, b, 'relation', { ...pair, decision: 'changed' });
+    await assert.rejects(c.saveMemoryFactReview(chat, b, 'relation', { ...pair, decision: 'changed' }), /明确选择/);
+    await assert.rejects(c.saveMemoryFactReview(chat, b, 'relation', { ...pair, decision: 'changed',
+        supersedingKey: pair.b.key, supersededKey: pair.a.key, effectiveDate: '2026-02-30' }), /日期/);
+    await c.saveMemoryFactReview(chat, b, 'relation', { ...pair, decision: 'changed',
+        supersedingKey: pair.b.key, supersededKey: pair.a.key, effectiveDate: '2026-03-12' });
     assert.equal(c.memoryFactSuggestions(chat, b.id)[0].decision, 'changed');
+    assert.equal(c.memoryFactSuggestions(chat, b.id)[0].directionConfirmed, true);
+    assert.equal(c.memoryFactSuggestions(chat, b.id)[0].effectiveDate, '2026-03-12');
     assert.equal(c.memoryFactSuggestions(chat, a.id)[0].decision, 'changed', 'the same relationship is visible from the paired journal');
     assert.deepEqual([a.content, b.content], originals); assert.equal(a.vectorSupersededBy, undefined);
-    await c.saveMemoryFactReview(chat, b, 'relation', { ...pair, decision: '' });
+    const reversePair = c.memoryFactSuggestions(chat, a.id)[0];
+    await c.saveMemoryFactReview(chat, a, 'relation', { ...reversePair, decision: 'changed',
+        supersedingKey: reversePair.a.key, supersededKey: reversePair.b.key, effectiveDate: '' });
+    assert.equal(c.memoryFactSuggestions(chat, b.id)[0].relation.supersedingKey, reversePair.a.key,
+        'a newer direction replaces a duplicate relation saved on the other journal');
+    await c.saveMemoryFactReview(chat, a, 'relation', { ...reversePair, decision: '' });
     assert.equal(c.memoryFactSuggestions(chat, b.id)[0].decision, '');
     assert.equal(c.memoryFactSuggestions(chat, a.id)[0].decision, '', 'undo is visible from both journals');
     a.content += '后来取消了。'; assert.equal(c.memoryFactSuggestions(chat, b.id).length, 0);
     await assert.rejects(c.saveMemoryFactReview(chat, b, 'relation', { ...pair, decision: 'changed' }), /来源已变化/);
+});
+test('legacy changed records keep unknown direction and are not inferred from journal timestamps', async () => {
+    const { c, chat, a, b, fields } = fixture();
+    await c.saveMemoryFactReview(chat, a, 'add', fields(a)); await c.saveMemoryFactReview(chat, b, 'add', fields(b));
+    const pair = c.memoryFactSuggestions(chat, a.id)[0];
+    a.memoryFactRelations = [{ key: pair.key, stamp: pair.stamp, owner: c.memoryFactOwner(chat), decision: 'changed', at: 999999 }];
+    assert.equal(c.memoryFactSuggestions(chat, a.id)[0].decision, 'changed');
+    assert.equal(c.memoryFactSuggestions(chat, a.id)[0].directionConfirmed, false);
+    assert.equal(c.memoryFactReplacementState(chat, '现在还喜欢喝茶吗').relations.length, 0);
+});
+test('date-only and Chinese month/day questions use historical retrieval mode', () => {
+    const { c, chat } = fixture();
+    assert.equal(c.memoryFactQueryMode('2025/04/03 那天的偏好').mode, 'historical');
+    assert.equal(c.memoryFactQueryMode('3月12号当时怎么说').mode, 'historical');
+    assert.equal(c.memoryFactQueryMode('现在的偏好').mode, 'current');
 });
 test('source edits, withdrawal, persona changes, pending or denied journals invalidate labels', async () => {
     const { c, chat, a, fields } = fixture();
@@ -59,6 +85,22 @@ test('source edits, withdrawal, persona changes, pending or denied journals inva
     delete chat.history[0].isWithdrawn; chat.myName = '别人'; assert.equal(c.memoryFactRows(chat).length, 0);
     chat.myName = '我'; a.qualityReview = { status: 'pending' }; assert.equal(c.memoryFactRows(chat).length, 0);
     delete a.qualityReview; a.denied = true; assert.equal(c.memoryFactRows(chat).length, 0);
+});
+test('relationship validity is scoped to live source and active archive', async () => {
+    const { c, chat, a, b, fields } = fixture();
+    chat.history.push({ id: 'u', role: 'user', content: a.content }); a.range = { start: 1, end: 1 };
+    await c.saveMemoryFactReview(chat, a, 'add', fields(a)); await c.saveMemoryFactReview(chat, b, 'add', fields(b));
+    const pair = c.memoryFactSuggestions(chat, a.id)[0];
+    await c.saveMemoryFactReview(chat, a, 'relation', { ...pair, decision: 'changed', supersedingKey: pair.a.key,
+        supersededKey: pair.b.key, effectiveDate: '' });
+    assert.equal(c.memoryFactReplacementState(chat, '现在喜欢什么').relations.length, 1);
+    chat.history[0].isHidden = true; assert.equal(c.memoryFactReplacementState(chat, '现在喜欢什么').relations.length, 0);
+    delete chat.history[0].isHidden; chat.history[0].isWithdrawn = true;
+    assert.equal(c.memoryFactReplacementState(chat, '现在喜欢什么').relations.length, 0);
+    delete chat.history[0].isWithdrawn;
+    a.content += '来源被编辑。'; assert.equal(c.memoryFactReplacementState(chat, '现在喜欢什么').relations.length, 0);
+    a.content = '我喜欢喝茶。';
+    chat.activeArchiveId = 'another'; assert.equal(c.memoryFactReplacementState(chat, '现在喜欢什么').relations.length, 0);
 });
 test('stale editors and concurrent writes refuse to overwrite another edit', async () => {
     const { c, chat, a, fields } = fixture(), snapshot = c.memoryFactSnapshot(chat, a);

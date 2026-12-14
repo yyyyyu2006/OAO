@@ -8,6 +8,15 @@ test('actual request diagnostics default off, retain no payload, isolate archive
  assert.doesNotMatch(JSON.stringify(report),/PRIVATE_FACT|MEMOS|VECTOR|SECRET/);assert.equal(JSON.stringify(body),before);
  chat.activeArchiveId='b';assert.equal(d.get(chat,'private'),null);chat.activeArchiveId='a';chat.myPersona='different';assert.equal(d.get(chat,'private'),null);
 });
+test('fact replacement diagnostic retains direction outcome and query time without fact text',()=>{
+ const d=fixture(),chat={id:'c',activeArchiveId:'a'};d.setEnabled(true);
+ const ticket=d.begin(chat,'private',{messages:[]},{memoryFactReplacement:{queryMode:'current',triggered:true,relations:[
+  {supersedingId:'new-journal',supersededId:'old-journal',oldSuppressed:true,oldAnnotated:false,effectiveDate:'2026-03-12',fact:'PRIVATE FACT'}
+ ]}});d.finish(ticket,'completed');
+ const report=d.get(chat,'private');assert.equal(JSON.stringify(report.memoryFactReplacement),JSON.stringify({queryMode:'current',triggered:true,relations:[
+  {supersedingId:'new-journal',supersededId:'old-journal',oldSuppressed:true,oldAnnotated:false,effectiveDate:'2026-03-12'}
+ ]}));assert.doesNotMatch(JSON.stringify(report),/PRIVATE FACT/);
+});
 test('diagnostic clear and opt-out reject late responses; old request cannot replace latest',()=>{
  const d=fixture(),c={id:'c',activeArchiveId:'a'},body={contents:[{role:'user',parts:[{text:'chat'}]}],system_instruction:{parts:[{text:'system'}]}};d.setEnabled(true);
  const first=d.begin(c,'private',body),second=d.begin(c,'private',body);d.finish(second,'completed');d.finish(first,'failed');assert.equal(d.get(c,'private').status,'completed');

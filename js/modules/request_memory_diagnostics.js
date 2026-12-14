@@ -24,8 +24,18 @@
         const blocks=[];
         for(const kind of ['memo','vector','environment','mcp','documents','music','calendar','sticker'])blocks.push({kind,...match(options.blocks?.[kind],true)});
         const sources=(values,systemOnly)=>Array.isArray(values)?values.slice(0,100).map(v=>({id:compact(v.id),label:compact(v.title||v.name||v.id,80),...match(v.fragment,systemOnly)})):[];
+        const factChange=options.memoryFactReplacement;
+        const memoryFactReplacement=factChange&&typeof factChange==='object'?{
+            queryMode:factChange.queryMode==='historical'?'historical':'current',triggered:factChange.triggered===true,
+            relations:Array.isArray(factChange.relations)?factChange.relations.slice(0,20).map(item=>({
+                supersedingId:compact(item.supersedingId),supersededId:compact(item.supersededId),
+                oldSuppressed:item.oldSuppressed===true,oldAnnotated:item.oldAnnotated===true,
+                effectiveDate:/^\d{4}-\d{2}-\d{2}$/.test(item.effectiveDate||'')?item.effectiveDate:''
+            })):[]
+        }:null;
         const report={id:++sequence,timestamp:Date.now(),status:'dispatched',textChars,fieldCount,opaqueParts,fields,truncated,
-            blocks,journals:sources(options.journals,true),worldBooks:sources(options.worldBooks,false),sourcesTruncated:(options.journals?.length>100||options.worldBooks?.length>100)===true};
+            blocks,journals:sources(options.journals,true),worldBooks:sources(options.worldBooks,false),memoryFactReplacement,
+            sourcesTruncated:(options.journals?.length>100||options.worldBooks?.length>100)===true};
         const id=key(chat,type);records.delete(id);records.set(id,report);prune();return {key:id,id:report.id};
     }
     function finish(ticket,status){if(!enabled||!ticket)return;prune();const report=records.get(ticket.key);if(report?.id===ticket.id&&['completed','failed','cancelled','stale'].includes(status))report.status=status;}

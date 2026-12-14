@@ -807,6 +807,8 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
             try {
                 Object.assign(requestDiagnostic.blocks, { vector: typeof getInjectedVectorMemoryContext === 'function' ? getInjectedVectorMemoryContext(chat, vectorContext) : vectorContext,
                     environment: environmentContext, mcp: mcpContext, documents: documentPlan.instructions, music: musicPlan?.instructions });
+                requestDiagnostic.memoryFactReplacement = vectorContext && typeof getVectorMemoryDiagnostics === 'function'
+                    ? getVectorMemoryDiagnostics(chat).factReplacement : null;
                 requestDiagnosticTicket = globalThis.UvURequestDiagnostics?.begin(chat, chatType, requestBody, requestDiagnostic);
             } catch (_) { /* Read-only diagnostics never suppress a normal reply. */ }
         }
