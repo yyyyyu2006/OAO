@@ -566,18 +566,33 @@ html .mcp-settings .gp-head>.gp-icon-button {
 }
 
 /* Approved button sizes apply to named actions. Navigation, game cells and tabs keep their geometry. */
-html :is(.panel-primary,.btn-primary,.gp-primary,.gm-primary,.uvu-am-primary,
+html :is(.gp-panel:not(.um-sheet-card):not([data-gemini-panel="accounts"]):not([data-gemini-panel^="music-"]),#auto-memory-modal,.mcp-settings,.derived-settings,.memory-library,
+  .memory-decay-overlay,.relationship-dialog,.wallet-screen,#uvu-weather-forecast,
+  #environment-settings,#uvu-story-bridge-screen,.chat-archive-panel,
+  #sticker-description-settings,.uvu-game-hub-screen,#uvu-game-hub-screen,
+  #uvu-minesweeper-screen,#uvu-gomoku-screen,.reader-screen,.shop-screen,
+  .location-map-screen,.peek-screen) :is(.panel-primary,.btn-primary,.gp-primary,.gm-primary,.uvu-am-primary,
   .cs-primary,.wallet-primary,.calendar-primary,.cc-primary,.panel-primary-action) {
   box-sizing:border-box!important;
   min-height:44px!important;
   background:var(--review-blue)!important;
   color:var(--review-ink)!important;
 }
-html :is(.panel-secondary,.panel-secondary-action,.calendar-action-button,
+html :is(.gp-panel:not(.um-sheet-card):not([data-gemini-panel="accounts"]):not([data-gemini-panel^="music-"]),#auto-memory-modal,.mcp-settings,.derived-settings,.memory-library,
+  .memory-decay-overlay,.relationship-dialog,.wallet-screen,#uvu-weather-forecast,
+  #environment-settings,#uvu-story-bridge-screen,.chat-archive-panel,
+  #sticker-description-settings,.uvu-game-hub-screen,#uvu-game-hub-screen,
+  #uvu-minesweeper-screen,#uvu-gomoku-screen,.reader-screen,.shop-screen,
+  .location-map-screen,.peek-screen) :is(.panel-secondary,.panel-secondary-action,.calendar-action-button,
   .uvu-bridge-actions>button,.draft-fixed-actions>button) {
   min-height:36px!important;
 }
-html :is(.panel-compact-action:not(.panel-primary):not(.btn-secondary),.filter-chip,.panel-filter-chip,.gp-chip,
+html :is(.gp-panel:not(.um-sheet-card):not([data-gemini-panel="accounts"]):not([data-gemini-panel^="music-"]),#auto-memory-modal,.mcp-settings,.derived-settings,.memory-library,
+  .memory-decay-overlay,.relationship-dialog,.wallet-screen,#uvu-weather-forecast,
+  #environment-settings,#uvu-story-bridge-screen,.chat-archive-panel,
+  #sticker-description-settings,.uvu-game-hub-screen,#uvu-game-hub-screen,
+  #uvu-minesweeper-screen,#uvu-gomoku-screen,.reader-screen,.shop-screen,
+  .location-map-screen,.peek-screen) :is(.panel-compact-action:not(.panel-primary):not(.btn-secondary):not(.sheet-aux):not(.sheet-guide):not(.sheet-close):not(.sheet-back):not(:has(svg)),.filter-chip,.panel-filter-chip,.gp-chip,
   .calendar-filter-chip) {
   box-sizing:border-box!important;
   min-height:28px!important;
