@@ -577,7 +577,7 @@ html :is(.panel-secondary,.panel-secondary-action,.calendar-action-button,
   .uvu-bridge-actions>button,.draft-fixed-actions>button) {
   min-height:36px!important;
 }
-html :is(.panel-compact-action:not(.panel-primary),.filter-chip,.panel-filter-chip,.gp-chip,
+html :is(.panel-compact-action:not(.panel-primary):not(.btn-secondary),.filter-chip,.panel-filter-chip,.gp-chip,
   .calendar-filter-chip) {
   box-sizing:border-box!important;
   min-height:28px!important;
@@ -596,6 +596,14 @@ html #sticker-description-settings .sticker-description-card > footer > button[d
   padding:8px 20px!important;
   white-space:nowrap!important;
   gap:8px!important;
+}
+html .memory-library > .uvu-mono-panel .mono-page-footer > .memory-library-toolbar {
+  align-items:flex-start!important;
+}
+html .memory-library > .uvu-mono-panel .mono-page-footer > .memory-library-toolbar > button.btn-secondary {
+  box-sizing:border-box!important;
+  height:36px!important;
+  min-height:36px!important;
 }
 
 /* Restore the authored Minesweeper grid: source CSS already defines 4px gaps and square cells. */
