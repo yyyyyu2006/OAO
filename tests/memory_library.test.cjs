@@ -17,6 +17,29 @@ test('linked memo journals have a distinct source and summary fidelity retains m
     const r=c.memorySummaryFidelity(chat,{content:'约好出去。',autoMemory:{sources:[{id:'u'}]}});
     assert.ok(r.warnings.some(x=>x.includes('2026-11-14')));assert.equal(r.rawCount,1);assert.equal(r.verified,false);
 });
+test('summary fidelity and sentence links scan sources beyond the former 200-message cap', () => {
+    const { chat, c } = fixture();
+    chat.history = Array.from({ length: 201 }, (_, index) => ({
+        id: `m${index + 1}`, role: 'user', content: index === 200 ? '答应2026-12-14补上第201条来源。' : `普通记录${index + 1}。`
+    }));
+    const journal = { content: '第201条来源。', autoMemory: { sources: chat.history.map(message => ({ id: message.id })) } };
+    const fidelity = c.memorySummaryFidelity(chat, journal);
+    const links = c.memorySummarySentenceLinks(chat, journal);
+    assert.equal(fidelity.rawCount, 201);
+    assert.ok(fidelity.warnings.some(warning => warning.includes('2026-12-14')));
+    assert.ok(fidelity.warnings.some(warning => warning.includes('第201条来源')));
+    assert.equal(c.memorySummarySourceMessages(chat, journal).length, 201);
+    assert.deepEqual(Array.from(links[0].matches, match => match.id), ['m201']);
+});
+test('summary fidelity reports when more warnings exist than the visible list', () => {
+    const { chat, c } = fixture();
+    const dates = Array.from({ length: 31 }, (_, index) => `2026-12-${String(index + 1).padStart(2, '0')}`).join('、');
+    chat.history = [{ id: 'many-dates', role: 'user', content: dates }];
+    const fidelity = c.memorySummaryFidelity(chat, { content: '', autoMemory: { sources: [{ id: 'many-dates' }] } });
+    assert.equal(fidelity.warningCount, 31);
+    assert.equal(fidelity.warnings.length, 30);
+    assert.equal(fidelity.warningsTruncated, true);
+});
 test('summary sentence lookup links only literal fragments in its own source floors',()=>{
     const {chat,c}=fixture();chat.history=[{id:'one',role:'user',content:'我不吃花生。约好周六见。'},{id:'two',role:'assistant',content:'周六见。'},{id:'foreign',role:'user',content:'火星旅行。'}];
     const journal={content:'我不吃花生。火星旅行。周六见。',autoMemory:{sources:[{id:'one'},{id:'two'}]}};

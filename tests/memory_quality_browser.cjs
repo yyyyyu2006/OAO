@@ -68,8 +68,25 @@ const { fullApp, root, stableUI } = require('./helpers/full_app_browser.cjs');
             assert.equal(await page.locator('.memory-library > .feature-dialog-card').first().evaluate(el => el.scrollWidth <= el.clientWidth + 1), true);
             await page.screenshot({ path: path.join(out, `quality-${width}.png`) });
         }
+        await page.locator('.memory-library [data-action="close"]').click();
+        const longSourceCheck = await page.evaluate(async () => {
+            const chat = db.characters[0];
+            chat.history = Array.from({ length: 201 }, (_, index) => ({ id: `source-${index + 1}`, role: 'user',
+                content: index === 200 ? '答应2026-12-14补上第201条来源。' : `普通记录${index + 1}。`, timestamp: 1700000000000 + index }));
+            chat.memoryJournals = [{ id: 'long-summary', title: '长范围总结', content: '第201条来源。', createdAt: 1700000000000,
+                autoMemory: { sources: chat.history.map(message => ({ id: message.id })) } }];
+            await saveData();
+            const journal = chat.memoryJournals[0];
+            return { fidelity: memorySummaryFidelity(chat, journal), sourceCount: memorySummarySourceMessages(chat, journal).length,
+                sentenceLinks: memorySummarySentenceLinks(chat, journal) };
+        });
+        assert.equal(longSourceCheck.fidelity.checkedSourceCount, 201);
+        assert.ok(longSourceCheck.fidelity.warnings.some(warning => warning.includes('2026-12-14')));
+        assert.ok(longSourceCheck.fidelity.warnings.some(warning => warning.includes('答应2026-12-14补上第201条来源')));
+        assert.equal(longSourceCheck.sourceCount, 201);
+        assert.deepEqual(longSourceCheck.sentenceLinks[0].matches.map(match => match.id), ['source-201']);
         assert.deepEqual(errors, []); assert.deepEqual(missing, []);
-        console.log('PASS full app: summary/vector settings save and reload, source navigation, redacted copy fallback, 320/390/768 containment, no page or local resource errors.');
+        console.log('PASS full app: summary/vector settings save and reload, redacted copy fallback, 201-source fidelity and sentence navigation, 320/390/768 containment, no page or local resource errors.');
         await context.close();
     } finally { await app.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

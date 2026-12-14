@@ -28,27 +28,41 @@ function memorySummaryDependencies(chat, start, end) {
     for (const id of matches) for (const parent of parents.get(id) || []) matches.add(parent);
     return journals.filter(journal => matches.has(journal.id));
 }
-function memorySummarySentenceLinks(chat, journal) {
+function memorySummarySourceMessages(chat, journal) {
     const ids = new Set(journal.autoMemory?.sources?.map(s => s.id) || []), start = journal.range?.start || 0, end = journal.range?.end || 0;
-    const normalize = text => String(text || '').replace(/\s+/g, '');
-    const sources = (chat.history || []).map((message,index) => ({ message, floor:index+1 }))
+    return (chat.history || []).map((message,index) => ({ message, floor:index+1 }))
         .filter(({message,floor}) => (ids.size ? ids.has(message.id) : start > 0 && floor >= start && floor <= end) &&
-            ['user','assistant'].includes(message.role) && !message.isWithdrawn && !message.isHidden && !message.isContextDisabled && !message.isThinking && !message.isStatusUpdate)
-        .slice(0,200).map(item => ({...item,text:normalize(String(item.message.content || '').slice(0,12000))}));
-    return String(journal.content || '').slice(0,24000).split(/(?<=[。！？!?\n])/u).map(s => s.trim()).filter(Boolean).slice(0,80).map(sentence => {
+            ['user','assistant'].includes(message.role) && !message.isWithdrawn && !message.isHidden && !message.isContextDisabled && !message.isThinking && !message.isStatusUpdate);
+}
+function memorySummarySentenceLinks(chat, journal) {
+    const sourceMessages = memorySummarySourceMessages(chat, journal), normalize = text => String(text || '').replace(/\s+/g, '');
+    const rows = String(journal.content || '').slice(0,24000).split(/(?<=[。！？!?\n])/u).map(s => s.trim()).filter(Boolean).slice(0,80).map(sentence => {
         const text = normalize(sentence);
-        return { sentence, matches: text.length < 4 ? [] : sources.filter(item => item.text.includes(text)).slice(0,5).map(({message,floor}) => ({id:message.id,floor})) };
+        return { sentence, text, matches: [] };
     });
+    let truncatedSourceCount = 0;
+    for (const { message, floor } of sourceMessages) {
+        const content = String(message.content || '');
+        if (content.length > 12000) truncatedSourceCount++;
+        const sourceText = normalize(content.slice(0, 12000));
+        for (const row of rows) if (row.text.length >= 4 && row.matches.length < 5 && sourceText.includes(row.text))
+            row.matches.push({ id: message.id, floor });
+    }
+    return rows.map(({ sentence, matches }) => ({ sentence, matches }));
 }
 function memorySummaryFidelity(chat,journal) {
     const ids=new Set(journal.autoMemory?.sources?.map(s=>s.id)||[]),range=journal.range||{};
-    const sources=journal.manualMergeSources?.length?journal.manualMergeSources:(chat.history||[]).filter((m,i)=>(ids.size?ids.has(m.id):range.start>0&&i>=range.start-1&&i<range.end)&&['user','assistant'].includes(m.role)&&!m.isHidden&&!m.isWithdrawn&&!m.isContextDisabled).slice(0,200);
-    const warnings=[],summary=String(journal.content||''),seen=new Set();
-    for(const source of sources){const raw=String(source.content||'').slice(0,12000),dates=raw.match(/\d{4}[-年/]\d{1,2}[-月/]\d{1,2}日?/g)||[];
-        for(const date of dates)if(!summary.includes(date)&&!seen.has(date)){warnings.push('日期未逐字保留：'+date);seen.add(date);}
-        for(const sentence of raw.split(/(?<=[。！？\n])/).filter(x=>/答应|约定|承诺|未完成|还没|改期|取消/.test(x)).slice(0,20))if(!summary.includes(sentence.trim()))warnings.push('请核对约定／待办：'+sentence.trim().slice(0,120));
+    const sources=journal.manualMergeSources?.length?journal.manualMergeSources:(chat.history||[]).filter((m,i)=>(ids.size?ids.has(m.id):range.start>0&&i>=range.start-1&&i<range.end)&&['user','assistant'].includes(m.role)&&!m.isHidden&&!m.isWithdrawn&&!m.isContextDisabled);
+    const warnings=[],summary=String(journal.content||''),seen=new Set(); let warningCount=0, truncatedSourceCount=0;
+    const addWarning = warning => { warningCount++; if (warnings.length < 30) warnings.push(warning); };
+    for(const source of sources){
+        const content=String(source.content||''),raw=content.slice(0,12000),dates=raw.match(/\d{4}[-年/]\d{1,2}[-月/]\d{1,2}日?/g)||[];
+        if(content.length>12000){truncatedSourceCount++;addWarning(`来源超过12000字，仅检查前12000字：${source.id||source.title||'未命名来源'}`);}
+        for(const date of dates)if(!summary.includes(date)&&!seen.has(date)){addWarning('日期未逐字保留：'+date);seen.add(date);}
+        for(const sentence of raw.split(/(?<=[。！？\n])/).filter(x=>/答应|约定|承诺|未完成|还没|改期|取消/.test(x)))if(!summary.includes(sentence.trim()))addWarning('请核对约定／待办：'+sentence.trim().slice(0,120));
     }
-    return {rawCount:sources.length,warnings:warnings.slice(0,30),verified:false,layer:journal.source==='character-memo'?'稳定事实':/临时|计划|约定/.test(journal.category||'')?'临时状态／计划':'事件摘要'};
+    return {rawCount:sources.length,checkedSourceCount:sources.length,truncatedSourceCount,warnings,warningCount,warningsTruncated:warningCount>warnings.length,
+        verified:false,layer:journal.source==='character-memo'?'稳定事实':/临时|计划|约定/.test(journal.category||'')?'临时状态／计划':'事件摘要'};
 }
 function memoryLibraryGroups(journals, size = 6) {
     const categories = new Map();
@@ -557,7 +571,10 @@ function openMemoryLibrary() {
             if (!details.open || details.dataset.loaded) return;
             if (closed || !isCurrent()) { status.textContent = '存档或记忆已变化，请重新打开记忆管理'; return; }
             details.dataset.loaded = 'true';
-            const fidelity=memorySummaryFidelity(chat,journal),audit=element('details');audit.append(element('summary','总结保真对照'),element('p',fidelity.layer+' · '+fidelity.rawCount+' 个来源；文字检查不能证明事实正确。'));
+            const fidelity=memorySummaryFidelity(chat,journal),audit=element('details');
+            audit.append(element('summary','总结保真对照'),element('p',fidelity.layer+' · 已检查 '+fidelity.checkedSourceCount+' 个来源；文字检查不能证明事实正确。'));
+            if(fidelity.truncatedSourceCount)audit.append(element('p',`${fidelity.truncatedSourceCount} 条来源超过12000字，仅检查了前12000字，请展开原文继续核对。`));
+            if(fidelity.warningsTruncated)audit.append(element('p',`共发现 ${fidelity.warningCount} 条待核对项，当前仅显示前30条，另有 ${fidelity.warningCount-fidelity.warnings.length} 条未显示。`));
             for(const warning of fidelity.warnings)audit.append(element('p',warning));details.append(audit);
             if (journal.manualMergeSources?.length) {
                 for (const source of journal.manualMergeSources) details.append(element('pre', `${source.title}\n${describe(source)}\n${source.content}`));
@@ -574,7 +591,11 @@ function openMemoryLibrary() {
             links.addEventListener('toggle', () => {
                 if (!links.open || links.dataset.loaded) return;
                 if (closed || !isCurrent()) { status.textContent = '存档或记忆已变化，请重新打开记忆管理'; return; } links.dataset.loaded = 'true';
-                for (const row of memorySummarySentenceLinks(chat, journal)) {
+                const sentenceLinks = memorySummarySentenceLinks(chat, journal);
+                const sourceMessages = memorySummarySourceMessages(chat, journal), truncatedSourceCount = sourceMessages.filter(({ message }) => String(message.content || '').length > 12000).length;
+                links.querySelector('.feature-help').textContent = `按原文文字匹配，已遍历 ${sourceMessages.length} 条来源、最多80句；改写或未命中请人工核对，不代表事实已确认。` +
+                    (truncatedSourceCount ? ` ${truncatedSourceCount} 条长来源仅核对前12000字。` : '');
+                for (const row of sentenceLinks) {
                     const item = element('section'); item.append(element('p', row.sentence));
                     const excerpt = element('pre'); excerpt.hidden = true;
                     const stale = message => { status.textContent = message; excerpt.textContent = message; excerpt.hidden = false; };
