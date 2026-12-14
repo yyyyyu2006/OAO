@@ -178,6 +178,56 @@ test('vector history library filters reasoning, status blocks and excluded conte
     assert.equal(JSON.stringify(f.chat.history), before);
 });
 
+test('cooperative vector candidate building preserves sync results and checks cancellation between slices', async () => {
+    const f = fixture(1200, { keepRecent: 20, vectorDeduplicateSources: true });
+    f.chat.memoryJournals = Array.from({ length: 260 }, (_, index) => ({
+        id: `journal-${index}`, title: `记忆 ${index}`, content: `已整理的旧剧情 ${index}`, sourceMessageIds: [`m${index}`]
+    }));
+    const expected = f.context.getVectorMemoryCandidates(f.chat);
+    let checks = 0;
+    const actual = await f.context.getVectorMemoryCandidatesCooperative(f.chat, () => { checks++; });
+    assert.equal(JSON.stringify(actual), JSON.stringify(expected));
+    assert.ok(checks > 1, 'large candidate sets must yield and revalidate during processing');
+    const sourceFingerprint = f.context.vectorSourceFingerprint(f.chat);
+    let fingerprintChecks = 0;
+    assert.equal(await f.context.vectorSourceFingerprintCooperative(f.chat, () => { fingerprintChecks++; }), sourceFingerprint);
+    assert.ok(fingerprintChecks > 1, 'source fingerprinting must preserve the legacy value while yielding');
+
+    let staleChecks = 0;
+    await assert.rejects(f.context.getVectorMemoryCandidatesCooperative(f.chat, () => {
+        staleChecks++;
+        throw new Error('archive changed');
+    }), /archive changed/);
+    assert.equal(staleChecks, 1);
+
+    const stale = fixture(400);
+    const beforeEdit = stale.context.vectorSourceFingerprint(stale.chat);
+    let edited = false;
+    await assert.rejects(stale.context.vectorSourceFingerprintCooperative(stale.chat, () => {
+        if (edited) return;
+        edited = true;
+        stale.chat.history[0].content += ' edited';
+        if (stale.context.vectorSourceFingerprint(stale.chat) !== beforeEdit) throw new Error('source changed');
+    }), /source changed/);
+});
+
+test('normal vector retrieval uses cooperative fingerprinting and candidate construction', async () => {
+    const f = fixture(420, { keepRecent: 0, vectorSearchEnabled: true, vectorThreshold: 0 });
+    f.chat.memoryJournals.push({ id: 'favorite', title: '锁定事实', content: '当前需要找回的具体事实', isFavorited: true });
+    f.context.db.vectorMemoryApiSettings = { provider: 'newapi', url: 'https://vectors.test/v1', key: 'test', embeddingModel: 'embed' };
+    f.context.fetch = async () => ({ ok: true, json: async () => ({ data: [{ embedding: [1, 0] }] }) });
+    let fingerprintCalls = 0, candidateCalls = 0;
+    const fingerprint = f.context.vectorSourceFingerprintCooperative;
+    const candidates = f.context.getVectorMemoryCandidatesCooperative;
+    f.context.vectorSourceFingerprintCooperative = async (...args) => { fingerprintCalls++; return fingerprint(...args); };
+    f.context.getVectorMemoryCandidatesCooperative = async (...args) => { candidateCalls++; return candidates(...args); };
+
+    const result = await f.context.getVectorMemoryContext(f.chat, '当前需要找回');
+    assert.match(result, /当前需要找回的具体事实/);
+    assert.ok(fingerprintCalls > 1, 'retrieval must cooperatively revalidate sources at asynchronous boundaries');
+    assert.equal(candidateCalls, 1);
+});
+
 test('successful vector retrieval preserves explicitly favorited legacy memories', () => {
     const f = fixture(1);
     f.chat.memoryJournals.push({ id: 'favorite', title: '旧事', content: '整篇旧记忆', isFavorited: true });
