@@ -186,6 +186,7 @@ const server = http.createServer((req, res) => {
         await page.locator('#sticker-description-settings [data-action=save]').scrollIntoViewIfNeeded();
         const saveBounds=await page.locator('#sticker-description-settings [data-action=save]').boundingBox();
         assert(saveBounds.y>=0&&saveBounds.y+saveBounds.height<=420,'sticker save remains reachable on short screens');
+        assert(saveBounds.width>saveBounds.height,'sticker save keeps its icon and label in one horizontal button');
         assert(await page.locator('#sticker-description-settings [data-preview]').evaluate(el=>el.scrollHeight>el.clientHeight),'long sticker preview scrolls internally');
         await page.setViewportSize({width:390,height:844});
         await capture('notifications','#uvu-notification-preferences .uvu-lenso-panel',()=>page.evaluate(()=>{switchScreen('api-settings-screen');document.getElementById('uvu-notification-preferences').open=true;}));

@@ -295,10 +295,10 @@ html :is(#uvu-weather-forecast .segment,.pat-pat-dialog .pat-pat-segmented,#uvu-
 html :is(#uvu-weather-forecast .segment,.pat-pat-dialog .pat-pat-segmented,#uvu-story-bridge-screen .draft-guide-modes)>button:is([aria-pressed=true],[aria-selected=true],.selected,.active) {
   background:var(--review-selected)!important;color:var(--review-ink)!important;
 }
-html :is(#uvu-weather-forecast .current,#uvu-weather-forecast .hourly>*,#uvu-story-bridge-screen .draft-tile,.wallet-screen .wallet-overview) {
+html :is(#uvu-weather-forecast .current,#uvu-weather-forecast .hourly>*,#uvu-story-bridge-screen .draft-tile) {
   border-radius:20px!important;background:var(--review-soft)!important;
 }
-html :is(#uvu-weather-forecast .meta,#uvu-weather-forecast .source,.wallet-overview-label) {color:var(--review-muted)!important}
+html :is(#uvu-weather-forecast .meta,#uvu-weather-forecast .source) {color:var(--review-muted)!important}
 html :is(.wallet-screen .wallet-actions,.wallet-entry-actions)>button {
   min-height:40px!important;border-radius:16px!important;color:var(--review-ink)!important;background:var(--review-soft)!important;
 }
@@ -421,11 +421,6 @@ html .uvu-calendar.uvu-lenso-panel.uvu-mono-panel .panel-composition-calendar .p
   width:var(--review-calendar-small-photo)!important; height:var(--review-calendar-small-photo)!important;
 }
 
-html #wallet-screen .wallet-overview { background:var(--review-selected)!important; color:var(--review-ink); }
-html #wallet-screen .wallet-overview::before,
-html #wallet-screen .wallet-overview::after { content:none; }
-
-
 /* Latest screenshot feedback: only the marked draft controls are changed here. */
 html .gp-panel[data-gemini-panel=files] .gp-upload .gp-upload-mark {
   box-sizing:border-box!important;
@@ -478,3 +473,130 @@ html #scene-mode-modal :is(#scene-help-btn,#scene-mode-close) {
   height:32px!important; min-height:32px!important; max-height:32px!important;
   flex:0 0 32px!important;
 }
+
+/* Approved normalization. Limit each change to semantic controls and neutral panels. */
+html {
+  --review-ink:#1B2430;
+  --review-muted:#6A6A6A;
+  --review-blue:#D2E2EF;
+}
+
+/* Text sizing only. Keep branded dark, romantic, calendar and music surfaces intact. */
+html :is(.gp-panel:not(.um-sheet-card):not([data-gemini-panel="accounts"]):not([data-gemini-panel^="music-"]),#auto-memory-modal,.mcp-settings,.derived-settings,.memory-library,
+  .memory-decay-overlay,.relationship-dialog,.wallet-screen,#uvu-weather-forecast,
+  #environment-settings,#uvu-story-bridge-screen,.chat-archive-panel,
+  #sticker-description-settings,.uvu-game-hub-screen,#uvu-game-hub-screen,
+  #uvu-minesweeper-screen,#uvu-gomoku-screen,.reader-screen,.shop-screen,
+  .location-map-screen,.peek-screen) :is(.panel-title,.mono-page-title,.lenso-title,
+  #auto-memory-heading,#weather-forecast-title,.scene-panel-title) {
+  font-size:18px!important;
+  font-weight:700!important;
+  line-height:1.3!important;
+  text-align:left!important;
+}
+html .gp-panel:not(.um-sheet-card):not([data-gemini-panel="accounts"]):not([data-gemini-panel^="music-"]) .gp-heading {
+  font-size:18px!important;
+  font-weight:700!important;
+  line-height:1.3!important;
+  text-align:left!important;
+}
+html :is(.gp-panel:not(.um-sheet-card):not([data-gemini-panel="accounts"]):not([data-gemini-panel^="music-"]),#auto-memory-modal,.mcp-settings,.derived-settings,.memory-library,
+  .memory-decay-overlay,.relationship-dialog,.wallet-screen,#uvu-weather-forecast,
+  #environment-settings,#uvu-story-bridge-screen,.chat-archive-panel,
+  #sticker-description-settings,.uvu-game-hub-screen,#uvu-game-hub-screen,
+  #uvu-minesweeper-screen,#uvu-gomoku-screen,.reader-screen,.shop-screen,
+  .location-map-screen,.peek-screen) :is(.panel-section-title,.card-title,.section-title) {
+  font-size:15px!important;
+  font-weight:600!important;
+  line-height:1.4!important;
+  text-align:left!important;
+}
+html :is(.gp-panel:not(.um-sheet-card):not([data-gemini-panel="accounts"]):not([data-gemini-panel^="music-"]),#auto-memory-modal,.mcp-settings,.derived-settings,.memory-library,
+  .memory-decay-overlay,.relationship-dialog,.wallet-screen,#uvu-weather-forecast,
+  #environment-settings,#uvu-story-bridge-screen,.chat-archive-panel,
+  #sticker-description-settings,.uvu-game-hub-screen,#uvu-game-hub-screen,
+  #uvu-minesweeper-screen,#uvu-gomoku-screen,.reader-screen,.shop-screen,
+  .location-map-screen,.peek-screen) :is(.feature-help,.draft-notice,.memo-guide,
+  .mcp-help,.helper-text,.panel-caption,.wallet-row-time,.wallet-list-sub,
+  .calendar-muted,.calendar-feedback,.pat-pat-muted,.uvu-am-caption,.cs-empty) {
+  font-size:12px!important;
+  font-weight:400!important;
+  line-height:1.5!important;
+  color:var(--review-muted)!important;
+}
+html :is(.gp-panel:not(.um-sheet-card):not([data-gemini-panel="accounts"]):not([data-gemini-panel^="music-"]),#auto-memory-modal,.mcp-settings,.derived-settings,.memory-library,
+  .memory-decay-overlay,.relationship-dialog,.wallet-screen,#uvu-weather-forecast,
+  #environment-settings,#uvu-story-bridge-screen,.chat-archive-panel,
+  #sticker-description-settings,.reader-screen,.shop-screen,.location-map-screen,
+  .peek-screen) :is(p,.draft-body-copy,.relationship-description) {
+  font-size:14px!important;
+  font-weight:400!important;
+  line-height:1.6!important;
+}
+
+/* Square dimensions are explicit so grid and flex containers cannot squeeze circles. */
+html body #wallet-screen .app-header.wallet-header>.back-btn {
+  box-sizing:border-box!important;
+  display:grid!important;
+  place-items:center!important;
+  width:40px!important;
+  min-width:40px!important;
+  max-width:40px!important;
+  height:40px!important;
+  min-height:40px!important;
+  max-height:40px!important;
+  aspect-ratio:1!important;
+  padding:0!important;
+  border-radius:50%!important;
+  justify-self:start!important;
+}
+html .mcp-settings .gp-head>.gp-icon-button {
+  box-sizing:border-box!important;
+  display:grid!important;
+  place-items:center!important;
+  width:32px!important;
+  min-width:32px!important;
+  max-width:32px!important;
+  height:32px!important;
+  min-height:32px!important;
+  max-height:32px!important;
+  aspect-ratio:1!important;
+  padding:0!important;
+  border-radius:50%!important;
+}
+
+/* Approved button sizes apply to named actions. Navigation, game cells and tabs keep their geometry. */
+html :is(.panel-primary,.btn-primary,.gp-primary,.gm-primary,.uvu-am-primary,
+  .cs-primary,.wallet-primary,.calendar-primary,.cc-primary,.panel-primary-action) {
+  box-sizing:border-box!important;
+  min-height:44px!important;
+  background:var(--review-blue)!important;
+  color:var(--review-ink)!important;
+}
+html :is(.panel-secondary,.panel-secondary-action,.calendar-action-button,
+  .uvu-bridge-actions>button,.draft-fixed-actions>button) {
+  min-height:36px!important;
+}
+html :is(.panel-compact-action:not(.panel-primary),.filter-chip,.panel-filter-chip,.gp-chip,
+  .calendar-filter-chip) {
+  box-sizing:border-box!important;
+  min-height:28px!important;
+  height:28px!important;
+}
+html #sticker-description-settings .sticker-description-card > footer > button[data-action=save] {
+  display:inline-flex!important;
+  flex:0 0 auto!important;
+  flex-direction:row!important;
+  width:auto!important;
+  min-width:88px!important;
+  max-width:none!important;
+  height:44px!important;
+  min-height:44px!important;
+  max-height:none!important;
+  padding:8px 20px!important;
+  white-space:nowrap!important;
+  gap:8px!important;
+}
+
+/* Restore the authored Minesweeper grid: source CSS already defines 4px gaps and square cells. */
+/* Keep intentional borders such as input focus rings and ticket edges untouched. */
