@@ -125,3 +125,76 @@ test('quota failure after one chunk write aborts all incremental changes', async
     } finally { IDBObjectStore.prototype.put = put; }
     const saved = await store.read('scope'); assert.equal(saved.fingerprint, 'before'); assert.equal(saved.index.source.chunks.length, 1); assert.equal(saved.index.source.chunks[0].vector[0], 1);
 });
+
+test('source guard failure during a later staging batch keeps the old generation readable and cleans the staged rows', async () => {
+    const factory = new IDBFactory(), c = fixture(factory), store = c.VectorIndexStore;
+    await store.commit('scope', index(), 'before');
+    const large = { source: { version: 2, chunks: Array.from({ length: 130 }, (_, i) => ({ key: `k-${i}`, start: i, end: i + 1, vector: [1, i + 1] })) } };
+    let calls = 0;
+    await assert.rejects(store.commit('scope', large, 'staged-failure', () => {
+        calls++;
+        if (calls >= 5) throw Error('来源已变化');
+    }), /来源已变化/);
+    const saved = await store.read('scope');
+    assert.equal(saved.fingerprint, 'before');
+    assert.equal(saved.index.source.chunks[0].key, 'hash');
+    const database = await new Promise((resolve, reject) => { const r = factory.open('uvu-vector-index-v1'); r.onsuccess = () => resolve(r.result); r.onerror = () => reject(r.error); });
+    const activeScope = await new Promise((resolve, reject) => {
+        const tx = database.transaction(['manifests', 'generations'], 'readonly'), manifestRequest = tx.objectStore('manifests').get('scope');
+        manifestRequest.onsuccess = () => {
+            const generationRequest = tx.objectStore('generations').get(manifestRequest.result.activeGeneration);
+            generationRequest.onsuccess = () => resolve(generationRequest.result.stagingScope);
+            generationRequest.onerror = () => reject(generationRequest.error);
+        };
+        manifestRequest.onerror = () => reject(manifestRequest.error);
+    });
+    await new Promise((resolve, reject) => {
+        const tx = database.transaction('chunks', 'readonly'), request = tx.objectStore('chunks').index('scope').openCursor();
+        let staged = 0;
+        request.onsuccess = () => { const cursor = request.result; if (!cursor) return resolve(staged); if (String(cursor.value.scope).startsWith('__uvu_vector_generation__') && cursor.value.scope !== activeScope) staged++; cursor.continue(); };
+        request.onerror = () => reject(request.error);
+    }).then(staged => assert.equal(staged, 0));
+    database.close();
+});
+
+test('manifest pointer failure leaves the previous generation active', async () => {
+    const c = fixture(), store = c.VectorIndexStore;
+    await store.commit('scope', index(), 'before');
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (...args) {
+        if (this.name === 'manifests') throw Error('manifest write failed');
+        return put.apply(this, args);
+    };
+    try { await assert.rejects(store.commit('scope', index(2), 'failed'), /manifest write failed/); }
+    finally { IDBObjectStore.prototype.put = put; }
+    const saved = await store.read('scope');
+    assert.equal(saved.fingerprint, 'before');
+    assert.equal(saved.index.source.chunks[0].vector[0], 1);
+});
+
+test('two pages building from one revision publish only one generation and preserve the winner', async () => {
+    const factory = new IDBFactory(), first = fixture(factory).VectorIndexStore, second = fixture(factory).VectorIndexStore;
+    await first.commit('scope', index(), 'before');
+    const revision = (await first.read('scope')).updatedAt;
+    const results = await Promise.allSettled([
+        first.commit('scope', index(2), 'page-one', undefined, revision),
+        second.commit('scope', index(3), 'page-two', undefined, revision)
+    ]);
+    assert.equal(results.filter(result => result.status === 'fulfilled').length, 1);
+    assert.equal(results.filter(result => result.status === 'rejected').length, 1);
+    const saved = await first.read('scope');
+    assert.ok(['page-one', 'page-two'].includes(saved.fingerprint));
+    assert.equal(saved.index.source.chunks[0].vector[0], saved.fingerprint === 'page-one' ? 2 : 3);
+    const database = await new Promise((resolve, reject) => { const r = factory.open('uvu-vector-index-v1'); r.onsuccess = () => resolve(r.result); r.onerror = () => reject(r.error); });
+    await new Promise((resolve, reject) => {
+        const tx = database.transaction(['manifests', 'generations'], 'readonly'), manifestRequest = tx.objectStore('manifests').get('scope');
+        manifestRequest.onsuccess = () => {
+            const activeId = manifestRequest.result.activeGeneration, request = tx.objectStore('generations').index('scope').openCursor('scope');
+            let activeCount = 0;
+            request.onsuccess = () => { const cursor = request.result; if (!cursor) return resolve(activeCount); if (cursor.value.id === activeId) activeCount++; cursor.continue(); };
+            request.onerror = () => reject(request.error);
+        };
+        manifestRequest.onerror = () => reject(manifestRequest.error);
+    }).then(activeCount => assert.equal(activeCount, 1));
+    database.close();
+});

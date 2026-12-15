@@ -126,9 +126,12 @@ test('cleanup inspection accounts for invalid and unreferenced physical rows; qu
     const { c, chat, scope, factory } = await seed(), store = c.VectorIndexStore;
     const database = await new Promise(resolve => { const request = factory.open('uvu-vector-index-v1'); request.onsuccess = () => resolve(request.result); });
     const before = await store.read(scope(), true), key = before.index.remove.chunks[0].key;
+    const activeChunkScope = await new Promise((resolve, reject) => { const tx = database.transaction(['manifests', 'generations'], 'readonly'), manifestRequest = tx.objectStore('manifests').get(scope());
+        manifestRequest.onsuccess = () => { const generationRequest = tx.objectStore('generations').get(manifestRequest.result.activeGeneration); generationRequest.onsuccess = () => resolve(generationRequest.result.stagingScope); generationRequest.onerror = () => reject(generationRequest.error); };
+        manifestRequest.onerror = () => reject(manifestRequest.error); });
     await new Promise((resolve, reject) => { const tx = database.transaction('chunks', 'readwrite'), chunks = tx.objectStore('chunks');
-        chunks.put({ id: [scope(), key], scope: scope(), key, vector: [NaN, 0] });
-        chunks.put({ id: [scope(), 'orphan'], scope: scope(), key: 'orphan', vector: [1, 0] });
+        chunks.put({ id: [activeChunkScope, key], scope: activeChunkScope, key, vector: [NaN, 0] });
+        chunks.put({ id: [activeChunkScope, 'orphan'], scope: activeChunkScope, key: 'orphan', vector: [1, 0] });
         tx.oncomplete = resolve; tx.onabort = () => reject(tx.error); });
     const preview = await c.previewVectorMemoryCacheCleanup(chat);
     assert.equal(preview.reasons.invalid, 1); assert.equal(preview.orphanVectors, 1); assert.equal(preview.removedVectors, 2);
