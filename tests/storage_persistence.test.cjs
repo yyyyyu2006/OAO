@@ -175,6 +175,26 @@ test('real page loading keeps normalized unchanged roles from overwriting a peer
     await assert.rejects(p.save(), /更新/); assert.equal(p.c.db.characters[0].persona, 'local draft');
 });
 
+test('loadData reuses stamps for unchanged large tables and refreshes rows changed by legacy defaults', async t => {
+    const f = await fixture(t);
+    await f.database.worldBooks.put({ id: 'typed-book', type: 'entry', content: 'already normalized' });
+    f.c.localStorage = { getItem: () => null };
+    const stampCounts = new Map(), originalStamp = f.c.persistedRecordStamp;
+    f.c.persistedRecordStamp = row => {
+        const key = row.key ? `setting:${row.key}` : `${row.id}`;
+        stampCounts.set(key, (stampCounts.get(key) || 0) + 1);
+        return originalStamp(row);
+    };
+
+    await vm.runInContext('loadData()', f.c);
+
+    assert.equal(f.c.db.worldBooks.find(row => row.id === 'w').type, 'entry');
+    assert.equal(stampCounts.get('s'), 1, 'unchanged sticker is stamped only during the stored baseline pass');
+    assert.equal(stampCounts.get('typed-book'), 1, 'unchanged worldbook reuses its original stamp');
+    assert.equal(stampCounts.get('w'), 2, 'worldbook normalized from legacy data receives a fresh local stamp');
+    assert.equal(stampCounts.get('setting:apiSettings'), 1, 'unchanged persisted setting reuses its original stamp');
+});
+
 test('loading legacy data preserves the startup archive migration signal and persists it once', async t => {
     const f = await fixture(t);
     await f.database.characters.put({ id: 'c', history: [{ id: 'legacy', content: 'legacy story' }] });

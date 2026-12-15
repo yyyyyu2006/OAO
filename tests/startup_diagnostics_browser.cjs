@@ -16,7 +16,7 @@ const { fullApp } = require('./helpers/full_app_browser.cjs');
         await page.waitForFunction(() => Boolean(window.__UvUStartupDiagnosticsReport), null, { timeout: 60000 });
         const report = await page.evaluate(() => window.__UvUStartupDiagnosticsReport);
         const names = report.phases.map(item => item.name);
-        for (const name of ['data.indexeddb-read', 'data.normalize-migrate', 'startup.load-fonts', 'module.setupHomeScreen', 'module.setupChatRoom', 'module.setupShopSystem']) {
+        for (const name of ['data.indexeddb-read', 'data.baseline-stored-stamps', 'data.baseline-local-stamps', 'data.normalize-migrate', 'startup.load-fonts', 'module.setupHomeScreen', 'module.setupChatRoom', 'module.setupShopSystem']) {
             assert.ok(names.includes(name), `missing startup phase ${name}`);
         }
         assert.equal(report.enabled, true);

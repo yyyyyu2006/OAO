@@ -753,12 +753,17 @@ async function assertPersistedRecordsCurrent(table, records, keyName = 'id', who
         for (const key of keys) if (!seen.has(key) && persistedRecordBaseline(table, key).stored !== 'missing') throw persistedConflict(table);
     }
 }
-function initializePersistedPageBaselines(rows, logical = false) {
+function initializePersistedPageBaselines(rows, logical = false, unchangedKeys = {}) {
     for (const [name, records] of Object.entries(rows)) {
         const table = dexieDB[name]; if (!table) continue;
         if (!logical) { const tables = persistedPageBaselines.get(dexieDB) || new Map(); persistedPageBaselines.set(dexieDB, tables); tables.set(name, new Map()); }
         const baseline = persistedPageTable(table, true), keyName = name === 'globalSettings' ? 'key' : 'id';
-        for (const row of records) { const stamp = persistedRecordStamp(row); const before = baseline.get(row[keyName]); baseline.set(row[keyName], logical ? { stored: before?.stored || 'missing', local: stamp } : { stored: stamp, local: stamp }); }
+        for (const row of records) {
+            const key = row[keyName], before = baseline.get(key);
+            const canReuseLocalStamp = logical && before && unchangedKeys[name]?.has(key);
+            const stamp = canReuseLocalStamp ? before.local : persistedRecordStamp(row);
+            baseline.set(key, logical ? { stored: before?.stored || 'missing', local: stamp } : { stored: stamp, local: stamp });
+        }
     }
 }
 async function putChangedRecords(table, records, keyName = 'id', batchSize = 16) {
@@ -824,7 +829,15 @@ const loadData = async () => {
         settings: settingsArray.length
     });
     const normalizePhase = window.UvUStartupDiagnostics?.start('data.normalize-migrate');
+    const storedBaselinePhase = window.UvUStartupDiagnostics?.start('data.baseline-stored-stamps');
     initializePersistedPageBaselines({ characters, groups, worldBooks, myStickers, globalSettings: settingsArray });
+    window.UvUStartupDiagnostics?.end(storedBaselinePhase, {
+        characters: characters.length,
+        groups: groups.length,
+        worldBooks: worldBooks.length,
+        stickers: myStickers.length,
+        settings: settingsArray.length
+    });
 
     db.characters = characters;
     db.groups = groups;
@@ -832,10 +845,11 @@ const loadData = async () => {
     db.myStickers = myStickers;
 
     // 兼容旧数据：为没有 type 的世界书条目默认设置为 'entry'
+    const unchangedWorldBookIds = new Set();
     db.worldBooks.forEach(item => {
         if (!item.type) {
             item.type = 'entry';
-        }
+        } else unchangedWorldBookIds.add(item.id);
     });
 
     const settings = settingsArray.reduce((acc, { key, value }) => {
@@ -940,8 +954,19 @@ const loadData = async () => {
     if (typeof syncChatActiveArchive === 'function') for (const chat of [...db.characters, ...db.groups]) {
         if (Array.isArray(chat.archives) && chat.archives.length) syncChatActiveArchive(chat);
     }
+    const logicalBaselinePhase = window.UvUStartupDiagnostics?.start('data.baseline-local-stamps');
+    const persistedSettingKeys = new Set(settingsArray.map(({ key }) => key));
     initializePersistedPageBaselines({ characters: db.characters, groups: db.groups, worldBooks: db.worldBooks, myStickers: db.myStickers,
-        globalSettings: globalSettingKeys.filter(key => db[key] !== undefined).map(key => ({ key, value: db[key] })) }, true);
+        globalSettings: globalSettingKeys.filter(key => db[key] !== undefined).map(key => ({ key, value: db[key] })) }, true, {
+        worldBooks: unchangedWorldBookIds,
+        myStickers: new Set(db.myStickers.map(sticker => sticker.id)),
+        globalSettings: persistedSettingKeys
+    });
+    window.UvUStartupDiagnostics?.end(logicalBaselinePhase, {
+        worldBooksReused: unchangedWorldBookIds.size,
+        stickersReused: db.myStickers.length,
+        settingsReused: persistedSettingKeys.size
+    });
     // Handle old localStorage data if it exists
     const oldLocalStorageData = localStorage.getItem('gemini-chat-app-db');
     if(oldLocalStorageData) {
