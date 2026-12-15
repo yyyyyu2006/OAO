@@ -6,6 +6,10 @@
     const FOLLOW_UP_WINDOW_MS = 24 * 60 * 60 * 1000;
     const apiSettings = () => root.db?.apiSettings || {};
     const enabled = () => apiSettings().visualMemoryEnabled === true;
+    function notifyRetrieval(change) {
+        root.UvUVisualMemoryRetrieval?.onSourceChanged?.(change)?.catch?.(error =>
+            console.warn('视觉向量同步通知失败:', error.message));
+    }
 
     function dataUrlToBlob(value) {
         const match = String(value || '').match(/^data:(image\/[a-z0-9.+-]+);base64,([a-z0-9+/=]+)$/i);
@@ -39,6 +43,7 @@
             withdrawn: false, createdAt: Date.now()
         };
         const saved = await root.UvUVisualMemoryStorage.saveShare(media, share);
+        notifyRetrieval({ kind: 'share-changed', chatId: scope.chatId, archiveId: scope.archiveId });
         if (saved.media.analysisStatus !== 'ready') queueAnalysis(saved.media);
         return { mediaId, shareId: share.shareId };
     }
@@ -94,6 +99,7 @@
                 await root.UvUVisualMemoryStorage.updateMedia(media.mediaId, { analysisStatus: 'analyzing', errorMessage: '' });
                 const result = await requestDescription(media, config);
                 await root.UvUVisualMemoryStorage.updateMedia(media.mediaId, { ...result, analyzedAt: Date.now(), analysisStatus: 'ready', errorMessage: '' });
+                notifyRetrieval({ kind: 'media-ready', mediaId: media.mediaId });
             } catch (error) {
                 const message = error.name === 'AbortError' ? '副 API 分析超时，可以重试。' : String(error.message || '图片分析失败').slice(0, 300);
                 await root.UvUVisualMemoryStorage.updateMedia(media.mediaId, { analysisStatus: 'failed', errorMessage: message });
@@ -147,6 +153,7 @@
                 nearbyContext: ids,
                 followUpRevision: (share.followUpRevision || 0) + (ids.length - share.followUpMessageIds.length)
             });
+            notifyRetrieval({ kind: 'share-changed', chatId: scope.chatId, archiveId: scope.archiveId });
         }
     }
 
@@ -154,6 +161,7 @@
         const shares = await root.UvUVisualMemoryStorage.sharesFor(scope);
         for (const share of shares) if (share.followUpMessageIds?.includes(messageId)) {
             await root.UvUVisualMemoryStorage.updateShare(share.shareId, { followUpInvalidated: true, followUpRevision: (share.followUpRevision || 0) + 1 });
+            notifyRetrieval({ kind: 'share-changed', chatId: scope.chatId, archiveId: scope.archiveId });
         }
     }
 
@@ -164,6 +172,7 @@
                 followUpInvalidated: true,
                 followUpRevision: (share.followUpRevision || 0) + 1
             });
+            notifyRetrieval({ kind: 'share-changed', chatId: scope.chatId, archiveId: scope.archiveId });
         }
     }
 
@@ -172,12 +181,14 @@
         const shares = await root.UvUVisualMemoryStorage.sharesFor(scope);
         for (const share of shares) if (share.messageId === String(messageId)) {
             await root.UvUVisualMemoryStorage.updateShare(share.shareId, { withdrawn: true, followUpInvalidated: true, followUpRevision: (share.followUpRevision || 0) + 1 });
+            notifyRetrieval({ kind: 'share-changed', chatId: scope.chatId, archiveId: scope.archiveId });
         }
     }
 
     async function deleteArchive(chatId, archiveId) {
         const { shares } = root.UvUVisualMemoryStorage.tables();
         await shares.where('[chatId+archiveId]').equals([String(chatId), String(archiveId)]).delete();
+        notifyRetrieval({ kind: 'archive-deleted', chatId: String(chatId), archiveId: String(archiveId) });
     }
 
     async function invalidateArchive(chatId, archiveId) {
@@ -190,11 +201,13 @@
                 });
             }
         }
+        notifyRetrieval({ kind: 'share-changed', chatId: String(chatId), archiveId: String(archiveId) });
     }
 
     async function deleteChat(chatId) {
         const { shares } = root.UvUVisualMemoryStorage.tables();
         await shares.where('chatId').equals(String(chatId)).delete();
+        notifyRetrieval({ kind: 'chat-deleted', chatId: String(chatId), archiveId: '*' });
     }
 
     async function exportBackup(includeOriginals = false) {

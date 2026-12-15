@@ -93,10 +93,12 @@ function loadMemory({ enabled = true, secondary, responseText = '{"description":
         visualMemoryEnabled: enabled,
         secondary: secondary === undefined ? { enabled: true, url: 'https://api.example/v1', key: 'test', model: 'vision', provider: 'newapi' } : secondary
     };
+    const retrievalChanges = [];
     const context = vm.createContext({
         Uint8Array, ArrayBuffer, Blob, FileReader: MockFileReader, AbortController, Date, Math, JSON, Map, Set, Promise,
         setTimeout, clearTimeout, btoa, atob, console, crypto: require('node:crypto').webcrypto,
         db: { apiSettings },
+        UvUVisualMemoryRetrieval: { onSourceChanged(change) { retrievalChanges.push(change); return Promise.resolve(); } },
         showToast() {},
         buildChatApiRequest(config, messages) {
             return { requestBody: { model: config.model, messages }, headers: {}, endpoint: config.url };
@@ -109,7 +111,7 @@ function loadMemory({ enabled = true, secondary, responseText = '{"description":
     });
     vm.runInContext(source, context);
     vm.runInContext(memorySource, context);
-    return { context, visualMedia, visualShares, requestCount: () => requestCount };
+    return { context, visualMedia, visualShares, retrievalChanges, requestCount: () => requestCount };
 }
 
 test('disabled visual memory never stores a share or calls the secondary API', async () => {
@@ -141,6 +143,7 @@ test('same original bytes reuse one media analysis but create independent shares
     assert.notEqual(shares[0].shareId, shares[1].shareId);
     assert.equal(shares[0].nearbyContext.length, 0);
     assert.equal(shares[1].nearbyContext.length, 0);
+    assert.deepEqual(app.retrievalChanges.filter(change => change.kind === 'media-ready').map(change => change.mediaId), [media[0].mediaId]);
 });
 
 test('follow-up messages attach within one archive and edits invalidate the linked context', async () => {
@@ -156,6 +159,7 @@ test('follow-up messages attach within one archive and edits invalidate the link
     let share = [...app.visualShares.rows.values()][0];
     assert.deepEqual(Array.from(share.followUpMessageIds), ['text-1', 'text-2', 'text-3']);
     assert.equal(share.followUpRevision, 3);
+    assert.ok(app.retrievalChanges.some(change => change.kind === 'share-changed' && change.archiveId === 'archive-1'));
 
     const edited = { ...followUps[1], content: 'edited follow up' };
     chat.history = [imageMessage, followUps[0], edited, followUps[2]];
@@ -230,6 +234,7 @@ test('archive cleanup and backup import preserve metadata-only and full-image st
     await app.context.UvUVisualMemory.deleteArchive('char-1', 'archive-1');
     assert.equal(app.visualShares.rows.size, 0);
     assert.equal(app.visualMedia.rows.size, 1);
+    assert.ok(app.retrievalChanges.some(change => change.kind === 'archive-deleted' && change.archiveId === 'archive-1'));
 });
 
 test('visual-memory changes leave the 1900 prompt and request modules byte-identical to the requested base', () => {
