@@ -1,3 +1,28 @@
+let html2CanvasLoadPromise = null;
+
+function loadHtml2Canvas() {
+    if (typeof window.html2canvas === 'function') return Promise.resolve(window.html2canvas);
+    if (html2CanvasLoadPromise) return html2CanvasLoadPromise;
+
+    const script = document.createElement('script');
+    script.src = 'https://cdn.bootcdn.net/ajax/libs/html2canvas/1.4.1/html2canvas.min.js';
+    script.async = true;
+    html2CanvasLoadPromise = new Promise((resolve, reject) => {
+        script.onload = () => {
+            if (typeof window.html2canvas === 'function') resolve(window.html2canvas);
+            else reject(new Error('html2canvas loaded without exposing its capture function'));
+        };
+        script.onerror = () => reject(new Error('Failed to load html2canvas'));
+        document.head.appendChild(script);
+    }).catch(error => {
+        script.remove();
+        html2CanvasLoadPromise = null;
+        throw error;
+    });
+
+    return html2CanvasLoadPromise;
+}
+
 // Capture only affected records; preserve unrelated arrivals and later edits on failure.
 function captureChatSendTarget(chatId = currentChatId, type = currentChatType) {
     const chat = (type === 'private' ? db.characters : db.groups).find(item => item.id === chatId);
@@ -1138,7 +1163,8 @@ async function generateCapture() {
     
     try {
         // 4. 生成截图
-        const canvas = await html2canvas(tempContainer, {
+        const renderCapture = await loadHtml2Canvas();
+        const canvas = await renderCapture(tempContainer, {
             useCORS: true, // 允许跨域图片
             scale: 2, // 提高清晰度
             backgroundColor: null // 透明背景

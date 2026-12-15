@@ -1,5 +1,5 @@
 // Full shipped app, temporary profile/IndexedDB, local assets and synthetic API only.
-const fs = require('node:fs'), path = require('node:path'), assert = require('node:assert/strict');
+const fs = require('node:fs'), path = require('node:path'), crypto = require('node:crypto'), assert = require('node:assert/strict');
 const {fullApp, root, stableUI} = require('./helpers/full_app_browser.cjs');
 const runtime = require('./helpers/browser_runtime.cjs');
 const out = path.resolve(root, process.env.UVU_SCENE_OUTPUT || 'outputs/scene-implementation-20261121'); fs.mkdirSync(out,{recursive:true});
@@ -8,6 +8,9 @@ const out = path.resolve(root, process.env.UVU_SCENE_OUTPUT || 'outputs/scene-im
     const context = await app.browser.newContext({viewport:{width:390,height:844},hasTouch:true,serviceWorkers:'block'});
     try {
         const libs = runtime.assetMap(fs.readFileSync(path.join(root,'index.html'),'utf8'));
+        const html2canvasAsset = require('./browser-assets.json').find(asset => asset.url === 'https://cdn.bootcdn.net/ajax/libs/html2canvas/1.4.1/html2canvas.min.js');
+        const html2canvasFile = path.join(root, 'tests/.cache/browser-assets', html2canvasAsset.file);
+        assert.equal(crypto.createHash('sha256').update(fs.readFileSync(html2canvasFile)).digest('hex'), html2canvasAsset.sha256, 'lazy html2canvas test asset must match the pinned checksum');
         await context.addInitScript(() => {
             localStorage.setItem('lastSeenVersion','1.8.9');localStorage.setItem('storage_persist_prompted','true');
             for(const key of ['guide_search_entry','guide_char_gallery','guide_group_summary','guide_group_notice','guide_group_gossip'])localStorage.setItem(key,'true');
@@ -15,6 +18,7 @@ const out = path.resolve(root, process.env.UVU_SCENE_OUTPUT || 'outputs/scene-im
         await context.route('**/*', route => {
             const url=route.request().url();
             if(libs.has(url))return route.fulfill({path:libs.get(url),contentType:'application/javascript'});
+            if(url===html2canvasAsset.url)return route.fulfill({path:html2canvasFile,contentType:'application/javascript'});
             if(url.startsWith(app.origin)) {
                 const name=new URL(url).pathname, file=path.resolve(root,'.'+(name==='/'?'/index.html':name));
                 if(!file.startsWith(root+path.sep)||!fs.existsSync(file))return route.fulfill({status:404,body:''});
@@ -38,6 +42,9 @@ const out = path.resolve(root, process.env.UVU_SCENE_OUTPUT || 'outputs/scene-im
         });
         const ready=()=>page.waitForFunction(()=>document.getElementById('scene-mode-btn')?.dataset.bound==='true');
         await page.goto(app.origin,{waitUntil:'domcontentloaded'}); await ready();
+        assert.equal(await page.evaluate(() => typeof window.html2canvas), 'undefined', 'chat capture library must stay unloaded during app startup');
+        assert.equal(await page.locator('script[src="https://cdn.bootcdn.net/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"]').count(), 0);
+        checks.push('应用启动不请求聊天截图库');
         await page.evaluate(async()=>{
             GuideSystem.cleanup(); db.characters=[{id:'scene-char',realName:'许见青',remarkName:'许见青',myName:'我',persona:'安静耐心',myPersona:'用户',maxMemory:20,worldBookIds:[],memoryJournals:[],history:[
                 {id:'user-source',role:'user',timestamp:Date.now(),content:'[我的消息：我坐下来。]',parts:[{type:'text',text:'[我的消息：我坐下来。]'}]}
@@ -117,6 +124,13 @@ const out = path.resolve(root, process.env.UVU_SCENE_OUTPUT || 'outputs/scene-im
         assert.equal(await page.locator('#reply-preview-bar .reply-preview-text').textContent(),'他望向窗外。');
         await page.locator('#message-input').fill('好');await page.evaluate(()=>sendMessage());
         assert.equal(await page.evaluate(()=>db.characters[0].history.at(-1).quote.segmentId),roleTurn.scene.blocks[2].id);checks.push('指定段落编辑和引用，发送后保存segmentId');
+        await page.evaluate(id=>enterMultiSelectMode(id,'capture'),roleTurn.id);
+        await page.evaluate(()=>generateCapture());
+        assert.equal(await page.evaluate(() => typeof window.html2canvas), 'function', 'first screenshot action must load the capture library');
+        assert.equal(await page.locator('script[src="https://cdn.bootcdn.net/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"]').count(), 1);
+        assert.match(await page.locator('#capture-preview-container img').getAttribute('src'), /^data:image\/png/);
+        await page.evaluate(()=>document.getElementById('capture-result-modal').classList.remove('visible'));
+        checks.push('首次截图操作按需加载库并成功导出');
         await page.evaluate(id=>enterMultiSelectMode(id,'capture'),roleTurn.id);
         assert.equal(await page.locator('.multi-select-selected[data-id="'+roleTurn.id+'"]').count(),3);
         await page.evaluate(async()=>{

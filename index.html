@@ -15,12 +15,6 @@
     <meta name="referrer" content="no-referrer" />
 
     <script src="js/modules/resource_health.js?v=20261201-approved-v1"></script>
-    <script src="https://cdn.jsdelivr.net/npm/dexie@3.2.4/dist/dexie.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/dompurify@2.3.8/dist/purify.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
-    <script src="https://cdn.bootcdn.net/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
-    <script src="https://unpkg.com/mammoth@1.4.21/mammoth.browser.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.7/Sortable.min.js"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -32,9 +26,9 @@
     <link rel="stylesheet" href="css/modules/home_drag.css?v=20261201-no-drop-frame">
     <link rel="stylesheet" href="css/modules/home_default_layout.css?v=20261119-home-v1">
     <link rel="stylesheet" href="css/modules/game_hub.css?v=20261124-game-hub">
-    <link rel="stylesheet" href="css/modules/otome_app.css?v=20261210-p2-final">
-    <link rel="stylesheet" href="css/modules/gomoku.css?v=20261124-gomoku-v2">
-    <link rel="stylesheet" href="css/modules/minesweeper.css?v=20261123-minesweeper-v2">
+    <link rel="stylesheet" href="css/modules/otome_app.css?v=20261210-p2-final" media="print" onload="this.media='all';this.onload=null">
+    <link rel="stylesheet" href="css/modules/gomoku.css?v=20261124-gomoku-v2" media="print" onload="this.media='all';this.onload=null">
+    <link rel="stylesheet" href="css/modules/minesweeper.css?v=20261123-minesweeper-v2" media="print" onload="this.media='all';this.onload=null">
 
     <!-- CSS Split: Core Features -->
     <link rel="stylesheet" href="css/chat.css?v=20261206-composer-theme">
@@ -67,15 +61,14 @@
     <link rel="stylesheet" href="css/workshop.css?v=20261210-identity-full-frame">
     <link rel="stylesheet" href="css/modules/console.css">
     <link rel="stylesheet" href="css/modules/community.css">
-    <link rel="stylesheet" href="css/modules/reader.css">
-    <link rel="stylesheet" href="css/modules/couple_space.css?v=20261212-mailbox-motion">
+    <link rel="stylesheet" href="css/modules/reader.css" media="print" onload="this.media='all';this.onload=null">
+    <link rel="stylesheet" href="css/modules/couple_space.css?v=20261212-mailbox-motion" media="print" onload="this.media='all';this.onload=null">
 
     <!-- Other Styles -->
     <link rel="stylesheet" href="contacts.css?v=20261115-profile-reachability">
     <link rel="stylesheet" href="more_menu.css">
     <!-- <link rel="stylesheet" href="style.css"> (Deprecated) -->
 
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.1.1/crypto-js.min.js"></script>
 </head>
 
 <body>
@@ -3163,6 +3156,12 @@ node setup-server-plugin.js</code></pre>
 -->
 
 <!-- [1. 基础层] -->
+<script src="https://cdn.jsdelivr.net/npm/dexie@3.2.4/dist/dexie.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/dompurify@2.3.8/dist/purify.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
+<script src="https://unpkg.com/mammoth@1.4.21/mammoth.browser.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.7/Sortable.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.1.1/crypto-js.min.js"></script>
 <script src="js/utils.js?v=20261129-api-compat"></script>    <!-- 工具函数：图片压缩、Toast提示、随机数等 -->
 <script src="js/db.js?v=20261211-music-v2"></script>       <!-- 数据层：Dexie数据库配置、全局变量定义、数据存取 -->
 <script src="js/modules/life_bus.js?v=20261210-life-link"></script>
@@ -3444,11 +3443,11 @@ node setup-server-plugin.js</code></pre>
 <script src="js/modules/panel_artwork.js?v=20261203-calendar-flow-fix"></script>
 <script src="js/modules/lenso_panels.js?v=20261208-final-draft"></script>
 <script src="js/modules/panel_layout.js?v=20261210-photo-panel"></script>
-<link rel="stylesheet" href="css/modules/music.css?v=20261108-playlist-review-ui">
-<link rel="stylesheet" href="css/modules/music_apple.css?v=20261108-playlist-public">
-<link rel="stylesheet" href="css/modules/music_v2.css?v=20261210-lyrics-accent">
-<link rel="stylesheet" href="css/modules/music_features.css?v=20261213-panel-size-v1">
-<link rel="stylesheet" href="css/modules/music_together_space.css?v=20261213-panel-size-v1">
+<link rel="stylesheet" href="css/modules/music.css?v=20261108-playlist-review-ui" media="print" onload="this.media='all';this.onload=null">
+<link rel="stylesheet" href="css/modules/music_apple.css?v=20261108-playlist-public" media="print" onload="this.media='all';this.onload=null">
+<link rel="stylesheet" href="css/modules/music_v2.css?v=20261210-lyrics-accent" media="print" onload="this.media='all';this.onload=null">
+<link rel="stylesheet" href="css/modules/music_features.css?v=20261213-panel-size-v1" media="print" onload="this.media='all';this.onload=null">
+<link rel="stylesheet" href="css/modules/music_together_space.css?v=20261213-panel-size-v1" media="print" onload="this.media='all';this.onload=null">
 <link rel="stylesheet" href="css/modules/monochrome_panels.css?v=20261115-soft-input-focus">
 <link rel="stylesheet" href="css/modules/panel_sheets.css?v=20261122-worldbook-1900">
 <link rel="stylesheet" href="css/modules/lenso_panels.css?v=20261209-minimax-actions-inline">
@@ -3480,7 +3479,7 @@ node setup-server-plugin.js</code></pre>
 <script src="js/modules/desktop_pet_focus_push.js?v=1"></script>
 <script src="js/modules/desktop_pet_play.js?v=20261210-life-link"></script>
 <script src="js/modules/desktop_pet.js?v=20261214-chat-api-source"></script>
-<link rel="stylesheet" href="css/modules/wallet.css?v=20261207-wallet-v5">
+<link rel="stylesheet" href="css/modules/wallet.css?v=20261207-wallet-v5" media="print" onload="this.media='all';this.onload=null">
 <script src="js/modules/wallet_html.js?v=20261207-wallet-v3"></script>
 <script src="js/modules/wallet_ledger.js?v=20261207-wallet-v2"></script>
 <script src="js/modules/wallet_storage.js?v=20261210-life-link"></script>
