@@ -50,18 +50,21 @@ fs.mkdirSync(out, {recursive:true});
         });
         assert.equal(cancelled,true); checks.push('取消请求仍中断后台任务');
 
-        const echarts='https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js';
-        await page.route(echarts, route => route.abort());
-        await page.reload({waitUntil:'load'});
+        const optionalScript='https://cdn.example.invalid/optional-test.js?secret=DO_NOT_SHOW';
+        await page.route(optionalScript, route => route.abort());
+        await page.evaluate(src => new Promise(resolve => {
+            const script=document.createElement('script');script.src=src;script.onerror=()=>resolve();document.head.append(script);
+        }),optionalScript);
         const warning=page.locator('#uvu-dependency-warning');
         await warning.waitFor();
-        assert.match(await warning.innerText(),/ECharts（图表）/);
+        assert.match(await warning.innerText(),/1个脚本加载失败/);
         assert.doesNotMatch(await warning.innerText(),/Dexie/);
         await warning.locator('summary').click();
-        assert.ok((await warning.innerText()).includes(echarts));
+        assert.ok((await warning.innerText()).includes('optional-test.js'));
+        assert.doesNotMatch(await warning.innerText(),/DO_NOT_SHOW/);
         const bounds=await warning.boundingBox(); assert.ok(bounds.x>=0 && bounds.x+bounds.width<=391);
         await page.screenshot({path:path.join(out,'dependency-390.png')});
-        checks.push('实际阻断ECharts时提示具体库、用途和失败地址，390px界面不越界');
+        checks.push('可选脚本加载失败时提示资源地址，隐藏查询参数且390px界面不越界');
         await page.evaluate(() => new Promise(resolve => {
             const script=document.createElement('script');script.src='/broken-local-dependency.js?secret=DO_NOT_SHOW';script.onerror=()=>resolve();document.head.append(script);
         }));
@@ -70,12 +73,14 @@ fs.mkdirSync(out, {recursive:true});
         const report=await page.evaluate(()=>UvUResourceHealth.inspect());
         assert.ok(report.some(row=>row.resource.includes('broken-local-dependency')&&row.state.includes('加载失败')));
         checks.push('本地脚本失败也被准确列出，失败地址隐藏查询参数');
-        await page.unroute(echarts);
+        await page.unroute(optionalScript);
+        await page.route(optionalScript, route => route.fulfill({status:200,contentType:'application/javascript',body:'window.optionalDependencyTestLoaded = true;'}));
         await page.evaluate(src => new Promise((resolve,reject)=>{
             const script=document.createElement('script');script.src=src;script.onload=()=>resolve();script.onerror=reject;document.head.append(script);
-        }),echarts);
+        }),optionalScript);
         assert.match(await warning.innerText(),/1个脚本加载失败/);
-        assert.doesNotMatch(await warning.innerText(),/ECharts/);
+        assert.doesNotMatch(await warning.innerText(),/optional-test\.js/);
+        assert.equal(await page.evaluate(()=>window.optionalDependencyTestLoaded),true);
         await warning.getByRole('button',{name:'关闭',exact:true}).click();
         assert.equal(await warning.count(),0);
         checks.push('脚本成功重载后移除旧失败记录，提示可正常关闭');

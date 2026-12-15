@@ -1,21 +1,42 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), vm = require('node:vm'), path = require('node:path');
-function fixture() {
+function fixture({ loadSchema = true } = {}) {
     const store = () => { const map = new Map(); return { map, getItem: k => map.get(k) || null, setItem: (k,v) => map.set(k,v), removeItem: k => map.delete(k) }; };
-    const chat = { id: 'a', activeArchiveId: 'one', history: [{role:'user', content:'天气怎么样'}] }, local = store(), session = store(), calls = [];
+    const chat = { id: 'a', activeArchiveId: 'one', history: [{role:'user', content:'天气怎么样'}] }, local = store(), session = store(), calls = [], scripts = [];
     const c = vm.createContext({ window: {}, db: { characters: [chat], groups: [] }, localStorage: local, sessionStorage: session,
         TextEncoder, TextDecoder, URL, DOMException, AbortController, setTimeout, clearTimeout, crypto: require('node:crypto').webcrypto,
         saveData: async () => {}, Date, structuredClone, btoa, console });
+    c.document = { baseURI: 'https://app.test/OAO/', createElement: () => ({ remove() { this.removed = true; } }), head: { appendChild: script => scripts.push(script) } };
     c.window.MCPTransport = { endpoint: v => { const u=new URL(v); if(u.protocol!=='https:'||u.search||u.username)throw Error('地址');return u.href; },
         create: (cfg, token) => ({ version: '2026-07-28', listTools: async () => [{ name: 'weather', description: 'weather', inputSchema: { type: 'object', required: ['city'], additionalProperties: false, properties: { city: {type:'string'} } } }],
             call: async (name,args,signal) => { calls.push({name,args,signal,token}); return { content: [{type:'text',text:'晴天'}] }; } }) };
-    vm.runInContext(fs.readFileSync(path.join(__dirname,'../js/vendor/mcp_schema.js'),'utf8'),c);
+    if (loadSchema) vm.runInContext(fs.readFileSync(path.join(__dirname,'../js/vendor/mcp_schema.js'),'utf8'),c);
     const file=path.join(__dirname,'../js/modules/mcp_services.js'); assert.ok(fs.existsSync(file),'MCP service manager required'); vm.runInContext(fs.readFileSync(file,'utf8'),c);
-    return { c, api:c.window.MCPServices, chat, local, session, calls };
+    return { c, api:c.window.MCPServices, chat, local, session, calls, scripts };
 }
 const config = () => ({ enabled:true, services:[{ id:'s', name:'天气', url:'https://tools.test/mcp', enabled:true, auth:'bearer', tools:{} }], policies:[] });
 test('MCP planner defaults to secondary while preserving an explicit route',()=>{const f=fixture();assert.equal(f.api.settings().planner.source,'secondary');assert.equal(f.api.normalize({planner:{source:'primary'}}).planner.source,'primary');});
+test('MCP schema bundle stays unloaded until discovery and is loaded before compiling tools', async()=>{
+    const f=fixture({loadSchema:false});
+    assert.equal(f.scripts.length,0);
+    await f.api.save(config());f.api.vault.set(f.api.service('s'),'token');
+    let added;const scriptAdded=new Promise(resolve=>added=resolve);
+    f.c.document.head.appendChild=script=>{f.scripts.push(script);added(script);};
+    const discovery=f.api.discover('s');
+    const script=await scriptAdded;
+    assert.equal(script.src,'https://app.test/OAO/js/vendor/mcp_schema.js?v=8.17.1-3.0.1-20261113-security-v1');
+    f.c.window.MCPSchema={compile:()=>()=>true};script.onload();
+    assert.equal((await discovery).length,1);
+});
+test('MCP schema load failure leaves discovery retryable', async()=>{
+    const f=fixture({loadSchema:false}),settings=config();settings.services[0].auth='none';await f.api.save(settings);
+    const failed=f.api.discover('s');assert.equal(f.scripts.length,1);
+    f.scripts[0].onerror();await assert.rejects(failed,/加载失败/);assert.equal(f.scripts[0].removed,true);
+    const retry=f.api.discover('s');assert.equal(f.scripts.length,2);
+    f.c.window.MCPSchema={compile:()=>()=>true};f.scripts[1].onload();
+    assert.equal((await retry).length,1);
+});
 test('MCP last discovery survives permission saves and reload without retaining executable tools', async()=>{
     const f=fixture();await f.api.save(config());f.api.vault.set(f.api.service('s'),'token');await f.api.discover('s');
     const at=f.api.health('s').checkedAt;await f.api.save(f.api.settings());

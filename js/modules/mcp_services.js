@@ -3,6 +3,7 @@
     const transport = () => window.MCPTransport;
     const runtime = new Map(), connectionEpochs = new Map(), queueItems = [], logItems = [], minted = new WeakSet();
     const cache = new Map(), inFlight = new Map(), histories = new WeakMap(); let historySequence = 0, secretEpoch = 0, saveTail = Promise.resolve();
+    let mcpSchemaLoadPromise = null;
     const copy = value => JSON.parse(JSON.stringify(value));
     const text = (value, max = 128) => typeof value === 'string' ? value.slice(0, max) : '';
     const count = (n, fallback, min, max) => Number.isInteger(n) ? Math.max(min, Math.min(max, n)) : fallback;
@@ -50,6 +51,27 @@
     const settings = () => normalize(db.mcpSettings || {});
     const stamp = () => JSON.stringify(settings()) + ':' + secretEpoch;
     const service = id => { const found = settings().services.find(s => s.id === id); if (!found) throw new Error('MCP 服务已删除'); return found; };
+    function ensureMcpSchema() {
+        if (typeof window.MCPSchema?.compile === 'function') return Promise.resolve();
+        if (mcpSchemaLoadPromise) return mcpSchemaLoadPromise;
+        mcpSchemaLoadPromise = new Promise((resolve, reject) => {
+            const script = document.createElement('script');
+            script.src = new URL('js/vendor/mcp_schema.js?v=8.17.1-3.0.1-20261113-security-v1', document.baseURI).href;
+            script.async = true;
+            script.onload = () => typeof window.MCPSchema?.compile === 'function'
+                ? resolve()
+                : reject(new Error('MCP 参数校验组件未能启动'));
+            script.onerror = () => {
+                script.remove();
+                reject(new Error('MCP 参数校验组件加载失败，请检查网络后重试'));
+            };
+            document.head.appendChild(script);
+        }).catch(error => {
+            mcpSchemaLoadPromise = null;
+            throw error;
+        });
+        return mcpSchemaLoadPromise;
+    }
     const vaultKey = s => 'uvu.mcp.secret.v1:' + encodeURIComponent(s.id + '|' + s.url + '|' + s.auth);
     // Display-only history: no credentials, schemas, results or grants are persisted here.
     const discoveryKey = s => 'uvu.mcp.discovery.v1:' + encodeURIComponent(s.id);
@@ -206,6 +228,7 @@
         const fingerprint = JSON.stringify(svc) + ':' + secretEpoch + ':' + connectionEpoch;
         const previous = runtime.get(id);
         if (!force && previous?.fingerprint === fingerprint && previous.toolsRevision === previous.client.toolsRevision && Date.now() - previous.at < 300000) return previous.tools;
+        await ensureMcpSchema();
         const start = stamp();
         const client = transport().create(svc, token), tools = [];
         const listed = await client.listTools(signal), toolsRevision = client.toolsRevision;

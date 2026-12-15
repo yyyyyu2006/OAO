@@ -23,7 +23,7 @@ const toolServer = http.createServer(async (req, res) => {
     else { calls++; if(q.params.name==='write_note'){writes++;if(holdWrites)return;} result = { resultType: 'complete', structuredContent: { city: q.params.arguments.city, temperature: 18, note: '<img src=x onerror="window.injected=true">' } }; }
     res.setHeader('Content-Type', 'text/event-stream'); res.end('data: ' + JSON.stringify({ jsonrpc: '2.0', id: q.id, result }) + '\n\n');
 });
-const scripts = ['modules/message_forward.js', 'vendor/lucide/uvu-icons.js', 'modules/derived_icons.js', '../vendor/mcp_schema.js', 'modules/mcp_transport.js', 'modules/mcp_oauth.js', 'modules/mcp_forms.js', 'modules/mcp_services.js', 'modules/mcp_chat.js', 'modules/mcp_ui.js', 'modules/lenso_panels.js', 'modules/panel_layout.js'];
+const scripts = ['modules/message_forward.js', 'vendor/lucide/uvu-icons.js', 'modules/derived_icons.js', 'modules/mcp_transport.js', 'modules/mcp_oauth.js', 'modules/mcp_forms.js', 'modules/mcp_services.js', 'modules/mcp_chat.js', 'modules/mcp_ui.js', 'modules/lenso_panels.js', 'modules/panel_layout.js'];
 const server = http.createServer(async (req, res) => {
     if (req.url === '/') {
         res.setHeader('Content-Type', 'text/html; charset=utf-8');
@@ -48,7 +48,7 @@ const server = http.createServer(async (req, res) => {
         const back=async()=>{if(await panel.locator('.mcp-settings').getAttribute('data-mono-view')!=='main')await panel.locator('.sheet-back').click();};
         const route=async(name)=>{await back();try{await panel.getByRole('button',{name,exact:false}).click();}catch(error){console.error(await panel.evaluate(el=>({busy:el.querySelector('[aria-busy]')?.getAttribute('aria-busy'),status:el.querySelector('.mcp-status')?.textContent,disabled:[...el.querySelectorAll('button:disabled')].map(b=>b.textContent.trim())})));throw error;}};
         await route('角色可用服务');
-        const recipient=panel.getByLabel('接收角色／群聊（使用该对象当前活动存档）');await recipient.focus();await recipient.press('ArrowUp');assert.equal(await recipient.evaluate(el=>document.activeElement===el),true);await recipient.press('ArrowDown');assert.equal(await recipient.evaluate(el=>document.activeElement===el),true);
+        const recipient=panel.getByLabel('角色或群聊');await recipient.focus();await recipient.press('ArrowUp');assert.equal(await recipient.evaluate(el=>document.activeElement===el),true);await recipient.press('ArrowDown');assert.equal(await recipient.evaluate(el=>document.activeElement===el),true);
         await back();
         assert.equal(calls,0);await panel.getByLabel('启用 MCP 服务（默认关闭）',{exact:true}).check();
         await panel.getByRole('button',{name:'添加 MCP 服务',exact:true}).click();const editor=page.locator('#mcp-service-editor');
@@ -106,7 +106,10 @@ const server = http.createServer(async (req, res) => {
         await weather.getByRole('checkbox',{name:'启用工具',exact:true}).check();await weather.getByRole('checkbox',{name:'我已核实为只读，允许自动调用／环境映射',exact:true}).check();await weather.getByRole('button',{name:'保存授权',exact:true}).click();
         await route('角色可用服务');
         await panel.getByRole('checkbox',{name:'允许此角色使用 MCP 外部资料',exact:true}).check();await panel.getByRole('checkbox',{name:'测试服务 / weather · 只读',exact:true}).check();await panel.getByRole('button',{name:'保存角色授权',exact:true}).click();
-        const roleArea=panel.locator('.mcp-roles-area'),scopeSummary=await roleArea.locator('.mcp-role-content > p.mcp-help').textContent();assert.match(scopeSummary,/测试角色 · 待用 0/);assert.doesNotMatch(scopeSummary,/archive_/);assert.equal(await roleArea.locator('.mcp-scope-details').getAttribute('open'),null);assert.match(await roleArea.locator('.mcp-scope-details').textContent(),/当前存档 · ID a1/);
+        const roleArea=panel.locator('.mcp-roles-area'),scopeSummary=await roleArea.locator('.gp-mcp-scope-row').textContent();
+        assert.equal(await recipient.inputValue(),'0','the role authorization remains bound to the selected character');
+        assert.match(scopeSummary,/待用 0 条/);assert.match(scopeSummary,/主存档/);assert.doesNotMatch(await roleArea.innerText(),/archive_/);
+        assert.equal(await page.evaluate(()=>MCPServices.scope(db.characters[0],'private').archive),'a1','authorization follows the character active archive');
         await route('工具授权');
         await weather.getByRole('button',{name:'参数 / 调用',exact:true}).click();const caller=page.locator('#mcp-tool-call');
         await caller.getByLabel('city *',{exact:true}).fill('上海');await caller.getByRole('button',{name:'调用',exact:true}).click();await caller.getByRole('button',{name:'供下轮参考',exact:true}).waitFor();
@@ -125,7 +128,7 @@ const server = http.createServer(async (req, res) => {
         const downloadEvent=page.waitForEvent('download');await panel.getByRole('button',{name:'导出配置',exact:true}).click();const dl=await downloadEvent;const exported=JSON.parse(fs.readFileSync(await dl.path(),'utf8'));assert.equal(exported.enabled,false);assert.ok(!JSON.stringify(exported).includes('fixture-only'));assert.equal(exported.policies.length,0);
         await page.evaluate(async()=>{const next=MCPServices.settings();next.planner.source='primary';await MCPServices.save(next);});
         await route('角色可用服务');
-        await panel.getByRole('checkbox',{name:'允许独立 API 自动判断（会增加模型调用）',exact:true}).check();await panel.getByRole('button',{name:'保存角色授权',exact:true}).click();
+        await panel.getByRole('checkbox',{name:'允许独立 API 自动判断',exact:true}).check();await panel.getByRole('button',{name:'保存角色授权',exact:true}).click();
         const context=await page.evaluate(async origin=>{db.apiSettings={provider:'newapi',url:origin,model:'fixture'};db.characters[0].persona='SECRET PERSONA';return prepareMcpChatContext(db.characters[0],'private');},origin);assert.match(context,/temperature/);assert.equal(await page.evaluate(()=>MCPServices.logs().find(x=>x.kind==='planner').usage.totalTokens),143);
         // Unknown/write tools have a separate concrete confirmation, never execute on opening.
         await route('工具授权');
