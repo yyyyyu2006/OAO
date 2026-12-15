@@ -738,6 +738,10 @@ function openChatRoom(chatId, type) {
 
     if (currentChatId !== chatId || currentChatType !== type) {
         const previous = currentChatType === 'private' && db.characters.find(item => item.id === currentChatId);
+        const previousGroup = currentChatType === 'group' && db.groups.find(item => item.id === currentChatId);
+        const previousChat = previous || previousGroup;
+        if (previousChat) globalThis.UvUVisualMemory?.invalidateArchive(previousChat.id, previousChat.activeArchiveId)
+            .catch(error => console.warn('视觉记忆会话语境失效处理失败:', error.message));
         if (previous) globalThis.UvUScene?.abort(previous);
         globalThis.UvUScene?.close();
     }

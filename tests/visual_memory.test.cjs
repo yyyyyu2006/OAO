@@ -1,0 +1,241 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+
+const source = fs.readFileSync('js/modules/visual_memory_storage.js', 'utf8');
+const memorySource = fs.readFileSync('js/modules/visual_memory.js', 'utf8');
+
+function loadStorage(overrides = {}) {
+    const context = vm.createContext({
+        TextEncoder,
+        Uint8Array,
+        ArrayBuffer,
+        Blob,
+        btoa,
+        console,
+        ...overrides
+    });
+    vm.runInContext(source, context);
+    return context.UvUVisualMemoryStorage;
+}
+
+test('pure JavaScript SHA-256 matches the standard empty and abc digests', async () => {
+    const storage = loadStorage();
+    assert.equal(await storage.sha256(new Uint8Array()), 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855');
+    assert.equal(await storage.sha256(new TextEncoder().encode('abc')), 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
+});
+
+test('Web Crypto and fallback return identical original-byte hashes', async () => {
+    const bytes = new TextEncoder().encode('same original bytes');
+    const fallback = loadStorage();
+    const webCrypto = loadStorage({ crypto: require('node:crypto').webcrypto });
+    assert.equal(await webCrypto.sha256(bytes), await fallback.sha256(bytes));
+});
+
+test('backup export omits original blobs unless explicitly requested', async () => {
+    const storage = loadStorage();
+    const media = [{ mediaId: 'm1', sha256: 'a'.repeat(64), mime: 'image/jpeg', description: 'red cup', ocrText: 'tea', originalBlob: new Blob(['image']) }];
+    const shares = [{ shareId: 's1', mediaId: 'm1', chatId: 'c1', archiveId: 'a1', messageId: 'msg1' }];
+    const metadataBackup = await storage.makeBackup(media, shares, false);
+    const fullBackup = await storage.makeBackup(media, shares, true);
+    assert.equal(metadataBackup.media[0].originalData, undefined);
+    assert.equal(metadataBackup.media[0].thumbnailData, undefined);
+    assert.equal(metadataBackup.media[0].sha256, 'a'.repeat(64));
+    assert.equal(fullBackup.media[0].originalData, 'data:application/octet-stream;base64,aW1hZ2U=');
+});
+
+function createTable(keyPath) {
+    const rows = new Map();
+    return {
+        rows,
+        async get(key) { return rows.get(key) || null; },
+        async add(value) { rows.set(value[keyPath], structuredClone(value)); },
+        async put(value) { rows.set(value[keyPath], structuredClone(value)); },
+        async bulkPut(values) { values.forEach(value => rows.set(value[keyPath], structuredClone(value))); },
+        async update(key, changes) {
+            const value = rows.get(key);
+            if (value) rows.set(key, { ...value, ...changes });
+        },
+        async clear() { rows.clear(); },
+        async toArray() { return [...rows.values()].map(value => structuredClone(value)); },
+        where(index) {
+            return {
+                equals(value) {
+                    const match = row => index === '[chatId+archiveId]'
+                        ? row.chatId === value[0] && row.archiveId === value[1]
+                        : row[index] === value;
+                    return {
+                        async toArray() { return [...rows.values()].filter(match).map(value => structuredClone(value)); },
+                        async delete() {
+                            for (const [key, row] of rows) if (match(row)) rows.delete(key);
+                        }
+                    };
+                }
+            };
+        }
+    };
+}
+
+function loadMemory({ enabled = true, secondary, responseText = '{"description":"蓝色杯子","ocrText":"早安"}', fetchResponse } = {}) {
+    const visualMedia = createTable('mediaId');
+    const visualShares = createTable('shareId');
+    let requestCount = 0;
+    class MockFileReader {
+        readAsDataURL(blob) {
+            blob.arrayBuffer().then(buffer => {
+                this.result = `data:${blob.type};base64,${Buffer.from(buffer).toString('base64')}`;
+                this.onload();
+            }, error => { this.error = error; this.onerror(); });
+        }
+    }
+    const apiSettings = {
+        visualMemoryEnabled: enabled,
+        secondary: secondary === undefined ? { enabled: true, url: 'https://api.example/v1', key: 'test', model: 'vision', provider: 'newapi' } : secondary
+    };
+    const context = vm.createContext({
+        Uint8Array, ArrayBuffer, Blob, FileReader: MockFileReader, AbortController, Date, Math, JSON, Map, Set, Promise,
+        setTimeout, clearTimeout, btoa, atob, console, crypto: require('node:crypto').webcrypto,
+        db: { apiSettings },
+        showToast() {},
+        buildChatApiRequest(config, messages) {
+            return { requestBody: { model: config.model, messages }, headers: {}, endpoint: config.url };
+        },
+        async fetchAiResponse() { requestCount++; return fetchResponse ? fetchResponse(requestCount) : responseText; },
+        dexieDB: {
+            visualMedia, visualShares,
+            async transaction(_mode, _tables, callback) { return callback(); }
+        }
+    });
+    vm.runInContext(source, context);
+    vm.runInContext(memorySource, context);
+    return { context, visualMedia, visualShares, requestCount: () => requestCount };
+}
+
+test('disabled visual memory never stores a share or calls the secondary API', async () => {
+    const app = loadMemory({ enabled: false });
+    const result = await app.context.UvUVisualMemory.saveImageShare({
+        chat: { id: 'char-1', activeArchiveId: 'archive-1' }, chatType: 'private', message: { id: 'image-1' },
+        originalFile: new Blob(['original'], { type: 'image/png' }), thumbnailDataUrl: 'data:image/png;base64,dGh1bWI='
+    });
+    assert.equal(result, null);
+    assert.equal(app.visualMedia.rows.size, 0);
+    assert.equal(app.visualShares.rows.size, 0);
+    assert.equal(app.requestCount(), 0);
+});
+
+test('same original bytes reuse one media analysis but create independent shares', async () => {
+    const app = loadMemory();
+    const save = originalFile => app.context.UvUVisualMemory.saveImageShare({
+        chat: { id: 'char-1', activeArchiveId: 'archive-1' }, chatType: 'private', message: { id: `image-${app.visualShares.rows.size}` },
+        originalFile, thumbnailDataUrl: `data:image/png;base64,${app.visualShares.rows.size ? 'cHJldmlldzI=' : 'cHJldmlldzE='}`
+    });
+    await save(new Blob(['same source bytes'], { type: 'image/png' }));
+    await save(new Blob(['same source bytes'], { type: 'image/png' }));
+    const media = [...app.visualMedia.rows.values()];
+    const shares = [...app.visualShares.rows.values()];
+    assert.equal(media.length, 1);
+    assert.equal(media[0].description, '蓝色杯子');
+    assert.equal(app.requestCount(), 1);
+    assert.equal(shares.length, 2);
+    assert.notEqual(shares[0].shareId, shares[1].shareId);
+    assert.equal(shares[0].nearbyContext.length, 0);
+    assert.equal(shares[1].nearbyContext.length, 0);
+});
+
+test('follow-up messages attach within one archive and edits invalidate the linked context', async () => {
+    const app = loadMemory();
+    await app.context.UvUVisualMemory.saveImageShare({
+        chat: { id: 'char-1', activeArchiveId: 'archive-1' }, chatType: 'private', message: { id: 'image-1' },
+        originalFile: new Blob(['picture'], { type: 'image/png' }), thumbnailDataUrl: 'data:image/png;base64,cGlj'
+    });
+    const imageMessage = { id: 'image-1', role: 'user', parts: [{ type: 'image' }] };
+    const followUps = [1, 2, 3].map(index => ({ id: `text-${index}`, role: 'user', content: `follow up ${index}` }));
+    let chat = { id: 'char-1', activeArchiveId: 'archive-1', history: [imageMessage, ...followUps] };
+    await app.context.UvUVisualMemory.onMessagesCommitted({ chat, type: 'private', archiveId: 'archive-1', before: [imageMessage] });
+    let share = [...app.visualShares.rows.values()][0];
+    assert.deepEqual(Array.from(share.followUpMessageIds), ['text-1', 'text-2', 'text-3']);
+    assert.equal(share.followUpRevision, 3);
+
+    const edited = { ...followUps[1], content: 'edited follow up' };
+    chat.history = [imageMessage, followUps[0], edited, followUps[2]];
+    await app.context.UvUVisualMemory.onMessagesCommitted({ chat, type: 'private', archiveId: 'archive-1', before: [imageMessage, ...followUps] });
+    share = [...app.visualShares.rows.values()][0];
+    assert.equal(share.followUpInvalidated, true);
+
+    await app.context.UvUVisualMemory.saveImageShare({
+        chat: { id: 'char-1', activeArchiveId: 'archive-2' }, chatType: 'private', message: { id: 'image-2' },
+        originalFile: new Blob(['second picture'], { type: 'image/png' }), thumbnailDataUrl: 'data:image/png;base64,cGljMg=='
+    });
+    await app.context.UvUVisualMemory.invalidateArchive('char-1', 'archive-2');
+    const branchMessage = { id: 'branch-follow-up', role: 'user', content: 'other window' };
+    const branchChat = { id: 'char-1', activeArchiveId: 'archive-2', history: [branchMessage] };
+    await app.context.UvUVisualMemory.onMessagesCommitted({ chat: branchChat, type: 'private', archiveId: 'archive-2', before: [] });
+    const branchShare = [...app.visualShares.rows.values()].find(item => item.messageId === 'image-2');
+    assert.equal(branchShare.followUpInvalidated, true);
+    assert.deepEqual(Array.from(branchShare.followUpMessageIds), []);
+});
+
+test('missing secondary API marks analysis failed and retry remains available', async () => {
+    const app = loadMemory({ secondary: { enabled: false } });
+    const saved = await app.context.UvUVisualMemory.saveImageShare({
+        chat: { id: 'char-1', activeArchiveId: 'archive-1' }, chatType: 'private', message: { id: 'image-1' },
+        originalFile: new Blob(['picture'], { type: 'image/png' }), thumbnailDataUrl: 'data:image/png;base64,cGlj'
+    });
+    assert.equal(app.requestCount(), 0);
+    assert.equal((await app.context.UvUVisualMemory.status(saved.mediaId)).analysisStatus, 'failed');
+    await app.context.UvUVisualMemory.retry(saved.mediaId);
+    assert.equal(app.requestCount(), 0);
+    assert.equal((await app.context.UvUVisualMemory.status(saved.mediaId)).analysisStatus, 'failed');
+});
+
+test('analysis failures and timeouts are recorded and can be retried', async () => {
+    const app = loadMemory({ fetchResponse: count => {
+        if (count === 1) throw Object.assign(new Error('aborted'), { name: 'AbortError' });
+        return '{"description":"玻璃杯","ocrText":"晚安"}';
+    } });
+    const saved = await app.context.UvUVisualMemory.saveImageShare({
+        chat: { id: 'char-1', activeArchiveId: 'archive-1' }, chatType: 'private', message: { id: 'image-1' },
+        originalFile: new Blob(['picture'], { type: 'image/png' }), thumbnailDataUrl: 'data:image/png;base64,cGlj'
+    });
+    await new Promise(resolve => setTimeout(resolve, 0));
+    let media = await app.context.UvUVisualMemory.status(saved.mediaId);
+    assert.equal(media.analysisStatus, 'failed');
+    assert.match(media.errorMessage, /超时/);
+    await app.context.UvUVisualMemory.retry(saved.mediaId);
+    media = await app.context.UvUVisualMemory.status(saved.mediaId);
+    assert.equal(media.analysisStatus, 'ready');
+    assert.equal(media.ocrText, '晚安');
+    assert.equal(app.requestCount(), 2);
+});
+
+test('archive cleanup and backup import preserve metadata-only and full-image states', async () => {
+    const app = loadMemory();
+    const saved = await app.context.UvUVisualMemory.saveImageShare({
+        chat: { id: 'char-1', activeArchiveId: 'archive-1' }, chatType: 'private', message: { id: 'image-1' },
+        originalFile: new Blob(['picture'], { type: 'image/png' }), thumbnailDataUrl: 'data:image/png;base64,cGlj'
+    });
+    const metadata = await app.context.UvUVisualMemory.exportBackup(false);
+    const full = await app.context.UvUVisualMemory.exportBackup(true);
+    assert.equal(metadata.media[0].originalData, undefined);
+    assert.equal(metadata.media[0].thumbnailData, undefined);
+    assert.equal(metadata.shares.length, 1);
+    await app.context.UvUVisualMemory.importBackup(metadata);
+    assert.equal((await app.visualMedia.get(saved.mediaId)).originalBlob, null);
+    await assert.rejects(app.context.UvUVisualMemory.retry(saved.mediaId), /没有原图/);
+
+    await app.context.UvUVisualMemory.importBackup(full);
+    assert.ok((await app.visualMedia.get(saved.mediaId)).originalBlob?.size > 0);
+    assert.equal(app.visualShares.rows.size, 1);
+    await app.context.UvUVisualMemory.deleteArchive('char-1', 'archive-1');
+    assert.equal(app.visualShares.rows.size, 0);
+    assert.equal(app.visualMedia.rows.size, 1);
+});
+
+test('visual-memory changes leave the 1900 prompt and request modules byte-identical to the requested base', () => {
+    const { execFileSync } = require('node:child_process');
+    for (const file of ['js/modules/chat_ai_prompt.js', 'js/modules/chat_ai.js']) {
+        const base = execFileSync('git', ['show', `89d6b7930271d55e3c90e5141bce520f971bee8c:${file}`], { encoding: 'utf8' });
+        assert.equal(fs.readFileSync(file, 'utf8'), base, `${file} changed from the 89d6b79 baseline`);
+    }
+});

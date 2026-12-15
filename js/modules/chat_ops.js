@@ -27,7 +27,14 @@ async function saveChatMutation(state, failureText = '保存失败，已恢复�
     state.messages.forEach(item => item.applied = clone(item.message));
     state.fields.forEach(item => item.applied = clone(chat[item.key]));
     const equal = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-    try { await saveData(); return true; }
+    try {
+        await saveData();
+        if (globalThis.UvUVisualMemory) {
+            globalThis.UvUVisualMemory.onMessagesCommitted(state)
+                .catch(error => console.warn('视觉记忆语境关联失败:', error.message));
+        }
+        return true;
+    }
     catch (error) {
         const restore = data => {
             if (!data || !Array.isArray(data.history)) return;
@@ -1247,6 +1254,9 @@ async function withdrawMessage(messageId) {
     }
 
     if (!await saveChatMutation(mutation)) return;
+    if (message.parts?.some(part => part.type === 'image')) {
+        globalThis.UvUVisualMemory?.withdrawImageShare(chat, currentChatType, messageId).catch(error => console.warn('视觉记忆撤回标记失败:', error.message));
+    }
     if (!isChatTargetVisible(target)) return;
 
     currentPage = 1;

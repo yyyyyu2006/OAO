@@ -7,6 +7,7 @@ const STORAGE_CATEGORIES = [
     { key: 'personas', name: '用户设定', desc: '用户人设数据' },
     { key: 'wallpapers', name: '壁纸与外观', desc: '自定义壁纸、主题、表情包' },
     { key: 'fonts', name: '字体', desc: '自定义字体文件' },
+    { key: 'visualMemory', name: '视觉记忆', desc: '图片文字描述、OCR 与分享语境' },
     { key: 'settings', name: '基础设置', desc: 'API配置、UI偏好等' },
     { key: 'other', name: '相册／工坊／阅读／影院数据', desc: '可选大数据迁移；导入会按备份快照替换工坊和阅读数据' }
 ];
@@ -34,6 +35,7 @@ let selectedModules = {
     personas: true,
     wallpapers: true,
     fonts: true,
+    visualMemory: true,
     settings: true,
     other: false
 };
@@ -1090,6 +1092,27 @@ function storageValidateModules(modules) {
             if (key === 'customFonts' && (typeof item.dataUrl !== 'string' || !/^data:[^,]*;base64,/.test(item.dataUrl))) throw new Error(path + '.dataUrl 字体数据无效');
         }, true);
     }
+    if (modules.visualMemory !== undefined) {
+        const visual = modules.visualMemory;
+        object(visual, 'visualMemory');
+        if (visual.version !== 1 || !Array.isArray(visual.media) || !Array.isArray(visual.shares)) throw new Error('视觉记忆备份格式无效');
+        const mediaIds = new Set();
+        list(visual.media, 'visualMemory.media', (item, path) => {
+            if (typeof item.mediaId !== 'string' || typeof item.sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(item.sha256) || item.mediaId !== `sha256:${item.sha256}` || mediaIds.has(item.mediaId)) fail(path, '有效且不重复的原图 SHA-256 身份');
+            mediaIds.add(item.mediaId);
+            if (item.hashScope !== 'original-bytes' || item.hashAlgorithm !== 'SHA-256') fail(path, '原图字节 SHA-256 哈希口径');
+            if (!['pending', 'analyzing', 'ready', 'failed'].includes(item.analysisStatus)) fail(path + '.analysisStatus', '有效的分析状态');
+            if (item.originalData !== undefined && (typeof item.originalData !== 'string' || !/^data:image\//i.test(item.originalData))) fail(path + '.originalData', '图片数据');
+            if (item.thumbnailData !== undefined && item.thumbnailData !== null && (typeof item.thumbnailData !== 'string' || !/^data:image\//i.test(item.thumbnailData))) fail(path + '.thumbnailData', '缩略图数据');
+        }, true);
+        const shareIds = new Set();
+        list(visual.shares, 'visualMemory.shares', (item, path) => {
+            if (typeof item.shareId !== 'string' || shareIds.has(item.shareId) || !mediaIds.has(item.mediaId)) fail(path, '有效分享 ID 和对应图片记录');
+            shareIds.add(item.shareId);
+            for (const key of ['chatId', 'archiveId', 'messageId']) if (typeof item[key] !== 'string') fail(path + '.' + key, '文本 ID');
+            if (!Array.isArray(item.followUpMessageIds) || item.followUpMessageIds.some(id => typeof id !== 'string')) fail(path + '.followUpMessageIds', '文本消息 ID 列表');
+        }, true);
+    }
     if (modules.mediaCache !== undefined) {
         object(modules.mediaCache, 'mediaCache');
         if (modules.mediaCache.version !== 1) throw new Error('相册与缓存迁移格式版本不支持');
@@ -1442,6 +1465,7 @@ async function storageBuildRecoveryBackup(selection) {
     }
     if (selection.fonts) for (const key of STORAGE_IMPORT_CATEGORY_KEYS.fonts) if (db[key] !== undefined) modules[key] = storageClone(db[key]);
     if (selection.settings) for (const key of STORAGE_IMPORT_SETTING_KEYS) if (db[key] !== undefined) modules[key] = storageClone(db[key]);
+    if (selection.visualMemory && globalThis.UvUVisualMemory) modules.visualMemory = await globalThis.UvUVisualMemory.exportBackup(true);
 
     const gallerySnapshot = selection.other ? storageCaptureMediaGalleries(db) : null;
     const portableRows = selection.fonts || selection.other ? await storageCapturePortableTables({
@@ -1499,7 +1523,7 @@ function storageBackupImportKeys(selection) {
     return ['_uvuBackup', ...(selection.replaceAll ? ['_exportVersion', '__chunks__'] : []),
         ...(selection.contacts || selection.chats ? ['characters', 'groups'] : []),
         ...(selection.worldbooks ? ['worldBooks'] : []), ...(selection.wallpapers ? ['myStickers'] : []),
-        ...(selection.fonts ? ['customFonts'] : []), ...(selection.other || selection.replaceAll ? ['mediaCache', 'cinema'] : []),
+        ...(selection.fonts ? ['customFonts'] : []), ...(selection.visualMemory ? ['visualMemory'] : []), ...(selection.other || selection.replaceAll ? ['mediaCache', 'cinema'] : []),
         ...Object.entries(STORAGE_IMPORT_CATEGORY_KEYS).flatMap(([category, items]) => selection[category] ? items : [])];
 }
 async function storageReadBackup(file, selection, { signal, onProgress, onMetadata } = {}) {
@@ -1584,6 +1608,7 @@ async function storagePersistImportedSelection(selection, modules, pending) {
     const hasWorldBooks = selection.worldbooks && Array.isArray(modules.worldBooks);
     const hasStickers = selection.wallpapers && Array.isArray(modules.myStickers);
     const hasFonts = selection.fonts && Array.isArray(modules.customFonts) && (selection.replaceAll || modules.customFonts.length > 0);
+    const hasVisualMemory = selection.visualMemory && modules.visualMemory && dexieDB.visualMedia && dexieDB.visualShares;
     const selectedSettingKeys = [
         ...(selection.personas ? STORAGE_IMPORT_CATEGORY_KEYS.personas : []),
         ...(selection.wallpapers ? STORAGE_IMPORT_CATEGORY_KEYS.wallpapers : []),
@@ -1598,6 +1623,7 @@ async function storagePersistImportedSelection(selection, modules, pending) {
     if (hasWorldBooks) tables.push(dexieDB.worldBooks);
     if (hasStickers) tables.push(dexieDB.myStickers);
     if (hasFonts) tables.push(dexieDB.customFonts);
+    if (hasVisualMemory) tables.push(dexieDB.visualMedia, dexieDB.visualShares);
     if (selectedSettingKeys.length) tables.push(dexieDB.globalSettings);
     const cacheTables = selection.other && modules.mediaCache ? Object.keys(modules.mediaCache.tables) : [];
     if (selection.replaceAll && modules.mediaCache && dexieDB.workshopIdentityProfiles && dexieDB.workshopIdentityAssets) {
@@ -1657,6 +1683,24 @@ async function storagePersistImportedSelection(selection, modules, pending) {
         if (hasFonts) {
             if (selection.replaceAll) await dexieDB.customFonts.clear();
             await storageImportFonts(modules.customFonts);
+        }
+        if (hasVisualMemory) {
+            const payload = modules.visualMemory;
+            await dexieDB.visualMedia.clear();
+            await dexieDB.visualShares.clear();
+            const mediaRows = payload.media.map(row => {
+                const { originalData, thumbnailData, ...metadata } = row;
+                const blobFromData = value => {
+                    if (!value) return null;
+                    const match = String(value).match(/^data:(image\/[a-z0-9.+-]+);base64,([a-z0-9+/=]+)$/i);
+                    if (!match) throw new Error('视觉记忆图片备份数据无效');
+                    const binary = atob(match[2]), bytes = Uint8Array.from(binary, character => character.charCodeAt(0));
+                    return new Blob([bytes], { type: match[1].toLowerCase() });
+                };
+                return { ...metadata, originalBlob: blobFromData(originalData), thumbnail: blobFromData(thumbnailData) };
+            });
+            if (mediaRows.length) await dexieDB.visualMedia.bulkPut(mediaRows);
+            if (payload.shares.length) await dexieDB.visualShares.bulkPut(payload.shares);
         }
         for (const name of cacheTables) {
             // Cache IDs and reader relationships form a snapshot; replace selected tables atomically.
@@ -1772,6 +1816,10 @@ async function handleExport() {
             STORAGE_IMPORT_SETTING_KEYS.forEach(key => {
                 exportData.modules[key] = db[key];
             });
+        }
+        if (exportSelection.visualMemory && globalThis.UvUVisualMemory) {
+            exportData.modules.visualMemory = await globalThis.UvUVisualMemory.exportBackup(
+                document.getElementById('storage-export-visual-originals')?.checked === true);
         }
 
         // Freeze selected ordinary data before any asynchronous cache/font reads.

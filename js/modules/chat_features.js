@@ -672,7 +672,7 @@ function setupImageRecognition() {
                 maxWidth: 1024,
                 maxHeight: 1024
             });
-            await sendImageForRecognition(compressedUrl, target);
+            await sendImageForRecognition(compressedUrl, target, file);
         } catch (error) {
             console.error('Image processing failed:', error);
             showToast(error.message || '图片处理失败，请重试');
@@ -687,7 +687,7 @@ function setupImageRecognition() {
     if (cameraUploadInput) cameraUploadInput.addEventListener('change', e => processImageFile(e.target.files?.[0], cameraUploadInput));
 }
 
-async function sendImageForRecognition(base64Data, target = captureChatSendTarget()) {
+async function sendImageForRecognition(base64Data, target = captureChatSendTarget(), originalFile = null) {
     if (!isChatSendTargetValid(target)) return;
     const { type: currentChatType, chatId: currentChatId } = target;
     const relationshipTarget = currentChatType === 'private' && db.characters.find(c => c.id === currentChatId);
@@ -712,6 +712,10 @@ async function sendImageForRecognition(base64Data, target = captureChatSendTarge
     if (isChatTargetVisible(target)) addMessageBubble(message, currentChatId, currentChatType);
     if (!await saveChatMutation(mutation, '图片发送未保存，请重试')) return;
     renderChatList();
+    if (originalFile && globalThis.UvUVisualMemory?.enabled()) {
+        globalThis.UvUVisualMemory.saveImageShare({ chat, chatType: currentChatType, message, originalFile, thumbnailDataUrl: base64Data })
+            .catch(error => console.warn('视觉记忆图片保存失败:', error.message));
+    }
 }
 
 function setupWalletSystem() {

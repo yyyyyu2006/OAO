@@ -62,6 +62,13 @@ function setupAirDropPanelBtn() {
 
 // 屏幕切换
 const switchScreen = (targetId) => {
+    if (targetId !== 'chat-room-screen' && typeof currentChatId !== 'undefined' && currentChatId) {
+        const activeChat = currentChatType === 'private'
+            ? db.characters.find(item => item.id === currentChatId)
+            : db.groups.find(item => item.id === currentChatId);
+        if (activeChat) globalThis.UvUVisualMemory?.invalidateArchive(activeChat.id, activeChat.activeArchiveId)
+            .catch(error => console.warn('视觉记忆会话语境失效处理失败:', error.message));
+    }
     // 离开聊天室时清理自定义样式
     if (targetId !== 'chat-room-screen') {
         const customStyles = document.querySelectorAll('style[id^="custom-bubble-style-for-"]');

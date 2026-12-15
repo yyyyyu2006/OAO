@@ -36,6 +36,27 @@ function setupApiSettingsApp() {
     }
     if (db.apiSettings && typeof db.apiSettings.timePerceptionEnabled !== 'undefined') { document.getElementById('time-perception-switch').checked = db.apiSettings.timePerceptionEnabled; }
     if (db.apiSettings && typeof db.apiSettings.streamEnabled !== 'undefined') { document.getElementById('stream-switch').checked = db.apiSettings.streamEnabled; } else { document.getElementById('stream-switch').checked = true; } 
+    const visualMemorySwitch = document.getElementById('visual-memory-enabled');
+    if (visualMemorySwitch) {
+        visualMemorySwitch.checked = db.apiSettings?.visualMemoryEnabled === true;
+        if (!visualMemorySwitch.dataset.bound) {
+            visualMemorySwitch.dataset.bound = 'true';
+            visualMemorySwitch.addEventListener('change', async () => {
+                const next = visualMemorySwitch.checked;
+                if (next && !confirm('开启后，之后发出的图片会异步发送到已配置的副 API，生成文字描述与 OCR。是否继续？')) {
+                    visualMemorySwitch.checked = false;
+                    return;
+                }
+                const previous = db.apiSettings?.visualMemoryEnabled === true;
+                const apiSettings = { ...(db.apiSettings || {}), visualMemoryEnabled: next };
+                if (!await saveLocalSettingsFields([{ target: db, values: { apiSettings } }])) {
+                    visualMemorySwitch.checked = previous;
+                    return;
+                }
+                showToast(next ? '视觉记忆已开启' : '视觉记忆已关闭');
+            });
+        }
+    }
     
     setupKeepAliveSettings();
 
@@ -174,7 +195,8 @@ function setupApiSettingsApp() {
             keepAliveOptions: db.apiSettings?.keepAliveOptions || { screenAwake: true, compatibilityAudio: false },
             temperatureEnabled: document.getElementById('temperature-enabled-switch').checked,
             temperature: parseFloat(document.getElementById('temperature-slider').value),
-            secondary
+            secondary,
+            visualMemoryEnabled: visualMemorySwitch?.checked === true
         };
         const submittedDraft = primaryDraft();
         if (!await saveLocalSettingsFields([{ target: db, values: { apiSettings } }])) return;

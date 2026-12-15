@@ -374,6 +374,7 @@ async function switchChatArchive(archiveId) {
         showToast('存档切换保存失败，已保留原存档和新消息');
         return false;
     }
+    await globalThis.UvUVisualMemory?.invalidateArchive(chat.id, previousId).catch(error => console.warn('视觉记忆存档语境失效处理失败:', error.message));
     if (archiveSelectionIsCurrent(chat, type, archiveId, history)) {
         closeArchiveManager();
         openChatRoom(chat.id, type);
@@ -425,6 +426,7 @@ async function deleteChatArchive(archiveId) {
         showToast('存档删除保存失败，已恢复存档');
         return false;
     }
+    globalThis.UvUVisualMemory?.deleteArchive(chat.id, archiveId).catch(error => console.warn('视觉记忆存档引用清理失败:', error.message));
     if (active && archiveSelectionIsCurrent(chat, type, fallback.id, history)) {
         closeArchiveManager();
         openChatRoom(chat.id, type);

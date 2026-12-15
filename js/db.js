@@ -511,6 +511,10 @@ function initDatabase() {
         workshopIdentityProfiles: '&id, subjectType, subjectId, updatedAt',
         workshopIdentityAssets: '&id, profileId, createdAt'
     });
+    dexieDB.version(13).stores({
+        visualMedia: '&mediaId, &sha256, analysisStatus, analyzedAt',
+        visualShares: '&shareId, mediaId, chatId, archiveId, messageId, createdAt, [chatId+archiveId], [chatId+messageId]'
+    });
     dexieDB.version(8).stores({
         characters: '&id',
         groups: '&id',
