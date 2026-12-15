@@ -71,7 +71,7 @@ function injectStorageHTML() {
                 <label>备份用途 <select id="storage-export-purpose"><option value="self">自用备份（按下方选项保存密钥）</option><option value="share">分享迁移包（自动移除密钥，仍含所选聊天）</option></select></label>
                 <label><input type="checkbox" id="storage-export-credentials" checked> 导出包含 API 密钥（分享给他人前请取消）</label>
                 <label><input type="checkbox" id="storage-export-vector-index" checked> 导出包含向量索引（取消可减小备份，记忆原文保留）</label>
-                <label><input type="checkbox" id="storage-export-visual-originals"> 导出包含视觉记忆原图（默认只导出文字描述与分享记录）</label>
+                <label><input type="checkbox" id="storage-export-visual-originals"> 导出包含视觉记忆原图（含用户参考相册，默认只导出文字元数据）</label>
                 <label><input type="checkbox" id="storage-export-integrity"> 添加分块完整性校验（新备份单模块与总量≤512 MB）</label>
                 <p>含校验的备份会在导入写入前逐块核对所选模块；校验只检查文件损坏，不代表作者认证。旧版校验清单仍可读（单模块≤8 MB、总量≤32 MB），无校验清单的旧备份也可导入。较大文件需要浏览器支持后台解析，不支持时文件上限为8 MB。</p>
                 <p>导入前会下载所选数据的本机恢复副本，确认保存后才写入。恢复副本可能包含聊天内容和 API 密钥，请妥善保管。</p>

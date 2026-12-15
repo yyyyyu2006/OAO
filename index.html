@@ -712,6 +712,13 @@
                                 </div>
                                 <div class="kkt-item-control"><label class="kkt-switch"><input type="checkbox" id="visual-memory-enabled"><span class="kkt-slider"></span></label></div>
                             </div>
+                            <div class="kkt-item">
+                                <div class="kkt-item-content">
+                                    <div class="kkt-item-title">低权重视觉上下文</div>
+                                    <div class="kkt-item-subtitle">仅在当前话题高相关命中时，把文字描述追加到 1900 主提示词末尾。需要核对画面细节时才按需附上缩略图或原图。</div>
+                                </div>
+                                <div class="kkt-item-control"><label class="kkt-switch"><input type="checkbox" id="visual-memory-context-enabled"><span class="kkt-slider"></span></label></div>
+                            </div>
                         </div>
                     </div>
 
@@ -720,6 +727,33 @@
                         <div class="spinner"></div>
                     </button>
                 </form>
+
+                <section class="visual-reference-panel" id="visual-reference-album-panel" aria-labelledby="visual-reference-title">
+                    <div class="visual-reference-heading">
+                        <div>
+                            <h3 id="visual-reference-title">用户参考相册</h3>
+                            <p>照片按当前用户人设分别保存，只在明确聊到外貌、发型或穿搭时使用。</p>
+                        </div>
+                        <label class="kkt-switch" aria-label="开启用户参考相册"><input type="checkbox" id="visual-reference-album-enabled"><span class="kkt-slider"></span></label>
+                    </div>
+                    <label class="visual-reference-model-option"><input type="checkbox" id="visual-reference-image-model-enabled"> 当前主模型支持图片输入，可随请求附上 1 张参考图</label>
+                    <div id="visual-reference-album-form">
+                        <label class="visual-reference-upload">选择照片<input type="file" id="visual-reference-file" accept="image/*"></label>
+                        <div id="visual-reference-preview" class="visual-reference-preview" aria-live="polite"></div>
+                        <fieldset class="visual-reference-tags">
+                            <legend>照片标签</legend>
+                            <label><input type="checkbox" data-reference-tag value="正面照">正面照</label>
+                            <label><input type="checkbox" data-reference-tag value="侧面照">侧面照</label>
+                            <label><input type="checkbox" data-reference-tag value="日常穿搭">日常穿搭</label>
+                            <label><input type="checkbox" data-reference-tag value="发型">发型</label>
+                            <label><input type="checkbox" data-reference-tag value="特定时期照片">特定时期照片</label>
+                        </fieldset>
+                        <label class="visual-reference-field">自定义短标签<input id="visual-reference-custom-tags" type="text" maxlength="40" placeholder="例如：红色短发，最多 3 个"></label>
+                        <label class="visual-reference-field">备注<textarea id="visual-reference-note" maxlength="240" rows="2" placeholder="可选，简单说明照片中的外貌或穿搭"></textarea></label>
+                        <button type="button" id="visual-reference-save" class="btn btn-secondary">保存参考照片</button>
+                    </div>
+                    <div id="visual-reference-list" class="visual-reference-list" aria-live="polite"></div>
+                </section>
 
                 <div class="kkt-group minimax-tts-settings" id="minimax-tts-settings">
                     <div class="kkt-item" style="flex-direction:column;align-items:stretch;padding:16px;gap:12px;">
@@ -3213,6 +3247,7 @@ node setup-server-plugin.js</code></pre>
     <script src="js/modules/chat_ai.js?v=20261214-memory-fact-v1"></script>
     <script src="js/modules/visual_memory_storage.js?v=20261215-visual-memory-p1"></script>
     <script src="js/modules/visual_memory.js?v=20261215-visual-memory-p1"></script>
+<script src="js/modules/visual_reference_album.js?v=20261215-visual-reference-p4"></script>
 <script src="js/modules/minimax_speech.js?v=20261113-security-local-v1"></script>
 <script src="js/modules/voice_director.js?v=20261109-audit-repairs"></script>
 <script src="js/modules/chat_image_generation.js?v=20261210-photo-panel"></script>
@@ -3373,6 +3408,7 @@ node setup-server-plugin.js</code></pre>
 <script src="js/modules/vector_memory_tools.js?v=20261213-vector-context-p2"></script>
 <script src="js/modules/auto_memory.js?v=20261214-memory-fact-v1"></script>
 <script src="js/modules/visual_memory_retrieval.js?v=20261215-visual-retrieval-p2"></script>
+<script src="js/modules/visual_memory_context.js?v=20261215-visual-context-p3"></script>
 <script src="js/modules/autonomous_memos.js?v=20261207-memo-autonomous-v1"></script>
 <script src="js/modules/vector_memory_maintenance.js?v=20261122-memory-maintenance"></script>
 <script src="js/modules/character_memos.js?v=20261122-fact-review"></script>
@@ -3439,6 +3475,7 @@ node setup-server-plugin.js</code></pre>
 <link rel="stylesheet" href="css/modules/ui_harmony.css?v=20261207-tool-icons">
 <link rel="stylesheet" href="css/modules/calendar.css?v=20261206-calendar-controls">
 <link rel="stylesheet" href="css/modules/life.css?v=20261213-panel-size-v1">
+<link rel="stylesheet" href="css/modules/visual_reference_album.css?v=20261215-visual-reference-p4">
 <script src="js/modules/feature_dialogs.js?v=20261206-weather-forecast"></script>
 <script src="js/modules/panel_artwork.js?v=20261203-calendar-flow-fix"></script>
 <script src="js/modules/lenso_panels.js?v=20261208-final-draft"></script>

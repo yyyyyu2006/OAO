@@ -1112,6 +1112,24 @@ function storageValidateModules(modules) {
             for (const key of ['chatId', 'archiveId', 'messageId']) if (typeof item[key] !== 'string') fail(path + '.' + key, '文本 ID');
             if (!Array.isArray(item.followUpMessageIds) || item.followUpMessageIds.some(id => typeof id !== 'string')) fail(path + '.followUpMessageIds', '文本消息 ID 列表');
         }, true);
+        if (visual.referenceAlbum !== undefined) {
+            object(visual.referenceAlbum, 'visualMemory.referenceAlbum');
+            if (visual.referenceAlbum.version !== 1 || !Array.isArray(visual.referenceAlbum.items)) throw new Error('用户参考相册备份格式无效');
+            const referenceIds = new Set();
+            list(visual.referenceAlbum.items, 'visualMemory.referenceAlbum.items', (item, path) => {
+                if (typeof item.refId !== 'string' || !item.refId || referenceIds.has(item.refId)) fail(path + '.refId', '有效且不重复的参考图片 ID');
+                referenceIds.add(item.refId);
+                if (typeof item.ownerKey !== 'string' || !item.ownerKey) fail(path + '.ownerKey', '有效的人设归属键');
+                if (typeof item.sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(item.sha256)) fail(path + '.sha256', '有效的原图 SHA-256');
+                if (typeof item.mime !== 'string' || !/^image\//i.test(item.mime)) fail(path + '.mime', '图片 MIME 类型');
+                if (!Array.isArray(item.tags) || item.tags.length < 1 || item.tags.some(tag => typeof tag !== 'string' || !tag.trim() || tag.length > 12)) fail(path + '.tags', '非空短标签列表');
+                if (typeof item.note !== 'string' || item.note.length > 240) fail(path + '.note', '240 字以内的备注');
+                if (typeof item.enabled !== 'boolean') fail(path + '.enabled', '启用状态');
+                timestamp(item.createdAt, path + '.createdAt');
+                if (item.originalData !== undefined && (typeof item.originalData !== 'string' || !/^data:image\//i.test(item.originalData))) fail(path + '.originalData', '图片数据');
+                if (item.thumbnailData !== undefined && item.thumbnailData !== null && (typeof item.thumbnailData !== 'string' || !/^data:image\//i.test(item.thumbnailData))) fail(path + '.thumbnailData', '缩略图数据');
+            }, true);
+        }
     }
     if (modules.mediaCache !== undefined) {
         object(modules.mediaCache, 'mediaCache');
@@ -1609,6 +1627,7 @@ async function storagePersistImportedSelection(selection, modules, pending) {
     const hasStickers = selection.wallpapers && Array.isArray(modules.myStickers);
     const hasFonts = selection.fonts && Array.isArray(modules.customFonts) && (selection.replaceAll || modules.customFonts.length > 0);
     const hasVisualMemory = selection.visualMemory && modules.visualMemory && dexieDB.visualMedia && dexieDB.visualShares;
+    const hasReferenceAlbum = hasVisualMemory && modules.visualMemory.referenceAlbum && dexieDB.visualReferenceAlbum;
     const selectedSettingKeys = [
         ...(selection.personas ? STORAGE_IMPORT_CATEGORY_KEYS.personas : []),
         ...(selection.wallpapers ? STORAGE_IMPORT_CATEGORY_KEYS.wallpapers : []),
@@ -1623,7 +1642,7 @@ async function storagePersistImportedSelection(selection, modules, pending) {
     if (hasWorldBooks) tables.push(dexieDB.worldBooks);
     if (hasStickers) tables.push(dexieDB.myStickers);
     if (hasFonts) tables.push(dexieDB.customFonts);
-    if (hasVisualMemory) tables.push(dexieDB.visualMedia, dexieDB.visualShares);
+    if (hasVisualMemory) tables.push(dexieDB.visualMedia, dexieDB.visualShares, ...(hasReferenceAlbum ? [dexieDB.visualReferenceAlbum] : []));
     if (selectedSettingKeys.length) tables.push(dexieDB.globalSettings);
     const cacheTables = selection.other && modules.mediaCache ? Object.keys(modules.mediaCache.tables) : [];
     if (selection.replaceAll && modules.mediaCache && dexieDB.workshopIdentityProfiles && dexieDB.workshopIdentityAssets) {
@@ -1688,6 +1707,7 @@ async function storagePersistImportedSelection(selection, modules, pending) {
             const payload = modules.visualMemory;
             await dexieDB.visualMedia.clear();
             await dexieDB.visualShares.clear();
+            if (hasReferenceAlbum) await dexieDB.visualReferenceAlbum.clear();
             const mediaRows = payload.media.map(row => {
                 const { originalData, thumbnailData, ...metadata } = row;
                 const blobFromData = value => {
@@ -1701,6 +1721,20 @@ async function storagePersistImportedSelection(selection, modules, pending) {
             });
             if (mediaRows.length) await dexieDB.visualMedia.bulkPut(mediaRows);
             if (payload.shares.length) await dexieDB.visualShares.bulkPut(payload.shares);
+            if (hasReferenceAlbum) {
+                const referenceRows = payload.referenceAlbum.items.map(row => {
+                    const { originalData, thumbnailData, ...metadata } = row;
+                    const blobFromData = value => {
+                        if (!value) return null;
+                        const match = String(value).match(/^data:(image\/[a-z0-9.+-]+);base64,([a-z0-9+/=]+)$/i);
+                        if (!match) throw new Error('参考相册图片备份数据无效');
+                        const binary = atob(match[2]), bytes = Uint8Array.from(binary, character => character.charCodeAt(0));
+                        return new Blob([bytes], { type: match[1].toLowerCase() });
+                    };
+                    return { ...metadata, originalBlob: blobFromData(originalData), thumbnail: blobFromData(thumbnailData) };
+                });
+                if (referenceRows.length) await dexieDB.visualReferenceAlbum.bulkPut(referenceRows);
+            }
         }
         for (const name of cacheTables) {
             // Cache IDs and reader relationships form a snapshot; replace selected tables atomically.

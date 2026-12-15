@@ -288,6 +288,34 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
                 return { ...entry, content: `「本次拍一拍」${entry.content}` };
             });
         }
+        let visualMemoryPrepared = null;
+        if (globalThis.UvUVisualMemoryContext?.enabled?.()) {
+            try {
+                visualMemoryPrepared = await awaitChatPreparation(
+                    globalThis.UvUVisualMemoryContext.prepare(chat, historySlice, { signal: generationController?.signal }),
+                    generationController?.signal
+                );
+                if (!requestIsCurrent()) return;
+            } catch (error) {
+                if (error.name === 'AbortError') throw error;
+                console.warn('视觉记忆上下文检索失败，本次继续使用原有请求:', error.message);
+            }
+        }
+        let visualReferencePrepared = null;
+        const latestHistoryMessage = historySlice[historySlice.length - 1];
+        const latestUserMessage = latestHistoryMessage?.role === 'user' ? latestHistoryMessage : null;
+        if (latestUserMessage && globalThis.UvUVisualReferenceAlbum?.enabled?.()) {
+            try {
+                visualReferencePrepared = await awaitChatPreparation(
+                    globalThis.UvUVisualReferenceAlbum.prepare(chat, latestUserMessage),
+                    generationController?.signal
+                );
+                if (!requestIsCurrent()) return;
+            } catch (error) {
+                if (error.name === 'AbortError') throw error;
+                console.warn('用户参考相册读取失败，本次继续使用原有请求:', error.message);
+            }
+        }
         let vectorContext = '', vectorMemoryRecallIds = [];
         let smartQueryPlan = null, followUpSourceIds = [];
         if (typeof getVectorMemoryContext === 'function') {
@@ -789,6 +817,35 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
         if (!sceneToken && chatType === 'private' && globalThis.UvULifeBus?.chatContextEnabled()) {
             try { requestBody = await globalThis.UvULifeBus.appendContext(requestBody, chat); }
             catch (error) { console.warn('跨 App 背景读取失败，本次继续聊天:', error.message); }
+            if (!requestIsCurrent()) return;
+        }
+        if (visualMemoryPrepared?.results?.length && globalThis.UvUVisualMemoryContext?.apply) {
+            try {
+                const visualApplied = await globalThis.UvUVisualMemoryContext.apply(requestBody, provider, visualMemoryPrepared);
+                requestBody = visualApplied.requestBody;
+                if (requestDiagnostic) requestDiagnostic.blocks.visualMemory = {
+                    count: visualMemoryPrepared.results.length,
+                    attached: visualApplied.attached,
+                    threshold: visualMemoryPrepared.threshold
+                };
+            } catch (error) {
+                if (error.name === 'AbortError') throw error;
+                console.warn('视觉记忆上下文附加失败，本次回退为原有请求:', error.message);
+            }
+            if (!requestIsCurrent()) return;
+        }
+        if (visualReferencePrepared && globalThis.UvUVisualReferenceAlbum?.apply) {
+            try {
+                const referenceApplied = await globalThis.UvUVisualReferenceAlbum.apply(requestBody, provider, visualReferencePrepared);
+                requestBody = referenceApplied.requestBody;
+                if (requestDiagnostic) requestDiagnostic.blocks.visualReferenceAlbum = {
+                    selected: true,
+                    attached: referenceApplied.attached
+                };
+            } catch (error) {
+                if (error.name === 'AbortError') throw error;
+                console.warn('用户参考照片附加失败，本次回退为原有请求:', error.message);
+            }
             if (!requestIsCurrent()) return;
         }
         let tokenEstimate = null;

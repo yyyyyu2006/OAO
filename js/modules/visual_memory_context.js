@@ -1,0 +1,180 @@
+(function (root) {
+    'use strict';
+
+    const CONTEXT_TAG = 'visual_memory_context';
+    const DEFAULT_THRESHOLD = 0.72;
+    const MAX_RESULTS = 3;
+    const MAX_TEXT_CHARS = 4200;
+    const VISUAL_QUERY_TERMS = /图片|照片|截图|画面|图中|看起来|颜色|穿着|发型|细节|哪张|第[一二三四五六七八九十0-9]+张|对比|区别|原图|放大|看清|看一下/i;
+    const DETAIL_QUERY_TERMS = /原图|放大|看清|细节|图中.+是什么|区别|对比|前后|两张|哪一张/i;
+
+    function settings() {
+        return root.db?.apiSettings || {};
+    }
+
+    function enabled() {
+        return settings().visualMemoryEnabled === true && settings().visualMemoryContextEnabled === true;
+    }
+
+    function textOf(message) {
+        if (!message || typeof message !== 'object') return '';
+        const values = [];
+        if (typeof message.content === 'string' && !/^data:image\//i.test(message.content)) values.push(message.content);
+        if (Array.isArray(message.parts)) message.parts.forEach(part => {
+            if (part?.type === 'text' && typeof part.text === 'string') values.push(part.text);
+            else if (part?.type === 'text' && typeof part.content === 'string') values.push(part.content);
+        });
+        return values.join('\n').trim();
+    }
+
+    function queryFromHistory(history) {
+        return (Array.isArray(history) ? history.slice(-4) : []).map(message => {
+            const text = textOf(message);
+            return text ? `${message.role || 'user'}: ${text}` : '';
+        }).filter(Boolean).join('\n').slice(-4000);
+    }
+
+    function threshold(options = {}) {
+        const value = Number(options.threshold ?? settings().visualMemoryContextThreshold ?? DEFAULT_THRESHOLD);
+        return Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : DEFAULT_THRESHOLD;
+    }
+
+    function isComparisonQuery(query) {
+        return /对比|区别|前后|两张|哪一张|哪张/i.test(String(query || ''));
+    }
+
+    function tierFor(query, score, options = {}) {
+        if (options.tier === 'text' || options.tier === 'thumbnail' || options.tier === 'original') return options.tier;
+        const text = String(query || '');
+        if (score >= threshold(options) && DETAIL_QUERY_TERMS.test(text)) return 'original';
+        if (score >= threshold(options) && VISUAL_QUERY_TERMS.test(text)) return 'thumbnail';
+        return 'text';
+    }
+
+    function chooseTiers(results, query, options = {}) {
+        const ranked = [...results].sort((left, right) => right.score - left.score || right.createdAt - left.createdAt);
+        const selected = ranked.map(result => ({ ...result, tier: tierFor(query, result.score, options) }));
+        const comparison = isComparisonQuery(query);
+        let attachedCount = 0;
+        let thumbnailCount = 0;
+        return selected.map(result => {
+            if (result.tier === 'original') {
+                const limit = comparison ? 2 : 1;
+                if (attachedCount >= limit) result.tier = 'text';
+            }
+            if (result.tier === 'thumbnail' && (thumbnailCount >= 1 || attachedCount >= (comparison ? 2 : 1))) result.tier = 'text';
+            if (result.tier === 'original') attachedCount++;
+            if (result.tier === 'thumbnail') { thumbnailCount++; attachedCount++; }
+            return result;
+        });
+    }
+
+    function formatResult(result) {
+        const lines = ['- 历史图片记录'];
+        if (result.description) lines.push(`画面描述：${String(result.description).slice(0, 900)}`);
+        if (result.ocrText) lines.push(`图片文字：${String(result.ocrText).slice(0, 600)}`);
+        if (result.nearbyContext) lines.push(`发图时原话：${String(result.nearbyContext).slice(0, 500)}`);
+        if (result.followUpContext) lines.push(`有效补充语境：${String(result.followUpContext).slice(0, 700)}`);
+        return lines.join('\n');
+    }
+
+    function formatBlock(results) {
+        const lines = [
+            `<${CONTEXT_TAG} priority="low">`,
+            '以下为与当前话题相关的历史图片记忆，仅供参考，请勿编造未提供的画面细节：'
+        ];
+        let used = lines.join('\n').length;
+        for (const result of results) {
+            const item = formatResult(result);
+            if (used + item.length + 1 > MAX_TEXT_CHARS) break;
+            lines.push(item); used += item.length + 1;
+        }
+        lines.push(`</${CONTEXT_TAG}>`);
+        return lines.join('\n');
+    }
+
+    async function blobDataUrl(blob) {
+        if (typeof Blob !== 'function' || !(blob instanceof Blob)) return null;
+        if (typeof root.UvUVisualMemoryStorage?.blobToDataUrl === 'function') return root.UvUVisualMemoryStorage.blobToDataUrl(blob);
+        const bytes = new Uint8Array(await blob.arrayBuffer());
+        let binary = '';
+        for (let offset = 0; offset < bytes.length; offset += 0x8000) binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
+        return `data:${blob.type || 'application/octet-stream'};base64,${btoa(binary)}`;
+    }
+
+    async function loadAssets(results) {
+        const tables = root.UvUVisualMemoryStorage?.tables?.();
+        if (!tables) return results;
+        for (const result of results) {
+            if (result.tier === 'text') continue;
+            const media = await tables.media.get(result.mediaId);
+            const blob = result.tier === 'original' ? media?.originalBlob : media?.thumbnail;
+            const dataUrl = await blobDataUrl(blob);
+            if (dataUrl) result.imageDataUrl = dataUrl;
+            else result.tier = 'text';
+        }
+        return results;
+    }
+
+    async function prepare(chat, history, options = {}) {
+        if (!enabled() || !chat || !root.UvUVisualMemoryRetrieval?.search) return null;
+        const query = String(options.query || queryFromHistory(history)).trim();
+        if (!query) return null;
+        const results = await root.UvUVisualMemoryRetrieval.search(chat, query, {
+            threshold: threshold(options), topK: Number(options.topK) || MAX_RESULTS, signal: options.signal
+        });
+        const high = results.filter(result => Number(result.score) >= threshold(options));
+        if (!high.length) return null;
+        const selected = await loadAssets(chooseTiers(high, query, options));
+        return { query, results: selected, block: formatBlock(selected), threshold: threshold(options) };
+    }
+
+    function appendTextToSystem(requestBody, provider, block) {
+        if (!block) return false;
+        if (provider === 'gemini') {
+            const part = requestBody?.system_instruction?.parts?.find(item => typeof item?.text === 'string');
+            if (!part) return false;
+            part.text += `\n\n${block}`;
+            return true;
+        }
+        const system = requestBody?.messages?.find(message => message.role === 'system');
+        if (!system) return false;
+        system.content = typeof system.content === 'string' ? `${system.content}\n\n${block}` : [...(system.content || []), { type: 'text', text: `\n\n${block}` }];
+        return true;
+    }
+
+    function appendImages(requestBody, provider, results) {
+        const assets = results.filter(result => result.imageDataUrl);
+        if (!assets.length) return 0;
+        if (provider === 'gemini') {
+            const target = [...(requestBody?.contents || [])].reverse().find(message => message.role === 'user');
+            if (!target) return 0;
+            target.parts ||= [];
+            target.parts.push({ text: '[按需附上的视觉记忆参考图，请仅用于核对已有文字描述]' });
+            assets.forEach(result => target.parts.push({ inline_data: { mime_type: result.imageDataUrl.match(/^data:([^;]+);/)?.[1] || 'image/jpeg', data: result.imageDataUrl.split(',')[1] || '' } }));
+            return assets.length;
+        }
+        const target = [...(requestBody?.messages || [])].reverse().find(message => message.role === 'user');
+        if (!target) return 0;
+        const content = Array.isArray(target.content) ? target.content : [{ type: 'text', text: String(target.content ?? '') }];
+        content.push({ type: 'text', text: '[按需附上的视觉记忆参考图，请仅用于核对已有文字描述]' });
+        assets.forEach(result => content.push({ type: 'image_url', image_url: { url: result.imageDataUrl } }));
+        target.content = content;
+        return assets.length;
+    }
+
+    function cloneRequestBody(requestBody) {
+        if (typeof root.structuredClone === 'function') return root.structuredClone(requestBody);
+        return JSON.parse(JSON.stringify(requestBody));
+    }
+
+    async function apply(requestBody, provider, prepared) {
+        if (!prepared?.results?.length) return { requestBody, attached: 0 };
+        const next = cloneRequestBody(requestBody);
+        if (!appendTextToSystem(next, provider, prepared.block)) return { requestBody, attached: 0 };
+        const attached = appendImages(next, provider, prepared.results);
+        return { requestBody: next, attached };
+    }
+
+    root.UvUVisualMemoryContext = Object.freeze({ enabled, prepare, apply, tierFor, chooseTiers, formatBlock, queryFromHistory });
+})(globalThis);

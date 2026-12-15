@@ -1,0 +1,391 @@
+(function (root) {
+    'use strict';
+
+    const PRESET_TAGS = ['正面照', '侧面照', '日常穿搭', '发型', '特定时期照片'];
+    const APPEARANCE_TERMS = /外貌|外形|长相|长什么样|脸型|脸|五官|颜值|漂亮|好看|长得|看起来|我.{0,6}适合|适合.{0,6}(我|自己)|像不像/i;
+    const HAIR_TERMS = /发型|头发|短发|长发|剪发|剪短|刘海|染发|烫发|卷发|扎发|发色/i;
+    const CLOTHING_TERMS = /穿搭|穿衣|衣服|衣着|裙子|裤子|上衣|外套|鞋子|服装|配色|搭配|穿什么/i;
+    const DEFAULT_IDENTITY = 'identity:default';
+
+    function settings() {
+        return root.db?.apiSettings || {};
+    }
+
+    function enabled() {
+        return settings().visualReferenceAlbumEnabled === true;
+    }
+
+    function ownerKey() {
+        const id = root.db?.activePersonaId || root.db?.myPersonaPresets?.[0]?.id;
+        return id ? `persona:${String(id)}` : DEFAULT_IDENTITY;
+    }
+
+    function getTable() {
+        const table = root.dexieDB?.visualReferenceAlbum;
+        if (!table) throw new Error('用户参考相册数据表尚未初始化');
+        return table;
+    }
+
+    function detectIntent(message) {
+        const partsText = Array.isArray(message?.parts) ? message.parts.map(part => typeof part?.text === 'string' ? part.text : '').join('\n') : '';
+        const text = typeof message === 'string' ? message : [message?.content, partsText].filter(value => typeof value === 'string').join('\n');
+        const intent = [];
+        if (HAIR_TERMS.test(text)) intent.push('hair');
+        if (CLOTHING_TERMS.test(text)) intent.push('clothing');
+        if (APPEARANCE_TERMS.test(text)) intent.push('appearance');
+        return intent;
+    }
+
+    function tagScore(record, intents, query) {
+        const tags = Array.isArray(record.tags) ? record.tags : [];
+        let score = 0;
+        if (intents.includes('hair')) {
+            if (tags.includes('发型')) score = Math.max(score, 5);
+            if (tags.includes('正面照')) score = Math.max(score, 3);
+            if (tags.includes('侧面照')) score = Math.max(score, 2);
+        }
+        if (intents.includes('clothing')) {
+            if (tags.includes('日常穿搭')) score = Math.max(score, 5);
+            if (tags.includes('特定时期照片')) score = Math.max(score, 3);
+        }
+        if (intents.includes('appearance')) {
+            if (tags.includes('正面照')) score = Math.max(score, 4);
+            if (tags.includes('侧面照')) score = Math.max(score, 3);
+            if (tags.includes('发型')) score = Math.max(score, 2);
+        }
+        for (const tag of tags) {
+            if (!PRESET_TAGS.includes(tag) && tag.length >= 2 && query.includes(tag.toLowerCase())) score = Math.max(score, 6);
+        }
+        return score;
+    }
+
+    function selectBest(records, identity, message) {
+        const text = typeof message === 'string' ? message : [message?.content, ...(Array.isArray(message?.parts) ? message.parts.map(part => part?.text || '') : [])].filter(value => typeof value === 'string').join('\n');
+        const intents = detectIntent(text);
+        if (!intents.length) return null;
+        return (Array.isArray(records) ? records : [])
+            .filter(record => record?.ownerKey === identity && record.enabled === true)
+            .map(record => ({ record, score: tagScore(record, intents, text.toLowerCase()) }))
+            .filter(entry => entry.score > 0)
+            .sort((left, right) => right.score - left.score || (right.record.createdAt || 0) - (left.record.createdAt || 0))[0]?.record || null;
+    }
+
+    function formatReference(record) {
+        const tags = Array.isArray(record.tags) ? record.tags.join('、') : '';
+        const details = [tags ? `标签：${tags}` : '', record.note ? `备注：${record.note}` : ''].filter(Boolean).join('\n');
+        if (!details) return '';
+        return [
+            '<user_reference_context priority="low">',
+            '以下是用户手动保存的外貌参考资料，仅用于本轮明确相关话题。以当前消息为准，不推断照片未提供的信息。',
+            details,
+            '</user_reference_context>'
+        ].join('\n');
+    }
+
+    async function prepare(chat, latestUserMessage) {
+        if (!enabled() || !chat || !detectIntent(latestUserMessage).length) return null;
+        const table = getTable();
+        const identity = ownerKey();
+        const records = await table.where('[ownerKey+enabled]').equals([identity, true]).toArray()
+            .catch(async () => (await table.where('ownerKey').equals(identity).toArray()).filter(item => item.enabled === true));
+        const selected = selectBest(records, identity, latestUserMessage);
+        if (!selected) return null;
+        const supportsImages = settings().visualReferenceImageModelEnabled === true;
+        return {
+            record: selected,
+            queryText: detectIntent(latestUserMessage).length ? (typeof latestUserMessage === 'string' ? latestUserMessage : [latestUserMessage?.content, ...(Array.isArray(latestUserMessage?.parts) ? latestUserMessage.parts.map(part => part?.text || '') : [])].filter(value => typeof value === 'string').join('\n')) : '',
+            block: formatReference(selected),
+            imageBlob: supportsImages ? (selected.thumbnail || selected.originalBlob || null) : null,
+            ownerKey: identity
+        };
+    }
+
+    function cloneRequestBody(requestBody) {
+        if (typeof root.structuredClone === 'function') return root.structuredClone(requestBody);
+        return JSON.parse(JSON.stringify(requestBody));
+    }
+
+    function appendText(requestBody, provider, block) {
+        if (!block) return false;
+        if (provider === 'gemini') {
+            const part = requestBody?.system_instruction?.parts?.find(item => typeof item?.text === 'string');
+            if (!part) return false;
+            part.text += `\n\n${block}`;
+            return true;
+        }
+        const system = requestBody?.messages?.find(message => message.role === 'system');
+        if (!system) return false;
+        system.content = typeof system.content === 'string' ? `${system.content}\n\n${block}` : [...(system.content || []), { type: 'text', text: `\n\n${block}` }];
+        return true;
+    }
+
+    async function blobDataUrl(blob) {
+        if (!(blob instanceof Blob)) return null;
+        return root.UvUVisualMemoryStorage.blobToDataUrl(blob);
+    }
+
+    async function appendImage(requestBody, provider, blob) {
+        const dataUrl = await blobDataUrl(blob);
+        if (!dataUrl) return false;
+        if (provider === 'gemini') {
+            const target = [...(requestBody.contents || [])].reverse().find(message => message.role === 'user');
+            if (!target) return false;
+            target.parts ||= [];
+            target.parts.push({ text: '[用户手动保存的参考照片，仅用于本轮外貌或穿搭问题]' });
+            target.parts.push({ inline_data: { mime_type: dataUrl.match(/^data:([^;]+);/)?.[1] || 'image/jpeg', data: dataUrl.split(',')[1] || '' } });
+            return true;
+        }
+        const target = [...(requestBody.messages || [])].reverse().find(message => message.role === 'user');
+        if (!target) return false;
+        const content = Array.isArray(target.content) ? target.content : [{ type: 'text', text: String(target.content ?? '') }];
+        content.push({ type: 'text', text: '[用户手动保存的参考照片，仅用于本轮外貌或穿搭问题]' });
+        content.push({ type: 'image_url', image_url: { url: dataUrl } });
+        target.content = content;
+        return true;
+    }
+
+    async function apply(requestBody, provider, prepared) {
+        if (!prepared?.block || !enabled() || ownerKey() !== prepared.ownerKey) return { requestBody, attached: false };
+        const record = await getTable().get(prepared.record.refId);
+        const current = record && selectBest([record], ownerKey(), prepared.queryText);
+        if (!current) return { requestBody, attached: false };
+        const next = cloneRequestBody(requestBody);
+        if (!appendText(next, provider, formatReference(current))) return { requestBody, attached: false };
+        const imageBlob = settings().visualReferenceImageModelEnabled === true ? (current.thumbnail || current.originalBlob || null) : null;
+        const imageAttached = imageBlob ? await appendImage(next, provider, imageBlob) : false;
+        return { requestBody: next, attached: imageAttached };
+    }
+
+    function dataUrlToBlob(value) {
+        const match = String(value || '').match(/^data:(image\/[a-z0-9.+-]+);base64,([a-z0-9+/=]+)$/i);
+        if (!match) throw new Error('请选择有效的图片文件');
+        const binary = atob(match[2]);
+        const bytes = new Uint8Array(binary.length);
+        for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index);
+        return new Blob([bytes], { type: match[1].toLowerCase() });
+    }
+
+    async function createThumbnail(file) {
+        const bitmap = typeof createImageBitmap === 'function' ? await createImageBitmap(file) : null;
+        let image = bitmap;
+        if (!image) {
+            image = await new Promise((resolve, reject) => {
+                const url = URL.createObjectURL(file);
+                const element = new Image();
+                element.onload = () => { URL.revokeObjectURL(url); resolve(element); };
+                element.onerror = () => { URL.revokeObjectURL(url); reject(new Error('无法读取这张图片')); };
+                element.src = url;
+            });
+        }
+        const scale = Math.min(1, 512 / Math.max(image.width, image.height));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(image.width * scale));
+        canvas.height = Math.max(1, Math.round(image.height * scale));
+        canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+        bitmap?.close?.();
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.78);
+        return dataUrlToBlob(dataUrl);
+    }
+
+    async function add(file, tags, note) {
+        if (!(file instanceof Blob) || !/^image\//i.test(file.type)) throw new Error('请选择图片文件');
+        const cleanTags = [...new Set((Array.isArray(tags) ? tags : []).map(tag => String(tag).trim()).filter(Boolean))].slice(0, 8);
+        if (!cleanTags.length) throw new Error('请至少选择一个照片标签');
+        const cleanNote = String(note || '').trim().slice(0, 240);
+        const identity = ownerKey();
+        const sha256 = await root.UvUVisualMemoryStorage.sha256(new Uint8Array(await file.arrayBuffer()));
+        const table = getTable();
+        const existing = await table.where('[ownerKey+sha256]').equals([identity, sha256]).first();
+        const thumbnail = await createThumbnail(file);
+        const record = {
+            refId: existing?.refId || `visual-ref:${identity}:${sha256}`,
+            ownerKey: identity, sha256, mime: file.type || 'image/jpeg', thumbnail,
+            originalBlob: file, tags: cleanTags, note: cleanNote,
+            enabled: existing?.enabled !== false, createdAt: existing?.createdAt || Date.now()
+        };
+        await table.put(record);
+        return record;
+    }
+
+    async function list(identity = ownerKey()) {
+        return getTable().where('ownerKey').equals(identity).toArray();
+    }
+
+    async function setEnabled(refId, value) {
+        await getTable().update(refId, { enabled: value === true });
+    }
+
+    async function remove(refId) {
+        await getTable().delete(refId);
+    }
+
+    function setupSettingsPanel() {
+        const panel = document.getElementById('visual-reference-album-panel');
+        if (!panel || panel.dataset.bound) return;
+        panel.dataset.bound = 'true';
+        const enabledSwitch = document.getElementById('visual-reference-album-enabled');
+        const imageSwitch = document.getElementById('visual-reference-image-model-enabled');
+        const form = document.getElementById('visual-reference-album-form');
+        const saveButton = document.getElementById('visual-reference-save');
+        const fileInput = document.getElementById('visual-reference-file');
+        const listRoot = document.getElementById('visual-reference-list');
+        const customTagsInput = document.getElementById('visual-reference-custom-tags');
+        const noteInput = document.getElementById('visual-reference-note');
+        const previewRoot = document.getElementById('visual-reference-preview');
+        let previewUrl = '';
+        let rowUrls = [];
+        enabledSwitch.checked = enabled();
+        imageSwitch.checked = settings().visualReferenceImageModelEnabled === true;
+
+        const persist = async values => {
+            const apiSettings = { ...(root.db.apiSettings || {}), ...values };
+            const saved = await root.saveLocalSettingsFields([{ target: root.db, values: { apiSettings } }]);
+            if (!saved) throw new Error('设置保存失败');
+        };
+
+        enabledSwitch.addEventListener('change', async () => {
+            const next = enabledSwitch.checked;
+            if (next && !confirm('仅在聊到外貌、发型或穿搭等话题时，才会将最相关的 1 张参考图随本轮请求发送给当前聊天模型。若未勾选“当前主模型支持图片输入”，本轮只会附上标签和备注。是否开启？')) {
+                enabledSwitch.checked = false;
+                return;
+            }
+            const previous = enabled();
+            try { await persist({ visualReferenceAlbumEnabled: next }); }
+            catch (error) { enabledSwitch.checked = previous; root.showToast?.(error.message); }
+        });
+        imageSwitch.addEventListener('change', async () => {
+            const previous = settings().visualReferenceImageModelEnabled === true;
+            try { await persist({ visualReferenceImageModelEnabled: imageSwitch.checked }); }
+            catch (error) { imageSwitch.checked = previous; root.showToast?.(error.message); }
+        });
+
+        async function render() {
+            if (previewUrl) URL.revokeObjectURL(previewUrl);
+            previewUrl = '';
+            rowUrls.forEach(url => URL.revokeObjectURL(url));
+            rowUrls = [];
+            listRoot.replaceChildren();
+            for (const record of await list()) {
+                const row = document.createElement('div');
+                row.className = 'visual-reference-row';
+                const image = document.createElement('img');
+                image.alt = '';
+                if (record.thumbnail instanceof Blob) {
+                    image.src = URL.createObjectURL(record.thumbnail);
+                    rowUrls.push(image.src);
+                }
+                const info = document.createElement('div');
+                info.className = 'visual-reference-row-info';
+                const title = document.createElement('strong');
+                title.textContent = record.tags.join(' · ');
+                const note = document.createElement('span');
+                note.textContent = record.note || '无备注';
+                info.append(title, note);
+                const enabledLabel = document.createElement('label');
+                enabledLabel.className = 'visual-reference-enabled-row';
+                const toggle = document.createElement('input');
+                toggle.type = 'checkbox';
+                toggle.checked = record.enabled === true;
+                toggle.setAttribute('aria-label', `启用${record.tags.join('、')}`);
+                toggle.addEventListener('change', async () => { await setEnabled(record.refId, toggle.checked); });
+                enabledLabel.append(toggle, document.createTextNode('启用'));
+                const removeButton = document.createElement('button');
+                removeButton.type = 'button';
+                removeButton.className = 'visual-reference-delete';
+                removeButton.textContent = '删除';
+                removeButton.addEventListener('click', async () => {
+                    await remove(record.refId);
+                    await render();
+                });
+                const editButton = document.createElement('button');
+                editButton.type = 'button';
+                editButton.className = 'visual-reference-edit';
+                editButton.textContent = '编辑';
+                editButton.addEventListener('click', () => {
+                    const editor = document.createElement('form');
+                    editor.className = 'visual-reference-editor';
+                    const tagField = document.createElement('input');
+                    tagField.type = 'text';
+                    tagField.maxLength = 40;
+                    tagField.value = record.tags.join('，');
+                    tagField.setAttribute('aria-label', '编辑标签');
+                    const noteField = document.createElement('textarea');
+                    noteField.maxLength = 240;
+                    noteField.value = record.note || '';
+                    noteField.rows = 2;
+                    noteField.setAttribute('aria-label', '编辑备注');
+                    const saveButton = document.createElement('button');
+                    saveButton.type = 'submit';
+                    saveButton.textContent = '保存';
+                    const cancelButton = document.createElement('button');
+                    cancelButton.type = 'button';
+                    cancelButton.textContent = '取消';
+                    cancelButton.addEventListener('click', () => editor.remove());
+                    editor.append(tagField, noteField, saveButton, cancelButton);
+                    editor.addEventListener('submit', async event => {
+                        event.preventDefault();
+                        const tags = [...new Set(tagField.value.split(/[，,\n]/).map(value => value.trim()).filter(Boolean))];
+                        if (!tags.length || tags.length > 8 || tags.some(tag => tag.length > 12)) return root.showToast?.('标签需为 1 到 8 个，每个不超过 12 个字');
+                        await getTable().update(record.refId, { tags, note: noteField.value.trim().slice(0, 240) });
+                        await render();
+                    });
+                    row.after(editor);
+                    tagField.focus();
+                });
+                row.append(image, info, enabledLabel, editButton, removeButton);
+                listRoot.append(row);
+            }
+            if (!listRoot.childElementCount) {
+                const empty = document.createElement('p');
+                empty.className = 'visual-reference-empty';
+                empty.textContent = '当前人设还没有参考照片';
+                listRoot.append(empty);
+            }
+        }
+
+        root.addEventListener?.('uvu:active-persona-changed', () => {
+            enabledSwitch.checked = enabled();
+            imageSwitch.checked = settings().visualReferenceImageModelEnabled === true;
+            render().catch(error => root.showToast?.(`参考相册读取失败：${error.message}`));
+        });
+
+        fileInput.addEventListener('change', () => {
+            if (previewUrl) URL.revokeObjectURL(previewUrl);
+            const file = fileInput.files?.[0];
+            previewRoot.replaceChildren();
+            if (!file) return;
+            previewUrl = URL.createObjectURL(file);
+            const image = document.createElement('img');
+            image.src = previewUrl;
+            image.alt = '待保存的参考照片预览';
+            previewRoot.append(image);
+        });
+
+        saveButton.addEventListener('click', async () => {
+            const file = fileInput.files?.[0];
+            const tags = [...panel.querySelectorAll('[data-reference-tag]:checked')].map(input => input.value);
+            const customTags = String(customTagsInput.value || '').split(/[，,\n]/).map(value => value.trim()).filter(Boolean);
+            if (customTags.length > 3) return root.showToast?.('最多添加 3 个自定义标签');
+            if (customTags.some(tag => tag.length > 12)) return root.showToast?.('自定义标签请控制在 12 个字以内');
+            try {
+                await add(file, [...tags, ...customTags], noteInput.value);
+                fileInput.value = '';
+                panel.querySelectorAll('[data-reference-tag]').forEach(input => { input.checked = false; });
+                customTagsInput.value = '';
+                noteInput.value = '';
+                previewRoot.replaceChildren();
+                if (previewUrl) URL.revokeObjectURL(previewUrl);
+                previewUrl = '';
+                await render();
+                root.showToast?.('参考照片已保存到当前人设');
+            } catch (error) { root.showToast?.(error.message || '参考照片保存失败'); }
+        });
+
+        render().catch(error => root.showToast?.(`参考相册读取失败：${error.message}`));
+    }
+
+    root.UvUVisualReferenceAlbum = Object.freeze({
+        PRESET_TAGS, enabled, ownerKey, detectIntent, selectBest, formatReference, prepare, apply,
+        add, list, setEnabled, remove, setupSettingsPanel
+    });
+})(globalThis);

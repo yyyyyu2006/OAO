@@ -487,6 +487,7 @@ function setAsActivePersona() {
 
     db.activePersonaId = p.id;
     saveData();
+    globalThis.dispatchEvent?.(new CustomEvent('uvu:active-persona-changed'));
     renderMyProfile(); // 刷新联系人界面
     
     // 更新按钮状态
@@ -562,8 +563,10 @@ async function deleteCurrentPersona() {
         const myPersonaPresets = db.myPersonaPresets.filter((_, index) => index !== deletedIndex);
         const nextIndex = Math.max(0, deletedIndex - 1);
         const values = { myPersonaPresets };
-        if (deleted.id === db.activePersonaId) values.activePersonaId = myPersonaPresets[nextIndex].id;
+        const wasActive = deleted.id === db.activePersonaId;
+        if (wasActive) values.activePersonaId = myPersonaPresets[nextIndex].id;
         if (!await saveLocalSettingsFields([{ target: db, values }])) return;
+        if (wasActive) globalThis.dispatchEvent?.(new CustomEvent('uvu:active-persona-changed'));
 
         currentPersonaIndex = nextIndex;
         renderPersonaCarousel();

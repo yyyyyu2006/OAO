@@ -211,16 +211,19 @@
     }
 
     async function exportBackup(includeOriginals = false) {
-        const { media, shares } = root.UvUVisualMemoryStorage.tables();
-        const [mediaRows, shareRows] = await root.dexieDB.transaction('r', [media, shares], () => Promise.all([media.toArray(), shares.toArray()]));
-        return root.UvUVisualMemoryStorage.makeBackup(mediaRows, shareRows, includeOriginals);
+        const { media, shares, referenceAlbum } = root.UvUVisualMemoryStorage.tables();
+        const transactionTables = [media, shares, ...(referenceAlbum ? [referenceAlbum] : [])];
+        const [mediaRows, shareRows, referenceRows] = await root.dexieDB.transaction('r', transactionTables, () =>
+            Promise.all([media.toArray(), shares.toArray(), referenceAlbum ? referenceAlbum.toArray() : []]));
+        return root.UvUVisualMemoryStorage.makeBackup(mediaRows, shareRows, includeOriginals, referenceRows);
     }
 
     async function importBackup(value) {
-        const { media, shares } = root.UvUVisualMemoryStorage.tables();
+        const { media, shares, referenceAlbum } = root.UvUVisualMemoryStorage.tables();
         const payload = value || { version: 1, media: [], shares: [] };
         if (payload.version !== 1 || !Array.isArray(payload.media) || !Array.isArray(payload.shares)) throw new Error('视觉记忆备份格式无效');
-        await root.dexieDB.transaction('rw', [media, shares], async () => {
+        const transactionTables = [media, shares, ...(referenceAlbum && payload.referenceAlbum ? [referenceAlbum] : [])];
+        await root.dexieDB.transaction('rw', transactionTables, async () => {
             await media.clear(); await shares.clear();
             if (payload.media.length) await media.bulkPut(payload.media.map(row => ({
                 ...row,
@@ -228,6 +231,15 @@
                 thumbnail: row.thumbnailData ? dataUrlToBlob(row.thumbnailData) : null
             })));
             if (payload.shares.length) await shares.bulkPut(payload.shares);
+            if (referenceAlbum && payload.referenceAlbum) {
+                await referenceAlbum.clear();
+                if (payload.referenceAlbum.items?.length) await referenceAlbum.bulkPut(payload.referenceAlbum.items.map(row => {
+                    const { originalData, thumbnailData, ...metadata } = row;
+                    return { ...metadata,
+                        originalBlob: originalData ? dataUrlToBlob(originalData) : null,
+                        thumbnail: thumbnailData ? dataUrlToBlob(thumbnailData) : null };
+                }));
+            }
         });
     }
 

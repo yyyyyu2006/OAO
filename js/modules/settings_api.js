@@ -37,6 +37,7 @@ function setupApiSettingsApp() {
     if (db.apiSettings && typeof db.apiSettings.timePerceptionEnabled !== 'undefined') { document.getElementById('time-perception-switch').checked = db.apiSettings.timePerceptionEnabled; }
     if (db.apiSettings && typeof db.apiSettings.streamEnabled !== 'undefined') { document.getElementById('stream-switch').checked = db.apiSettings.streamEnabled; } else { document.getElementById('stream-switch').checked = true; } 
     const visualMemorySwitch = document.getElementById('visual-memory-enabled');
+    const visualMemoryContextSwitch = document.getElementById('visual-memory-context-enabled');
     if (visualMemorySwitch) {
         visualMemorySwitch.checked = db.apiSettings?.visualMemoryEnabled === true;
         if (!visualMemorySwitch.dataset.bound) {
@@ -57,6 +58,28 @@ function setupApiSettingsApp() {
             });
         }
     }
+    if (visualMemoryContextSwitch) {
+        visualMemoryContextSwitch.checked = db.apiSettings?.visualMemoryContextEnabled === true;
+        if (!visualMemoryContextSwitch.dataset.bound) {
+            visualMemoryContextSwitch.dataset.bound = 'true';
+            visualMemoryContextSwitch.addEventListener('change', async () => {
+                const previous = db.apiSettings?.visualMemoryContextEnabled === true;
+                const next = visualMemoryContextSwitch.checked && db.apiSettings?.visualMemoryEnabled === true;
+                if (visualMemoryContextSwitch.checked && !db.apiSettings?.visualMemoryEnabled) {
+                    visualMemoryContextSwitch.checked = false;
+                    showToast('请先开启视觉记忆基础层');
+                    return;
+                }
+                const apiSettings = { ...(db.apiSettings || {}), visualMemoryContextEnabled: next };
+                if (!await saveLocalSettingsFields([{ target: db, values: { apiSettings } }])) {
+                    visualMemoryContextSwitch.checked = previous;
+                    return;
+                }
+                showToast(next ? '低权重视觉上下文已开启' : '低权重视觉上下文已关闭');
+            });
+        }
+    }
+    globalThis.UvUVisualReferenceAlbum?.setupSettingsPanel?.();
     
     setupKeepAliveSettings();
 
@@ -196,7 +219,10 @@ function setupApiSettingsApp() {
             temperatureEnabled: document.getElementById('temperature-enabled-switch').checked,
             temperature: parseFloat(document.getElementById('temperature-slider').value),
             secondary,
-            visualMemoryEnabled: visualMemorySwitch?.checked === true
+            visualMemoryEnabled: visualMemorySwitch?.checked === true,
+            visualMemoryContextEnabled: visualMemoryContextSwitch?.checked === true,
+            visualReferenceAlbumEnabled: document.getElementById('visual-reference-album-enabled')?.checked === true,
+            visualReferenceImageModelEnabled: document.getElementById('visual-reference-image-model-enabled')?.checked === true
         };
         const submittedDraft = primaryDraft();
         if (!await saveLocalSettingsFields([{ target: db, values: { apiSettings } }])) return;

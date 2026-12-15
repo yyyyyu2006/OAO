@@ -51,7 +51,7 @@
 
     function tables() {
         if (!root.dexieDB?.visualMedia || !root.dexieDB?.visualShares) throw new Error('视觉记忆数据库尚未初始化');
-        return { media: root.dexieDB.visualMedia, shares: root.dexieDB.visualShares };
+        return { media: root.dexieDB.visualMedia, shares: root.dexieDB.visualShares, referenceAlbum: root.dexieDB.visualReferenceAlbum || null };
     }
 
     async function saveShare(media, share) {
@@ -99,7 +99,7 @@
         return `data:${blob.type || 'application/octet-stream'};base64,${btoa(binary)}`;
     }
 
-    async function makeBackup(mediaRows, shareRows, includeOriginals = false) {
+    async function makeBackup(mediaRows, shareRows, includeOriginals = false, referenceRows = []) {
         return {
             version: 1,
             media: await Promise.all(mediaRows.map(async row => {
@@ -108,9 +108,18 @@
                     ...(includeOriginals && thumbnail ? { thumbnailData: await blobToDataUrl(thumbnail) } : {}),
                     ...(includeOriginals && originalBlob ? { originalData: await blobToDataUrl(originalBlob) } : {}) };
             })),
-            shares: shareRows.map(row => ({ ...row }))
+            shares: shareRows.map(row => ({ ...row })),
+            referenceAlbum: {
+                version: 1,
+                items: await Promise.all(referenceRows.map(async row => {
+                    const { originalBlob, thumbnail, ...metadata } = row;
+                    return { ...metadata,
+                        ...(includeOriginals && thumbnail ? { thumbnailData: await blobToDataUrl(thumbnail) } : {}),
+                        ...(includeOriginals && originalBlob ? { originalData: await blobToDataUrl(originalBlob) } : {}) };
+                }))
+            }
         };
     }
 
-    root.UvUVisualMemoryStorage = { sha256, sha256Fallback, tables, saveShare, updateMedia, sharesFor, updateShare, removeSharesFor, makeBackup };
+    root.UvUVisualMemoryStorage = { sha256, sha256Fallback, tables, saveShare, updateMedia, sharesFor, updateShare, removeSharesFor, blobToDataUrl, makeBackup };
 })(globalThis);

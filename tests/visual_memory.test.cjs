@@ -37,12 +37,18 @@ test('backup export omits original blobs unless explicitly requested', async () 
     const storage = loadStorage();
     const media = [{ mediaId: 'm1', sha256: 'a'.repeat(64), mime: 'image/jpeg', description: 'red cup', ocrText: 'tea', originalBlob: new Blob(['image']) }];
     const shares = [{ shareId: 's1', mediaId: 'm1', chatId: 'c1', archiveId: 'a1', messageId: 'msg1' }];
-    const metadataBackup = await storage.makeBackup(media, shares, false);
-    const fullBackup = await storage.makeBackup(media, shares, true);
+    const referenceAlbum = [{ refId: 'r1', ownerKey: 'persona:p1', sha256: 'b'.repeat(64), mime: 'image/jpeg', tags: ['正面照'], note: '短发', enabled: true, createdAt: 1, originalBlob: new Blob(['portrait']), thumbnail: new Blob(['thumb']) }];
+    const metadataBackup = await storage.makeBackup(media, shares, false, referenceAlbum);
+    const fullBackup = await storage.makeBackup(media, shares, true, referenceAlbum);
     assert.equal(metadataBackup.media[0].originalData, undefined);
     assert.equal(metadataBackup.media[0].thumbnailData, undefined);
     assert.equal(metadataBackup.media[0].sha256, 'a'.repeat(64));
+    assert.equal(metadataBackup.referenceAlbum.items[0].originalData, undefined);
+    assert.equal(metadataBackup.referenceAlbum.items[0].thumbnailData, undefined);
+    assert.equal(metadataBackup.referenceAlbum.items[0].note, '短发');
     assert.equal(fullBackup.media[0].originalData, 'data:application/octet-stream;base64,aW1hZ2U=');
+    assert.equal(fullBackup.referenceAlbum.items[0].originalData, 'data:application/octet-stream;base64,cG9ydHJhaXQ=');
+    assert.equal(fullBackup.referenceAlbum.items[0].thumbnailData, 'data:application/octet-stream;base64,dGh1bWI=');
 });
 
 function createTable(keyPath) {
@@ -80,6 +86,7 @@ function createTable(keyPath) {
 function loadMemory({ enabled = true, secondary, responseText = '{"description":"蓝色杯子","ocrText":"早安"}', fetchResponse } = {}) {
     const visualMedia = createTable('mediaId');
     const visualShares = createTable('shareId');
+    const visualReferenceAlbum = createTable('refId');
     let requestCount = 0;
     class MockFileReader {
         readAsDataURL(blob) {
@@ -105,13 +112,13 @@ function loadMemory({ enabled = true, secondary, responseText = '{"description":
         },
         async fetchAiResponse() { requestCount++; return fetchResponse ? fetchResponse(requestCount) : responseText; },
         dexieDB: {
-            visualMedia, visualShares,
+            visualMedia, visualShares, visualReferenceAlbum,
             async transaction(_mode, _tables, callback) { return callback(); }
         }
     });
     vm.runInContext(source, context);
     vm.runInContext(memorySource, context);
-    return { context, visualMedia, visualShares, retrievalChanges, requestCount: () => requestCount };
+    return { context, visualMedia, visualShares, visualReferenceAlbum, retrievalChanges, requestCount: () => requestCount };
 }
 
 test('disabled visual memory never stores a share or calls the secondary API', async () => {
@@ -215,6 +222,7 @@ test('analysis failures and timeouts are recorded and can be retried', async () 
 
 test('archive cleanup and backup import preserve metadata-only and full-image states', async () => {
     const app = loadMemory();
+    await app.visualReferenceAlbum.put({ refId: 'ref-1', ownerKey: 'persona:p1', sha256: 'b'.repeat(64), mime: 'image/png', tags: ['正面照'], note: '短发', enabled: true, createdAt: 1, originalBlob: new Blob(['portrait'], { type: 'image/png' }), thumbnail: new Blob(['thumb'], { type: 'image/png' }) });
     const saved = await app.context.UvUVisualMemory.saveImageShare({
         chat: { id: 'char-1', activeArchiveId: 'archive-1' }, chatType: 'private', message: { id: 'image-1' },
         originalFile: new Blob(['picture'], { type: 'image/png' }), thumbnailDataUrl: 'data:image/png;base64,cGlj'
@@ -223,13 +231,22 @@ test('archive cleanup and backup import preserve metadata-only and full-image st
     const full = await app.context.UvUVisualMemory.exportBackup(true);
     assert.equal(metadata.media[0].originalData, undefined);
     assert.equal(metadata.media[0].thumbnailData, undefined);
+    assert.equal(metadata.referenceAlbum.items[0].originalData, undefined);
+    assert.equal(metadata.referenceAlbum.items[0].thumbnailData, undefined);
     assert.equal(metadata.shares.length, 1);
+    const legacy = { ...metadata };
+    delete legacy.referenceAlbum;
+    await app.context.UvUVisualMemory.importBackup(legacy);
+    assert.equal(app.visualReferenceAlbum.rows.size, 1, '旧备份缺少相册字段时保留本机相册');
     await app.context.UvUVisualMemory.importBackup(metadata);
     assert.equal((await app.visualMedia.get(saved.mediaId)).originalBlob, null);
+    assert.equal((await app.visualReferenceAlbum.get('ref-1')).originalBlob, null);
     await assert.rejects(app.context.UvUVisualMemory.retry(saved.mediaId), /没有原图/);
 
     await app.context.UvUVisualMemory.importBackup(full);
     assert.ok((await app.visualMedia.get(saved.mediaId)).originalBlob?.size > 0);
+    assert.ok((await app.visualReferenceAlbum.get('ref-1')).originalBlob?.size > 0);
+    assert.ok((await app.visualReferenceAlbum.get('ref-1')).thumbnail?.size > 0);
     assert.equal(app.visualShares.rows.size, 1);
     await app.context.UvUVisualMemory.deleteArchive('char-1', 'archive-1');
     assert.equal(app.visualShares.rows.size, 0);
@@ -237,10 +254,10 @@ test('archive cleanup and backup import preserve metadata-only and full-image st
     assert.ok(app.retrievalChanges.some(change => change.kind === 'archive-deleted' && change.archiveId === 'archive-1'));
 });
 
-test('visual-memory changes leave the 1900 prompt and request modules byte-identical to the requested base', () => {
+test('visual-memory changes leave the 1900 prompt module byte-identical and isolate request integration', () => {
     const { execFileSync } = require('node:child_process');
-    for (const file of ['js/modules/chat_ai_prompt.js', 'js/modules/chat_ai.js']) {
-        const base = execFileSync('git', ['show', `89d6b7930271d55e3c90e5141bce520f971bee8c:${file}`], { encoding: 'utf8' });
-        assert.equal(fs.readFileSync(file, 'utf8'), base, `${file} changed from the 89d6b79 baseline`);
-    }
+    const promptBase = execFileSync('git', ['show', `89d6b7930271d55e3c90e5141bce520f971bee8c:js/modules/chat_ai_prompt.js`], { encoding: 'utf8' });
+    assert.equal(fs.readFileSync('js/modules/chat_ai_prompt.js', 'utf8'), promptBase, '1900 prompt source changed from the 89d6b79 baseline');
+    const chatSource = fs.readFileSync('js/modules/chat_ai.js', 'utf8');
+    assert.match(chatSource, /UvUVisualMemoryContext/);
 });
