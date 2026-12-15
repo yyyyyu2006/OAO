@@ -7,6 +7,11 @@ const assets = require('./browser-assets.json');
     const app = await fullApp();
     try {
         const { page } = await app.page();
+        assert.equal(
+            await page.locator('script[src^="js/modules/chat_ops.js?v="]').getAttribute('src'),
+            'js/modules/chat_ops.js?v=20261215-lazy-html2canvas',
+            'chat_ops cache key should change when its startup behavior changes'
+        );
         const deferredStyles = [
             'otome_app.css', 'gomoku.css', 'minesweeper.css', 'reader.css', 'couple_space.css',
             'music.css', 'music_apple.css', 'music_v2.css', 'music_features.css', 'music_together_space.css', 'wallet.css'
@@ -38,11 +43,15 @@ const assets = require('./browser-assets.json');
             const sameRequest = first === loadHtml2Canvas();
             let errorMessage = '';
             try { await first; } catch (error) { errorMessage = error.message; }
-            return { sameRequest, errorMessage, scriptCount: document.querySelectorAll('script[src*="html2canvas"]').length };
+            const failedScripts = [...document.querySelectorAll('script[src*="/html2canvas.min.js"]')].map(script => ({
+                src: script.src,
+                connected: script.isConnected
+            }));
+            return { sameRequest, errorMessage, failedScripts };
         });
         assert.equal(firstAttempt.sameRequest, true, 'parallel capture requests should share one library download');
         assert.match(firstAttempt.errorMessage, /Failed to load html2canvas/);
-        assert.equal(firstAttempt.scriptCount, 0, 'a failed script should be removed before retry');
+        assert.equal(firstAttempt.failedScripts.length, 0, `a failed script should be removed before retry: ${JSON.stringify(firstAttempt.failedScripts)}`);
 
         const loaded = await page.evaluate(async () => typeof await loadHtml2Canvas());
         assert.equal(loaded, 'function');
