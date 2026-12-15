@@ -802,6 +802,7 @@ const saveData = async () => {
 };
 
 const loadData = async () => {
+    const readPhase = window.UvUStartupDiagnostics?.start('data.indexeddb-read');
     const [characters, groups, worldBooks, myStickers, settingsArray] = await dexieDB.transaction('r',
         [dexieDB.characters, dexieDB.groups, dexieDB.worldBooks, dexieDB.myStickers, dexieDB.globalSettings], () => Promise.all([
         dexieDB.characters.toArray(),
@@ -810,6 +811,14 @@ const loadData = async () => {
         dexieDB.myStickers.toArray(),
         dexieDB.globalSettings.toArray()
     ]));
+    window.UvUStartupDiagnostics?.end(readPhase, {
+        characters: characters.length,
+        groups: groups.length,
+        worldBooks: worldBooks.length,
+        stickers: myStickers.length,
+        settings: settingsArray.length
+    });
+    const normalizePhase = window.UvUStartupDiagnostics?.start('data.normalize-migrate');
     initializePersistedPageBaselines({ characters, groups, worldBooks, myStickers, globalSettings: settingsArray });
 
     db.characters = characters;
@@ -946,6 +955,7 @@ const loadData = async () => {
         typeof window !== 'undefined' && window.UvUDefaultHome) {
         Object.assign(db, window.UvUDefaultHome.createSettings(db));
     }
+    window.UvUStartupDiagnostics?.end(normalizePhase);
 };
 
 // 存储分析工具

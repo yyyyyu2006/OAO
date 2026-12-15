@@ -14,7 +14,8 @@ if ('serviceWorker' in navigator) {
 }
 
 const init = async () => {
-    await loadData();
+    const initPhase = window.UvUStartupDiagnostics?.start('startup.init');
+    await measureStartupPhase('startup.load-data', () => loadData());
     if (typeof ensureAllChatArchives === 'function') {
         const archivesMigrated = ensureAllChatArchives();
         if (archivesMigrated) await saveData();
@@ -100,7 +101,7 @@ const init = async () => {
     setInterval(() => runScheduled('backup', checkBackupReminder), 3600000); // 每小时检查一次
 
     // 应用全局设置
-    await loadAllCustomFonts();
+    await measureStartupPhase('startup.load-fonts', () => loadAllCustomFonts());
     
     if (db.fontUrl && db.fontUrl.startsWith('CustomFont_')) {
         applyGlobalFont(db.fontUrl, true);
@@ -113,65 +114,65 @@ const init = async () => {
     if (typeof applyThemeSettings === 'function') applyThemeSettings();
 
     // 初始化各个模块
-    setupGlobalRescueGesture(); // 全局救援手势
-    setupHomeScreen();
-    if (typeof renderConsoleLogs === 'function') renderConsoleLogs();
-    setupChatListScreen();
-    setupContactsScreen();
-    setupBottomNavigation();
-    setupAddCharModal();
-    if (typeof setupStUnlock === 'function') setupStUnlock();
-    if (typeof injectChatRoomHtml === 'function') injectChatRoomHtml();
-    setupChatRoom();
-    if (typeof initKeyboardDetection === 'function') initKeyboardDetection();
-    if (typeof setupAirDropPanelBtn === 'function') setupAirDropPanelBtn();
-    if (typeof injectChatSettingsHtml === 'function') injectChatSettingsHtml();
-    if (typeof injectGroupSettingsHtml === 'function') injectGroupSettingsHtml();
-    setupChatSettings();
-    if (typeof setupChatArchiveSystem === 'function') setupChatArchiveSystem();
-    setupApiSettingsApp();
-    setupDesktopPet();
-    if (typeof setupUvUStoryBridge === 'function') { try { setupUvUStoryBridge(); } catch (error) { console.error('UvU Story Bridge failed:', error); } }
-    setupMessageNotifications();
-    setupWallpaperApp();
-    await setupStickerSystem();
-    setupPresetFeatures();
-    setupVoiceMessageSystem();
-    setupPhotoVideoSystem();
-    setupImageRecognition();
-    if (typeof setupSharedDocuments === 'function') setupSharedDocuments();
-    if (typeof setupSharedLinks === 'function') setupSharedLinks();
-    setupWalletSystem();
-    setupGiftSystem();
-    setupTimeSkipSystem();
-    setupGalleryManagement();
-    try { setupCommunityModule(); } catch(e) { console.error("setupCommunityModule failed:", e); }
+    measureStartupPhase('module.setupGlobalRescueGesture', () => setupGlobalRescueGesture()); // 全局救援手势
+    measureStartupPhase('module.setupHomeScreen', () => setupHomeScreen());
+    if (typeof renderConsoleLogs === 'function') measureStartupPhase('module.renderConsoleLogs', () => renderConsoleLogs());
+    measureStartupPhase('module.setupChatListScreen', () => setupChatListScreen());
+    measureStartupPhase('module.setupContactsScreen', () => setupContactsScreen());
+    measureStartupPhase('module.setupBottomNavigation', () => setupBottomNavigation());
+    measureStartupPhase('module.setupAddCharModal', () => setupAddCharModal());
+    if (typeof setupStUnlock === 'function') measureStartupPhase('module.setupStUnlock', () => setupStUnlock());
+    if (typeof injectChatRoomHtml === 'function') measureStartupPhase('module.injectChatRoomHtml', () => injectChatRoomHtml());
+    measureStartupPhase('module.setupChatRoom', () => setupChatRoom());
+    if (typeof initKeyboardDetection === 'function') measureStartupPhase('module.initKeyboardDetection', () => initKeyboardDetection());
+    if (typeof setupAirDropPanelBtn === 'function') measureStartupPhase('module.setupAirDropPanelBtn', () => setupAirDropPanelBtn());
+    if (typeof injectChatSettingsHtml === 'function') measureStartupPhase('module.injectChatSettingsHtml', () => injectChatSettingsHtml());
+    if (typeof injectGroupSettingsHtml === 'function') measureStartupPhase('module.injectGroupSettingsHtml', () => injectGroupSettingsHtml());
+    measureStartupPhase('module.setupChatSettings', () => setupChatSettings());
+    if (typeof setupChatArchiveSystem === 'function') measureStartupPhase('module.setupChatArchiveSystem', () => setupChatArchiveSystem());
+    measureStartupPhase('module.setupApiSettingsApp', () => setupApiSettingsApp());
+    measureStartupPhase('module.setupDesktopPet', () => setupDesktopPet());
+    if (typeof setupUvUStoryBridge === 'function') { try { measureStartupPhase('module.setupUvUStoryBridge', () => setupUvUStoryBridge()); } catch (error) { console.error('UvU Story Bridge failed:', error); } }
+    measureStartupPhase('module.setupMessageNotifications', () => setupMessageNotifications());
+    measureStartupPhase('module.setupWallpaperApp', () => setupWallpaperApp());
+    await measureStartupPhase('module.setupStickerSystem', () => setupStickerSystem());
+    measureStartupPhase('module.setupPresetFeatures', () => setupPresetFeatures());
+    measureStartupPhase('module.setupVoiceMessageSystem', () => setupVoiceMessageSystem());
+    measureStartupPhase('module.setupPhotoVideoSystem', () => setupPhotoVideoSystem());
+    measureStartupPhase('module.setupImageRecognition', () => setupImageRecognition());
+    if (typeof setupSharedDocuments === 'function') measureStartupPhase('module.setupSharedDocuments', () => setupSharedDocuments());
+    if (typeof setupSharedLinks === 'function') measureStartupPhase('module.setupSharedLinks', () => setupSharedLinks());
+    measureStartupPhase('module.setupWalletSystem', () => setupWalletSystem());
+    measureStartupPhase('module.setupGiftSystem', () => setupGiftSystem());
+    measureStartupPhase('module.setupTimeSkipSystem', () => setupTimeSkipSystem());
+    measureStartupPhase('module.setupGalleryManagement', () => setupGalleryManagement());
+    try { measureStartupPhase('module.setupCommunityModule', () => setupCommunityModule()); } catch(e) { console.error("setupCommunityModule failed:", e); }
     
     // 错误处理包裹的模块初始化
-    try { await setupWorldBookApp(); } catch(e) { console.error("setupWorldBookApp failed:", e); }
-    try { setupGroupChatSystem(); } catch(e) { console.error("setupGroupChatSystem failed:", e); }
-    try { setupCustomizeApp(); } catch(e) { console.error("setupCustomizeApp failed:", e); }
-    if (typeof setupHomePresets === 'function') { try { setupHomePresets(); } catch(e) { console.error("setupHomePresets failed:", e); } }
-    try { setupTutorialApp(); } catch(e) { console.error("setupTutorialApp failed:", e); }
+    try { await measureStartupPhase('module.setupWorldBookApp', () => setupWorldBookApp()); } catch(e) { console.error("setupWorldBookApp failed:", e); }
+    try { measureStartupPhase('module.setupGroupChatSystem', () => setupGroupChatSystem()); } catch(e) { console.error("setupGroupChatSystem failed:", e); }
+    try { measureStartupPhase('module.setupCustomizeApp', () => setupCustomizeApp()); } catch(e) { console.error("setupCustomizeApp failed:", e); }
+    if (typeof setupHomePresets === 'function') { try { measureStartupPhase('module.setupHomePresets', () => setupHomePresets()); } catch(e) { console.error("setupHomePresets failed:", e); } }
+    try { measureStartupPhase('module.setupTutorialApp', () => setupTutorialApp()); } catch(e) { console.error("setupTutorialApp failed:", e); }
     
-    try { checkForUpdates(); } catch(e) { console.error("checkForUpdates failed:", e); }
-    try { setupPeekFeature(); } catch(e) { console.error("setupPeekFeature failed:", e); }
-    try { setupMemoryJournalScreen(); } catch(e) { console.error("setupMemoryJournalScreen failed:", e); }
-    try { setupAutoMemory(); } catch(e) { console.error("setupAutoMemory failed:", e); }
-    try { setupMemoryLibrary(); } catch(e) { console.error("setupMemoryLibrary failed:", e); }
-    try { setupDeleteHistoryChunk(); } catch(e) { console.error("setupDeleteHistoryChunk failed:", e); }
-    try { setupStorageAnalysisScreen(); } catch(e) { console.error("setupStorageAnalysisScreen failed:", e); }
-    try { setupCleanImageCache(); } catch(e) { console.error("setupCleanImageCache failed:", e); }
-    try { setupInsWidgetAvatarModal(); } catch(e) { console.error("setupInsWidgetAvatarModal failed:", e); }
-    try { setupHeartPhotoModal(); } catch(e) { console.error("setupHeartPhotoModal failed:", e); }
-    try { setupMoreCardBgModal(); } catch(e) { console.error("setupMoreCardBgModal failed:", e); }
-    if (typeof setupShopSystem === 'function') { try { setupShopSystem(); } catch(e) { console.error("setupShopSystem failed:", e); } }
-    if (window.BatteryInteraction) { try { window.BatteryInteraction.init(); } catch(e) { console.error("BatteryInteraction failed:", e); } }
-    if (typeof initMoreMenu === 'function') { try { initMoreMenu(); } catch(e) { console.error("initMoreMenu failed:", e); } }
-    if (typeof setupPhoneScreen === 'function') { try { setupPhoneScreen(); } catch(e) { console.error("setupPhoneScreen failed:", e); } }
-    if (typeof initCotSettings === 'function') { try { initCotSettings(); } catch(e) { console.error("initCotSettings failed:", e); } }
-    if (window.VideoCallModule) { try { window.VideoCallModule.init(); } catch(e) { console.error("VideoCallModule failed:", e); } }
-    if (typeof initDrawingWorkshop === 'function') { try { initDrawingWorkshop(); } catch(e) { console.error("initDrawingWorkshop failed:", e); } }
+    try { measureStartupPhase('module.checkForUpdates', () => checkForUpdates()); } catch(e) { console.error("checkForUpdates failed:", e); }
+    try { measureStartupPhase('module.setupPeekFeature', () => setupPeekFeature()); } catch(e) { console.error("setupPeekFeature failed:", e); }
+    try { measureStartupPhase('module.setupMemoryJournalScreen', () => setupMemoryJournalScreen()); } catch(e) { console.error("setupMemoryJournalScreen failed:", e); }
+    try { measureStartupPhase('module.setupAutoMemory', () => setupAutoMemory()); } catch(e) { console.error("setupAutoMemory failed:", e); }
+    try { measureStartupPhase('module.setupMemoryLibrary', () => setupMemoryLibrary()); } catch(e) { console.error("setupMemoryLibrary failed:", e); }
+    try { measureStartupPhase('module.setupDeleteHistoryChunk', () => setupDeleteHistoryChunk()); } catch(e) { console.error("setupDeleteHistoryChunk failed:", e); }
+    try { measureStartupPhase('module.setupStorageAnalysisScreen', () => setupStorageAnalysisScreen()); } catch(e) { console.error("setupStorageAnalysisScreen failed:", e); }
+    try { measureStartupPhase('module.setupCleanImageCache', () => setupCleanImageCache()); } catch(e) { console.error("setupCleanImageCache failed:", e); }
+    try { measureStartupPhase('module.setupInsWidgetAvatarModal', () => setupInsWidgetAvatarModal()); } catch(e) { console.error("setupInsWidgetAvatarModal failed:", e); }
+    try { measureStartupPhase('module.setupHeartPhotoModal', () => setupHeartPhotoModal()); } catch(e) { console.error("setupHeartPhotoModal failed:", e); }
+    try { measureStartupPhase('module.setupMoreCardBgModal', () => setupMoreCardBgModal()); } catch(e) { console.error("setupMoreCardBgModal failed:", e); }
+    if (typeof setupShopSystem === 'function') { try { measureStartupPhase('module.setupShopSystem', () => setupShopSystem()); } catch(e) { console.error("setupShopSystem failed:", e); } }
+    if (window.BatteryInteraction) { try { measureStartupPhase('module.BatteryInteraction.init', () => window.BatteryInteraction.init()); } catch(e) { console.error("BatteryInteraction failed:", e); } }
+    if (typeof initMoreMenu === 'function') { try { measureStartupPhase('module.initMoreMenu', () => initMoreMenu()); } catch(e) { console.error("initMoreMenu failed:", e); } }
+    if (typeof setupPhoneScreen === 'function') { try { measureStartupPhase('module.setupPhoneScreen', () => setupPhoneScreen()); } catch(e) { console.error("setupPhoneScreen failed:", e); } }
+    if (typeof initCotSettings === 'function') { try { measureStartupPhase('module.initCotSettings', () => initCotSettings()); } catch(e) { console.error("initCotSettings failed:", e); } }
+    if (window.VideoCallModule) { try { measureStartupPhase('module.VideoCallModule.init', () => window.VideoCallModule.init()); } catch(e) { console.error("VideoCallModule failed:", e); } }
+    if (typeof initDrawingWorkshop === 'function') { try { measureStartupPhase('module.initDrawingWorkshop', () => initDrawingWorkshop()); } catch(e) { console.error("initDrawingWorkshop failed:", e); } }
 
     // 全局事件绑定
     const delWBBtn = document.getElementById('delete-selected-world-books-btn');
@@ -196,7 +197,15 @@ const init = async () => {
     if (typeof checkAndRequestPersistence === 'function') {
         setTimeout(checkAndRequestPersistence, 2000); // 延迟一点，避免与初始化逻辑冲突
     }
+    window.UvUStartupDiagnostics?.end(initPhase);
+    window.UvUStartupDiagnostics?.report('init-complete');
+    if (window.UvUStartupDiagnostics?.enabled) setTimeout(() => window.UvUStartupDiagnostics.report('post-load'), 2000);
 };
+
+function measureStartupPhase(name, task) {
+    if (window.UvUStartupDiagnostics) return window.UvUStartupDiagnostics.measure(name, task);
+    return task();
+}
 
 async function checkBackupReminder() {
     if (!db.backupReminderSettings || !db.backupReminderSettings.enabled) return;

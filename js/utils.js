@@ -1,5 +1,99 @@
 // --- 工具函数库 (js/utils.js) ---
 // Plain display fields only; authored HTML templates keep their own rendering path.
+
+// 本地首启诊断。默认关闭，不写入存储、不发起请求、不改变启动顺序。
+const UvUStartupDiagnostics = (() => {
+    const enabled = (() => {
+        try {
+            return new URLSearchParams(window.location.search).get('uvu-startup-diagnostics') === '1';
+        } catch (_) {
+            return false;
+        }
+    })();
+    const phases = [];
+    const longFrames = [];
+    const observers = [];
+    const now = () => (typeof performance !== 'undefined' && typeof performance.now === 'function') ? performance.now() : Date.now();
+    const start = (name, detail) => {
+        if (!enabled) return null;
+        const token = { name, startedAt: now(), status: 'running', detail: detail || undefined };
+        phases.push(token);
+        try { performance.mark(`uvu-startup:${name}:start`); } catch (_) {}
+        return token;
+    };
+    const end = (token, detail) => {
+        if (!token || token.endedAt !== undefined) return;
+        token.endedAt = now();
+        token.status = 'completed';
+        token.duration = Math.max(0, token.endedAt - token.startedAt);
+        if (detail !== undefined) token.result = detail;
+        try {
+            performance.mark(`uvu-startup:${token.name}:end`);
+            performance.measure(`uvu-startup:${token.name}`, `uvu-startup:${token.name}:start`, `uvu-startup:${token.name}:end`);
+        } catch (_) {}
+    };
+    const measure = (name, task, detail) => {
+        const token = start(name, detail);
+        let result;
+        try {
+            result = task();
+        } catch (error) {
+            end(token, { error: error?.message || String(error) });
+            throw error;
+        }
+        if (result && typeof result.then === 'function') {
+            return result.then(value => { end(token); return value; }, error => {
+                end(token, { error: error?.message || String(error) });
+                throw error;
+            });
+        }
+        end(token);
+        return result;
+    };
+    const report = (label = 'snapshot') => {
+        if (!enabled) return null;
+        const navigation = performance.getEntriesByType('navigation')[0] || null;
+        const paints = performance.getEntriesByType('paint').map(entry => ({ name: entry.name, startTime: entry.startTime }));
+        const reportValue = {
+            enabled: true,
+            label,
+            phases: phases.map(item => ({ ...item })),
+            paints,
+            navigation: navigation ? {
+                domInteractive: navigation.domInteractive,
+                domContentLoadedEventEnd: navigation.domContentLoadedEventEnd,
+                loadEventEnd: navigation.loadEventEnd,
+                responseEnd: navigation.responseEnd
+            } : null,
+            longFrames: longFrames.slice()
+        };
+        window.__UvUStartupDiagnosticsReport = reportValue;
+        console.table(reportValue.phases);
+        console.info('[UvU首启诊断]', reportValue);
+        return reportValue;
+    };
+    if (enabled && typeof PerformanceObserver !== 'undefined') {
+        for (const type of ['long-animation-frame', 'longtask', 'largest-contentful-paint']) {
+            try {
+                const observer = new PerformanceObserver(list => {
+                    for (const entry of list.getEntries()) {
+                        if (type === 'long-animation-frame') {
+                            longFrames.push({ type, startTime: entry.startTime, duration: entry.duration,
+                                scripts: Array.isArray(entry.scripts) ? entry.scripts.map(script => ({ sourceURL: script.sourceURL, duration: script.duration })) : [] });
+                        } else {
+                            longFrames.push({ type, startTime: entry.startTime, duration: entry.duration, size: entry.size });
+                        }
+                    }
+                });
+                observer.observe({ type, buffered: true });
+                observers.push(observer);
+            } catch (_) {}
+        }
+    }
+    return { enabled, start, end, measure, report, phases };
+})();
+if (typeof window !== 'undefined') window.UvUStartupDiagnostics = UvUStartupDiagnostics;
+
 function escapeDisplayHtml(value) {
     return String(value ?? '').replace(/[&<>"']/g, char => ({
         '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'

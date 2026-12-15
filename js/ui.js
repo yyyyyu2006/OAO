@@ -1605,9 +1605,16 @@ async function injectCustomFont(preset) {
 
 async function loadAllCustomFonts() {
     if (!db.fontPresets) return;
+    const phase = window.UvUStartupDiagnostics?.start('fonts.custom-fonts');
     const customPresets = db.fontPresets.filter(p => p.isCustom);
-    for (const preset of customPresets) {
-        await injectCustomFont(preset);
+    try {
+        for (const preset of customPresets) {
+            const fontPhase = window.UvUStartupDiagnostics?.start(`fonts.custom:${preset.id}`);
+            await injectCustomFont(preset);
+            window.UvUStartupDiagnostics?.end(fontPhase);
+        }
+    } finally {
+        window.UvUStartupDiagnostics?.end(phase, { count: customPresets.length });
     }
 }
 
