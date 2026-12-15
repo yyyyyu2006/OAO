@@ -9,8 +9,14 @@ const { fullApp } = require('./helpers/full_app_browser.cjs');
             const script = [...document.scripts].find(item => new URL(item.src).pathname.endsWith(`/js/${name}.js`));
             return [name, new URL(script.src).searchParams.get('v')];
         })));
+        const expectedCacheKeys = {
+            utils: '20261215-startup-diagnostics',
+            db: '20261215-startup-stamp-reuse',
+            ui: '20261215-startup-diagnostics',
+            main: '20261215-startup-diagnostics'
+        };
         for (const [name, value] of Object.entries(cacheKeys)) {
-            assert.equal(value, '20261215-startup-diagnostics', `${name}.js should use the startup diagnostics cache key`);
+            assert.equal(value, expectedCacheKeys[name], `${name}.js should use its current startup cache key`);
         }
         await page.goto(new URL('/?uvu-startup-diagnostics=1', app.origin).href, { waitUntil: 'domcontentloaded' });
         await page.waitForFunction(() => Boolean(window.__UvUStartupDiagnosticsReport), null, { timeout: 60000 });
