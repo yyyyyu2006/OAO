@@ -9,8 +9,8 @@ async function audit(name,selector){await stableUI(page,selector);for(const [wid
 await page.evaluate(()=>{switchScreen('api-settings-screen');document.getElementById('uvu-pet-settings-entry').click();});await audit('pet','#uvu-pet-settings');await page.locator('#uvu-pet-settings [data-close]').click();
 await page.evaluate(()=>{openChatRoom('type-char','private');UvUScene.open();});await audit('scene','#scene-mode-modal .modal-window');await page.locator('#scene-help-btn').click();assert(await page.locator('#scene-help').isVisible());await page.locator('#scene-help-back').click();await page.evaluate(()=>UvUScene.close());
 await page.evaluate(()=>{UvUMusicUI.open();UvUMusicUI.accounts();});await audit('music-settings','.um-settings-sheet .um-sheet-card');await page.evaluate(()=>UvUMusicUI.close());
-await page.evaluate(()=>UvUMusicExtensionsUI.open());await audit('music-extensions','.um-extension-sheet .um-sheet-card');await page.keyboard.press('Escape');
-await page.evaluate(()=>UvUMusicToolsUI.open());await audit('music-tools','.um-tools .um-sheet-card');await page.keyboard.press('Escape');
+await page.evaluate(async()=>{(await UvUMusicUI.loadPanel('UvUMusicExtensionsUI')).open();});await audit('music-extensions','.um-extension-sheet .um-sheet-card');await page.keyboard.press('Escape');
+await page.evaluate(async()=>{(await UvUMusicUI.loadPanel('UvUMusicToolsUI')).open();});await audit('music-tools','.um-tools .um-sheet-card');await page.keyboard.press('Escape');
 // Text preferences remain constrained to the same supported tokens.
 await page.evaluate(()=>{openChatRoom('type-char','private');openCharacterMemos(db.characters[0]);});
 for(const size of [12,14,16]){await page.evaluate(value=>document.documentElement.style.setProperty('--uvu-derived-body-size',value+'px'),size);assert.equal(await page.locator('#character-memos-dialog .uvu-lenso-panel').evaluate(e=>parseFloat(getComputedStyle(e).fontSize)),size);}

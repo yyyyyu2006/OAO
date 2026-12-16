@@ -63,6 +63,8 @@ const server = http.createServer((req,res) => {
         });
         const page=await context.newPage(), errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
         await page.goto(base,{waitUntil:'domcontentloaded'});await page.waitForFunction(()=>document.getElementById('message-area')?.dataset.replyGesturesBound==='true');
+        const deferredPanels=['UvUMusicFeaturesUI','UvUMusicToolsUI','UvUMusicLyricsUI','UvUMusicExtensionsUI'];
+        assert.deepEqual(await page.evaluate(names=>names.filter(name=>window[name]),deferredPanels),[]);
         await page.evaluate(()=>UvUMusicUI.accounts());
         assert.match(await page.locator('.um-sheet-body').innerText(),/音乐登录服务尚未部署/);
         assert.equal(await page.getByRole('button',{name:'扫码登录',exact:true}).count(),2);
@@ -89,7 +91,12 @@ const server = http.createServer((req,res) => {
         assert.equal(Math.round(toolsBounds.width),340,'music tools panel matches standard width at 390px');
         assert.equal(Math.round(toolsBounds.height),668,'music tools panel matches standard height at 844px');
         assert.equal(await toolsCard.evaluate(el=>getComputedStyle(el).borderBottomLeftRadius),'28px','music tools panel has rounded lower corners');
-        await page.getByRole('button',{name:'听歌时长与好友榜',exact:true}).click();
+        const rankEntry=page.getByRole('button',{name:'听歌时长与好友榜',exact:true});
+        const rankScript='**/music_features_ui.js?*';
+        await page.route(rankScript,route=>route.abort('connectionreset'),{times:1});
+        await rankEntry.click();
+        await page.getByText('音乐面板暂时无法载入，请检查网络后重试',{exact:true}).waitFor();
+        await rankEntry.click();
         await page.getByRole('heading',{name:'听歌时长与好友榜'}).waitFor();
         await page.getByRole('button',{name:'角色 AI 模拟榜'}).click();
         const refresh = page.getByRole('button',{name:'刷新角色榜',exact:true});

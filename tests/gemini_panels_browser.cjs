@@ -11,7 +11,7 @@ try{const {page,errors}=await app.page();page.setDefaultTimeout(9000);
  });
  const pic='data:image/jpeg;base64,'+fs.readFileSync(path.join(root,'assets/home/default-avatar.jpg')).toString('base64');
  await page.evaluate(pic=>{db.myStickers=[{id:'sticker-ui-1',name:'测试表情',group:'默认',data:pic}];},pic);
- const specs=[['memo',()=>openCharacterMemos(db.characters[0])],['files',()=>openSharedDocumentDialog()],['social',()=>UvUMomentsUI.settings(db.characters[0])],['avatar',()=>openCharacterAvatarSettings()],['stickers',()=>openStickerSemanticLibrary()],['accounts',()=>UvUMusicUI.accounts()],['music-character',()=>UvUMusicUI.characterPlaylist('gemini-fixture')],['music-extensions',()=>UvUMusicExtensionsUI.open()],['mcp',()=>openMcpSettings()],['resource',()=>UvUResourceHealth.open()]];
+ const specs=[['memo',()=>openCharacterMemos(db.characters[0])],['files',()=>openSharedDocumentDialog()],['social',()=>UvUMomentsUI.settings(db.characters[0])],['avatar',()=>openCharacterAvatarSettings()],['stickers',()=>openStickerSemanticLibrary()],['accounts',()=>UvUMusicUI.accounts()],['music-character',()=>UvUMusicUI.characterPlaylist('gemini-fixture')],['music-extensions',async()=>(await UvUMusicUI.loadPanel('UvUMusicExtensionsUI')).open()],['mcp',()=>openMcpSettings()],['resource',()=>UvUResourceHealth.open()]];
  const checks=[];
  for(const [name,open]of specs){
   await page.evaluate(open);

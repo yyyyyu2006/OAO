@@ -19,7 +19,8 @@ const server = http.createServer((req, res) => {
         await context.route('**/*', route => { const url = route.request().url(); if (assets.has(url)) return route.fulfill({path:assets.get(url), contentType:'application/javascript'}); return url.startsWith(base) || url.startsWith('blob:') || url.startsWith('data:') ? route.continue() : route.abort(); });
         page = await context.newPage(); page.on('pageerror', error => result.errors.push(error.message)); page.on('dialog', d => d.accept());
         await page.goto(base, {waitUntil:'domcontentloaded'});
-        await page.waitForFunction(() => typeof UvUMusicToolsUI !== 'undefined' && document.getElementById('message-area')?.dataset.replyGesturesBound === 'true');
+        await page.waitForFunction(() => typeof UvUMusicUI !== 'undefined' && document.getElementById('message-area')?.dataset.replyGesturesBound === 'true');
+        await page.evaluate(() => Promise.all(['UvUMusicToolsUI', 'UvUMusicExtensionsUI'].map(name => UvUMusicUI.loadPanel(name))));
         await page.evaluate(async () => {
             db.characters = [{id:'layout_char',realName:'布局测试角色',remarkName:'布局测试角色',myName:'我',myAvatar:'',avatar:'',persona:'测试',history:[],maxMemory:20,worldBookIds:[]}]; db.groups = [];
             currentChatId = 'layout_char'; currentChatType = 'private'; ensureAllChatArchives(); await saveData(); setupMemoryLibrary();

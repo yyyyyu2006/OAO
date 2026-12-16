@@ -11,6 +11,35 @@
     function returnToPhone(){closeSheet();if(shareTarget&&typeof isChatSendTargetValid==='function'&&isChatSendTargetValid(shareTarget)&&typeof openChatRoom==='function')openChatRoom(shareTarget.chatId,'private');else if(typeof switchScreen==='function')switchScreen('home-screen');}
     const el = (tag, text, cls = '') => { const node = document.createElement(tag); node.className = cls; if (text !== undefined) node.textContent = text; return node; };
     const toast = error => { if (typeof showToast === 'function') showToast(String(error?.message || error).slice(0, 250)); };
+    const panelScripts = {
+        UvUMusicFeaturesUI: 'js/modules/music_features_ui.js?v=20261211-rank-entry',
+        UvUMusicToolsUI: 'js/modules/music_tools_ui.js?v=20261201-panel-fixes-v2',
+        UvUMusicLyricsUI: 'js/modules/music_lyrics_ui.js?v=20261122-music-complete-v1',
+        UvUMusicExtensionsUI: 'js/modules/music_extensions_ui.js?v=20261201-panel-fixes-v2'
+    };
+    const panelLoads = new Map();
+    async function loadPanel(name) {
+        if (!Object.hasOwn(panelScripts, name)) throw Error('未知音乐面板');
+        if (root[name]) return root[name];
+        if (panelLoads.has(name)) return panelLoads.get(name);
+        const script = document.createElement('script');
+        script.src = panelScripts[name];
+        const load = new Promise((resolve, reject) => {
+            const fail = () => reject(Error('音乐面板暂时无法载入，请检查网络后重试'));
+            script.onload = () => root[name] ? resolve(root[name]) : fail();
+            script.onerror = fail;
+        });
+        panelLoads.set(name, load);
+        document.head.append(script);
+        try { return await load; }
+        catch (error) { script.remove(); throw error; }
+        finally { panelLoads.delete(name); }
+    }
+    async function openPanel(name, open) {
+        const owner = sheet, active = document.querySelector('.screen.active');
+        const panel = await loadPanel(name);
+        if (sheet === owner && document.querySelector('.screen.active') === active) open(panel);
+    }
     function icon(name) { const image = el('img'); image.src = 'assets/music/icons/' + name + '.svg'; image.alt = ''; image.setAttribute('aria-hidden', 'true'); return image; }
     function button(label, action, name, cls = '') {
         const b = el('button', name ? undefined : label, 'um-button ' + (name ? 'um-icon ' : '') + cls); b.type = 'button'; b.title = label; b.setAttribute('aria-label', label);
@@ -119,7 +148,7 @@
                 button('分享给角色', async () => { closeSheet(); await share(track); }, undefined, 'um-wide'),
                 button('邀请一起听', async () => { closeSheet(); await share(track, true); }, undefined, 'um-wide'));
             if (options.playlistId) body.append(button('从歌单移除', async () => { await M.removeFromPlaylist(options.playlistId, M.key(track)); finishSheet(body); }, undefined, 'um-wide'));
-            body.append(button('歌词设置',()=>{closeSheet();root.UvUMusicLyricsUI?.open(track);},undefined,'um-wide'));
+            body.append(button('歌词设置', () => openLyricsSettings(track), undefined, 'um-wide'));
             if(track.availability!=='unknown'||track.bitrate||track.codec)body.append(el('p',({full:'完整音源',preview:'试听音源',unavailable:'当前不可用',unknown:'权限未知'}[track.availability]||'权限未知')+(track.bitrate?' · '+track.bitrate+' kbps':'')+(track.codec?' · '+track.codec:''),'um-muted'));
             if (track.provider === 'qq' && M.settings().playbackSource === 'public' && root.UvUPublicMusic?.candidates)
                 body.append(button('选择公共音源', () => publicCandidatePanel(track), undefined, 'um-wide'));
@@ -644,25 +673,27 @@
     function musicTools(restoreRankFocus = false) {
         const body = modal('音乐工具', body => {
             body.append(
-                button('歌单、导入与存储', () => { closeSheet(); root.UvUMusicToolsUI?.open(); }, undefined, 'um-wide'),
-                button('离线、声音、自建库与跨设备', () => { closeSheet(); root.UvUMusicExtensionsUI?.open(); }, undefined, 'um-wide'),
+                button('歌单、导入与存储', () => openPanel('UvUMusicToolsUI', panel => { closeSheet(); panel.open(); }), undefined, 'um-wide'),
+                button('离线、声音、自建库与跨设备', () => openPanel('UvUMusicExtensionsUI', panel => { closeSheet(); panel.open(); }), undefined, 'um-wide'),
                 button('播放与故障设置', playbackSettings, undefined, 'um-wide'),
                 button('角色歌单', characterPlaylistPanel, undefined, 'um-wide')
             );
-            if (!root.UvUMusicFeaturesUI?.mountStats) return;
-            const rank = button('听歌时长与好友榜', openMusicRank, undefined, 'um-wide um-rank-entry');
+            const rank = button('听歌时长与好友榜', () => openPanel('UvUMusicFeaturesUI', openMusicRank), undefined, 'um-wide um-rank-entry');
             rank.append(icon('chevron-right'));
             body.append(rank);
         });
         body.closest('.uvu-music-sheet')?.classList.add('um-tools-menu-sheet');
         if (restoreRankFocus) body.querySelector('.um-rank-entry')?.focus();
     }
-    function openMusicRank() {
+    function openLyricsSettings(track) {
+        return openPanel('UvUMusicLyricsUI', panel => { closeSheet(); panel.open(track); });
+    }
+    function openMusicRank(panel) {
         const goBack = () => musicTools(true);
         modal('听歌时长与好友榜', (body, overlay) => {
             overlay.classList.add('um-rank-sheet');
             overlay.querySelector('.um-sheet-head').remove();
-            root.UvUMusicFeaturesUI.mountStats(body, goBack);
+            panel.mountStats(body, goBack);
         }, undefined, goBack);
     }
     function playbackSettings(){modal('播放与故障设置',body=>{body.classList.add('um-playback-settings');const prefs=M.library().tools?.playback||{};for(const [field,title]of [['recoverNetwork','缓冲超时后尝试恢复一次'],['refreshExpired','已确认地址过期时重取一次'],['singlePage','同一站点只在一个页面播放'],['persistentCheckpoint','关闭浏览器后保留续听位置']]){const label=el('label',undefined,'um-check'),check=el('input');check.type='checkbox';check.checked=prefs[field]===true;check.onchange=async()=>{check.disabled=true;try{await M.configurePlayback({[field]:check.checked});}catch(e){check.checked=M.library().tools?.playback?.[field]===true;toast(e);}finally{check.disabled=false;}};label.append(check,document.createTextNode(title));body.append(label);}body.append(el('p','页面协调：'+({locks:'支持独占播放',broadcast:'仅支持页面通知，不能保证独占',unavailable:'当前浏览器不支持，需手动暂停其他页面'}[root.UvUMusicRuntime?.coordinator.support()]||'当前浏览器不支持'),'um-muted'));const last=M.player.checkpoint();if(last)body.append(button('继续 '+last.track.title+' · '+clock(last.position),()=>M.player.resumeCheckpoint()));const report=el('textarea');report.readOnly=true;report.rows=8;report.setAttribute('aria-label','脱敏音乐故障报告');report.value=M.diagnostics();body.append(report,button('刷新诊断',()=>{report.value=M.diagnostics();}),button('复制报告',async()=>{await navigator.clipboard.writeText(report.value);toast('已复制');}),button('重置冷却',()=>{for(const p of ['netease','qq','gd-netease','navidrome'])root.UvUMusicRuntime?.sourceState(p,{failures:0,cooldownUntil:0});toast('已解除冷却，可手动重试');}));const actions=el('div',undefined,'gp-playback-actions');actions.append(...[...body.children].slice(-3));body.append(actions);const panel=body.parentElement;panel.closest('.uvu-music-sheet').classList.add('um-settings-sheet');root.UvUGeminiPanels?.shell(panel,body,'播放与故障设置',{kind:'music-playback'});});}
@@ -701,7 +732,7 @@
             favorite.setAttribute('aria-pressed',String(M.library().favorites.some(item=>M.key(item)===M.key(track))));
             heading.append(favorite,button('歌曲选项',()=>trackMenu(track),'ellipsis','um-lyrics-more'));
             const tools=el('div',undefined,'um-lyrics-tools'),words = el('div', '正在读取…', 'um-lyrics'); body.append(heading,tools, words);let following=true,lines=[],current=-1,followAt=0;
-            const follow=button('跟随播放',()=>{following=true;current=-1;paint(M.player.snapshot());});follow.hidden=true;tools.append(follow,button('歌词设置',()=>{closeSheet();root.UvUMusicLyricsUI?.open(track);}));
+            const follow=button('跟随播放',()=>{following=true;current=-1;paint(M.player.snapshot());});follow.hidden=true;tools.append(follow,button('歌词设置', () => openLyricsSettings(track)));
             words.tabIndex=0; words.setAttribute('aria-label','歌词正文');
             const manual=()=>{following=false;followAt=Date.now()+5000;follow.hidden=false;words.scrollTo({top:words.scrollTop,behavior:'instant'});};words.addEventListener('wheel',manual,{passive:true});words.addEventListener('touchmove',manual,{passive:true});words.addEventListener('keydown',e=>{if(['PageDown','PageUp','ArrowDown','ArrowUp','Home','End'].includes(e.key))manual();});
             const paint=state=>{
@@ -920,6 +951,6 @@
         document.addEventListener('click', event => { if (event.target.closest?.('#share-music-btn')) { event.preventDefault(); const target = typeof captureChatSendTarget === 'function' ? captureChatSendTarget() : null; open(target?.type === 'private' ? target : null); } if (event.target.closest?.('[data-target="uvu-music-screen"]')) { shareTarget = null; render(); if(tab==='home')void refreshRecommendations(false); } });
         render();
     }
-    root.UvUMusicUI = { open, nowPlaying, accounts: accountsPanel, close: closeSheet, mount, queue:queuePanel, trackMenu, characterPlaylist:characterPlaylistPanel,tools:musicTools,playbackSettings };
+    root.UvUMusicUI = { open, nowPlaying, accounts: accountsPanel, close: closeSheet, mount, queue:queuePanel, trackMenu, characterPlaylist:characterPlaylistPanel,tools:musicTools,playbackSettings,loadPanel };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mount); else mount();
 })(window);
