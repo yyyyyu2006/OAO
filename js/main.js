@@ -25,6 +25,29 @@ const gameModules = {
     ]
 };
 const gameScriptLoads = new Map();
+let otomeAppLoadPromise = null;
+
+window.loadOtomeApp = function () {
+    if (window.UvUOtomeAppLoaded) return Promise.resolve();
+    if (otomeAppLoadPromise) return otomeAppLoadPromise;
+
+    const script = document.createElement('script');
+    script.src = 'js/modules/otome_app.js?v=20261216-otome-lazy';
+    otomeAppLoadPromise = new Promise((resolve, reject) => {
+        script.addEventListener('load', () => {
+            window.UvUOtomeAppLoaded = true;
+            resolve();
+        }, { once: true });
+        script.addEventListener('error', () => {
+            script.remove();
+            otomeAppLoadPromise = null;
+            reject(new Error('文游界面加载失败'));
+        }, { once: true });
+        document.head.appendChild(script);
+    });
+
+    return otomeAppLoadPromise;
+};
 
 async function loadGameScript(src) {
     const existingLoad = gameScriptLoads.get(src);

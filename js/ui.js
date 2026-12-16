@@ -61,7 +61,20 @@ function setupAirDropPanelBtn() {
 }
 
 // 屏幕切换
+let otomeScreenRequestId = 0;
 const switchScreen = (targetId) => {
+    if (targetId === 'uvu-otome-screen' && !globalThis.UvUOtomeAppLoaded && typeof globalThis.loadOtomeApp === 'function') {
+        const requestId = ++otomeScreenRequestId;
+        globalThis.loadOtomeApp().then(() => {
+            if (requestId === otomeScreenRequestId) switchScreen(targetId);
+        }).catch(error => {
+            console.error('文游界面加载失败:', error);
+            showToast('文游暂时无法载入，请检查网络后重试');
+        });
+        return;
+    }
+    if (targetId !== 'uvu-otome-screen') otomeScreenRequestId += 1;
+
     if (targetId !== 'chat-room-screen' && typeof currentChatId !== 'undefined' && currentChatId) {
         const activeChat = currentChatType === 'private'
             ? db.characters.find(item => item.id === currentChatId)

@@ -33,12 +33,15 @@ const server = http.createServer((req, res) => {
             });
             const page = await context.newPage();
             await page.goto(base, { waitUntil: 'domcontentloaded' });
+            assert.equal(await page.evaluate(() => performance.getEntriesByType('resource').some(entry => entry.name.includes('/js/modules/otome_app.js'))), false, 'the Otome UI script is not fetched during startup');
             const entry = page.locator('[data-id="app-otome"] .app-icon');
             assert.equal(await entry.locator('img').getAttribute('src'), 'assets/icons/otome.png');
             await entry.locator('img').evaluate(node => node.decode());
             assert.equal(await entry.locator('img').evaluate(node => node.naturalWidth === node.naturalHeight), true, 'the otome app icon uses a square image');
             await entry.waitFor(); await entry.click();
             const screen = page.locator('#uvu-otome-screen'); await screen.waitFor({ state: 'visible' });
+            await page.waitForFunction(() => window.UvUOtomeAppLoaded === true);
+            assert.equal(await page.locator('script[src*="js/modules/otome_app.js"]').count(), 1, 'opening the app adds its UI script once');
             assert.equal(await screen.evaluate(node => getComputedStyle(node).backgroundColor), 'rgb(9, 9, 11)', 'the app uses the dark monochrome treatment from the supplied draft');
             assert.equal(await screen.locator('.uvu-otome-search').isVisible(), true, 'the bookshelf search remains available in the draft layout');
             assert.equal(await screen.locator('.uvu-otome-book').evaluate(node => getComputedStyle(node, '::after').backgroundImage.includes('linear-gradient')), true, 'the book cover keeps readable text over its image');
