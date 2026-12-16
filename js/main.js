@@ -13,6 +13,49 @@ if ('serviceWorker' in navigator) {
     });
 }
 
+const gameModules = {
+    'uvu-minesweeper-screen': [
+        'js/modules/minesweeper_logic.js?v=20261123-minesweeper-v1',
+        'js/modules/minesweeper_ui.js?v=20261210-life-link'
+    ],
+    'uvu-gomoku-screen': [
+        'js/modules/gomoku_logic.js?v=20261124-gomoku-v1',
+        'js/modules/gomoku_character.js?v=20261124-gomoku-v1',
+        'js/modules/gomoku_ui.js?v=20261210-life-link'
+    ]
+};
+const gameScriptLoads = new Map();
+
+async function loadGameScript(src) {
+    const existingLoad = gameScriptLoads.get(src);
+    if (existingLoad) return existingLoad;
+
+    const script = document.createElement('script');
+    script.src = src;
+    const load = new Promise((resolve, reject) => {
+        script.addEventListener('load', resolve, { once: true });
+        script.addEventListener('error', () => {
+            script.remove();
+            reject(new Error('游戏模块加载失败'));
+        }, { once: true });
+    });
+    gameScriptLoads.set(src, load);
+
+    try {
+        document.head.appendChild(script);
+        await load;
+    } catch (error) {
+        if (gameScriptLoads.get(src) === load) gameScriptLoads.delete(src);
+        throw error;
+    }
+}
+
+async function loadGameModules(gameId) {
+    for (const src of gameModules[gameId] || []) {
+        await loadGameScript(src);
+    }
+}
+
 const init = async () => {
     const initPhase = window.UvUStartupDiagnostics?.start('startup.init');
     await measureStartupPhase('startup.load-data', () => loadData());
@@ -61,12 +104,28 @@ const init = async () => {
     });
 
     // 导航栏跳转
-    document.body.addEventListener('click', e => {
+    document.body.addEventListener('click', async e => {
         const gameButton = e.target.closest('#uvu-game-hub-screen button[data-game-target]');
         if (gameButton) {
             const gameId = gameButton.dataset.gameTarget;
             const game = document.getElementById(gameId);
             if (!game?.classList.contains('screen')) return;
+
+            if (gameModules[gameId]) {
+                if (gameButton.getAttribute('aria-busy') === 'true') return;
+                gameButton.setAttribute('aria-busy', 'true');
+                try {
+                    await loadGameModules(gameId);
+                    if (!gameButton.isConnected || !document.getElementById('uvu-game-hub-screen')?.classList.contains('active')) return;
+                } catch (error) {
+                    console.error('游戏模块载入失败:', error);
+                    showToast('游戏暂时无法载入，请检查网络后重试');
+                    return;
+                } finally {
+                    gameButton.removeAttribute('aria-busy');
+                }
+            }
+
             switchScreen(gameId);
             game.querySelector('header h1')?.focus({ preventScroll: true });
             return;

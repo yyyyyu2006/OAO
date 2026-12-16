@@ -26,14 +26,20 @@ const server = http.createServer((req, res) => {
     const base = 'http://127.0.0.1:' + server.address().port;
     const browser = await runtime.playwright().chromium.launch({ headless: true, executablePath: runtime.browserPath() });
     const errors = [];
+    const gameScriptRequests = [];
+    let failMinesweeperLogicOnce = true;
     try {
         const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, serviceWorkers: 'block' });
         await context.addInitScript(() => {
             localStorage.setItem('lastSeenVersion', '1.8.9');
             localStorage.setItem('storage_persist_prompted', 'true');
         });
-        await context.route('**/*', route => {
+        await context.route('**/*', async route => {
             const url = route.request().url();
+            if (url.includes('/js/modules/minesweeper_logic.js?') && failMinesweeperLogicOnce) {
+                failMinesweeperLogicOnce = false;
+                return route.abort();
+            }
             if (libs.has(url)) return route.fulfill({ path: libs.get(url), contentType: 'application/javascript' });
             if (url.startsWith(base) || url.startsWith('data:') || url.startsWith('blob:')) return route.continue();
             if (route.request().resourceType() === 'image') return route.fulfill({ body: png, contentType: 'image/png' });
@@ -41,8 +47,13 @@ const server = http.createServer((req, res) => {
         });
         const page = await context.newPage();
         page.on('pageerror', error => errors.push(error.message));
+        page.on('request', request => {
+            const pathname = new URL(request.url()).pathname;
+            if (/\/(minesweeper|gomoku)_/.test(pathname)) gameScriptRequests.push(pathname);
+        });
         await page.goto(base, { waitUntil: 'domcontentloaded' });
         await page.waitForFunction(() => document.querySelector('[data-id="app-minesweeper"]') && document.getElementById('uvu-minesweeper-screen'));
+        assert.deepEqual(gameScriptRequests, [], 'game modules stay out of the initial request path');
         const homeEntry = page.locator('[data-id="app-minesweeper"] .app-icon');
         const hub = page.locator('#uvu-game-hub-screen');
         const gameCard = hub.getByRole('button', { name: '扫雷', exact: true });
@@ -59,8 +70,20 @@ const server = http.createServer((req, res) => {
         await page.keyboard.press('Tab');
         assert.equal(await gameCard.evaluate(node => document.activeElement === node), true);
         await page.keyboard.press('Enter');
+        await page.waitForFunction(() => {
+            const button = document.querySelector('#uvu-game-hub-screen button[data-game-target="uvu-minesweeper-screen"]');
+            return button && !button.disabled && !button.hasAttribute('aria-busy');
+        });
+        assert.equal(await hub.evaluate(node => node.classList.contains('active')), true, 'a failed script load keeps the user in the game hall');
+        assert.equal(await gameCard.evaluate(node => document.activeElement === node), true, 'keyboard focus stays on the game card after a failed load');
+        await gameCard.click();
         const screen = page.locator('#uvu-minesweeper-screen');
         await screen.waitFor({ state: 'visible' });
+        assert.deepEqual(gameScriptRequests, [
+            '/js/modules/minesweeper_logic.js',
+            '/js/modules/minesweeper_logic.js',
+            '/js/modules/minesweeper_ui.js'
+        ], 'a failed script can be retried without duplicating successful modules');
         assert.equal(await screen.evaluate(node => getComputedStyle(node).backgroundColor), 'rgb(255, 255, 255)');
         assert.equal(await page.locator('.ms-cell').count(), 81);
         assert.equal(await screen.locator('.ms-mines').textContent(), '10');

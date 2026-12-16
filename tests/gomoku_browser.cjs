@@ -38,6 +38,7 @@ const server = http.createServer((req, res) => {
     const base = 'http://127.0.0.1:' + server.address().port;
     const browser = await runtime.playwright().chromium.launch({ headless: true, executablePath: runtime.browserPath() });
     const errors = [];
+    const gameScriptRequests = [];
     try {
         const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, serviceWorkers: 'block' });
         await context.addInitScript(() => {
@@ -58,18 +59,28 @@ const server = http.createServer((req, res) => {
         });
         const page = await context.newPage();
         page.on('pageerror', error => errors.push(error.message));
+        page.on('request', request => {
+            const pathname = new URL(request.url()).pathname;
+            if (/\/(minesweeper|gomoku)_/.test(pathname)) gameScriptRequests.push(pathname);
+        });
         await page.goto(base, { waitUntil: 'domcontentloaded' });
         await page.waitForFunction(() => document.querySelector('[data-id="app-minesweeper"]') && document.getElementById('uvu-gomoku-screen'));
+        assert.deepEqual(gameScriptRequests, [], 'game modules stay out of the initial request path');
         await assertGameNavigation(page, 'home-screen');
         await page.locator('[data-id="app-minesweeper"] .app-icon').click();
         const hub = page.locator('#uvu-game-hub-screen');
         await hub.waitFor({ state: 'visible' });
         await assertGameNavigation(page, 'uvu-game-hub-screen');
-        assert.equal(await hub.getByRole('listitem').count(), 2);
+        assert.equal(await hub.getByRole('listitem').count(), 3);
         assert.equal(await hub.getByRole('button', { name: /五子棋/ }).count(), 1);
         await hub.getByRole('button', { name: /五子棋/ }).click();
         const screen = page.locator('#uvu-gomoku-screen');
         await screen.waitFor({ state: 'visible' });
+        assert.deepEqual(gameScriptRequests, [
+            '/js/modules/gomoku_logic.js',
+            '/js/modules/gomoku_character.js',
+            '/js/modules/gomoku_ui.js'
+        ], 'Gomoku modules load in dependency order on entry');
         await assertGameNavigation(page, 'uvu-gomoku-screen');
         assert.equal(await screen.locator('[data-gm-cell]').count(), 225);
         assert.equal(await screen.evaluate(node => getComputedStyle(node).backgroundColor), 'rgb(255, 255, 255)');
@@ -106,7 +117,10 @@ const server = http.createServer((req, res) => {
         await page.evaluate(() => applyGlobalCss('#home-screen { background-color: #e5f1f7 !important; }'));
         await page.locator('[data-id="app-minesweeper"] .app-icon').click();
         await page.locator('#uvu-game-hub-screen').getByRole('button', { name: /五子棋/ }).click();
-        assert.match(await page.locator('#uvu-gomoku-screen [data-gm-start]').textContent(), /继续/);
+        const reloadedGame = page.locator('#uvu-gomoku-screen');
+        await reloadedGame.waitFor({ state: 'visible' });
+        await reloadedGame.locator('[data-gm-cell]').first().waitFor({ state: 'attached' });
+        assert.match(await reloadedGame.locator('[data-gm-start]').textContent(), /继续/);
         await page.locator('#uvu-gomoku-screen [data-gm-start]').click();
         await page.waitForFunction(() => document.querySelector('#uvu-gomoku-screen [data-gm-count]')?.textContent === '2 手');
         assert.equal(await page.locator('#uvu-gomoku-screen [data-gm-count]').textContent(), '2 手', 'an incomplete local turn resumes and receives its AI response');
@@ -159,6 +173,7 @@ const server = http.createServer((req, res) => {
         await screen.getByRole('button', { name: '返回游戏大厅' }).click();
         await assertGameNavigation(page, 'uvu-game-hub-screen');
         await hub.getByRole('button', { name: /扫雷/ }).click();
+        await page.locator('#uvu-minesweeper-screen').waitFor({ state: 'visible' });
         await assertGameNavigation(page, 'uvu-minesweeper-screen');
         await page.locator('#uvu-minesweeper-screen .back-btn').click();
         await assertGameNavigation(page, 'uvu-game-hub-screen');
