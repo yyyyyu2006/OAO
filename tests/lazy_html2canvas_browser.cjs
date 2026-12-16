@@ -13,7 +13,7 @@ const assets = require('./browser-assets.json');
             'chat_ops cache key should change when its startup behavior changes'
         );
         const deferredStyles = [
-            'otome_app.css', 'gomoku.css', 'minesweeper.css', 'reader.css', 'couple_space.css',
+            'reader.css', 'couple_space.css',
             'music.css', 'music_apple.css', 'music_v2.css', 'music_features.css', 'music_together_space.css', 'wallet.css'
         ];
         await page.waitForFunction(names => names.every(name => {

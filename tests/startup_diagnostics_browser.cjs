@@ -12,8 +12,8 @@ const { fullApp } = require('./helpers/full_app_browser.cjs');
         const expectedCacheKeys = {
             utils: '20261215-startup-diagnostics',
             db: '20261215-startup-stamp-reuse',
-            ui: '20261215-startup-diagnostics',
-            main: '20261215-startup-diagnostics'
+            ui: '20261216-otome-lazy',
+            main: '20261217-game-styles'
         };
         for (const [name, value] of Object.entries(cacheKeys)) {
             assert.equal(value, expectedCacheKeys[name], `${name}.js should use its current startup cache key`);

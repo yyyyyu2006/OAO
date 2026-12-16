@@ -25,25 +25,40 @@ const gameModules = {
     ]
 };
 const gameScriptLoads = new Map();
+const gameStyleLoads = new Map();
 let otomeAppLoadPromise = null;
+
+function loadGameStyles(screenId) {
+    const existingLoad = gameStyleLoads.get(screenId);
+    if (existingLoad) return existingLoad;
+
+    const template = document.getElementById(screenId + '-styles');
+    if (!template) return Promise.resolve(); // Cached older pages already link the stylesheet.
+    const link = template.content.firstElementChild.cloneNode(true);
+    const load = new Promise((resolve, reject) => {
+        link.addEventListener('load', resolve, { once: true });
+        link.addEventListener('error', () => {
+            link.remove();
+            gameStyleLoads.delete(screenId);
+            reject(new Error('游戏样式加载失败'));
+        }, { once: true });
+    });
+    gameStyleLoads.set(screenId, load);
+    template.before(link);
+    return load;
+}
 
 window.loadOtomeApp = function () {
     if (window.UvUOtomeAppLoaded) return Promise.resolve();
     if (otomeAppLoadPromise) return otomeAppLoadPromise;
 
-    const script = document.createElement('script');
-    script.src = 'js/modules/otome_app.js?v=20261216-otome-lazy';
-    otomeAppLoadPromise = new Promise((resolve, reject) => {
-        script.addEventListener('load', () => {
-            window.UvUOtomeAppLoaded = true;
-            resolve();
-        }, { once: true });
-        script.addEventListener('error', () => {
-            script.remove();
-            otomeAppLoadPromise = null;
-            reject(new Error('文游界面加载失败'));
-        }, { once: true });
-        document.head.appendChild(script);
+    otomeAppLoadPromise = Promise.all([
+        loadGameStyles('uvu-otome-screen'),
+        loadGameScript('js/modules/otome_app.js?v=20261216-otome-lazy')
+    ]).then(() => {
+        window.UvUOtomeAppLoaded = true;
+    }).finally(() => {
+        otomeAppLoadPromise = null;
     });
 
     return otomeAppLoadPromise;
@@ -138,7 +153,7 @@ const init = async () => {
                 if (gameButton.getAttribute('aria-busy') === 'true') return;
                 gameButton.setAttribute('aria-busy', 'true');
                 try {
-                    await loadGameModules(gameId);
+                    await Promise.all([loadGameStyles(gameId), loadGameModules(gameId)]);
                     if (!gameButton.isConnected || !document.getElementById('uvu-game-hub-screen')?.classList.contains('active')) return;
                 } catch (error) {
                     console.error('游戏模块载入失败:', error);

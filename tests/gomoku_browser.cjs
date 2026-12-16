@@ -39,6 +39,7 @@ const server = http.createServer((req, res) => {
     const browser = await runtime.playwright().chromium.launch({ headless: true, executablePath: runtime.browserPath() });
     const errors = [];
     const gameScriptRequests = [];
+    let gomokuStyleRequests = 0;
     try {
         const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, serviceWorkers: 'block' });
         await context.addInitScript(() => {
@@ -47,6 +48,7 @@ const server = http.createServer((req, res) => {
         });
         await context.route('**/*', async route => {
             const url = route.request().url();
+            if (new URL(url).pathname === '/css/modules/gomoku.css' && ++gomokuStyleRequests === 1) return route.abort();
             if (url.includes('example.test/v1/chat/completions')) {
                 receivedRequest = route.request().postDataJSON();
                 if (delayApi) await new Promise(resolve => setTimeout(resolve, 350));
@@ -66,6 +68,7 @@ const server = http.createServer((req, res) => {
         await page.goto(base, { waitUntil: 'domcontentloaded' });
         await page.waitForFunction(() => document.querySelector('[data-id="app-minesweeper"]') && document.getElementById('uvu-gomoku-screen'));
         assert.deepEqual(gameScriptRequests, [], 'game modules stay out of the initial request path');
+        assert.equal(gomokuStyleRequests, 0, 'Gomoku CSS stays out of home startup');
         await assertGameNavigation(page, 'home-screen');
         await page.locator('[data-id="app-minesweeper"] .app-icon').click();
         const hub = page.locator('#uvu-game-hub-screen');
@@ -74,8 +77,13 @@ const server = http.createServer((req, res) => {
         assert.equal(await hub.getByRole('listitem').count(), 3);
         assert.equal(await hub.getByRole('button', { name: /五子棋/ }).count(), 1);
         await hub.getByRole('button', { name: /五子棋/ }).click();
+        await page.getByText('游戏暂时无法载入，请检查网络后重试').waitFor();
+        await assertGameNavigation(page, 'uvu-game-hub-screen');
+        await hub.getByRole('button', { name: /五子棋/ }).click();
         const screen = page.locator('#uvu-gomoku-screen');
         await screen.waitFor({ state: 'visible' });
+        assert.equal(gomokuStyleRequests, 2);
+        assert.equal(await page.locator('link[href*="gomoku.css"]').evaluate(link => Boolean(link.sheet)), true);
         assert.deepEqual(gameScriptRequests, [
             '/js/modules/gomoku_logic.js',
             '/js/modules/gomoku_character.js',

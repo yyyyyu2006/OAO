@@ -27,6 +27,7 @@ const server = http.createServer((req, res) => {
     const browser = await runtime.playwright().chromium.launch({ headless: true, executablePath: runtime.browserPath() });
     const errors = [];
     const gameScriptRequests = [];
+    let minesweeperStyleRequests = 0;
     let failMinesweeperLogicOnce = true;
     try {
         const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, serviceWorkers: 'block' });
@@ -50,10 +51,12 @@ const server = http.createServer((req, res) => {
         page.on('request', request => {
             const pathname = new URL(request.url()).pathname;
             if (/\/(minesweeper|gomoku)_/.test(pathname)) gameScriptRequests.push(pathname);
+            if (pathname === '/css/modules/minesweeper.css') minesweeperStyleRequests++;
         });
         await page.goto(base, { waitUntil: 'domcontentloaded' });
         await page.waitForFunction(() => document.querySelector('[data-id="app-minesweeper"]') && document.getElementById('uvu-minesweeper-screen'));
         assert.deepEqual(gameScriptRequests, [], 'game modules stay out of the initial request path');
+        assert.equal(minesweeperStyleRequests, 0, 'Minesweeper CSS stays out of home startup');
         const homeEntry = page.locator('[data-id="app-minesweeper"] .app-icon');
         const hub = page.locator('#uvu-game-hub-screen');
         const gameCard = hub.getByRole('button', { name: '扫雷', exact: true });
@@ -79,6 +82,7 @@ const server = http.createServer((req, res) => {
         await gameCard.click();
         const screen = page.locator('#uvu-minesweeper-screen');
         await screen.waitFor({ state: 'visible' });
+        assert.equal(await page.locator('link[href*="minesweeper.css"]').evaluate(link => Boolean(link.sheet)), true);
         assert.deepEqual(gameScriptRequests, [
             '/js/modules/minesweeper_logic.js',
             '/js/modules/minesweeper_logic.js',
@@ -110,6 +114,7 @@ const server = http.createServer((req, res) => {
         await page.keyboard.press('Enter');
         await gameCard.click();
         assert.equal(await screen.locator('[data-ms-cell="0"]').getAttribute('data-kind'), revealedKind, 'leaving and reopening a game keeps its board');
+        assert.equal(minesweeperStyleRequests, 1, 'retry and reopening reuse the successful stylesheet');
         assert.notEqual(await screen.locator('.ms-time').textContent(), '00:00');
         assert.equal(await page.locator('#global-rescue-panel').count(), 0, 'navigation does not trigger the global CSS rescue');
 
