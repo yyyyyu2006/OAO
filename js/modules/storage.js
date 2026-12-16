@@ -521,6 +521,7 @@ function storagePrepareImport(selection, modules) {
     }
     if (pending.musicLibrary !== undefined) pending.musicLibrary = window.UvUMusic.normalizeLibrary(pending.musicLibrary);
     if (pending.musicSettings !== undefined) pending.musicSettings = storagePortableMusicSettings(pending.musicSettings);
+    if (pending.musicStats !== undefined) pending.musicStats = window.UvUMusicStats.normalize(pending.musicStats);
     if (selection.other && modules.mediaCache) {
         for (const key of ['characters', 'groups']) {
             const galleries = modules.mediaCache[key];
@@ -1260,10 +1261,7 @@ function storageValidateModules(modules) {
         window.MCPServices.normalize(modules.mcpSettings, true);
     }
     if (modules.musicSettings !== undefined) storagePortableMusicSettings(modules.musicSettings);
-    if (modules.musicStats !== undefined) {
-        if (!window.UvUMusicStats) throw new Error('音乐统计模块尚未加载，请刷新后导入');
-        pending.musicStats = window.UvUMusicStats.normalize(modules.musicStats);
-    }
+    if (modules.musicStats !== undefined && !window.UvUMusicStats) throw new Error('音乐统计模块尚未加载，请刷新后导入');
     if (modules.musicLibrary !== undefined) {
         object(modules.musicLibrary, 'musicLibrary');
         if (!window.UvUMusic) throw new Error('音乐模块未加载，请刷新后导入');

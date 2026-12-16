@@ -79,12 +79,22 @@ const server = http.createServer((req, res) => {
         await page.reload({ waitUntil: 'domcontentloaded' }); await ready();
         assert.equal(await page.evaluate(() => db.characters[0].archives.find(a => a.id === 'old').data.moments[0].comments[1].content), 'second');
         // Tutorial export/import shares the same data validator and must round-trip too.
+        await page.evaluate(async () => {
+            db.musicStats = UvUMusicStats.normalize({ user: { totalMs: 4125 } });
+            await saveData();
+        });
         const tutorialJob = page.waitForEvent('download'); await page.evaluate(() => triggerManualBackup());
         const tutorial = await tutorialJob, tutorialBytes = fs.readFileSync(await tutorial.path());
-        await page.evaluate(() => switchScreen('storage-analysis-screen'));
+        assert.equal(JSON.parse(zlib.gunzipSync(tutorialBytes)).modules.musicStats.user.totalMs, 4125);
+        await page.evaluate(async () => {
+            db.musicStats = UvUMusicStats.normalize({ user: { totalMs: 17 } });
+            await saveData();
+            switchScreen('storage-analysis-screen');
+        });
         await page.locator('#storage-import-file').setInputFiles({ name: '教程备份.ee.txt', mimeType: 'text/plain', buffer: tutorialBytes });
         await page.waitForFunction(() => document.getElementById('storage-backup-progress')?.textContent.includes('导入已成功提交'));
         await page.reload({ waitUntil: 'domcontentloaded' }); await ready();
+        assert.equal(await page.evaluate(() => db.musicStats.user.totalMs), 4125);
         await page.evaluate(async () => {
             const data = db.characters[0].archives.find(a => a.id === 'old').data;
             data.moments = [{ id: 'p', content: 'keep', comments: [{ id: 'c', content: 'keep', replyToCommentId: 'missing', authorRef: { kind: 'user', id: 'backup-char' } }] }];

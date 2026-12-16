@@ -61,6 +61,26 @@ test('MCP settings persist alone and restore disabled without credentials, grant
     assert.equal(f.c.db.apiSettings.model,'original-model');assert.equal(f.c.db.cotPresets[0].content,'original prompt');assert.ok(f.writes.every(x=>x==='globalSettings:mcpSettings'));
 });
 
+test('music statistics restore under settings and survive unselected or older backups', async t => {
+    const f = await fixture(t);
+    f.c.window.addEventListener = () => {};
+    vm.runInContext(fs.readFileSync(path.join(__dirname, '../js/modules/music_stats.js'), 'utf8'), f.c);
+    const musicStats = { user: { totalMs: '1250.8', receipts: ['played', 4] } };
+    const expected = { schemaVersion: 1, updatedAt: 0, user: { totalMs: 1250, tracks: {}, receipts: ['played'] }, characters: {} };
+
+    await f.c.storageCommitImport({ settings: true }, { musicStats });
+    assert.deepEqual(structuredClone(f.c.db.musicStats), expected);
+    assert.deepEqual(await f.database.globalSettings.get('musicStats'), { key: 'musicStats', value: expected });
+    assert.deepEqual(f.writes, ['globalSettings:musicStats']);
+
+    f.writes.length = 0;
+    await f.c.storageCommitImport({ worldbooks: true }, { musicStats: { user: { totalMs: 10 } } });
+    await f.c.storageCommitImport({ settings: true }, { apiSettings: { model: 'legacy-model' } });
+    assert.deepEqual(structuredClone(f.c.db.musicStats), expected);
+    assert.deepEqual(await f.database.globalSettings.get('musicStats'), { key: 'musicStats', value: expected });
+    assert.deepEqual(f.writes, ['globalSettings:apiSettings']);
+});
+
 test('optional media migration round-trips galleries, archived galleries and all cache tables without writing prompts', async t => {
     const f = await fixture(t), chat = f.c.db.characters[0];
     chat.gallery = [{ url: 'data:image/png;base64,AA==' }];
