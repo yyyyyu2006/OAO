@@ -2,11 +2,13 @@
 const assert = require('node:assert/strict'), fs = require('node:fs'), os = require('node:os'), path = require('node:path'), http = require('node:http');
 const { spawnSync } = require('node:child_process'), runtime = require('./helpers/browser_runtime.cjs');
 const root = path.resolve(__dirname, '..');
+const testSource = path.resolve(process.env.OAO_PAGES_TEST_SOURCE || root);
 (async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'uvu-preview-')), site = path.join(dir, 'site');
-    const build = spawnSync(process.execPath, ['tools/build_pages.cjs', '--main', root, '--test', root, '--out', site, '--main-sha', 'a'.repeat(40), '--test-sha', 'b'.repeat(40)], { cwd: root, encoding: 'utf8' });
+    const build = spawnSync(process.execPath, ['tools/build_pages.cjs', '--main', root, '--test', testSource, '--out', site, '--main-sha', 'a'.repeat(40), '--test-sha', 'b'.repeat(40)], { cwd: root, encoding: 'utf8' });
     assert.equal(build.status, 0, build.stdout + build.stderr);
-    const libraries = runtime.assetMap(fs.readFileSync(path.join(root, 'index.html'), 'utf8'));
+    const libraries = runtime.assetMap(fs.readFileSync(path.join(root, 'index.html'), 'utf8') +
+        fs.readFileSync(path.join(testSource, 'index.html'), 'utf8'));
     const server = http.createServer((req, res) => {
         const pathname = new URL(req.url, 'http://localhost').pathname;
         if (pathname === '/storage-probe') return res.end('<!doctype html><title>Storage probe</title>');
@@ -35,6 +37,12 @@ const root = path.resolve(__dirname, '..');
         });
         await preview.goto(origin + '/test/'); await ready(preview);
         assert.equal(await preview.title(), 'OAO 测试版');
+        if (fs.existsSync(path.join(testSource, 'tools/pages/startup-bundles.enabled'))) {
+            const assets = await preview.evaluate(() => Array.from(document.querySelectorAll('script[src], link[rel="stylesheet"]'))
+                .map(tag => new URL(tag.src || tag.href).pathname)
+                .filter(asset => asset.includes('/uvu-startup-')));
+            assert.ok(assets.length > 0 && assets.every(asset => asset.startsWith('/test/')));
+        }
         const isolated = await preview.evaluate(() => ({ ids: db.characters.map(c => c.id), local: localStorage.getItem('channel-probe'), session: sessionStorage.getItem('channel-probe'), dbName: dexieDB.name }));
         assert.deepEqual(isolated.ids, []); assert.equal(isolated.local, null); assert.equal(isolated.session, null); assert.equal(isolated.dbName, 'uvu-test:章鱼喷墨机DB_ee');
         await preview.evaluate(async () => { GuideSystem.cleanup(); db.characters = [{ id: 'test-only', realName: 'Test fixture', history: [] }]; await saveData(); localStorage.setItem('channel-probe', 'test'); });

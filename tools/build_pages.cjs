@@ -1,6 +1,7 @@
 'use strict';
 // Package both branches without copying tests, credentials, backend code or outputs.
 const fs = require('node:fs'), path = require('node:path');
+const { bundleStartupAssets, retainStartupAssets } = require('./pages/startup_assets.cjs');
 const args = process.argv.slice(2);
 function option(name) { const i = args.indexOf(name); if (i < 0 || !args[i + 1]) throw Error('Missing ' + name); return args[i + 1]; }
 function copySite(source, destination) {
@@ -14,7 +15,7 @@ function copySite(source, destination) {
 function walk(dir, visit) {
     for (const name of fs.readdirSync(dir)) { const file = path.join(dir, name); if (fs.statSync(file).isDirectory()) walk(file, visit); else visit(file); }
 }
-function build() {
+async function build() {
     const main = path.resolve(option('--main')), test = path.resolve(option('--test')), out = path.resolve(option('--out'));
     const mainSha = option('--main-sha'), testSha = option('--test-sha');
     for (const sha of [mainSha, testSha]) if (!/^[a-f0-9]{40}$/.test(sha)) throw Error('Invalid commit SHA');
@@ -42,10 +43,18 @@ function build() {
     const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
     Object.assign(manifest, { name: 'OAO 测试版', short_name: 'OAO Test', start_url: '.', scope: '.', id: './' });
     fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + '\n');
-    const builtAt = new Date().toISOString();
-    for (const [site, branch, commit] of [[out, 'main', mainSha], [preview, 'test', testSha]]) {
-        fs.writeFileSync(path.join(site, 'deployment.json'), JSON.stringify({ branch, commit, builtAt }, null, 2) + '\n');
-    }
+    const now = Date.now(), builtAt = new Date(now).toISOString();
+    const previous = args.includes('--previous-site') ? new URL(option('--previous-site')) : null;
+    if (previous && !previous.pathname.endsWith('/')) throw Error('Previous site URL must end in /');
+    await Promise.all([
+        [main, out, 'main', mainSha, previous],
+        [test, preview, 'test', testSha, previous && new URL('test/', previous)]
+    ].map(async ([source, site, branch, commit, previousUrl]) => {
+        const enabled = fs.existsSync(path.join(source, 'tools/pages/startup-bundles.enabled'));
+        const active = enabled ? bundleStartupAssets(site) : [];
+        const startupAssets = await retainStartupAssets(site, branch, active, previousUrl, now);
+        fs.writeFileSync(path.join(site, 'deployment.json'), JSON.stringify({ branch, commit, builtAt, startupAssets }, null, 2) + '\n');
+    }));
     console.log('Pages bundle ready: main at /, test at /test/');
 }
-try { build(); } catch (error) { console.error(error.message); process.exitCode = 1; }
+build().catch(error => { console.error(error.message); process.exitCode = 1; });
