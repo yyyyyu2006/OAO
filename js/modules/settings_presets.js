@@ -790,25 +790,15 @@ function setupPresetFeatures() {
                 };
                 reader.readAsText(file);
             } else if (fileExt === 'docx') {
-                if (typeof mammoth === 'undefined') {
-                    showToast('缺少文档解析库，无法读取 docx');
+                try {
+                    const parser = await loadDocumentMammoth();
+                    const arrayBuffer = await file.arrayBuffer();
+                    const { value: text } = await parser.extractRawText({ arrayBuffer });
+                    await processImportData({ name: presetName, css: text });
+                } catch (error) {
+                    showToast('docx 解析失败：' + error.message);
                     bubbleImportInput.value = '';
-                    return;
                 }
-                const reader = new FileReader();
-                reader.onload = function(event) {
-                    const arrayBuffer = event.target.result;
-                    mammoth.extractRawText({arrayBuffer: arrayBuffer})
-                        .then(function(result) {
-                            const text = result.value;
-                            processImportData({ name: presetName, css: text });
-                        })
-                        .catch(function(err) {
-                            showToast('docx 解析失败：' + err.message);
-                            bubbleImportInput.value = '';
-                        });
-                };
-                reader.readAsArrayBuffer(file);
             } else if (fileExt === 'doc') {
                 // 尝试强行读取旧版 doc
                 const reader = new FileReader();

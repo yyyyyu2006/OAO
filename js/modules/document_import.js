@@ -1,3 +1,32 @@
+let documentMammothLoadPromise = null;
+
+function loadDocumentMammoth() {
+    if (typeof window.mammoth?.extractRawText === 'function') return Promise.resolve(window.mammoth);
+    if (documentMammothLoadPromise) return documentMammothLoadPromise;
+
+    const script = document.createElement('script');
+    script.src = 'https://unpkg.com/mammoth@1.4.21/mammoth.browser.min.js';
+    script.async = true;
+
+    let timeout;
+    documentMammothLoadPromise = new Promise((resolve, reject) => {
+        const fail = () => reject(new Error('DOCX 解析库加载失败，请检查网络后重试'));
+        script.onload = () => {
+            if (typeof window.mammoth?.extractRawText === 'function') resolve(window.mammoth);
+            else fail();
+        };
+        script.onerror = fail;
+        timeout = setTimeout(fail, 30000);
+        document.head.appendChild(script);
+    }).catch(error => {
+        script.remove();
+        documentMammothLoadPromise = null;
+        throw error;
+    }).finally(() => clearTimeout(timeout));
+
+    return documentMammothLoadPromise;
+}
+
 // Documents are converted to plain text; imported HTML is never inserted into the app.
 async function readImportDocument(file, options = {}) {
     const progress = typeof document !== 'undefined' && typeof document.createElement === 'function' ? createDocumentImportProgress(options.signal) : null;
@@ -74,20 +103,40 @@ async function parseImportDocument(file, { images = false, signal, onProgress, e
         return { text: text.replace(/^\uFEFF/, ''), stickers: [], encoding, warnings: text.includes('�') ? ['检测到无法解码的字符，请尝试其他编码后导入'] : [] };
     }
     if (extension !== 'docx') throw new Error('请选择 DOCX 或 TXT 文档（旧版 DOC 请另存为 DOCX）');
-    if (typeof Worker !== 'function' && typeof mammoth === 'undefined') throw new Error('DOCX 解析库未加载，请检查网络后刷新');
     const arrayBuffer = await file.arrayBuffer();
     await checkpoint('正在检查 DOCX 压缩目录…');
     validateDocxArchive(arrayBuffer);
+    let parser;
+    if (typeof Worker !== 'function') {
+        await checkpoint('正在加载 DOCX 解析库…');
+        const loading = loadDocumentMammoth();
+        if (signal) {
+            // Cancelling this import releases its caller without interrupting other imports.
+            let abort;
+            const cancelled = new Promise((_, reject) => {
+                abort = () => reject(Object.assign(new Error('文档导入已取消'), { name: 'AbortError' }));
+                signal.addEventListener('abort', abort, { once: true });
+                if (signal.aborted) abort();
+            });
+            try {
+                parser = await Promise.race([loading, cancelled]);
+            } finally {
+                signal.removeEventListener('abort', abort);
+            }
+        } else {
+            parser = await loading;
+        }
+    }
     await checkpoint('正在解析 DOCX；复杂格式将转为纯文字…');
     if (!images) {
-        const result = typeof Worker === 'function' ? await readImportedDocx(arrayBuffer, false, signal) : await mammoth.extractRawText({ arrayBuffer });
+        const result = parser ? await parser.extractRawText({ arrayBuffer }) : await readImportedDocx(arrayBuffer, false, signal);
         if (result.value.length > 2000000) throw new Error('文档文字过多，请拆分后导入');
         await checkpoint('DOCX 文字已解析；图片、表格样式与脚注布局不保留');
         return { text: result.value, stickers: [], warnings: ['DOCX 已转为纯文字，图片、表格样式和脚注布局不保留'] };
     }
     let imageBytes = 0, imageCount = 0;
-    const result = typeof Worker === 'function' ? await readImportedDocx(arrayBuffer, true, signal) : await mammoth.convertToHtml({ arrayBuffer }, {
-        convertImage: mammoth.images.imgElement(async image => {
+    const result = parser ? await parser.convertToHtml({ arrayBuffer }, {
+        convertImage: parser.images.imgElement(async image => {
             await checkpoint('正在读取文档图片 ' + (imageCount + 1) + '…');
             if (++imageCount > 300) throw new Error('单个文档最多包含 300 张表情图片');
             if (!/^image\/(png|jpeg|gif|webp|bmp)$/.test(image.contentType)) return { src: '' };
@@ -96,7 +145,7 @@ async function parseImportDocument(file, { images = false, signal, onProgress, e
             if (imageBytes > 30 * 1024 * 1024) throw new Error('文档图片总量过大，请拆分后导入');
             return { src: `data:${image.contentType};base64,${base64}` };
         })
-    });
+    }) : await readImportedDocx(arrayBuffer, true, signal);
     await checkpoint('正在整理表情与文字…');
     const documentTree = new DOMParser().parseFromString(result.value, 'text/html');
     const stickers = [];

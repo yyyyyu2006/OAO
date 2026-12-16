@@ -18,12 +18,12 @@ function browserPath() {
     if (!fs.existsSync(target)) throw new Error('浏览器不存在：' + target + '。执行 npx playwright install chromium，或用 UVU_CHROME_PATH 指定浏览器。');
     return target;
 }
-function assetMap(html) {
+function assetMap(html, extraUrls = []) {
     const manifest = require('../browser-assets.json');
     const urls = [...html.matchAll(/<script[^>]+src="(https:[^"]+)"/g)].map(m => m[1]);
     const entries = new Map(manifest.map(entry => [entry.url, entry]));
     const result = new Map(), missing = [];
-    for (const url of urls) {
+    for (const url of new Set([...urls, ...extraUrls])) {
         const entry = entries.get(url);
         const file = entry && path.join(root, 'tests/.cache/browser-assets', entry.file);
         if (!entry || !fs.existsSync(file) || crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex') !== entry.sha256) missing.push(url);
