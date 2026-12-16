@@ -46,6 +46,49 @@ const { fullApp } = require('./helpers/full_app_browser.cjs');
         });
     }
     try {
+        await check('workshop history stays off the home screen and refreshes on entry', async (page, context) => {
+            const thumbnail = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==';
+            await page.evaluate(async image => {
+                await dexieDB.workshopHistory.bulkAdd([
+                    { timestamp: 1, image, prompt: 'Older', parameters: {} },
+                    { timestamp: 2, image, prompt: 'Latest', parameters: {} }
+                ]);
+            }, thumbnail);
+            await context.addInitScript(() => {
+                window.workshopHistoryReads = 0;
+                for (const method of ['openCursor', 'getAll']) {
+                    const read = IDBIndex.prototype[method];
+                    IDBIndex.prototype[method] = function (...args) {
+                        if (this.objectStore.name === 'workshopHistory' && this.name === 'timestamp') window.workshopHistoryReads++;
+                        return read.apply(this, args);
+                    };
+                }
+            });
+            await page.reload({ waitUntil: 'load' });
+            await page.waitForFunction(() => document.getElementById('message-area')?.dataset.replyGesturesBound === 'true');
+            assert.equal(await page.evaluate(() => window.workshopHistoryReads), 0);
+            assert.equal(await page.locator('#workshop-history-gallery [style*="background-image"]').count(), 0);
+
+            const openWorkshop = async () => {
+                await page.evaluate(() => { GuideSystem.cleanup(); GuideSystem.check = () => {}; switchScreen('more-screen'); });
+                await page.locator('[data-action="drawing-workshop"]').click();
+            };
+            const thumbnails = page.locator('#drawing-workshop-screen.active #workshop-history-gallery [style*="background-image"]');
+            await openWorkshop();
+            await thumbnails.nth(1).waitFor({ state: 'attached' });
+            assert.equal(await thumbnails.count(), 2);
+            assert.ok(await page.evaluate(() => window.workshopHistoryReads) > 0);
+            await page.evaluate(async () => {
+                switchScreen('home-screen');
+                await dexieDB.workshopHistory.clear();
+                await loadWorkshopHistory();
+            });
+            assert.equal(await page.locator('#workshop-history-gallery [style*="background-image"]').count(), 2, 'an offscreen refresh leaves the gallery alone');
+
+            await openWorkshop();
+            await page.locator('#workshop-history-gallery').getByText('暂无历史记录').waitFor({ state: 'attached' });
+            assert.equal(await thumbnails.count(), 0);
+        });
         await check('old model response cannot replace a new provider list', async page => {
             await setupModels(page); await startModels(page);
             const before = await page.evaluate(async () => {

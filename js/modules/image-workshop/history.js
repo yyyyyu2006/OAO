@@ -42,15 +42,20 @@ function workshopDraftFromHistory(item, settings) {
     return null;
 }
 
+let workshopHistoryRequestId = 0;
+
 async function loadWorkshopHistory() {
-    if (!dexieDB) return;
+    const screen = document.getElementById('drawing-workshop-screen');
+    if (!dexieDB || !screen?.classList.contains('active')) return;
     
     const gallery = document.getElementById('workshop-history-gallery');
     if (!gallery) return;
+    const requestId = ++workshopHistoryRequestId;
     
     try {
         // 获取最近的 6 条记录
         const history = await dexieDB.workshopHistory.orderBy('timestamp').reverse().limit(6).toArray();
+        if (requestId !== workshopHistoryRequestId || !screen.classList.contains('active')) return;
         
         gallery.innerHTML = '';
         

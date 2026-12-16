@@ -188,8 +188,15 @@ function initDrawingWorkshop() {
     // 初始化生图逻辑
     initWorkshopGeneration();
     
-    // 初始化历史记录
-    loadWorkshopHistory();
+    // 工坊可见时才读取历史图片。每次打开时刷新，以反映其他入口的增删。
+    const workshopScreen = document.getElementById('drawing-workshop-screen');
+    if (workshopScreen) {
+        const refreshHistory = () => {
+            if (workshopScreen.classList.contains('active')) void loadWorkshopHistory();
+        };
+        new MutationObserver(refreshHistory).observe(workshopScreen, { attributes: true, attributeFilter: ['class'] });
+        refreshHistory();
+    }
     
     // 初始化角色管理
     initWorkshopCharManagement();
