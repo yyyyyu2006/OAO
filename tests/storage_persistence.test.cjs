@@ -15,7 +15,8 @@ async function peerOf(f) {
 async function fixture(t) {
     const database = new Dexie(`uvu-regression-${Date.now()}-${serial++}`, { indexedDB, IDBKeyRange });
     database.version(1).stores({ characters: '&id', groups: '&id', worldBooks: '&id', myStickers: '&id', globalSettings: 'key', customFonts: '&id',
-        workshopHistory: '++id', workshopVibeGroups: '++id', characterPhotos: '++id', reader_books: '&id', reader_chapters: '&id', reader_comments: '++id' });
+        workshopHistory: '++id', workshopVibeGroups: '++id', characterPhotos: '++id', reader_books: '&id', reader_chapters: '&id', reader_comments: '++id',
+        visualMedia: '&mediaId, &sha256', visualShares: '&shareId', visualReferenceAlbum: '&refId' });
     await database.open();
     t.after(() => database.delete());
     const c = vm.createContext({ Dexie, console, structuredClone, Blob, File, atob, window: {}, document: { addEventListener() {} } });
@@ -98,6 +99,41 @@ test('optional media migration round-trips galleries, archived galleries and all
     assert.equal((await f.database.reader_chapters.get('chapter')).bookId, 'book');
     assert.equal(f.writes.some(item => item.startsWith('globalSettings:')), false);
     assert.equal(f.c.db.characters[0].persona, 'original persona');
+});
+
+test('visual memory backup restores native record IDs and rejects duplicate or broken identities before writing', async t => {
+    const f = await fixture(t);
+    const sha256 = 'a'.repeat(64);
+    const mediaId = 'sha256:' + sha256;
+    const originalData = 'data:image/png;base64,AA==';
+    const media = { mediaId, sha256, hashScope: 'original-bytes', hashAlgorithm: 'SHA-256', analysisStatus: 'ready', originalData };
+    const share = { shareId: 'share', mediaId, chatId: 'c', archiveId: 'default', messageId: 'm', followUpMessageIds: [] };
+    const reference = { refId: 'ref', ownerKey: 'persona', sha256, mime: 'image/png', tags: ['头像'], note: '',
+        enabled: true, createdAt: 1, originalData };
+    const visualMemory = { version: 1, media: [media], shares: [share], referenceAlbum: { version: 1, items: [reference] } };
+    const selection = { visualMemory: true };
+    await f.c.storageCommitImport(selection, { visualMemory });
+
+    const image = await f.database.visualMedia.get(mediaId);
+    const photo = await f.database.visualReferenceAlbum.get(reference.refId);
+    assert.deepEqual([...new Uint8Array(await image.originalBlob.arrayBuffer())], [0]);
+    assert.deepEqual([...new Uint8Array(await photo.originalBlob.arrayBuffer())], [0]);
+    assert.deepEqual(await f.database.visualShares.get(share.shareId), share);
+
+    f.writes.length = 0;
+    for (const [overrides, error] of [
+        [{ media: [media, media] }, /visualMemory\.media\[1\]/],
+        [{ shares: [share, share] }, /visualMemory\.shares\[1\]/],
+        [{ shares: [{ ...share, shareId: '' }] }, /visualMemory\.shares\[0\]/],
+        [{ shares: [{ ...share, mediaId: 'missing' }] }, /visualMemory\.shares\[0\]/],
+        [{ referenceAlbum: { version: 1, items: [reference, reference] } }, /referenceAlbum\.items\[1\]\.refId/]
+    ]) {
+        await assert.rejects(f.c.storageCommitImport(selection, { visualMemory: { ...visualMemory, ...overrides } }), error);
+    }
+    assert.deepEqual(f.writes, []);
+    assert.equal(await f.database.visualMedia.count(), 1);
+    assert.equal(await f.database.visualShares.count(), 1);
+    assert.equal(await f.database.visualReferenceAlbum.count(), 1);
 });
 
 test('media restore failure rolls back cache and chat tables and preserves live data', async t => {

@@ -1105,14 +1105,14 @@ function storageValidateModules(modules) {
             if (!['pending', 'analyzing', 'ready', 'failed'].includes(item.analysisStatus)) fail(path + '.analysisStatus', '有效的分析状态');
             if (item.originalData !== undefined && (typeof item.originalData !== 'string' || !/^data:image\//i.test(item.originalData))) fail(path + '.originalData', '图片数据');
             if (item.thumbnailData !== undefined && item.thumbnailData !== null && (typeof item.thumbnailData !== 'string' || !/^data:image\//i.test(item.thumbnailData))) fail(path + '.thumbnailData', '缩略图数据');
-        }, true);
+        });
         const shareIds = new Set();
         list(visual.shares, 'visualMemory.shares', (item, path) => {
-            if (typeof item.shareId !== 'string' || shareIds.has(item.shareId) || !mediaIds.has(item.mediaId)) fail(path, '有效分享 ID 和对应图片记录');
+            if (typeof item.shareId !== 'string' || !item.shareId || shareIds.has(item.shareId) || !mediaIds.has(item.mediaId)) fail(path, '有效分享 ID 和对应图片记录');
             shareIds.add(item.shareId);
             for (const key of ['chatId', 'archiveId', 'messageId']) if (typeof item[key] !== 'string') fail(path + '.' + key, '文本 ID');
             if (!Array.isArray(item.followUpMessageIds) || item.followUpMessageIds.some(id => typeof id !== 'string')) fail(path + '.followUpMessageIds', '文本消息 ID 列表');
-        }, true);
+        });
         if (visual.referenceAlbum !== undefined) {
             object(visual.referenceAlbum, 'visualMemory.referenceAlbum');
             if (visual.referenceAlbum.version !== 1 || !Array.isArray(visual.referenceAlbum.items)) throw new Error('用户参考相册备份格式无效');
@@ -1129,7 +1129,7 @@ function storageValidateModules(modules) {
                 timestamp(item.createdAt, path + '.createdAt');
                 if (item.originalData !== undefined && (typeof item.originalData !== 'string' || !/^data:image\//i.test(item.originalData))) fail(path + '.originalData', '图片数据');
                 if (item.thumbnailData !== undefined && item.thumbnailData !== null && (typeof item.thumbnailData !== 'string' || !/^data:image\//i.test(item.thumbnailData))) fail(path + '.thumbnailData', '缩略图数据');
-            }, true);
+            });
         }
     }
     if (modules.mediaCache !== undefined) {
