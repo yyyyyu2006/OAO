@@ -3,6 +3,8 @@ const { fullApp } = require('./helpers/full_app_browser.cjs');
 
 (async () => {
     const app = await fullApp();
+    let releaseFontStyles;
+    const fontStylesGate = new Promise(resolve => { releaseFontStyles = resolve; });
     try {
         const { page } = await app.page();
         const cacheKeys = await page.evaluate(() => Object.fromEntries(['utils', 'db', 'ui', 'main'].map(name => {
@@ -28,8 +30,22 @@ const { fullApp } = require('./helpers/full_app_browser.cjs');
         const cdp = await page.context().newCDPSession(page);
         await cdp.send('Network.enable');
         await cdp.send('Network.setCacheDisabled', { cacheDisabled: true });
-        await page.goto(new URL('/?uvu-startup-diagnostics=1', app.origin).href, { waitUntil: 'domcontentloaded' });
-        await page.waitForFunction(() => Boolean(window.__UvUStartupDiagnosticsReport), null, { timeout: 60000 });
+        let fontStylesRequested = false;
+        const fontStyles = page.locator('link[rel="stylesheet"][href*="family=Poppins"]');
+        await page.route('https://fonts.googleapis.com/css2?*', async route => {
+            fontStylesRequested = true;
+            await fontStylesGate;
+            await route.fulfill({ contentType: 'text/css', body: ':root { --startup-test-font-css: applied; }' });
+        });
+        await page.goto(new URL('/?uvu-startup-diagnostics=1', app.origin).href, { waitUntil: 'domcontentloaded', timeout: 15000 });
+        await page.waitForFunction(() => Boolean(window.__UvUStartupDiagnosticsReport), null, { timeout: 15000 });
+        await page.locator('#home-screen.active [data-target="reader-bookshelf-screen"]').waitFor({ state: 'visible' });
+        assert.equal(await fontStyles.getAttribute('media'), 'print', 'home is usable while the font stylesheet is pending');
+        assert.equal(fontStylesRequested, true);
+        releaseFontStyles();
+        await page.waitForFunction(() =>
+            getComputedStyle(document.documentElement).getPropertyValue('--startup-test-font-css').trim() === 'applied');
+        assert.equal(await fontStyles.getAttribute('media'), 'all', 'the font stylesheet applies after download');
         assert.equal(mainRequests.length, 1, 'the preload and page script should share one main.js request');
         assert.deepEqual(onDemandRequests, [], 'reader and couple space assets are requested only when opened');
         const report = await page.evaluate(() => window.__UvUStartupDiagnosticsReport);
@@ -45,6 +61,7 @@ const { fullApp } = require('./helpers/full_app_browser.cjs');
         }))));
         console.log('PASS startup diagnostics is opt-in and reports data, font, home and module phases');
     } finally {
+        releaseFontStyles();
         await app.close();
     }
 })().catch(error => {
