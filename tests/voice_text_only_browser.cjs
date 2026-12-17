@@ -5,6 +5,8 @@ const { fullApp } = require('./helpers/full_app_browser.cjs');
 
 (async () => {
     const app = await fullApp(), results = [];
+    const spoken = '周五见（记得带伞），我在东门 (Gate 2) 等你。';
+    const originalSpeech = '（动作：放下杯子）周五见（记得带伞），(动作:看一眼表)我在东门 (Gate 2) 等你。';
     try {
         const { page, context, errors } = await app.page({ hasTouch: false });
         page.on('pageerror', error => console.error('PAGE:', error.message));
@@ -12,10 +14,10 @@ const { fullApp } = require('./helpers/full_app_browser.cjs');
         page.setDefaultTimeout(6000);
         let gestureTime = Date.now();
         const gesture = async action => { gestureTime += 2000; await page.clock.setFixedTime(new Date(gestureTime)); await action(); };
-        await page.evaluate(async () => {
+        await page.evaluate(async rawLine => {
             const avatar = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><rect width="40" height="40" fill="#ddd"/></svg>');
             const chat = { id: 'voice-text-fixture', realName: '测试角色', myName: '我', avatar, myAvatar: avatar,
-                history: [{ id: 'voice-received', role: 'assistant', content: '[测试角色的语音：这是一条合成测试文字。]', timestamp: Date.now() },
+                history: [{ id: 'voice-received', role: 'assistant', content: `[测试角色的语音：${rawLine}]`, timestamp: Date.now() },
                     { id: 'voice-sent', role: 'user', content: '[我的语音：这是自己发送的测试文字。]', timestamp: Date.now() + 1 }],
                 worldBookIds: [], maxMemory: 20 };
             db.characters = [chat]; db.groups = []; db.minimaxTtsSettings = {};
@@ -24,15 +26,15 @@ const { fullApp } = require('./helpers/full_app_browser.cjs');
             window.textOnlyToasts = []; window.showToast = m => textOnlyToasts.push(m);
             window.textOnlyAudio = []; const NativeAudio = window.Audio;
             window.Audio = function (...args) { const audio = new NativeAudio(...args); textOnlyAudio.push(audio); return audio; };
-            window.textOnlyRequests = 0; const originalFetch = window.fetch;
+            window.textOnlyRequests = []; const originalFetch = window.fetch;
             window.fetch = async (url, options) => {
                 if (String(url).startsWith('https://speech-fixture.invalid/')) {
-                    textOnlyRequests++;
+                    textOnlyRequests.push(JSON.parse(options.body).text);
                     return new Response(JSON.stringify({ base_resp: { status_code: 0 }, data: { audio: ('fffb9064' + '00'.repeat(413)).repeat(70), status: 2 }, extra_info: { audio_format: 'mp3' } }), { headers: { 'content-type': 'application/json' } });
                 }
                 return originalFetch(url, options);
             };
-        });
+        }, originalSpeech);
         const bubble = page.locator('[data-id="voice-received"] .voice-bubble');
         assert.deepEqual(errors, []);
         const transcript = page.locator('[data-id="voice-received"] .voice-transcript');
@@ -41,7 +43,7 @@ const { fullApp } = require('./helpers/full_app_browser.cjs');
             await gesture(() => bubble.click()); assert.equal(await transcript.isVisible(), true);
             await gesture(() => bubble.click()); assert.equal(await transcript.isVisible(), false);
             await gesture(() => bubble.press('Enter'));
-            const state = await page.evaluate(() => ({ audio: textOnlyAudio.length, calls: textOnlyRequests, toasts: textOnlyToasts,
+            const state = await page.evaluate(() => ({ audio: textOnlyAudio.length, calls: textOnlyRequests.length, toasts: textOnlyToasts,
                 playing: document.querySelector('.voice-bubble').classList.contains('voice-playing'), busy: document.querySelector('.voice-bubble').hasAttribute('aria-busy') }));
             assert.deepEqual(state, { audio: 0, calls: 0, toasts: [], playing: false, busy: false });
         }
@@ -75,10 +77,12 @@ const { fullApp } = require('./helpers/full_app_browser.cjs');
         assert.ok((await states()).every(s => s === 'paused'));
         await gesture(() => bubble.click()); await page.waitForFunction(() => document.querySelector('.voice-bubble').dataset.speechPhase === 'stopped');
         assert.ok((await states()).every(s => s === 'paused'));
-        assert.equal(await page.evaluate(() => textOnlyRequests), 1);
+        assert.deepEqual(await page.evaluate(() => textOnlyRequests), [spoken]);
+        assert.equal(await transcript.textContent(), originalSpeech);
         assert.equal(await page.evaluate(() => JSON.stringify(db.characters[0].history) === textOnlyBefore), true);
         assert.deepEqual(errors, []);
         results.push('configured native Audio: waves run during playback, pause on pause/end; cached resume needs no new synthesis; history unchanged');
+        results.push('TTS payload drops explicit action markers and preserves full-width and ASCII parenthetical speech; transcript stays verbatim');
         if (process.env.UVU_VOICE_OUTPUT) {
             fs.mkdirSync(process.env.UVU_VOICE_OUTPUT, { recursive: true });
             await page.screenshot({ path: path.join(process.env.UVU_VOICE_OUTPUT, 'voice-text-only.png') });

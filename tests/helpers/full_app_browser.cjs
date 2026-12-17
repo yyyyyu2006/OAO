@@ -1,11 +1,12 @@
 const fs=require('node:fs'),path=require('node:path'),http=require('node:http');
 const {chromium}=require('./browser_runtime.cjs').playwright();
 const root=path.resolve(__dirname,'../..');
-async function fullApp() {
+async function fullApp({ handleRequest } = {}) {
     const executablePath=require('./browser_runtime.cjs').browserPath();
     const html=fs.readFileSync(path.join(root,'index.html'),'utf8');
     const libs=require('./browser_runtime.cjs').assetMap(html);
     const server=http.createServer((req,res)=>{
+        if (handleRequest?.(req, res)) return;
         const file=path.resolve(root,'.'+(req.url.split('?')[0]==='/'?'/index.html':req.url.split('?')[0]));
         if(!file.startsWith(root+path.sep))return res.writeHead(403).end();
         fs.readFile(file,(error,body)=>{if(error)return res.writeHead(404).end();res.setHeader('Content-Type',({'.html':'text/html','.js':'application/javascript','.css':'text/css','.svg':'image/svg+xml'}[path.extname(file)]||'application/octet-stream')+'; charset=utf-8');res.end(body);});
