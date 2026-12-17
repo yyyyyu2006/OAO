@@ -21,7 +21,7 @@ try{
  await page.evaluate(async()=>{
   await dexieDB.reader_books.bulkPut([{id:'book-a',title:'测试书',currentChapterIndex:99},{id:'book-empty',title:'空书'}]);
   await dexieDB.reader_chapters.put({id:'chapter-a',bookId:'book-a',index:0,title:'第一章',content:'测试正文\n第二段'});
-  switchScreen('reader-view-screen');await readerView.loadBook('book-a');
+  await switchScreen('reader-view-screen');await readerView.loadBook('book-a');
  });
  assert.equal(await page.locator('#reader-chapter-title').textContent(),'第一章');assert.match(await page.locator('#reader-text-content').textContent(),/测试正文/);
  await page.evaluate(()=>readerView.loadBook('book-empty'));assert.equal(await page.locator('#reader-chapter-title').count(),1);assert.equal(await page.locator('#reader-chapter-title').textContent(),'');assert.equal(await page.locator('#reader-text-content').textContent(),'这本书暂无章节');

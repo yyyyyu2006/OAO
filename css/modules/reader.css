@@ -800,7 +800,7 @@
     overflow: hidden;
 }
 
-.modal-header {
+:where(.chapter-confirm-modal) .modal-header {
     padding: 16px 20px;
     border-bottom: 1px solid #eee;
     display: flex;
@@ -808,13 +808,13 @@
     align-items: center;
 }
 
-.modal-header h3 {
+:where(.chapter-confirm-modal) .modal-header h3 {
     margin: 0;
     font-size: 18px;
     color: #333;
 }
 
-.modal-close-btn {
+:where(.chapter-confirm-modal) .modal-close-btn {
     background: none;
     border: none;
     font-size: 22px;
@@ -822,7 +822,7 @@
     cursor: pointer;
 }
 
-.modal-body {
+:where(.chapter-confirm-modal) .modal-body {
     padding: 16px 20px;
     overflow-y: auto;
     flex: 1;
@@ -839,7 +839,7 @@
     margin-bottom: 15px;
 }
 
-.section-title {
+:where(.chapter-confirm-modal) .section-title {
     font-size: 14px;
     font-weight: bold;
     color: #333;
@@ -911,7 +911,7 @@
     font-size: 12px;
 }
 
-.modal-footer {
+:where(.chapter-confirm-modal) .modal-footer {
     padding: 12px 20px;
     border-top: 1px solid #eee;
     display: flex;
@@ -919,7 +919,7 @@
     gap: 12px;
 }
 
-.modal-btn {
+:where(.chapter-confirm-modal) .modal-btn {
     padding: 8px 18px;
     border-radius: 6px;
     border: 1px solid #dcdfe6;
@@ -928,7 +928,7 @@
     font-size: 14px;
 }
 
-.modal-btn.primary {
+:where(.chapter-confirm-modal) .modal-btn.primary {
     background: #409eff;
     color: #fff;
     border-color: #409eff;

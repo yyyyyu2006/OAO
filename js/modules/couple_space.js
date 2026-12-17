@@ -181,7 +181,13 @@
         if (!chat) { toast('情侣空间目前只支持私聊'); return; }
         const archiveId = String(chat.activeArchiveId || 'default');
         try {
-            ensureHost(); currentSpace = await S().getSpace(chat.id, archiveId) || null;
+            if (typeof loadAppStyles === 'function') await loadAppStyles('couple-space');
+            const space = await S().getSpace(chat.id, archiveId);
+            const liveChat = activeChat();
+            const room = document.getElementById('chat-room-screen');
+            if (liveChat?.id !== chat.id || String(liveChat.activeArchiveId || 'default') !== archiveId ||
+                (room && !room.classList.contains('active'))) return;
+            ensureHost(); currentSpace = space || null;
             currentView = 'home'; currentFilter = 'all';
             host.querySelector('.cs-overlay').hidden = false;
             document.body.classList.add('cs-open');

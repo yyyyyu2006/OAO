@@ -25,11 +25,11 @@ const gameModules = {
     ]
 };
 const localScriptLoads = new Map();
-const gameStyleLoads = new Map();
+const appStyleLoads = new Map();
 let otomeAppLoadPromise = null;
 
-function loadGameStyles(screenId) {
-    const existingLoad = gameStyleLoads.get(screenId);
+function loadAppStyles(screenId) {
+    const existingLoad = appStyleLoads.get(screenId);
     if (existingLoad) return existingLoad;
 
     const template = document.getElementById(screenId + '-styles');
@@ -39,11 +39,11 @@ function loadGameStyles(screenId) {
         link.addEventListener('load', resolve, { once: true });
         link.addEventListener('error', () => {
             link.remove();
-            gameStyleLoads.delete(screenId);
-            reject(new Error('游戏样式加载失败'));
+            appStyleLoads.delete(screenId);
+            reject(new Error('样式加载失败：' + link.getAttribute('href')));
         }, { once: true });
     });
-    gameStyleLoads.set(screenId, load);
+    appStyleLoads.set(screenId, load);
     template.before(link);
     return load;
 }
@@ -53,7 +53,7 @@ window.loadOtomeApp = function () {
     if (otomeAppLoadPromise) return otomeAppLoadPromise;
 
     otomeAppLoadPromise = Promise.all([
-        loadGameStyles('uvu-otome-screen'),
+        loadAppStyles('uvu-otome-screen'),
         loadLocalScript('js/modules/otome_app.js?v=20261216-otome-lazy')
     ]).then(() => {
         window.UvUOtomeAppLoaded = true;
@@ -92,6 +92,28 @@ async function loadGameModules(gameId) {
     for (const src of gameModules[gameId] || []) {
         await loadLocalScript(src);
     }
+}
+
+const readerScripts = [
+    'js/modules/reader_parser.js?v=20261115-line-chapters',
+    'js/modules/reader_html.js?v=20261217-reader-on-open',
+    'js/modules/reader_bookshelf.js?v=20261217-reader-on-open',
+    'js/modules/reader_view.js?v=20261217-reader-on-open'
+];
+let readerAppLoad;
+
+function loadReaderApp() {
+    if (window.readerView?.loadBook) return Promise.resolve();
+    if (readerAppLoad) return readerAppLoad;
+    readerAppLoad = Promise.all([loadAppStyles('reader-bookshelf-screen'), ...readerScripts.map(loadLocalScript)])
+        .then(() => {
+            injectReaderHtml();
+            setupReaderBookshelf();
+            setupReaderView();
+            window.UvUMountCinemaShelf?.();
+        })
+        .finally(() => { readerAppLoad = null; });
+    return readerAppLoad;
 }
 
 const drawingWorkshopScripts = [
@@ -181,7 +203,7 @@ const init = async () => {
                 if (gameButton.getAttribute('aria-busy') === 'true') return;
                 gameButton.setAttribute('aria-busy', 'true');
                 try {
-                    await Promise.all([loadGameStyles(gameId), loadGameModules(gameId)]);
+                    await Promise.all([loadAppStyles(gameId), loadGameModules(gameId)]);
                     if (!gameButton.isConnected || !document.getElementById('uvu-game-hub-screen')?.classList.contains('active')) return;
                 } catch (error) {
                     console.error('游戏模块载入失败:', error);

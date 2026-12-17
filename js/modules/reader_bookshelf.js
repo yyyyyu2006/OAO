@@ -1,6 +1,7 @@
 // --- 阅读器书架逻辑 (js/modules/reader_bookshelf.js) ---
 
-document.addEventListener('DOMContentLoaded', () => {
+function setupReaderBookshelf() {
+    if (window.readerBookshelf) return;
     const bookshelfGrid = document.getElementById('bookshelf-grid');
     const uploadBtn = document.getElementById('upload-book-btn');
     const fileUploadInput = document.getElementById('reader-file-upload');
@@ -260,7 +261,9 @@ document.addEventListener('DOMContentLoaded', () => {
     window.readerBookshelf = {
         renderBookshelf
     };
-});
+}
+
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', setupReaderBookshelf, { once: true });
 
 // 跳转到阅读器视图
 function openReaderView(bookId) {

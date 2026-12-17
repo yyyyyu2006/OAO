@@ -184,9 +184,11 @@ const readerHtml = `
 `;
 
 // 将 HTML 注入到 phone-screen 中
-document.addEventListener('DOMContentLoaded', () => {
+function injectReaderHtml() {
     const phoneScreen = document.querySelector('.phone-screen');
-    if (phoneScreen) {
+    if (phoneScreen && !document.getElementById('reader-bookshelf-screen')) {
         phoneScreen.insertAdjacentHTML('beforeend', readerHtml);
     }
-});
+}
+
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', injectReaderHtml, { once: true });

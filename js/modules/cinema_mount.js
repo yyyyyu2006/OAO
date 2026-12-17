@@ -1,10 +1,12 @@
 (() => {
     'use strict';
     globalThis.UvUCinemaBackup = () => import(new URL('js/modules/cinema/storage.js', document.baseURI).href);
+    let mountedShelf;
 
     function mount() {
         const shelf = document.getElementById('reader-bookshelf-screen');
-        if (!shelf) return;
+        if (!shelf || mountedShelf === shelf) return;
+        mountedShelf = shelf;
         const scriptUrl = new URL('js/modules/cinema/ui.js?v=20261212-cinema-auto-vision', document.baseURI).href;
         let tabs, host, app, pending = false, generation = 0;
         function select(cinema) {
@@ -79,6 +81,7 @@
         new MutationObserver(refresh).observe(shelf, { attributes: true, attributeFilter: ['class'] });
         refresh();
     }
+    globalThis.UvUMountCinemaShelf = mount;
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mount, { once: true });
     else mount();
 })();

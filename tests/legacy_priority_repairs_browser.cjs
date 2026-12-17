@@ -61,7 +61,7 @@ const baselineScripts = new Map();
         await check('reader old paragraph menu cannot attach quote to another book',async page=>{
             const result=await page.evaluate(async()=>{
                 await dexieDB.reader_books.bulkPut([{id:'a',title:'A'},{id:'b',title:'B'}]); await dexieDB.reader_chapters.bulkPut(['a','b'].map(id=>({id:id+'0',bookId:id,index:0,title:id,content:id+' paragraph'})));
-                switchScreen('reader-view-screen'); await readerView.loadBook('a');
+                await switchScreen('reader-view-screen'); await readerView.loadBook('a');
                 document.querySelector('#reader-text-content p').dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:100,clientY:180}));
                 await readerView.loadBook('b'); const menuHidden=getComputedStyle(document.getElementById('reader-paragraph-menu')).display==='none';
                 document.getElementById('reader-menu-comment').click();document.getElementById('reader-comment-input').value='stale quote';document.getElementById('reader-comment-send').click();
@@ -70,7 +70,7 @@ const baselineScripts = new Map();
         });
         await check('reader pending long press is cancelled when switching books', async page => {
             const result=await page.evaluate(async()=>{
-                await dexieDB.reader_books.bulkPut([{id:'a',title:'A'},{id:'b',title:'B'}]);await dexieDB.reader_chapters.bulkPut(['a','b'].map(id=>({id:id+'0',bookId:id,index:0,title:id,content:id+' paragraph'})));switchScreen('reader-view-screen');await readerView.loadBook('a');const paragraph=document.querySelector('#reader-text-content p');
+                await dexieDB.reader_books.bulkPut([{id:'a',title:'A'},{id:'b',title:'B'}]);await dexieDB.reader_chapters.bulkPut(['a','b'].map(id=>({id:id+'0',bookId:id,index:0,title:id,content:id+' paragraph'})));await switchScreen('reader-view-screen');await readerView.loadBook('a');const paragraph=document.querySelector('#reader-text-content p');
                 paragraph.dispatchEvent(new TouchEvent('touchstart',{bubbles:true,touches:[new Touch({identifier:1,target:paragraph,clientX:100,clientY:180})]}));await readerView.loadBook('b');await new Promise(r=>setTimeout(r,650));return {hidden:getComputedStyle(document.getElementById('reader-paragraph-menu')).display==='none',title:document.getElementById('reader-book-title').textContent};
             });assert.deepEqual(result,{hidden:true,title:'B'});
         });

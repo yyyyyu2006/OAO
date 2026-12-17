@@ -29,7 +29,8 @@ function parseReaderIllustrations(text, count) {
     }
     return blocks;
 }
-document.addEventListener('DOMContentLoaded', () => {
+function setupReaderView() {
+    if (window.readerView?.loadBook) return;
     let preferenceWarningShown = false;
     const preferenceCall = (method, ...args) => {
         try { return localStorage[method](...args); }
@@ -1339,4 +1340,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // 暴露给全局
     window.readerView.loadBook = loadBook;
-});
+}
+
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', setupReaderView, { once: true });

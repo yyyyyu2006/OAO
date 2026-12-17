@@ -3,7 +3,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
-const { assetMap, playwright } = require('./helpers/browser_runtime.cjs');
+const { assetMap, browserPath, playwright } = require('./helpers/browser_runtime.cjs');
+const configuredBrowser = process.env.UVU_CHROME_PATH ? { executablePath: browserPath() } : {};
 
 const root = path.resolve(__dirname,'..');
 const mime = {'.html':'text/html','.js':'text/javascript','.css':'text/css','.json':'application/json','.png':'image/png','.svg':'image/svg+xml'};
@@ -64,7 +65,7 @@ async function main() {
     const base = 'http://127.0.0.1:'+server.address().port;
     let browser;
     try {
-        browser = await playwright()[engine].launch();
+        browser = await playwright()[engine].launch(engine === 'chromium' ? configuredBrowser : {});
         const page = await browser.newPage({viewport:{width:390,height:844}, reducedMotion:'reduce',serviceWorkers:'block'});
         page.setDefaultTimeout(12000);
         const errors = [];
@@ -139,7 +140,7 @@ async function main() {
 
         let videoFixture;
         if (engine === 'webkit') {
-            const recorder = await playwright().chromium.launch();
+            const recorder = await playwright().chromium.launch(configuredBrowser);
             try { videoFixture = await sample(await recorder.newPage(),'video/mp4;codecs=avc1.42001E'); }
             finally { await recorder.close(); }
         } else videoFixture = await sample(page,'video/webm;codecs=vp8');

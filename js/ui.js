@@ -78,6 +78,10 @@ const switchScreen = (targetId) => {
     if (targetId === 'drawing-workshop-screen' && typeof loadDrawingWorkshop === 'function' && !workshopUiReady) {
         return openAfterLoad(loadDrawingWorkshop, '绘图工坊', '绘图工坊暂时无法载入，请稍后重试');
     }
+    if ((targetId === 'reader-bookshelf-screen' || targetId === 'reader-view-screen') &&
+        !window.readerView?.loadBook && typeof loadReaderApp === 'function') {
+        return openAfterLoad(loadReaderApp, '阅读器', '阅读器暂时无法载入，请检查网络后重试');
+    }
 
     if (targetId !== 'chat-room-screen' && typeof currentChatId !== 'undefined' && currentChatId) {
         const activeChat = currentChatType === 'private'

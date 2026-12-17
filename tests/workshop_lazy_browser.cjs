@@ -86,7 +86,7 @@ async function openImageComposer(page, id = 'a') {
                 await dexieDB.reader_books.put({ id: 'book', title: 'Fixture' });
                 await dexieDB.reader_chapters.put({ id: 'chapter', bookId: 'book', index: 0, title: 'Chapter', content: '窗边的茶杯' });
                 db.apiSettings = { ...db.apiSettings, url: 'https://reader-llm.example.invalid/v1', key: 'fixture-llm-key', model: 'fixture-llm', provider: 'newapi' };
-                switchScreen('reader-view-screen');
+                await switchScreen('reader-view-screen');
                 await readerView.loadBook('book');
                 document.getElementById('reader-generate-illustration-btn').click();
             });

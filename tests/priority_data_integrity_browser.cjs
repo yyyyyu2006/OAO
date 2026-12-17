@@ -21,6 +21,7 @@ const { fullApp } = require('./helpers/full_app_browser.cjs');
                     {id:'a0',bookId:'a',index:0,title:'A0',content:'A-only paragraph'},
                     {id:'b0',bookId:'b',index:0,title:'B0',content:'B-only paragraph'}
                 ]);
+                await loadReaderApp();
                 await readerView.loadBook('a');
                 db.workshopSettings = {provider:'novelai',novelaiApiUrl:'https://fixture.invalid/image',novelaiApiKey:'fixture',
                     activeLlmPresetGroupId:'g',llmPresetGroups:[{id:'g',prompts:[{enabled:true,title:'context',content:'fixed'}]}]};
@@ -385,6 +386,7 @@ const { fullApp } = require('./helpers/full_app_browser.cjs');
                 await dexieDB.reader_comments.add({bookId:'a',chapterIndex:0,paragraphIndex:0,content:'A comment',timestamp:1});
                 const get=dexieDB.reader_books.get.bind(dexieDB.reader_books);
                 let releaseBook;dexieDB.reader_books.get=id=>id==='a'?new Promise(resolve=>releaseBook=()=>resolve(get(id))):get(id);
+                await loadReaderApp();
                 const oldLoad=readerView.loadBook('a');await readerView.loadBook('b');releaseBook();await oldLoad;
                 const title=document.getElementById('reader-book-title').textContent;
                 dexieDB.reader_books.get=get;await readerView.loadBook('a');
@@ -476,7 +478,7 @@ const { fullApp } = require('./helpers/full_app_browser.cjs');
                 await dexieDB.reader_books.bulkPut([{id:'a',title:'A',currentChapterIndex:0},{id:'b',title:'B',currentChapterIndex:0}]);
                 await dexieDB.reader_chapters.bulkPut([{id:'a0',bookId:'a',index:0,title:'A0',content:'A0'},
                     {id:'a1',bookId:'a',index:1,title:'A1',content:'A1'},{id:'b0',bookId:'b',index:0,title:'B0',content:'B0'}]);
-                switchScreen('reader-view-screen');await readerView.loadBook('a');
+                await switchScreen('reader-view-screen');await readerView.loadBook('a');
                 document.querySelector('#reader-toc-list [data-index="1"]').click();
             });
             await page.waitForTimeout(100);

@@ -13,7 +13,7 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <meta name="referrer" content="no-referrer" />
-    <link rel="preload" as="script" href="js/main.js?v=20261217-workshop-lazy">
+    <link rel="preload" as="script" href="js/main.js?v=20261217-reader-on-open">
 
     <script src="js/modules/resource_health.js?v=20261201-approved-v1"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -62,8 +62,9 @@
     <link rel="stylesheet" href="css/workshop.css?v=20261210-identity-full-frame">
     <link rel="stylesheet" href="css/modules/console.css">
     <link rel="stylesheet" href="css/modules/community.css">
-    <link rel="stylesheet" href="css/modules/reader.css" media="print" onload="this.media='all';this.onload=null">
-    <link rel="stylesheet" href="css/modules/couple_space.css?v=20261212-mailbox-motion" media="print" onload="this.media='all';this.onload=null">
+    <template id="reader-bookshelf-screen-styles"><link rel="stylesheet" href="css/modules/reader.css?v=20261217-reader-on-open"></template>
+    <style>#couple-space-action[hidden] { display: none !important; }</style>
+    <template id="couple-space-styles"><link rel="stylesheet" href="css/modules/couple_space.css?v=20261212-mailbox-motion"></template>
 
     <!-- Other Styles -->
     <link rel="stylesheet" href="contacts.css?v=20261115-profile-reachability">
@@ -3199,7 +3200,7 @@ node setup-server-plugin.js</code></pre>
 <script src="js/modules/life_bus.js?v=20261210-life-link"></script>
 
 <!-- [2. 核心交互层] -->
-<script src="js/ui.js?v=20261217-workshop-lazy"></script>       <!-- UI交互：界面切换、主屏幕逻辑、右键菜单 -->
+<script src="js/ui.js?v=20261217-reader-on-open"></script>       <!-- UI交互：界面切换、主屏幕逻辑、右键菜单 -->
 <script src="js/modules/home_image_retry.js?v=20261103-images"></script>
 <!-- Chat Modules -->
 <script src="js/modules/chat_list.js?v=20261118-settings-retry"></script>
@@ -3432,7 +3433,7 @@ node setup-server-plugin.js</code></pre>
 <script src="js/modules/more_menu.js?v=20261104-derived-features"></script> <!-- 更多菜单与状态栏管理 -->
 <script src="js/modules/couple_space_storage.js?v=20261207-couple-space-p0"></script>
 <script src="js/modules/couple_tree_model.js?v=20261208-couple-tree"></script>
-<script src="js/modules/couple_space.js?v=20261212-mailbox-motion"></script>
+<script src="js/modules/couple_space.js?v=20261217-styles-on-open"></script>
 <script src="js/modules/search.js?v=20261115-search-widget-recovery"></script> <!-- 聊天记录搜索模块 -->
 <script src="js/modules/battery_interaction.js?v=20261210-life-link"></script> <!-- 电量交互模块 -->
 <script src="js/modules/gallery.js"></script> <!-- 角色相册管理模块 -->
@@ -3446,11 +3447,7 @@ node setup-server-plugin.js</code></pre>
 <script src="js/modules/console.js?v=20261115-airdrop-recovery"></script> <!-- 控制台模块 -->
 <script src="js/modules/community.js?v=20261210-life-link"></script> <!-- 社区模块 -->
 <script src="js/modules/st_unlock.js"></script> <!-- 酒馆解锁模块 -->
-<script src="js/modules/reader_parser.js?v=20261115-line-chapters"></script> <!-- TXT解析模块 -->
-<script src="js/modules/reader_html.js"></script> <!-- 阅读器HTML注入 -->
-<script src="js/modules/reader_bookshelf.js"></script> <!-- 阅读器书架逻辑 -->
-<script src="js/modules/reader_view.js?v=20261210-life-link"></script> <!-- 阅读器视图逻辑 -->
-<script src="js/modules/cinema_mount.js?v=20261212-cinema-auto-vision"></script>
+<script src="js/modules/cinema_mount.js?v=20261217-reader-on-open"></script>
 
 <!-- [4. 程序入口] -->
 <link rel="stylesheet" href="css/modules/notification_preferences.css?v=20261106-feature-audit">
@@ -3516,6 +3513,6 @@ node setup-server-plugin.js</code></pre>
 <link rel="stylesheet" href="css/modules/derived_ui_final_draft.css?v=20261214-panel-tidy-v6">
 <script src="js/modules/gemini_icons.js?v=20261201-approved-v1"></script>
 <script src="js/modules/gemini_panels.js?v=20261208-final-draft"></script>
-<script src="js/main.js?v=20261217-workshop-lazy"></script>     <!-- 主入口：初始化(init)、全局事件监听 -->
+<script src="js/main.js?v=20261217-reader-on-open"></script>     <!-- 主入口：初始化(init)、全局事件监听 -->
 </body>
 </html>

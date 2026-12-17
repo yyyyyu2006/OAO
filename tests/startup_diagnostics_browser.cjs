@@ -12,15 +12,18 @@ const { fullApp } = require('./helpers/full_app_browser.cjs');
         const expectedCacheKeys = {
             utils: '20261215-startup-diagnostics',
             db: '20261215-startup-stamp-reuse',
-            ui: '20261217-workshop-lazy',
-            main: '20261217-workshop-lazy'
+            ui: '20261217-reader-on-open',
+            main: '20261217-reader-on-open'
         };
         for (const [name, value] of Object.entries(cacheKeys)) {
             assert.equal(value, expectedCacheKeys[name], `${name}.js should use its current startup cache key`);
         }
         const mainRequests = [];
+        const onDemandRequests = [];
         page.on('request', request => {
-            if (new URL(request.url()).pathname.endsWith('/js/main.js')) mainRequests.push(request.url());
+            const path = new URL(request.url()).pathname;
+            if (path.endsWith('/js/main.js')) mainRequests.push(request.url());
+            if (/\/(?:reader_(?:parser|html|bookshelf|view)\.js|(?:reader|couple_space)\.css)$/.test(path)) onDemandRequests.push(path);
         });
         const cdp = await page.context().newCDPSession(page);
         await cdp.send('Network.enable');
@@ -28,6 +31,7 @@ const { fullApp } = require('./helpers/full_app_browser.cjs');
         await page.goto(new URL('/?uvu-startup-diagnostics=1', app.origin).href, { waitUntil: 'domcontentloaded' });
         await page.waitForFunction(() => Boolean(window.__UvUStartupDiagnosticsReport), null, { timeout: 60000 });
         assert.equal(mainRequests.length, 1, 'the preload and page script should share one main.js request');
+        assert.deepEqual(onDemandRequests, [], 'reader and couple space assets are requested only when opened');
         const report = await page.evaluate(() => window.__UvUStartupDiagnosticsReport);
         const names = report.phases.map(item => item.name);
         for (const name of ['data.indexeddb-read', 'data.baseline-stored-stamps', 'data.baseline-local-stamps', 'data.normalize-migrate', 'startup.load-fonts', 'module.setupHomeScreen', 'module.setupChatRoom', 'module.setupShopSystem', 'data.workshop-settings']) {
