@@ -12,8 +12,8 @@ const { fullApp } = require('./helpers/full_app_browser.cjs');
         const expectedCacheKeys = {
             utils: '20261215-startup-diagnostics',
             db: '20261215-startup-stamp-reuse',
-            ui: '20261216-otome-lazy',
-            main: '20261217-game-styles'
+            ui: '20261217-workshop-lazy',
+            main: '20261217-workshop-lazy'
         };
         for (const [name, value] of Object.entries(cacheKeys)) {
             assert.equal(value, expectedCacheKeys[name], `${name}.js should use its current startup cache key`);
@@ -30,7 +30,7 @@ const { fullApp } = require('./helpers/full_app_browser.cjs');
         assert.equal(mainRequests.length, 1, 'the preload and page script should share one main.js request');
         const report = await page.evaluate(() => window.__UvUStartupDiagnosticsReport);
         const names = report.phases.map(item => item.name);
-        for (const name of ['data.indexeddb-read', 'data.baseline-stored-stamps', 'data.baseline-local-stamps', 'data.normalize-migrate', 'startup.load-fonts', 'module.setupHomeScreen', 'module.setupChatRoom', 'module.setupShopSystem']) {
+        for (const name of ['data.indexeddb-read', 'data.baseline-stored-stamps', 'data.baseline-local-stamps', 'data.normalize-migrate', 'startup.load-fonts', 'module.setupHomeScreen', 'module.setupChatRoom', 'module.setupShopSystem', 'data.workshop-settings']) {
             assert.ok(names.includes(name), `missing startup phase ${name}`);
         }
         assert.equal(report.enabled, true);

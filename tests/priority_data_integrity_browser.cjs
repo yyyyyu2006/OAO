@@ -7,7 +7,9 @@ const { fullApp } = require('./helpers/full_app_browser.cjs');
     async function check(name, run) {
         if (process.argv[2] && !name.includes(process.argv[2])) return;
         const fixture = await app.page();
-        try { await run(fixture.page); assert.deepEqual(fixture.errors, [], 'no uncaught browser errors'); console.log('PASS ' + name); }
+        try {
+            if (/workshop|Vibe/.test(name)) await fixture.page.evaluate(() => loadDrawingWorkshop());
+            await run(fixture.page); assert.deepEqual(fixture.errors, [], 'no uncaught browser errors'); console.log('PASS ' + name); }
         catch (error) { failed++; console.error('FAIL ' + name + '\n' + error.stack); }
         finally { await fixture.context.close(); }
     }

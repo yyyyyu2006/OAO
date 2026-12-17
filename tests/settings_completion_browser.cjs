@@ -20,6 +20,7 @@ const {fullApp} = require('./helpers/full_app_browser.cjs');
                 window.confirm = () => true;
                 window.prompt = () => 'Fixture preset';
             });
+            if (/workshop/.test(name) && !name.includes('initialization')) await fixture.page.evaluate(() => loadDrawingWorkshop());
             await run(fixture.page);
             assert.deepEqual(fixture.errors, [], 'no uncaught browser errors');
             console.log('PASS ' + name);
@@ -133,7 +134,7 @@ const {fullApp} = require('./helpers/full_app_browser.cjs');
             const result=await page.evaluate(async()=>{
                 delete db.workshopSettings.apiPresets;delete db.workshopSettings.activeApiPresetId;await saveData();
                 const before=JSON.stringify(db.workshopSettings);
-                await failSettingsSave(()=>initWorkshopSettings());
+                await failSettingsSave(()=>prepareWorkshopSettings());
                 return {before,after:JSON.stringify(db.workshopSettings)};
             });
             assert.equal(result.after,result.before);
@@ -143,7 +144,7 @@ const {fullApp} = require('./helpers/full_app_browser.cjs');
             const result=await page.evaluate(async()=>{
                 for(const key of ['gptLlmPresetGroups','llmPresetGroups','activeGptLlmPresetGroupId','activeLlmPresetGroupId']) delete db.workshopSettings[key];
                 await saveData();const before=JSON.stringify(db.workshopSettings);
-                await failSettingsSave(async()=>{initWorkshopGPTLLMPrompts();initWorkshopLLMPrompts();});
+                await failSettingsSave(()=>prepareWorkshopSettings());
                 return {before,after:JSON.stringify(db.workshopSettings)};
             });
             assert.equal(result.after,result.before);

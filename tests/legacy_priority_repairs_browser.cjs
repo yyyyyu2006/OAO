@@ -271,6 +271,7 @@ const baselineScripts = new Map();
             });assert.deepEqual(result,{started:true,active:false,snap:'x mandatory',restored:true,edit:true,controls:true});
         });
         for(const gpt of [true,false]) await check('prompt touchcancel restores row without saving '+(gpt?'GPT':'standard'), async page => {
+            await page.evaluate(() => loadDrawingWorkshop());
             const selector=await page.evaluate(async gpt=>{
                 const key=gpt?'gptLlmPresetGroups':'llmPresetGroups',active=gpt?'activeGptLlmPresetGroupId':'activeLlmPresetGroupId';db.workshopSettings[key]=[{id:'fixture',name:'Fixture',prompts:[{id:'p',title:'Fixture',role:'user',content:'Body',enabled:true}]}];db.workshopSettings[active]='fixture';(gpt?initWorkshopGPTLLMPrompts:initWorkshopLLMPrompts)();await saveData();
                 window.cancelSaveCalls=0;saveLocalSettingsFields=async()=>{cancelSaveCalls++;return true;};const selector=gpt?'#workshop-gpt-llm-prompt-list':'#workshop-llm-prompt-list';const handle=document.querySelector(selector+' .drag-handle');handle.dispatchEvent(new TouchEvent('touchstart',{bubbles:true,touches:[new Touch({identifier:1,target:handle,clientX:30,clientY:100})]}));return selector;
@@ -282,7 +283,7 @@ const baselineScripts = new Map();
         for(const gpt of [true,false]) await check('visible prompt handle browser touch cancellation '+(gpt?'GPT':'standard'), async page => {
             const prefix=gpt?'workshop-gpt-':'workshop-',list='#'+prefix+'llm-prompt-list';
             await page.evaluate(async gpt=>{
-                const key=gpt?'gptLlmPresetGroups':'llmPresetGroups',active=gpt?'activeGptLlmPresetGroupId':'activeLlmPresetGroupId';db.workshopSettings[key]=[{id:'touch-fixture',name:'Touch fixture',prompts:[{id:'touch-row',title:'触控测试',role:'user',content:'Fixture',enabled:true}]}];db.workshopSettings[active]='touch-fixture';await saveData();switchScreen('drawing-workshop-screen');
+                const key=gpt?'gptLlmPresetGroups':'llmPresetGroups',active=gpt?'activeGptLlmPresetGroupId':'activeLlmPresetGroupId';db.workshopSettings[key]=[{id:'touch-fixture',name:'Touch fixture',prompts:[{id:'touch-row',title:'触控测试',role:'user',content:'Fixture',enabled:true}]}];db.workshopSettings[active]='touch-fixture';await saveData();await switchScreen('drawing-workshop-screen');
             },gpt);
             const tick=async()=>{await page.clock.setFixedTime(new Date(Date.now()+3000));if(await page.locator('#rescue-cancel-btn').count())await page.locator('#rescue-cancel-btn').click();};
             await tick();await page.locator('label[for="workshop-provider-'+(gpt?'gpt':'novelai')+'"]').click();

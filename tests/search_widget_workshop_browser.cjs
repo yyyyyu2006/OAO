@@ -25,6 +25,7 @@ const tpl = (id, extra = {}) => ({ id, name: 'Fixture ' + id, size: '2x2', html:
         await page.evaluate(async () => { await saveData().catch(() => {}); });
     }
     async function setupTags(page) {
+        await page.evaluate(() => loadDrawingWorkshop());
         await page.evaluate(async () => {
             db.workshopSettings.gptTags = [{ id: 'fixture-tag', name: '#旧标签#', prompt: '', enabled: true }];
             db.workshopSettings.gptTestPrompt = 'original'; await saveData();

@@ -1577,7 +1577,7 @@
         return dialog;
     }
 
-    function openImageSettings() {
+    async function openImageSettings() {
         if (document.getElementById('draft-image-settings')) return;
         const restored = [], labels = [];
         const d = createPhotoSubpanel('当前生图配置', 'draft-image-settings', () => {
@@ -1586,6 +1586,28 @@
             document.getElementById('pv-text-input').dispatchEvent(new Event('input'));
         });
         d.panel.classList.add('derived-settings', 'draft-image-settings');
+        if (typeof loadDrawingWorkshop === 'function' && !workshopUiReady) {
+            const target = captureChatSendTarget();
+            const modal = document.getElementById('send-pv-modal');
+            const loading = make('p', 'draft-notice', '正在加载生图配置…');
+            loading.setAttribute('role', 'status');
+            d.panel.append(loading);
+            try {
+                await loadDrawingWorkshop();
+            } catch (error) {
+                if (d.panel.isConnected) {
+                    d.dismiss();
+                    showToast('生图配置暂时无法加载，请稍后重试');
+                }
+                return;
+            }
+            if (!d.panel.isConnected) return;
+            if (!modal.classList.contains('visible') || !isChatTargetVisible(target)) {
+                d.dismiss();
+                return;
+            }
+            loading.remove();
+        }
         const body = make('div', 'derived-body'), api = make('section', 'draft-image-api'), params = make('section', 'draft-image-parameters');
         const tabs = make('div', 'panel-segment'); tabs.setAttribute('aria-label', '生图设置分类');
         for (const [text, target] of [['连接', api], ['生成参数', params]]) {

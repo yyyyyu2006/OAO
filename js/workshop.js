@@ -1,31 +1,14 @@
-document.addEventListener('DOMContentLoaded', () => {
-    initTabs();
-    // initDrawingWorkshop() 将在 main.js 的 init() 中调用，确保数据已加载
-});
-
-// --- Tab 切换逻辑 ---
-function initTabs() {
-    const tabs = document.querySelectorAll('.tab-btn');
-    const contents = document.querySelectorAll('.tab-content');
-
-    tabs.forEach(tab => {
-        tab.addEventListener('click', () => {
-            // 移除所有 active
-            tabs.forEach(t => t.classList.remove('active'));
-            contents.forEach(c => c.classList.remove('active'));
-
-            // 激活当前
-            tab.classList.add('active');
-            const targetId = tab.getAttribute('data-target');
-            if (targetId && document.getElementById(targetId)) {
-                document.getElementById(targetId).classList.add('active');
-            }
-        });
-    });
-}
-
 // --- 绘图工坊 (Drawing Workshop) 逻辑 ---
-function initDrawingWorkshop() {
+async function initDrawingWorkshop() {
+    const workshopScreen = document.getElementById('drawing-workshop-screen');
+    if (!workshopScreen) return false;
+    // Older cached entry pages still load the workshop as a startup script.
+    if (typeof prepareWorkshopSettings !== 'function') {
+        const loadScript = typeof loadLocalScript === 'function' ? loadLocalScript : loadGameScript;
+        await loadScript('js/modules/image-workshop/settings_data.js?v=20261217-workshop-lazy');
+    }
+    if (!await prepareWorkshopSettings()) return false;
+
     // 1. Tab 切换逻辑
     const apiTabBtn = document.getElementById('workshop-api-tab-btn');
     const charTabBtn = document.getElementById('workshop-char-tab-btn');
@@ -189,15 +172,13 @@ function initDrawingWorkshop() {
     initWorkshopGeneration();
     
     // 工坊可见时才读取历史图片。每次打开时刷新，以反映其他入口的增删。
-    const workshopScreen = document.getElementById('drawing-workshop-screen');
-    if (workshopScreen) {
-        const refreshHistory = () => {
-            if (workshopScreen.classList.contains('active')) void loadWorkshopHistory();
-        };
-        new MutationObserver(refreshHistory).observe(workshopScreen, { attributes: true, attributeFilter: ['class'] });
-        refreshHistory();
-    }
+    const refreshHistory = () => {
+        if (workshopScreen.classList.contains('active')) void loadWorkshopHistory();
+    };
+    new MutationObserver(refreshHistory).observe(workshopScreen, { attributes: true, attributeFilter: ['class'] });
+    refreshHistory();
     
     // 初始化角色管理
     initWorkshopCharManagement();
+    return true;
 }

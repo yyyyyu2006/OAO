@@ -11,6 +11,7 @@ const { fullApp } = require('./helpers/full_app_browser.cjs');
         finally { await f.context.close(); }
     }
     async function setupModels(page) {
+        await page.evaluate(() => loadDrawingWorkshop());
         await page.evaluate(async () => {
             db.workshopSettings.provider = 'gpt';
             db.workshopSettings.gptModel = 'chosen';
@@ -264,7 +265,10 @@ const { fullApp } = require('./helpers/full_app_browser.cjs');
                 return listeners.filter(item => ['mousemove', 'touchmove'].includes(item.type)).length;
             };
             const initial = await listeners();
-            await page.evaluate(() => { homeSortables[0].option('onStart')(); });
+            await page.evaluate(() => {
+                const sortable = homeSortables[0];
+                sortable.option('onStart')({ item: sortable.el.querySelector('[data-id]') });
+            });
             assert.ok(await listeners() > initial, 'drag installs global tracking');
             await page.evaluate(() => setupHomeScreen());
             assert.equal(await listeners(), initial, 'old drag tracking removed after rebuilding the home screen');

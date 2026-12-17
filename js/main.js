@@ -24,7 +24,7 @@ const gameModules = {
         'js/modules/gomoku_ui.js?v=20261210-life-link'
     ]
 };
-const gameScriptLoads = new Map();
+const localScriptLoads = new Map();
 const gameStyleLoads = new Map();
 let otomeAppLoadPromise = null;
 
@@ -54,7 +54,7 @@ window.loadOtomeApp = function () {
 
     otomeAppLoadPromise = Promise.all([
         loadGameStyles('uvu-otome-screen'),
-        loadGameScript('js/modules/otome_app.js?v=20261216-otome-lazy')
+        loadLocalScript('js/modules/otome_app.js?v=20261216-otome-lazy')
     ]).then(() => {
         window.UvUOtomeAppLoaded = true;
     }).finally(() => {
@@ -64,8 +64,8 @@ window.loadOtomeApp = function () {
     return otomeAppLoadPromise;
 };
 
-async function loadGameScript(src) {
-    const existingLoad = gameScriptLoads.get(src);
+async function loadLocalScript(src) {
+    const existingLoad = localScriptLoads.get(src);
     if (existingLoad) return existingLoad;
 
     const script = document.createElement('script');
@@ -74,24 +74,52 @@ async function loadGameScript(src) {
         script.addEventListener('load', resolve, { once: true });
         script.addEventListener('error', () => {
             script.remove();
-            reject(new Error('游戏模块加载失败'));
+            reject(new Error('脚本加载失败：' + src));
         }, { once: true });
     });
-    gameScriptLoads.set(src, load);
+    localScriptLoads.set(src, load);
 
     try {
         document.head.appendChild(script);
         await load;
     } catch (error) {
-        if (gameScriptLoads.get(src) === load) gameScriptLoads.delete(src);
+        if (localScriptLoads.get(src) === load) localScriptLoads.delete(src);
         throw error;
     }
 }
 
 async function loadGameModules(gameId) {
     for (const src of gameModules[gameId] || []) {
-        await loadGameScript(src);
+        await loadLocalScript(src);
     }
+}
+
+const drawingWorkshopScripts = [
+    'js/workshop_html.js?v=20261217-workshop-lazy',
+    'js/modules/image-workshop/settings.js?v=20261217-workshop-lazy',
+    'js/modules/image-workshop/prompts.js?v=20261217-workshop-lazy',
+    'js/modules/image-workshop/identity_ui.js?v=20261210-identity-full-frame',
+    'js/modules/image-workshop/vibe.js?v=20261115-data-integrity',
+    'js/modules/image-workshop/char.js?v=20261115-data-integrity',
+    'js/workshop.js?v=20261217-workshop-lazy'
+];
+let workshopUiLoad;
+let workshopUiReady = false;
+
+function loadDrawingWorkshop() {
+    if (workshopUiReady) return Promise.resolve();
+    if (workshopUiLoad) return workshopUiLoad;
+    workshopUiLoad = (async () => {
+        if (!document.getElementById('drawing-workshop-screen')) {
+            await Promise.all(drawingWorkshopScripts.map(loadLocalScript));
+            injectWorkshopHTML();
+        }
+        if (!await initDrawingWorkshop()) throw new Error('绘图工坊设置未就绪');
+        workshopUiReady = true;
+    })().finally(() => {
+        workshopUiLoad = null;
+    });
+    return workshopUiLoad;
 }
 
 const init = async () => {
@@ -269,7 +297,18 @@ const init = async () => {
     if (typeof setupPhoneScreen === 'function') { try { measureStartupPhase('module.setupPhoneScreen', () => setupPhoneScreen()); } catch(e) { console.error("setupPhoneScreen failed:", e); } }
     if (typeof initCotSettings === 'function') { try { measureStartupPhase('module.initCotSettings', () => initCotSettings()); } catch(e) { console.error("initCotSettings failed:", e); } }
     if (window.VideoCallModule) { try { measureStartupPhase('module.VideoCallModule.init', () => window.VideoCallModule.init()); } catch(e) { console.error("VideoCallModule failed:", e); } }
-    if (typeof initDrawingWorkshop === 'function') { try { measureStartupPhase('module.initDrawingWorkshop', () => initDrawingWorkshop()); } catch(e) { console.error("initDrawingWorkshop failed:", e); } }
+    try {
+        if (document.getElementById('drawing-workshop-screen')) {
+            await measureStartupPhase('module.initDrawingWorkshop', loadDrawingWorkshop);
+        } else if (typeof prepareWorkshopSettings === 'function') {
+            // Settings are applied immediately. Keep the disk write off the startup completion path.
+            void measureStartupPhase('data.workshop-settings', prepareWorkshopSettings).catch(error => {
+                console.error('绘图工坊设置初始化失败:', error);
+            });
+        }
+    } catch (error) {
+        console.error('绘图工坊初始化失败:', error);
+    }
 
     // 全局事件绑定
     const delWBBtn = document.getElementById('delete-selected-world-books-btn');

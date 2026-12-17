@@ -1,4 +1,5 @@
 function injectWorkshopHTML() {
+    if (document.getElementById('drawing-workshop-screen')) return;
     const workshopHTML = `
 <!-- Drawing Workshop Screen -->
 <div id="drawing-workshop-screen" class="screen">
@@ -619,6 +620,6 @@ function injectWorkshopHTML() {
     }
 }
 
-document.addEventListener('DOMContentLoaded', () => {
-    injectWorkshopHTML();
-});
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', injectWorkshopHTML, { once: true });
+}

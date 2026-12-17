@@ -13,7 +13,7 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <meta name="referrer" content="no-referrer" />
-    <link rel="preload" as="script" href="js/main.js?v=20261217-game-styles">
+    <link rel="preload" as="script" href="js/main.js?v=20261217-workshop-lazy">
 
     <script src="js/modules/resource_health.js?v=20261201-approved-v1"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -3199,7 +3199,7 @@ node setup-server-plugin.js</code></pre>
 <script src="js/modules/life_bus.js?v=20261210-life-link"></script>
 
 <!-- [2. 核心交互层] -->
-<script src="js/ui.js?v=20261216-otome-lazy"></script>       <!-- UI交互：界面切换、主屏幕逻辑、右键菜单 -->
+<script src="js/ui.js?v=20261217-workshop-lazy"></script>       <!-- UI交互：界面切换、主屏幕逻辑、右键菜单 -->
 <script src="js/modules/home_image_retry.js?v=20261103-images"></script>
 <!-- Chat Modules -->
 <script src="js/modules/chat_list.js?v=20261118-settings-retry"></script>
@@ -3439,16 +3439,10 @@ node setup-server-plugin.js</code></pre>
 <script src="js/modules/shop.js?v=20261210-life-link"></script>    <!-- 商城模块 -->
 <script src="js/modules/cot_settings.js?v=20261115-search-widget-recovery"></script> <!-- 思维链设置模块 -->
 <script src="js/modules/video_call.js?v=20261210-life-link"></script> <!-- 视频通话模块 -->
-<script src="js/workshop_html.js"></script> <!-- 绘图工坊HTML注入 -->
-<script src="js/modules/image-workshop/settings.js?v=20261115-workshop-peek-home-recovery"></script>
-<script src="js/modules/image-workshop/prompts.js?v=20261115-search-widget-recovery"></script>
+<script src="js/modules/image-workshop/settings_data.js?v=20261217-workshop-lazy"></script>
 <script src="js/modules/image-workshop/identity.js?v=20261210-identity-full-frame"></script>
-<script src="js/modules/image-workshop/identity_ui.js?v=20261210-identity-full-frame"></script>
 <script src="js/modules/image-workshop/generation.js?v=20261210-identity-full-frame"></script>
-<script src="js/modules/image-workshop/vibe.js?v=20261115-data-integrity"></script>
 <script src="js/modules/image-workshop/history.js?v=20261216-workshop-history"></script>
-<script src="js/modules/image-workshop/char.js?v=20261115-data-integrity"></script>
-<script src="js/workshop.js?v=20261216-workshop-history"></script> <!-- 绘图工坊模块 -->
 <script src="js/modules/console.js?v=20261115-airdrop-recovery"></script> <!-- 控制台模块 -->
 <script src="js/modules/community.js?v=20261210-life-link"></script> <!-- 社区模块 -->
 <script src="js/modules/st_unlock.js"></script> <!-- 酒馆解锁模块 -->
@@ -3470,7 +3464,7 @@ node setup-server-plugin.js</code></pre>
 <script src="js/modules/feature_dialogs.js?v=20261206-weather-forecast"></script>
 <script src="js/modules/panel_artwork.js?v=20261203-calendar-flow-fix"></script>
 <script src="js/modules/lenso_panels.js?v=20261208-final-draft"></script>
-<script src="js/modules/panel_layout.js?v=20261210-photo-panel"></script>
+<script src="js/modules/panel_layout.js?v=20261217-workshop-lazy"></script>
 <link rel="stylesheet" href="css/modules/music.css?v=20261108-playlist-review-ui" media="print" onload="this.media='all';this.onload=null">
 <link rel="stylesheet" href="css/modules/music_apple.css?v=20261108-playlist-public" media="print" onload="this.media='all';this.onload=null">
 <link rel="stylesheet" href="css/modules/music_v2.css?v=20261210-lyrics-accent" media="print" onload="this.media='all';this.onload=null">
@@ -3522,6 +3516,6 @@ node setup-server-plugin.js</code></pre>
 <link rel="stylesheet" href="css/modules/derived_ui_final_draft.css?v=20261214-panel-tidy-v6">
 <script src="js/modules/gemini_icons.js?v=20261201-approved-v1"></script>
 <script src="js/modules/gemini_panels.js?v=20261208-final-draft"></script>
-<script src="js/main.js?v=20261217-game-styles"></script>     <!-- 主入口：初始化(init)、全局事件监听 -->
+<script src="js/main.js?v=20261217-workshop-lazy"></script>     <!-- 主入口：初始化(init)、全局事件监听 -->
 </body>
 </html>

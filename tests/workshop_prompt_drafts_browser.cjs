@@ -22,6 +22,7 @@ const {fullApp} = require('./helpers/full_app_browser.cjs');
                         await page.reload({waitUntil:'domcontentloaded'});
                         await page.waitForFunction(() => document.getElementById('message-area')?.dataset.replyGesturesBound === 'true');
                     }
+                    await page.evaluate(() => loadDrawingWorkshop());
                     const result = await page.evaluate(async ({gpt, scenario}) => {
                         await dataPersistenceQueue;
                         const key = gpt ? 'gptLlmPresetGroups' : 'llmPresetGroups';

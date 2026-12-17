@@ -61,19 +61,23 @@ function setupAirDropPanelBtn() {
 }
 
 // 屏幕切换
-let otomeScreenRequestId = 0;
+let screenRequestId = 0;
 const switchScreen = (targetId) => {
+    const requestId = ++screenRequestId;
+    const openAfterLoad = (load, label, retryMessage) => load().then(() => {
+        if (requestId === screenRequestId) switchScreen(targetId);
+    }).catch(error => {
+        if (requestId !== screenRequestId) return;
+        console.error(label + '界面加载失败:', error);
+        showToast(retryMessage);
+    });
+
     if (targetId === 'uvu-otome-screen' && !globalThis.UvUOtomeAppLoaded && typeof globalThis.loadOtomeApp === 'function') {
-        const requestId = ++otomeScreenRequestId;
-        globalThis.loadOtomeApp().then(() => {
-            if (requestId === otomeScreenRequestId) switchScreen(targetId);
-        }).catch(error => {
-            console.error('文游界面加载失败:', error);
-            showToast('文游暂时无法载入，请检查网络后重试');
-        });
-        return;
+        return openAfterLoad(globalThis.loadOtomeApp, '文游', '文游暂时无法载入，请检查网络后重试');
     }
-    if (targetId !== 'uvu-otome-screen') otomeScreenRequestId += 1;
+    if (targetId === 'drawing-workshop-screen' && typeof loadDrawingWorkshop === 'function' && !workshopUiReady) {
+        return openAfterLoad(loadDrawingWorkshop, '绘图工坊', '绘图工坊暂时无法载入，请稍后重试');
+    }
 
     if (targetId !== 'chat-room-screen' && typeof currentChatId !== 'undefined' && currentChatId) {
         const activeChat = currentChatType === 'private'

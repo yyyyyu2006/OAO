@@ -1,81 +1,11 @@
 // --- 设置绑定与持久化 ---
-async function initWorkshopSettings() {
-    if (!db.workshopSettings) return;
-
+function initWorkshopSettings() {
     const settings = db.workshopSettings;
-    
-    const planned = {...settings,
-        apiPresets:settings.apiPresets ? JSON.parse(JSON.stringify(settings.apiPresets)) : undefined,
-        activeApiPresetId:settings.activeApiPresetId ? {...settings.activeApiPresetId} : undefined};
-    // 初始化 API 预设数据结构
-    if (!planned.apiPresets) {
-        planned.apiPresets = {
-            novelai: [
-                { id: 'official', name: '官方默认', url: 'https://image.novelai.net/ai/generate-image-stream', key: '', protocol: 'novelai', responseFormat: 'auto' }
-            ],
-            gpt: [
-                { id: 'official', name: '官方默认', url: 'https://api.openai.com/v1/images/generations', key: '', protocol: 'openai', responseFormat: 'auto' }
-            ]
-        };
-    }
-    if (!planned.activeApiPresetId) {
-        planned.activeApiPresetId = {
-            novelai: 'official',
-            gpt: 'official'
-        };
-    }
+    if (!settings) return;
 
-    // 旧预设没有协议字段：NovelAI 保持原生逻辑，GPT 保持 OpenAI 逻辑。
-    Object.entries(planned.apiPresets).forEach(([provider, presets]) => {
-        (presets || []).forEach(preset => {
-            if (!preset.protocol) preset.protocol = provider === 'novelai' ? 'novelai' : 'openai';
-            if (!preset.responseFormat) preset.responseFormat = 'auto';
-        });
-    });
-    
-    // 迁移旧数据到预设
-    if (planned.novelaiApiUrl && planned.novelaiApiUrl !== 'https://image.novelai.net/ai/generate-image-stream') {
-        const existing = planned.apiPresets.novelai.find(p => p.url === planned.novelaiApiUrl);
-        if (!existing) {
-            const newId = 'preset_' + Date.now();
-            planned.apiPresets.novelai.push({
-                id: newId,
-                name: '自定义节点',
-                url: planned.novelaiApiUrl,
-                key: planned.novelaiApiKey || '',
-                protocol: 'novelai',
-                responseFormat: 'auto'
-            });
-            planned.activeApiPresetId.novelai = newId;
-        }
-    } else if (planned.novelaiApiKey) {
-        const official = planned.apiPresets.novelai.find(p => p.id === 'official');
-        if (official) official.key = planned.novelaiApiKey;
+    for (const radio of document.querySelectorAll('input[name="workshop-provider"]')) {
+        radio.checked = radio.value === settings.provider;
     }
-
-    if (planned.gptApiUrl && planned.gptApiUrl !== 'https://api.openai.com/v1/images/generations') {
-        const existing = planned.apiPresets.gpt.find(p => p.url === planned.gptApiUrl);
-        if (!existing) {
-            const newId = 'preset_' + Date.now();
-            planned.apiPresets.gpt.push({
-                id: newId,
-                name: '自定义节点',
-                url: planned.gptApiUrl,
-                key: planned.gptApiKey || '',
-                protocol: 'openai',
-                responseFormat: 'auto'
-            });
-            planned.activeApiPresetId.gpt = newId;
-        }
-    } else if (planned.gptApiKey) {
-        const official = planned.apiPresets.gpt.find(p => p.id === 'official');
-        if (official) official.key = planned.gptApiKey;
-    }
-    
-    const migration = Object.fromEntries(['apiPresets','activeApiPresetId']
-        .filter(key => JSON.stringify(settings[key]) !== JSON.stringify(planned[key])).map(key => [key,planned[key]]));
-    if (Object.keys(migration).length && !await saveLocalSettingsFields([{target:settings,values:migration}])) return;
-    if (db.workshopSettings !== settings) return;
 
     // 辅助函数：绑定输入框
     const bindInput = (id, key, isNumber = false) => {

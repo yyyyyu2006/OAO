@@ -10,8 +10,7 @@ const { fullApp } = require('./helpers/full_app_browser.cjs');
             await page.evaluate(async () => {
                 db.characters = [{ id: 'lock-char', name: '测试角色', realName: '测试角色' }];
                 db.workshopSettings.boundCharacters = [{ charId: 'lock-char', prompt: 'portrait' }];
-                initWorkshopCharManagement();
-                switchScreen('drawing-workshop-screen');
+                await switchScreen('drawing-workshop-screen');
             });
             await page.locator('#workshop-char-tab-btn').click();
             const user = page.locator('#workshop-user-identity-lock');
