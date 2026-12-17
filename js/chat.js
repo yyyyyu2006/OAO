@@ -227,7 +227,7 @@ function renderTokenUsagePanel(container, chat, chatType = 'private') {
     container.append(heading, summary, context, note, list);
 }
 
-function setupChatRoom() {
+function cacheChatRoomElements() {
     // 重新获取 DOM 元素，因为它们可能是动态注入的
     chatRoomScreen = document.getElementById('chat-room-screen');
     chatExpansionPanel = document.getElementById('chat-expansion-panel');
@@ -246,6 +246,10 @@ function setupChatRoom() {
     messageInput = document.getElementById('message-input');
     getReplyBtn = document.getElementById('get-reply-btn');
     regenerateBtn = document.getElementById('regenerate-btn');
+}
+
+function setupChatRoom() {
+    cacheChatRoomElements();
     window.UvUPatPat?.setupAction?.();
 
     const memoryJournalBtn = document.getElementById('memory-journal-btn');
@@ -727,8 +731,8 @@ function setupChatRoom() {
     document.getElementById('cancel-reply-btn').addEventListener('click', cancelQuoteReply);
 }
 
-function openChatRoom(chatId, type) {
-    if (type === 'private' && typeof checkRelationshipRecovery === 'function') {
+function openChatRoom(chatId, type, { preview = false } = {}) {
+    if (!preview && type === 'private' && typeof checkRelationshipRecovery === 'function') {
         const target = db.characters.find(c => c.id === chatId);
         checkRelationshipRecovery(target).catch(() => {});
     }
@@ -740,7 +744,7 @@ function openChatRoom(chatId, type) {
         const previous = currentChatType === 'private' && db.characters.find(item => item.id === currentChatId);
         const previousGroup = currentChatType === 'group' && db.groups.find(item => item.id === currentChatId);
         const previousChat = previous || previousGroup;
-        if (previousChat) globalThis.UvUVisualMemory?.invalidateArchive(previousChat.id, previousChat.activeArchiveId)
+        if (!preview && previousChat) globalThis.UvUVisualMemory?.invalidateArchive(previousChat.id, previousChat.activeArchiveId)
             .catch(error => console.warn('视觉记忆会话语境失效处理失败:', error.message));
         if (previous) globalThis.UvUScene?.abort(previous);
         globalThis.UvUScene?.close();
@@ -753,8 +757,8 @@ function openChatRoom(chatId, type) {
     cancelQuoteReply();
 
     // 迁移旧的私聊数据 (仅群聊)
-    const needsMigration = type === 'group' && chat.privateSessions && typeof migratePrivateSessionsToHistory === 'function';
-    const openingMutation = (needsMigration || chat.unreadCount > 0)
+    const needsMigration = !preview && type === 'group' && chat.privateSessions && typeof migratePrivateSessionsToHistory === 'function';
+    const openingMutation = (needsMigration || (!preview && chat.unreadCount > 0))
         ? beginChatMutation(chat, type, [], ['privateSessions', 'unreadCount']) : null;
     let openingChanged = false;
     if (needsMigration) {
@@ -762,7 +766,7 @@ function openChatRoom(chatId, type) {
         openingChanged = true;
     }
 
-    if (chat.unreadCount && chat.unreadCount > 0) {
+    if (!preview && chat.unreadCount > 0) {
         chat.unreadCount = 0;
         openingChanged = true;
         renderChatList(); 
@@ -859,7 +863,7 @@ function openChatRoom(chatId, type) {
 
     updateCustomBubbleStyle(chatId, chat.customBubbleCss, chat.useCustomBubbleCss);
     renderMessages(false, true);
-    if (typeof scheduleAutoMemory === 'function') scheduleAutoMemory(chatId, type);
+    if (!preview && typeof scheduleAutoMemory === 'function') scheduleAutoMemory(chatId, type);
     switchScreen('chat-room-screen');
     
     requestAnimationFrame(() => {

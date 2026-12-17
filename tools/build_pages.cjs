@@ -2,6 +2,7 @@
 // Package both branches without copying tests, credentials, backend code or outputs.
 const fs = require('node:fs'), path = require('node:path');
 const { bundleStartupAssets, retainStartupAssets } = require('./pages/startup_assets.cjs');
+const { stageStartup } = require('./pages/stage_startup.cjs');
 const args = process.argv.slice(2);
 function option(name) { const i = args.indexOf(name); if (i < 0 || !args[i + 1]) throw Error('Missing ' + name); return args[i + 1]; }
 function copySite(source, destination) {
@@ -51,7 +52,11 @@ async function build() {
         [test, preview, 'test', testSha, previous && new URL('test/', previous)]
     ].map(async ([source, site, branch, commit, previousUrl]) => {
         const enabled = fs.existsSync(path.join(source, 'tools/pages/startup-bundles.enabled'));
-        const active = enabled ? bundleStartupAssets(site) : [];
+        const staged = branch === 'main' && fs.existsSync(path.join(source, 'tools/pages/staged-startup.enabled'));
+        const active = staged ? stageStartup(site, enabled) : enabled ? bundleStartupAssets(site) : [];
+        if (branch === 'main' && !staged) {
+            fs.copyFileSync(path.join(site, 'index.html'), path.join(site, 'startup-recovery.html'));
+        }
         const startupAssets = await retainStartupAssets(site, branch, active, previousUrl, now);
         fs.writeFileSync(path.join(site, 'deployment.json'), JSON.stringify({ branch, commit, builtAt, startupAssets }, null, 2) + '\n');
     }));

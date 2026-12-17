@@ -596,7 +596,7 @@ function calculatePagesFromIds(ids, allItemsHtmlMap) {
 
 let homeScreenEventController = null;
 let homeDragCleanup = null;
-function setupHomeScreen() {
+function setupHomeScreen({ preview = false } = {}) {
     homeDragCleanup?.();
     homeScreenEventController?.abort();
     homeScreenEventController = new AbortController();
@@ -870,7 +870,7 @@ function setupHomeScreen() {
     // 执行收集到的小组件 JS 代码
     // 先清理旧的脚本标签
     document.querySelectorAll('.widget-dynamic-script').forEach(el => el.remove());
-    widgetScripts.forEach(scriptData => {
+    const runWidgetScripts = () => widgetScripts.forEach(scriptData => {
         try {
             const scriptEl = document.createElement('script');
             scriptEl.className = 'widget-dynamic-script';
@@ -882,6 +882,7 @@ function setupHomeScreen() {
             console.error(`Error executing script for widget ${scriptData.id}:`, e);
         }
     });
+    if (!preview) runWidgetScripts();
 
     // 拦截长按菜单，防止与编辑模式冲突
     homeScreen.addEventListener('contextmenu', (e) => {
@@ -1164,7 +1165,11 @@ function setupHomeScreen() {
     });
 
     // 初始化 SortableJS
-    initHomeSortables();
+    if (!preview) initHomeSortables();
+    return () => {
+        runWidgetScripts();
+        initHomeSortables();
+    };
 }
 
 let edgeFlipInterval = null;

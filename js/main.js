@@ -144,7 +144,7 @@ function loadDrawingWorkshop() {
     return workshopUiLoad;
 }
 
-const init = async () => {
+const init = async startup => {
     const initPhase = window.UvUStartupDiagnostics?.start('startup.init');
     await measureStartupPhase('startup.load-data', () => loadData());
     if (typeof ensureAllChatArchives === 'function') {
@@ -260,16 +260,28 @@ const init = async () => {
     applyFontSize(db.fontSizeScale || 1.0);
     if (typeof applyThemeSettings === 'function') applyThemeSettings();
 
+    if (startup) {
+        const finishHome = measureStartupPhase('module.setupHomeScreen', () => setupHomeScreen({ preview: true }));
+        updateClock();
+        injectChatRoomHtml();
+        cacheChatRoomElements();
+        const composer = chatRoomScreen.querySelector('.chat-input-wrapper');
+        composer.inert = true;
+        renderChatList();
+        await startup.ready;
+        finishHome();
+    }
+
     // 初始化各个模块
     measureStartupPhase('module.setupGlobalRescueGesture', () => setupGlobalRescueGesture()); // 全局救援手势
-    measureStartupPhase('module.setupHomeScreen', () => setupHomeScreen());
+    if (!startup) measureStartupPhase('module.setupHomeScreen', () => setupHomeScreen());
     if (typeof renderConsoleLogs === 'function') measureStartupPhase('module.renderConsoleLogs', () => renderConsoleLogs());
     measureStartupPhase('module.setupChatListScreen', () => setupChatListScreen());
     measureStartupPhase('module.setupContactsScreen', () => setupContactsScreen());
     measureStartupPhase('module.setupBottomNavigation', () => setupBottomNavigation());
     measureStartupPhase('module.setupAddCharModal', () => setupAddCharModal());
     if (typeof setupStUnlock === 'function') measureStartupPhase('module.setupStUnlock', () => setupStUnlock());
-    if (typeof injectChatRoomHtml === 'function') measureStartupPhase('module.injectChatRoomHtml', () => injectChatRoomHtml());
+    if (!startup && typeof injectChatRoomHtml === 'function') measureStartupPhase('module.injectChatRoomHtml', () => injectChatRoomHtml());
     measureStartupPhase('module.setupChatRoom', () => setupChatRoom());
     if (typeof initKeyboardDetection === 'function') measureStartupPhase('module.initKeyboardDetection', () => initKeyboardDetection());
     if (typeof setupAirDropPanelBtn === 'function') measureStartupPhase('module.setupAirDropPanelBtn', () => setupAirDropPanelBtn());
@@ -420,19 +432,28 @@ async function checkAutoReply() {
 }
 
 // === 主入口 ===
-document.addEventListener('DOMContentLoaded', () => {
+async function startOao(startup) {
     initDatabase();
-    init().then(() => {
-        window.UvULifeBus?.settings().catch(error => console.warn('跨 App 设置暂未载入:', error.message));
-        setupWorldBookDocumentTools();
-        setupStickerAssist();
-        setupExpandedEditors();
-        if (window.KeepAliveManager) {
-            window.KeepAliveManager.init(Boolean(db.apiSettings && db.apiSettings.keepAliveEnabled), db.apiSettings?.keepAliveOptions || {})
-                .catch(error => console.warn('[KeepAlive] 初始化失败:', error?.name || 'Error'));
-        }
-    });
-});
+    await init(startup);
+    window.UvULifeBus?.settings().catch(error => console.warn('跨 App 设置暂未载入:', error.message));
+    setupWorldBookDocumentTools();
+    setupStickerAssist();
+    setupExpandedEditors();
+    if (window.KeepAliveManager) {
+        window.KeepAliveManager.init(Boolean(db.apiSettings && db.apiSettings.keepAliveEnabled), db.apiSettings?.keepAliveOptions || {})
+            .catch(error => console.warn('[KeepAlive] 初始化失败:', error?.name || 'Error'));
+    }
+    if (startup && chatRoomScreen.classList.contains('active')) {
+        const scrollTop = messageArea.scrollTop;
+        openChatRoom(currentChatId, currentChatType);
+        messageArea.scrollTop = scrollTop;
+    }
+    if (startup) chatRoomScreen.querySelector('.chat-input-wrapper').inert = false;
+}
+
+if (!window.UvUStartupLoader) {
+    document.addEventListener('DOMContentLoaded', () => startOao());
+}
 
 // === 全局救援手势 (三击清空全局CSS) ===
 // 将变量提升到顶层，防止混淆器错误处理闭包作用域

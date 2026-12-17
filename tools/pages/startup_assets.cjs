@@ -13,6 +13,13 @@ const jsSource = /^js\/modules\/[\w.-]+\.js(?:\?[\w.%&=+-]+)?$/;
 const bundlePath = /^(?:(?:css\/(?:modules\/)?)?uvu-startup-([a-f0-9]{16})\.css|js\/modules\/uvu-startup-([a-f0-9]{16})\.js)$/;
 const hash = bytes => createHash('sha256').update(bytes).digest('hex').slice(0, 16);
 
+function writeStartupAsset(site, folder, kind, body) {
+    if (kind === 'js') new Script(body);
+    const name = path.posix.join(folder, 'uvu-startup-' + hash(body) + '.' + kind);
+    fs.writeFileSync(path.join(site, name), body);
+    return name;
+}
+
 function collectTags(node, tags) {
     if (node.sourceCodeLocation && node.namespaceURI === 'http://www.w3.org/1999/xhtml') {
         const attrs = new Map(node.attrs.map(({ name, value }) => [name, value]));
@@ -85,9 +92,7 @@ function bundleStartupAssets(site) {
         const { kind, folder, start } = members[0];
         const separator = kind === 'js' ? ';\n' : '';
         const body = members.map(({ url, source }) => '/* ' + url + ' */\n' + source + '\n' + separator).join('\n');
-        if (kind === 'js') new Script(body);
-        const name = path.posix.join(folder, 'uvu-startup-' + hash(body) + '.' + kind);
-        fs.writeFileSync(path.join(site, name), body);
+        const name = writeStartupAsset(site, folder, kind, body);
         files.push(name);
         const link = kind === 'js' ? '<script src="' + name + '"></script>' : '<link rel="stylesheet" href="' + name + '">';
         html = html.slice(0, start) + link + html.slice(members.at(-1).end);
@@ -139,4 +144,4 @@ async function retainStartupAssets(site, branch, activeFiles, previousUrl, now) 
     return entries;
 }
 
-module.exports = { bundleStartupAssets, retainStartupAssets };
+module.exports = { bundleStartupAssets, retainStartupAssets, writeStartupAsset };
