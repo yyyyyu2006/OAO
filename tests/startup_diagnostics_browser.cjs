@@ -18,8 +18,16 @@ const { fullApp } = require('./helpers/full_app_browser.cjs');
         for (const [name, value] of Object.entries(cacheKeys)) {
             assert.equal(value, expectedCacheKeys[name], `${name}.js should use its current startup cache key`);
         }
+        const mainRequests = [];
+        page.on('request', request => {
+            if (new URL(request.url()).pathname.endsWith('/js/main.js')) mainRequests.push(request.url());
+        });
+        const cdp = await page.context().newCDPSession(page);
+        await cdp.send('Network.enable');
+        await cdp.send('Network.setCacheDisabled', { cacheDisabled: true });
         await page.goto(new URL('/?uvu-startup-diagnostics=1', app.origin).href, { waitUntil: 'domcontentloaded' });
         await page.waitForFunction(() => Boolean(window.__UvUStartupDiagnosticsReport), null, { timeout: 60000 });
+        assert.equal(mainRequests.length, 1, 'the preload and page script should share one main.js request');
         const report = await page.evaluate(() => window.__UvUStartupDiagnosticsReport);
         const names = report.phases.map(item => item.name);
         for (const name of ['data.indexeddb-read', 'data.baseline-stored-stamps', 'data.baseline-local-stamps', 'data.normalize-migrate', 'startup.load-fonts', 'module.setupHomeScreen', 'module.setupChatRoom', 'module.setupShopSystem']) {

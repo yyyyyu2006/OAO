@@ -6,7 +6,9 @@ test('music is an independent home entry and loads before app initialization', (
     assert.match(ui, /data-target="uvu-story-bridge-screen"/);
     assert.match(page, /music_core\.js/); assert.match(page, /music_ui\.js/);
     assert.ok(page.indexOf('music_core.js') < page.indexOf('music_chat.js'));
-    assert.ok(page.indexOf('music_ui.js') < page.indexOf('js/main.js'));
+    const mainScript = page.match(/<script src="js\/main\.js[^"]*"><\/script>/);
+    assert.ok(mainScript);
+    assert.ok(page.indexOf('music_ui.js') < mainScript.index);
 });
 test('music metadata export strips source URLs and unrecognized credentials regardless of export mode', () => {
     const sandbox = {URL,window:{UvUMusic:{normalizeLibrary:raw => ({favorites:raw.favorites.map(({token,url,...t})=>t),playlists:[],recent:[],queue:[]})}}, console};

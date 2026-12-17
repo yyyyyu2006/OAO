@@ -5,6 +5,19 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 
 const source = fs.readFileSync(path.join(__dirname, '../js/utils.js'), 'utf8');
+const html = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8');
+
+test('main startup script preload matches the original page script URL', () => {
+    const preload = [...html.matchAll(/<link\b(?=[^>]*\brel="preload")(?=[^>]*\bas="script")(?=[^>]*\bhref="([^"]+)")[^>]*>/g)];
+    const mainScript = [...html.matchAll(/<script\b[^>]*\bsrc="([^"]*\/main\.js[^"]*)"[^>]*><\/script>/g)];
+
+    assert.equal(preload.length, 1);
+    assert.equal(mainScript.length, 1);
+    assert.equal(preload[0][1], mainScript[0][1]);
+    assert.ok(preload[0].index < html.indexOf('</head>'));
+    assert.equal(mainScript[0].index, html.lastIndexOf('<script'));
+    assert.ok(mainScript[0].index < html.indexOf('</body>'));
+});
 
 function load(search) {
     const marks = [];
