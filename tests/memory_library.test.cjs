@@ -199,3 +199,19 @@ test('failed merge undo retains edits made while saving and repairs only untouch
     assert.equal(chat.memoryJournals.find(item=>item.id===merged.id),merged);
     assert.ok(chat.memoryJournals.some(item=>item.id==='later'));
 });
+
+test('F-124 and F-125 block repeated merges and restore unchanged sources when deleting the result', async () => {
+    const { chat, c } = fixture();
+    const sources = [
+        { id: 'one', title: '甲', content: '原文甲', isFavorited: true },
+        { id: 'two', title: '乙', content: '原文乙', isFavorited: false }
+    ];
+    chat.memoryJournals = sources.slice();
+    const fields = { title: '合并', content: '合并正文' };
+    const merged = await c.saveLibraryMemory(chat, fields, { sources });
+    const superseded = chat.memoryJournals.filter(journal => journal !== merged);
+    await assert.rejects(c.saveLibraryMemory(chat, fields, { sources: superseded }), /来源记忆已变化/);
+    assert.equal(chat.memoryJournals.filter(journal => journal.manualMergeSources).length, 1);
+    await c.deleteLibraryMemory(chat, merged);
+    assert.deepEqual(JSON.parse(JSON.stringify(chat.memoryJournals)), sources);
+});

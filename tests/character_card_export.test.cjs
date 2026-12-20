@@ -44,3 +44,63 @@ test('a failed import cannot remove a worldbook reused by a concurrent successfu
  assert.ok(imported.worldBookIds.every(id=>c.db.worldBooks.some(book=>book.id===id)),'successful import retains every referenced worldbook after the failed import rolls back');
  assert.equal(c.db.worldBooks.filter(book=>book.type==='entry').length,1);
 });
+
+test('self-import accepts previously exported deep groups and preserves every level', async () => {
+    const { api, chat, books, c } = fixture();
+    let parentId = 'folder';
+    for (let i = 2; i <= 25; i++) {
+        const id = 'deep-' + i;
+        books.push({ id, parentId, name: id, type: 'folder' });
+        parentId = id;
+    }
+    books.find(book => book.id === 'static').parentId = parentId;
+    const card = api.build(api.capture(chat, books), ['static']);
+    importer(c);
+    c.db.worldBooks = [];
+    await c.createCharacterFromData(card, '');
+    const imported = c.db.characters.at(-1);
+    const roundtrip = api.build(api.capture(imported, c.db.worldBooks), imported.worldBookIds);
+    assert.equal(roundtrip.data.character_book.entries[0].extensions.uvu.groupPath.length, 25);
+});
+
+test('an entry moved after import is not reused for the old folder path', async () => {
+    const { api, chat, books, c } = fixture(), card = api.build(api.capture(chat, books), ['static']);
+    importer(c);
+    c.db.worldBooks = [];
+    await c.createCharacterFromData(card, '');
+    const original = c.db.worldBooks.find(book => book.id === c.db.characters.at(-1).worldBookIds[0]);
+    c.db.worldBooks.push({ id: 'moved-to', type: 'folder', name: '新位置' });
+    original.parentId = 'moved-to';
+    await c.createCharacterFromData(card, '');
+    const imported = c.db.characters.at(-1), record = c.db.worldBooks.find(book => book.id === imported.worldBookIds[0]);
+    assert.notEqual(record.id, original.id);
+    assert.equal(original.parentId, 'moved-to');
+    assert.equal(c.db.worldBooks.find(folder => folder.id === record.parentId).name, '校园');
+});
+
+test('two roots with the same name remain distinct after export and import', async () => {
+    const { api, chat, books, c } = fixture();
+    books.push({ id: 'other-campus', type: 'folder', name: '校园' });
+    books.find(book => book.id === 'advanced').parentId = 'other-campus';
+    const card = api.build(api.capture(chat, books), ['static', 'advanced']);
+    importer(c);
+    c.db.worldBooks = [];
+    await c.createCharacterFromData(card, '');
+    const groups = Array.from(c.db.characters.at(-1).worldBookIds, id => c.db.worldBooks.find(book => book.id === id).parentId);
+    assert.equal(new Set(groups).size, 2);
+    assert.deepEqual(groups.map(id => c.db.worldBooks.find(book => book.id === id).name), ['校园', '校园']);
+});
+
+test('F-113 imports a character with an empty standard worldbook', async () => {
+    const { c } = fixture();
+    importer(c);
+    const before = c.db.worldBooks.length;
+    const character = await c.createCharacterFromData({
+        spec: 'chara_card_v2',
+        spec_version: '2.0',
+        data: { name: 'Empty book fixture', description: 'Keep this text', character_book: { entries: [] } }
+    }, '');
+    assert.equal(character.persona, 'Keep this text');
+    assert.equal(character.worldBookIds.length, 0);
+    assert.equal(c.db.worldBooks.length, before);
+});

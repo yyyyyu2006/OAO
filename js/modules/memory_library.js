@@ -78,13 +78,21 @@ function memoryLibraryGroups(journals, size = 6) {
     }
     return groups;
 }
+function memoryLibraryCanMerge(chat, journal, validIds) {
+    return !journal.vectorSupersededBy && journal.qualityReview?.status !== 'pending' &&
+        (!journal.autoMemory || (validIds || getAutoMemoryState(chat).validIds).has(journal.id)) &&
+        (typeof memoryJournalSourcesAllowed !== 'function' || memoryJournalSourcesAllowed(chat, journal));
+}
 async function saveLibraryMemory(chat, fields, { existing = null, sources = [], isCurrent = memoryLibrarySnapshot(chat) } = {}) {
     if (!isCurrent()) throw new Error('存档已切换，请重新打开记忆管理');
     const content = String(fields.content || '').trim(), title = String(fields.title || '').trim();
     if (!title || !content) throw new Error('请填写标题和记忆正文');
     const archiveId = chat.activeArchiveId;
     const before = (chat.memoryJournals || []).slice();
-    if (existing && !before.includes(existing) || sources.some(source => !before.includes(source))) throw new Error('来源记忆已变化，请重新打开');
+    if (existing && !before.includes(existing) ||
+        sources.some(source => !before.includes(source) || !memoryLibraryCanMerge(chat, source))) {
+        throw new Error('来源记忆已变化，请重新打开');
+    }
     const id = existing?.id || `manual_${typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}_${Math.random().toString(36).slice(2, 9)}`}`;
     const lastRecalledAt = sources.map(source => source.lastRecalledAt ?? source.createdAt).filter(value => Number.isFinite(value) && value > 0).reduce((latest, value) => Math.max(latest, value), 0);
     const journal = { ...(existing || {}), id, title, content, category: String(fields.category || '').trim(),
@@ -135,6 +143,7 @@ function memoryLibraryLocalDay(timestamp) {
 
 async function deleteLibraryMemory(chat, journal, { isCurrent = memoryLibrarySnapshot(chat) } = {}) {
     if (!isCurrent() || !chat.memoryJournals?.includes(journal)) throw new Error('存档或记忆已变化，请重新打开记忆管理');
+    if (journal.manualMergeSources?.length) return undoLibraryMemoryMerge(chat, journal, { isCurrent });
     const archiveId = chat.activeArchiveId, previous = chat.memoryJournals;
     const next = previous.filter(item => item !== journal);
     const applied = next.slice(), originalIndex = previous.indexOf(journal);
@@ -233,6 +242,7 @@ async function undoLibraryMemoryMerge(chat, merged, { isCurrent = memoryLibraryS
         restore(chat.archives?.find(item => item.id === archiveId)?.data);
         throw error;
     }
+    return next;
 }
 
 function memoryLibraryCacheScopes(rows, chat, type, activeScope) {
@@ -288,6 +298,16 @@ function openMemoryLibrary() {
     const element = (tag, text, className) => { const el = document.createElement(tag); if (text !== undefined) el.textContent = text; if (className) el.className = className; return el; };
     const button = (text, callback) => { const el = element('button', text); el.type = 'button'; el.onclick = callback; return el; };
     const toolbar = overlay.querySelector('.memory-library-toolbar');
+    const panel = toolbar.parentElement;
+    const select = button('选择记忆', () => {
+        try { assertCurrent(); } catch (error) { showToast(error.message); return; }
+        const selecting = panel.classList.toggle('draft-memory-selecting');
+        select.setAttribute('aria-pressed', String(selecting));
+        refresh();
+    });
+    select.dataset.action = 'select';
+    select.setAttribute('aria-pressed', 'false');
+    toolbar.prepend(select);
     const indexActions = element('details', undefined, 'memory-library-index-actions');
     indexActions.append(element('summary', '索引'));
     for (const action of ['index', 'rebuild', 'pause']) indexActions.append(toolbar.querySelector(`[data-action="${action}"]`));
@@ -715,7 +735,10 @@ function openMemoryLibrary() {
                 }
             };
             const heading = element('label', undefined, 'memory-library-pick'), checkbox = element('input'); checkbox.type = 'checkbox';
-            checkbox.disabled = Boolean(journal.vectorSupersededBy || journal.autoMemory && !valid.has(journal.id));
+            checkbox.disabled = !memoryLibraryCanMerge(chat, journal, valid);
+            checkbox.hidden = !panel.classList.contains('draft-memory-selecting');
+            checkbox.setAttribute('aria-label', '选择 ' + journal.title);
+            if (checkbox.disabled) selection.delete(journal.id);
             checkbox.checked = selection.has(journal.id);
             checkbox.onchange = () => checkbox.checked ? selection.add(journal.id) : selection.delete(journal.id);
             heading.append(checkbox, element('strong', journal.title)); card.append(heading, element('p', describe(journal), 'feature-help'));
@@ -810,9 +833,11 @@ function openMemoryLibrary() {
     overlay.querySelector('[data-action="rebuild"]').onclick = event => index(event, true);
     overlay.querySelector('[data-action="integrate"]').onclick = () => {
         try { assertCurrent(); } catch (error) { showToast(error.message); return; }
-        if (selection.size < 2) return showToast('请至少选择两篇记忆');
+        const validIds = getAutoMemoryState(chat).validIds;
+        const selected = (chat.memoryJournals || []).filter(journal => selection.has(journal.id) && memoryLibraryCanMerge(chat, journal, validIds));
+        if (selected.length < 2) return showToast('请至少选择两篇可整合的记忆');
         const host = overlay.querySelector('.memory-library-groups'); host.replaceChildren();
-        const groups = memoryLibraryGroups((chat.memoryJournals || []).filter(journal => selection.has(journal.id)));
+        const groups = memoryLibraryGroups(selected);
         for (const group of groups) {
             const section = element('section', undefined, 'memory-library-card'); host.append(section);
             section.append(element('h3', `${group.category} · ${group.sources.length} 篇`));
@@ -827,8 +852,12 @@ function openMemoryLibrary() {
                 content: group.sources.map(source => `【${source.title}】\n${describe(source)}\n${source.content}`).join('\n\n') });
             const inputs = output.querySelectorAll('input,textarea');
             const hashes = group.sources.map(source => autoMemoryFingerprint(source));
-            const sourcesCurrent = () => isCurrent() && group.sources.every((source, index) =>
-                (chat.memoryJournals || []).includes(source) && autoMemoryFingerprint(source) === hashes[index]);
+            const sourcesCurrent = () => {
+                if (closed || !section.isConnected || !isCurrent()) return false;
+                const validIds = getAutoMemoryState(chat).validIds;
+                return group.sources.every((source, index) => (chat.memoryJournals || []).includes(source) &&
+                    memoryLibraryCanMerge(chat, source, validIds) && autoMemoryFingerprint(source) === hashes[index]);
+            };
             let job = null;
             const ai = button('AI 整合 / 重试本组', async () => {
                 if (job) return;
@@ -850,6 +879,7 @@ function openMemoryLibrary() {
                 try {
                     assertCurrent(); if (!sourcesCurrent()) throw new Error('来源记忆已变化，请重新选择');
                     await saveLibraryMemory(chat, read(), { sources: group.sources, isCurrent: sourcesCurrent });
+                    for (const source of group.sources) selection.delete(source.id);
                     isCurrent = memoryLibrarySnapshot(chat); section.remove(); refresh(); renderJournalList();
                 } catch (error) { progress.textContent = error.message; save.disabled = false; }
             });

@@ -181,7 +181,7 @@ async function materializeCharacterFromData(data, avatar) {
     const addBook = book => { db.worldBooks.push(book); addedBooks.push(book); };
     try {
     
-    if (charData.character_book && Array.isArray(charData.character_book.entries)) {
+    if (Array.isArray(charData.character_book?.entries) && charData.character_book.entries.length > 0) {
         const categoryName = data.name || charData.name;
         
         let folderId = null;
@@ -200,18 +200,56 @@ async function materializeCharacterFromData(data, avatar) {
         }
 
         const imported = importWorldBookJson(charData.character_book, folderId);
+        const folders = new Map(db.worldBooks.filter(item => item.type === 'folder').map(item => [item.id, item]));
+        const currentPathMatches = (entry, names, ids) => {
+            let index = names.length - 1, parent = entry.parentId;
+            const seen = new Set();
+            while (parent) {
+                if (seen.has(parent)) return false;
+                seen.add(parent);
+                const group = folders.get(parent);
+                if (!group) return false;
+                parent = group.parentId;
+                if (group.cardImportRoot) continue;
+                if (index < 0 || (group.name || '未命名分组') !== names[index] ||
+                    (ids && (group.cardImportGroupId || group.id) !== ids[index])) return false;
+                index--;
+            }
+            return index === -1;
+        };
         imported.books.forEach(book => {
-            const groupPath = book.importSource?.extensions?.uvu?.groupPath;
-            const portable = book.importSource?.extensions?.uvu?.version === 1 && groupPath !== undefined;
-            if (portable && (!Array.isArray(groupPath) || groupPath.length > 24 || groupPath.some(name => typeof name !== 'string' || !name.trim() || name.length > 2000))) throw new Error('世界书分组路径无效');
+            const metadata = book.importSource?.extensions?.uvu;
+            const names = metadata?.groupPath;
+            const ids = metadata?.groupPathIds;
+            const portable = metadata?.version === 1 && names !== undefined;
+            if (portable && (!Array.isArray(names) || names.length > 3000 ||
+                names.some(name => typeof name !== 'string' || !name.trim() || name.length > 2000) ||
+                (ids !== undefined && (!Array.isArray(ids) || ids.length !== names.length ||
+                    ids.some(id => typeof id !== 'string' || !id.trim() || id.length > 2000))))) throw new Error('世界书分组路径无效');
             const equivalent = db.worldBooks.find(w => w.type === 'entry' && !importedWorldBookIds.includes(w.id) && w.name === book.name && w.content === book.content && w.position === book.position && (w.depth ?? 100) === (book.depth ?? 100) && JSON.stringify(w.rules) === JSON.stringify(book.rules)
-                && (!portable || JSON.stringify(w.importSource?.extensions?.uvu?.groupPath) === JSON.stringify(groupPath)));
+                && (!portable || currentPathMatches(w, names, ids)));
             if (equivalent) { importedWorldBookIds.push(equivalent.id); return; }
             if (portable) {
                 let parentId = folderId;
-                for (const name of groupPath) {
-                    let group = db.worldBooks.find(item => item.type === 'folder' && item.parentId === parentId && item.name === name);
-                    if (!group) { group = { id: 'wb_f_' + (globalThis.crypto?.randomUUID?.() || generateUUID()), parentId, type: 'folder', name }; addBook(group); }
+                if (!folders.get(folderId)?.cardImportRoot) {
+                    let wrapper = [...folders.values()].find(item => item.cardImportRoot && !item.parentId && item.name === categoryName);
+                    if (!wrapper) {
+                        wrapper = { id: 'wb_f_' + (globalThis.crypto?.randomUUID?.() || generateUUID()), parentId: null, type: 'folder', name: categoryName, cardImportRoot: true };
+                        folders.set(wrapper.id, wrapper);
+                        addBook(wrapper);
+                    }
+                    parentId = wrapper.id;
+                }
+                for (const [index, name] of names.entries()) {
+                    const portableId = ids?.[index];
+                    let group = [...folders.values()].find(item => item.parentId === parentId && item.name === name &&
+                        (!portableId || (item.cardImportGroupId || item.id) === portableId));
+                    if (!group) {
+                        group = { id: 'wb_f_' + (globalThis.crypto?.randomUUID?.() || generateUUID()), parentId, type: 'folder', name,
+                            ...(portableId ? { cardImportGroupId: portableId } : {}) };
+                        folders.set(group.id, group);
+                        addBook(group);
+                    }
                     parentId = group.id;
                 }
                 book.parentId = parentId;
