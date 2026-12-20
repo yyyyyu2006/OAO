@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { DatabaseSync } from 'node:sqlite';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -39,11 +40,26 @@ test('an offline timer survives a restart, retries transient delivery and honors
         assert.equal(await put(id, { endsAt, subscription: { ...subscription, endpoint: 'https://127.0.0.1/test' } }), 400);
         assert.equal(await put(id, { endsAt, subscription }), 204);
         assert.equal(await put(id, { endsAt, subscription }), 204);
+        const earlyCancel = randomUUID();
+        const cancel = async id => (await fetch(url + '/v1/focus/timers/' + id, {
+            method: 'DELETE', headers: { Origin: origin }
+        })).status;
+        assert.equal(await cancel(earlyCancel), 204);
+        assert.equal(await put(earlyCancel, { endsAt, subscription }), 204);
+        const inspect = new DatabaseSync(join(dir, 'timers.db'), { readOnly: true });
+        try { assert.equal(inspect.prepare('SELECT COUNT(*) AS count FROM timers').get().count, 1); }
+        finally { inspect.close(); }
         assert.equal(await put(cancelled, { endsAt, subscription }), 204);
         assert.equal((await fetch(url + '/v1/focus/timers/' + cancelled, { method: 'DELETE', headers: { Origin: origin } })).status, 204);
         assert.equal(await put(cancelled, { endsAt, subscription }), 204);
         await service.tick();
         assert.deepEqual(sent, []);
+        for (let n = 0; n < 23; n++) assert.equal(await cancel(randomUUID()), 204);
+        assert.equal(await cancel(randomUUID()), 429);
+        assert.equal(await cancel(cancelled), 204);
+        const check = new DatabaseSync(join(dir, 'timers.db'), { readOnly: true });
+        try { assert.equal(check.prepare('SELECT COUNT(*) AS count FROM timers').get().count, 2); }
+        finally { check.close(); }
         await stop();
         await open();
         now = endsAt;

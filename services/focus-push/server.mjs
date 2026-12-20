@@ -39,6 +39,32 @@ export function createFocusPush({ database, origin, publicKey, send, now = Date.
     const size = db.prepare('SELECT COUNT(*) AS count FROM timers');
     const delay = db.prepare('UPDATE timers SET next_attempt = ? WHERE id = ?');
     const active = new Map();
+    const recentCancels = new Map(), writeBudgets = new Map();
+    const cancelWindow = 15_000;
+    const maxWriteSources = 4096;
+    function canWrite(req, current) {
+        const peer = req.socket.remoteAddress || '';
+        const bucket = writeBudgets.get(peer);
+        if (bucket && bucket.until > current) {
+            if (bucket.count >= 30) return false;
+            bucket.count++;
+            return true;
+        }
+        if (writeBudgets.size >= maxWriteSources) {
+            for (const [key, budget] of writeBudgets) {
+                if (budget.until <= current) writeBudgets.delete(key);
+            }
+            if (writeBudgets.size >= maxWriteSources) return false;
+        }
+        writeBudgets.set(peer, { until: current + minute, count: 1 });
+        return true;
+    }
+    function pruneCancels(current) {
+        for (const [id, expiry] of recentCancels) {
+            if (expiry > current) break;
+            recentCancels.delete(id);
+        }
+    }
 
     const server = createServer({ requestTimeout: 10000, headersTimeout: 8000 }, async (req, res) => {
         const finish = (status, body) => {
@@ -58,14 +84,25 @@ export function createFocusPush({ database, origin, publicKey, send, now = Date.
         if (req.method === 'GET' && path === '/v1/focus/key') return finish(200, { publicKey });
         const id = path?.match(/^\/v1\/focus\/timers\/([^/]+)$/)?.[1];
         if (!id || !idFormat.test(id)) return finish(404);
+        if (!['PUT', 'DELETE'].includes(req.method)) return finish(405);
+        const startedAt = now();
+        const registered = req.method === 'DELETE' && read.get(id);
+        if (!registered && !canWrite(req, startedAt)) {
+            res.setHeader('Retry-After', '60');
+            return finish(429);
+        }
         if (req.method === 'DELETE') {
-            if (read.get(id)) clear.run(id);
-            else if (size.get().count < 10000) add.run(id, now(), null, null, now(), now() + 60 * minute);
-            else return finish(429);
+            if (registered) clear.run(id);
+            else {
+                pruneCancels(startedAt);
+                // A cancel can arrive before an in-flight registration.
+                recentCancels.delete(id);
+                recentCancels.set(id, startedAt + cancelWindow);
+                if (recentCancels.size > 2048) recentCancels.delete(recentCancels.keys().next().value);
+            }
             active.get(id)?.abort();
             return finish(204);
         }
-        if (req.method !== 'PUT') return finish(405);
         if (!/^application\/json(?:;|$)/i.test(req.headers['content-type'] || '')) return finish(415);
         let body;
         try {
@@ -82,9 +119,10 @@ export function createFocusPush({ database, origin, publicKey, send, now = Date.
         const current = now();
         if (!Number.isSafeInteger(endsAt) || endsAt <= current || endsAt > current + 46 * minute ||
             !validSubscription(subscription)) return finish(400);
+        if (recentCancels.get(id) > current) return finish(204);
+        purge.run(current);
         const existing = read.get(id);
         if (existing) return finish(existing.endpoint === subscription.endpoint && existing.ends_at === endsAt ? 204 : 409);
-        purge.run(current);
         if (byDevice.get(subscription.endpoint).count >= 3 || size.get().count >= 10000) return finish(429);
         add.run(id, endsAt, subscription.endpoint, JSON.stringify({
             endpoint: subscription.endpoint, keys: { p256dh: subscription.keys.p256dh, auth: subscription.keys.auth }
@@ -95,6 +133,7 @@ export function createFocusPush({ database, origin, publicKey, send, now = Date.
     async function tick() {
         const current = now();
         purge.run(current);
+        pruneCancels(current);
         await Promise.all(due.all(current).map(async row => {
             if (active.has(row.id)) return;
             const controller = new AbortController();

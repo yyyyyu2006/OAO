@@ -75,6 +75,17 @@
         return matches.sort((a, b) => Number(b.status === 'active') - Number(a.status === 'active') || String(b.updatedAt).localeCompare(String(a.updatedAt)))[0];
     }
 
+    function activeSpaces(db, characterId, archiveId) {
+        return db.spaces.where('[characterId+archiveId]').equals([characterId, archiveId])
+            .filter(space => space.status === 'active');
+    }
+
+    async function cancelPendingRequests(db, spaceId, updatedAt) {
+        await db.requests.where('spaceId').equals(spaceId)
+            .filter(request => request.status === 'pending' || request.status === 'processing')
+            .modify({ status: 'cancelled', draft: null, updatedAt });
+    }
+
     async function createSpace(input) {
         const db = await open();
         const characterId = String(input.characterId || ''), archiveId = String(input.archiveId || '');
@@ -91,8 +102,7 @@
             settings: { roleParticipationEnabled: false, allowCharacterDiary: false, allowCharacterLetters: false, publishMode: 'review' }
         };
         await db.transaction('rw', db.spaces, async () => {
-            const existing = await db.spaces.where('[characterId+archiveId]').equals([characterId, archiveId]).first();
-            if (existing?.status === 'active') throw new Error('这个存档已经有情侣空间');
+            if (await activeSpaces(db, characterId, archiveId).first()) throw new Error('这个存档已经有情侣空间');
             await db.spaces.add(space);
         });
         return space;
@@ -102,20 +112,23 @@
         const db = await open();
         if (changes.startDate && (!isLocalDate(changes.startDate) || changes.startDate > localDay())) throw new Error('开始日期无效');
         validateSpaceImageChanges(changes);
-        const latest = await db.spaces.get(space.id) || space;
-        const next = { ...latest, ...changes, updatedAt: new Date().toISOString(), revision: (latest.revision || 0) + 1 };
-        await db.transaction('rw', db.spaces, db.requests, async () => {
-            await db.spaces.put(next);
-            const stopPending = changes.status === 'archived' || changes.settings?.roleParticipationEnabled === false;
-            if (!stopPending) return;
-            const requests = await db.requests.where('spaceId').equals(space.id).toArray();
-            for (const request of requests) {
-                if (request.status === 'pending' || request.status === 'processing') {
-                    await db.requests.put({ ...request, status: 'cancelled', draft: null, updatedAt: new Date().toISOString() });
-                }
+        return db.transaction('rw', db.spaces, db.requests, async () => {
+            const latest = await db.spaces.get(space.id);
+            if (!latest) throw new Error('情侣空间不存在');
+            if (changes.status === 'active' && latest.status !== 'active' &&
+                await activeSpaces(db, latest.characterId, latest.archiveId).first()) {
+                throw new Error('这个角色和存档已有活动空间');
             }
+            const next = {
+                ...latest, ...changes, updatedAt: new Date().toISOString(), revision: (latest.revision || 0) + 1
+            };
+            if (changes.settings) next.settings = { ...latest.settings, ...changes.settings };
+            await db.spaces.put(next);
+            if (changes.status === 'archived' || changes.settings?.roleParticipationEnabled === false) {
+                await cancelPendingRequests(db, space.id, next.updatedAt);
+            }
+            return next;
         });
-        return next;
     }
 
     async function requireActiveSpace(db, spaceId) {
@@ -133,17 +146,17 @@
 
     async function addEvent(spaceId, input) {
         const db = await open();
-        const space = await requireActiveSpace(db, spaceId);
         const fields = nowFields();
-        const shareWithCharacter = space.settings?.roleParticipationEnabled === true && input.shareWithCharacter === true && input.visibility !== 'private';
-        const record = { id: id(), spaceId, kind: input.kind || 'diary', actor: input.actor || 'user', visibility: input.visibility || 'public', shareWithCharacter, comments: [], title: String(input.title || '').slice(0, 80), content: String(input.content || '').trim().slice(0, 4000), mood: String(input.mood || ''), ...fields };
+        const record = { id: id(), spaceId, kind: input.kind || 'diary', actor: input.actor || 'user', visibility: input.visibility || 'public', comments: [], title: String(input.title || '').slice(0, 80), content: String(input.content || '').trim().slice(0, 4000), mood: String(input.mood || ''), ...fields };
         if (!record.content) throw new Error('请先写下内容');
-        let roleRequestId = '';
-        await db.transaction('rw', db.events, db.requests, async () => {
+        return db.transaction('rw', db.spaces, db.events, db.requests, async () => {
+            const space = await requireActiveSpace(db, spaceId);
+            record.shareWithCharacter = space.settings?.roleParticipationEnabled === true && input.shareWithCharacter === true && record.visibility !== 'private';
+            let roleRequestId = '';
             await db.events.add(record);
-            if (shareWithCharacter) { roleRequestId = id(); await db.requests.add({ id: roleRequestId, spaceId, sourceId: record.id, sourceKind: 'event', status: 'pending', createdAt: fields.occurredAt, attempts: 0 }); }
+            if (record.shareWithCharacter) { roleRequestId = id(); await db.requests.add({ id: roleRequestId, spaceId, sourceId: record.id, sourceKind: 'event', status: 'pending', createdAt: fields.occurredAt, attempts: 0 }); }
+            return { ...record, roleRequestId };
         });
-        return { ...record, roleRequestId };
     }
 
     async function putCinemaTicketEvent(spaceId, ticket, owner, isCurrent) {
@@ -172,28 +185,33 @@
 
     async function addComment(eventId, content, actor = 'user') {
         const db = await open();
-        const event = await db.events.get(eventId);
-        if (!event || !String(content || '').trim()) throw new Error('动态或评论内容不可用');
-        const space = await requireActiveSpace(db, event.spaceId);
-        const fields = nowFields(), comment = { id: id(), actor, content: String(content).trim().slice(0, 1000), ...fields };
-        let roleRequestId = '';
-        await db.transaction('rw', db.events, db.requests, async () => {
+        const text = String(content || '').trim().slice(0, 1000);
+        if (!text) throw new Error('动态或评论内容不可用');
+        const fields = nowFields(), comment = { id: id(), actor, content: text, ...fields };
+        return db.transaction('rw', db.spaces, db.events, db.requests, async () => {
+            const event = await db.events.get(eventId);
+            if (!event) throw new Error('动态或评论内容不可用');
+            const space = await requireActiveSpace(db, event.spaceId);
+            let roleRequestId = '';
             event.comments = [...(event.comments || []), comment];
             await db.events.put(event);
             if (actor === 'user' && event.visibility === 'public' && event.shareWithCharacter === true && space.settings?.roleParticipationEnabled === true) {
                 roleRequestId = id();
                 await db.requests.add({ id: roleRequestId, spaceId: event.spaceId, sourceId: event.id, sourceKind: 'event', status: 'pending', createdAt: fields.occurredAt, attempts: 0 });
             }
+            return { ...event, roleRequestId };
         });
-        return { ...event, roleRequestId };
     }
 
     async function toggleLike(eventId) {
-        const db = await open(), event = await db.events.get(eventId);
-        if (!event) throw new Error('动态不存在');
-        await requireActiveSpace(db, event.spaceId);
-        event.likedByUser = !event.likedByUser;
-        await db.events.put(event); return event;
+        const db = await open();
+        return db.transaction('rw', db.spaces, db.events, async () => {
+            const event = await db.events.get(eventId);
+            if (!event) throw new Error('动态不存在');
+            await requireActiveSpace(db, event.spaceId);
+            event.likedByUser = !event.likedByUser;
+            await db.events.put(event); return event;
+        });
     }
 
     async function deleteEvent(eventId) {
@@ -216,11 +234,14 @@
     }
 
     async function setEventMemoryJournal(eventId, journalId) {
-        const db = await open(), event = await db.events.get(eventId);
-        if (!event || event.actor !== 'character' || !event.sourceRequestId) throw new Error('仅角色在空间创作的时光可以加入备忘录');
-        await requireActiveSpace(db, event.spaceId);
-        event.memoryJournalId = String(journalId || '');
-        await db.events.put(event); return event;
+        const db = await open();
+        return db.transaction('rw', db.spaces, db.events, async () => {
+            const event = await db.events.get(eventId);
+            if (!event || event.actor !== 'character' || !event.sourceRequestId) throw new Error('仅角色在空间创作的时光可以加入备忘录');
+            await requireActiveSpace(db, event.spaceId);
+            event.memoryJournalId = String(journalId || '');
+            await db.events.put(event); return event;
+        });
     }
 
     async function performAction(spaceId, opId, action) {
@@ -228,14 +249,17 @@
         const fields = nowFields();
         return db.transaction('rw', db.ledger, db.events, db.spaces, db.requests, async () => {
             const space = await requireActiveSpace(db, spaceId);
-            const existing = await db.ledger.where('opId').equals(opId).first();
-            if (existing) return { duplicate: true, rows: await db.ledger.where('spaceId').equals(spaceId).toArray() };
+            const totals = await db.ledger.where('spaceId').equals(spaceId).toArray();
+            const daily = ['checkin', 'water-tree', 'sun-tree', 'feed-tree', 'dew'].includes(action.kind);
+            const recorded = totals.some(row => row.opId === opId || (daily && row.sourceKind === action.kind && row.localDate === fields.localDate));
+            const dailyEvent = daily && await db.events.where('spaceId').equals(spaceId)
+                .filter(event => event.kind === action.kind && event.localDate === fields.localDate).first();
+            if (recorded || dailyEvent) return { duplicate: true, rows: totals };
             const rows = [];
             for (const [resource, amount] of Object.entries(action.resources || {})) {
                 if (!['water', 'sun', 'love', 'growth'].includes(resource) || !Number.isFinite(amount) || !amount) continue;
                 rows.push({ id: id(), spaceId, opId, resource, amount, sourceKind: action.kind, ...fields });
             }
-            const totals = await db.ledger.where('spaceId').equals(spaceId).toArray();
             const balance = Object.fromEntries(['water', 'sun', 'love'].map(key => [key, totals.filter(row => row.resource === key).reduce((sum, row) => sum + row.amount, 0)]));
             for (const row of rows) if (row.resource !== 'growth' && balance[row.resource] + row.amount < 0) throw new Error('资源不足，完成其他日常互动后再试');
             if (rows.length) await db.ledger.bulkAdd(rows);
@@ -334,61 +358,77 @@
 
     async function addWish(spaceId, title, category = '约会') {
         const db = await open();
-        await requireActiveSpace(db, spaceId);
         const text = String(title || '').trim(); if (!text) throw new Error('写下一个心愿');
         const record = { id: id(), spaceId, title: text.slice(0, 120), category: String(category).slice(0, 24), status: 'open', createdAt: new Date().toISOString(), completedAt: null };
-        await db.wishes.add(record); return record;
+        return db.transaction('rw', db.spaces, db.wishes, async () => {
+            await requireActiveSpace(db, spaceId);
+            await db.wishes.add(record);
+            return record;
+        });
     }
 
     async function setWishStatus(wishId, status) {
-        const db = await open(), wish = await db.wishes.get(wishId);
-        if (!wish) throw new Error('清单项目不存在');
-        await requireActiveSpace(db, wish.spaceId);
-        wish.status = status === 'done' ? 'done' : 'open';
-        wish.completedAt = wish.status === 'done' ? nowFields().localDate : null;
-        await db.wishes.put(wish); return wish;
+        const db = await open();
+        return db.transaction('rw', db.spaces, db.wishes, async () => {
+            const wish = await db.wishes.get(wishId);
+            if (!wish) throw new Error('清单项目不存在');
+            await requireActiveSpace(db, wish.spaceId);
+            wish.status = status === 'done' ? 'done' : 'open';
+            wish.completedAt = wish.status === 'done' ? nowFields().localDate : null;
+            await db.wishes.put(wish); return wish;
+        });
     }
 
     async function addAnniversary(spaceId, input) {
         const db = await open();
-        await requireActiveSpace(db, spaceId);
         const title = String(input.title || '').trim(), date = String(input.date || '');
         if (!title || !isLocalDate(date)) throw new Error('请填写有效的名称和日期');
         const record = { id: id(), spaceId, title: title.slice(0, 80), date, yearly: Boolean(input.yearly), createdAt: new Date().toISOString() };
-        await db.anniversaries.add(record); return record;
+        return db.transaction('rw', db.spaces, db.anniversaries, async () => {
+            await requireActiveSpace(db, spaceId);
+            await db.anniversaries.add(record);
+            return record;
+        });
     }
 
     async function updateAnniversary(anniversaryId, input) {
-        const db = await open(), record = await db.anniversaries.get(anniversaryId);
-        if (!record) throw new Error('纪念日不存在');
-        await requireActiveSpace(db, record.spaceId);
-        const title = String(input.title || '').trim(), date = String(input.date || '');
-        if (!title || !isLocalDate(date)) throw new Error('请填写有效的名称和日期');
-        const next = { ...record, title: title.slice(0, 80), date, yearly: Boolean(input.yearly), updatedAt: new Date().toISOString() };
-        await db.anniversaries.put(next); return next;
+        const db = await open();
+        return db.transaction('rw', db.spaces, db.anniversaries, async () => {
+            const record = await db.anniversaries.get(anniversaryId);
+            if (!record) throw new Error('纪念日不存在');
+            await requireActiveSpace(db, record.spaceId);
+            const title = String(input.title || '').trim(), date = String(input.date || '');
+            if (!title || !isLocalDate(date)) throw new Error('请填写有效的名称和日期');
+            const next = { ...record, title: title.slice(0, 80), date, yearly: Boolean(input.yearly), updatedAt: new Date().toISOString() };
+            await db.anniversaries.put(next); return next;
+        });
     }
 
     async function deleteAnniversary(anniversaryId) {
-        const db = await open(), record = await db.anniversaries.get(anniversaryId);
-        if (!record) return;
-        await requireActiveSpace(db, record.spaceId);
-        await db.anniversaries.delete(anniversaryId);
+        const db = await open();
+        return db.transaction('rw', db.spaces, db.anniversaries, async () => {
+            const record = await db.anniversaries.get(anniversaryId);
+            if (!record) return;
+            await requireActiveSpace(db, record.spaceId);
+            await db.anniversaries.delete(anniversaryId);
+        });
     }
 
     async function addLetter(spaceId, input) {
         const db = await open();
-        const space = await requireActiveSpace(db, spaceId);
         const content = String(input.content || '').trim(); if (!content) throw new Error('请先写下信的内容');
         const sendAt = input.openAt ? new Date(input.openAt) : new Date();
         if (Number.isNaN(sendAt.getTime())) throw new Error('开启时间无效');
         const fields = nowFields();
-        const record = { id: id(), spaceId, sender: 'user', recipient: 'character', title: String(input.title || '').slice(0, 80), content: content.slice(0, 8000), motif: ['starlight', 'cassette', 'moon'].includes(input.motif) ? input.motif : 'starlight', status: sendAt.getTime() > Date.now() ? 'sealed' : 'delivered', openAtUtc: sendAt.toISOString(), createdInTimeZone: fields.timeZone, createdAt: fields.occurredAt, deliveredAt: sendAt.getTime() <= Date.now() ? fields.occurredAt : null, shareWithCharacter: space.settings?.roleParticipationEnabled === true && input.shareWithCharacter === true };
-        let roleRequestId = '';
-        await db.transaction('rw', db.letters, db.requests, async () => {
+        const record = { id: id(), spaceId, sender: 'user', recipient: 'character', title: String(input.title || '').slice(0, 80), content: content.slice(0, 8000), motif: ['starlight', 'cassette', 'moon'].includes(input.motif) ? input.motif : 'starlight', status: sendAt.getTime() > Date.now() ? 'sealed' : 'delivered', openAtUtc: sendAt.toISOString(), createdInTimeZone: fields.timeZone, createdAt: fields.occurredAt, deliveredAt: sendAt.getTime() <= Date.now() ? fields.occurredAt : null };
+        return db.transaction('rw', db.spaces, db.letters, db.requests, async () => {
+            const space = await requireActiveSpace(db, spaceId);
+            record.shareWithCharacter = space.settings?.roleParticipationEnabled === true && input.shareWithCharacter === true;
+            let roleRequestId = '';
             await db.letters.add(record);
             if (record.shareWithCharacter && record.status === 'delivered') { roleRequestId = id(); await db.requests.add({ id: roleRequestId, spaceId, sourceId: record.id, sourceKind: 'letter', status: 'pending', createdAt: fields.occurredAt, attempts: 0 }); }
+            return { ...record, roleRequestId };
         });
-        return { ...record, roleRequestId };
     }
 
     async function deliverLetter(letterId) {
@@ -409,12 +449,31 @@
     }
 
     async function updateRequest(requestId, changes) {
-        const db = await open(), request = await db.requests.get(requestId);
-        if (!request) throw new Error('角色互动任务不存在');
-        const space = await db.spaces.get(request.spaceId);
-        if (!space || space.status !== 'active') throw new Error('情侣空间已归档，互动任务已停用');
-        const next = { ...request, ...changes, updatedAt: new Date().toISOString() };
-        await db.requests.put(next); return next;
+        const db = await open();
+        return db.transaction('rw', db.spaces, db.requests, async () => {
+            const request = await db.requests.get(requestId);
+            if (!request) throw new Error('角色互动任务不存在');
+            const space = await requireActiveSpace(db, request.spaceId);
+            if (['processing', 'draft', 'pending'].includes(changes.status) &&
+                (request.status === 'cancelled' || space.settings?.roleParticipationEnabled !== true)) {
+                throw new Error('角色互动任务已停用');
+            }
+            const next = { ...request, ...changes, updatedAt: new Date().toISOString() };
+            await db.requests.put(next);
+            return next;
+        });
+    }
+
+    function roleDraftError(space, request, source) {
+        if (!request || request.status !== 'draft' || !request.draft) return '角色草稿已失效';
+        if (request.importedUnshared) return '备份中的草稿仅供查看，原分享许可未恢复。';
+        if (!source || source.spaceId !== request.spaceId || source.shareWithCharacter !== true ||
+            (request.sourceKind === 'letter' ? source.status !== 'delivered' : source.visibility !== 'public')) return '原内容未分享或已撤回';
+        if (space.status !== 'active' || !space.settings?.roleParticipationEnabled) return '角色参与已关闭';
+        const action = request.draft.action;
+        if ((action === 'diary' && !space.settings.allowCharacterDiary) || (action === 'letter' && !space.settings.allowCharacterLetters) ||
+            (action === 'comment' && request.sourceKind !== 'event')) return '角色创作权限已关闭';
+        return '';
     }
 
     async function publishRoleDraft(requestId) {
@@ -425,8 +484,8 @@
             const space = await requireActiveSpace(db, request.spaceId);
             const sourceTable = request.sourceKind === 'letter' ? db.letters : db.events;
             const source = await sourceTable.get(request.sourceId);
-            if (!source || source.spaceId !== request.spaceId || source.shareWithCharacter !== true || request.sourceKind === 'letter' && source.status !== 'delivered' || request.sourceKind === 'event' && source.visibility !== 'public' || !space.settings?.roleParticipationEnabled) throw new Error('原内容已撤回或角色参与已关闭');
-            if (draft.action === 'diary' && !space.settings.allowCharacterDiary || draft.action === 'letter' && !space.settings.allowCharacterLetters || draft.action === 'comment' && request.sourceKind !== 'event') throw new Error('角色创作权限已关闭');
+            const error = roleDraftError(space, request, source);
+            if (error) throw new Error(error);
             if (draft.action === 'no_action') { await db.requests.put({ ...request, status: 'done', draft: null, outcome: 'no_action', updatedAt: new Date().toISOString() }); return null; }
             const fields = nowFields(); let result;
             if (draft.action === 'comment') {
@@ -460,7 +519,7 @@
         return { format: 'uvu-couple-space', version: 1, exportedAt: new Date().toISOString(), space, events, ledger, wishes, anniversaries, letters, requests };
     }
 
-    async function importSpace(data, characterId, archiveId, { archiveExisting = false } = {}) {
+    async function importSpace(data, characterId, archiveId, { archiveExisting = false, expectedSpaceId, expectedRevision, isCurrent = () => true } = {}) {
         const collectionKeys = ['events', 'ledger', 'wishes', 'anniversaries', 'letters'];
         if (!String(characterId || '') || !String(archiveId || '') || !data || data.format !== 'uvu-couple-space' || data.version !== 1 || !data.space || !data.space.id || !data.space.startDate || !collectionKeys.every(key => Array.isArray(data[key]) && data[key].length <= 50000) || data.requests !== undefined && (!Array.isArray(data.requests) || data.requests.length > 50000)) throw new Error('文件不是有效的情侣空间备份');
         if (!isLocalDate(data.space.startDate)) throw new Error('备份中的恋爱开始日无效');
@@ -476,7 +535,7 @@
             ledger: ['opId', 'resource', 'amount', 'sourceKind', 'occurredAt', 'localDate', 'timeZone'],
             wishes: ['title', 'category', 'status', 'createdAt', 'completedAt'],
             anniversaries: ['title', 'date', 'yearly', 'createdAt', 'updatedAt'],
-            letters: ['sender', 'recipient', 'title', 'content', 'motif', 'status', 'openAtUtc', 'createdInTimeZone', 'createdAt', 'deliveredAt', 'shareWithCharacter']
+            letters: ['sender', 'recipient', 'title', 'content', 'motif', 'status', 'openAtUtc', 'createdInTimeZone', 'createdAt', 'deliveredAt']
         };
         for (const key of collectionKeys) for (const row of data[key]) {
             if (!row || typeof row !== 'object' || Array.isArray(row)) throw new Error('备份包含无效记录');
@@ -489,13 +548,33 @@
         if (data.letters.some(row => !row.id || typeof row.content !== 'string' || row.content.length > 8000 || !['sealed', 'delivered'].includes(row.status) || !Number.isFinite(new Date(row.openAtUtc).getTime()))) throw new Error('备份中的信件无效');
         const db = await open(), space = { ...data.space, ...spaceImages, id: id(), characterId: String(characterId), archiveId: String(archiveId), status: 'active', settings: { ...data.space.settings, roleParticipationEnabled: false, allowCharacterDiary: false, allowCharacterLetters: false, publishMode: 'review' }, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), revision: 1 };
         const tables = [['events', data.events], ['ledger', data.ledger], ['wishes', data.wishes], ['anniversaries', data.anniversaries], ['letters', data.letters]];
-        const requestRows = Array.isArray(data.requests) ? data.requests : [];
+        const requestRows = (data.requests || []).filter(row => row && typeof row === 'object');
         const idMap = new Map();
         for (const [, rows] of tables) for (const row of rows) if (row?.id) idMap.set(row.id, id());
+        const requestIds = new Map(requestRows.map(row => [row, id()]));
+        const requestsById = new Map(requestRows.filter(row => typeof row.id === 'string').map(row => [row.id, row]));
+        const diaryRequests = new Map();
+        for (const event of data.events) {
+            const request = requestsById.get(event.sourceRequestId);
+            if (event.kind === 'diary' && event.actor === 'character' && event.spaceId === data.space.id &&
+                request?.spaceId === data.space.id && request.status === 'done' && request.outcome === 'diary' && request.resultId === event.id) {
+                diaryRequests.set(request, event);
+            }
+        }
         await db.transaction('rw', db.spaces, db.events, db.ledger, db.wishes, db.anniversaries, db.letters, db.requests, async () => {
-            const existing = await db.spaces.where('[characterId+archiveId]').equals([space.characterId, space.archiveId]).first();
-            if (existing?.status === 'active' && !archiveExisting) throw new Error('当前存档已有活动情侣空间');
-            if (existing?.status === 'active') await db.spaces.put({ ...existing, status: 'archived', updatedAt: new Date().toISOString(), revision: (existing.revision || 0) + 1, settings: { ...existing.settings, roleParticipationEnabled: false } });
+            const existing = await activeSpaces(db, space.characterId, space.archiveId).toArray();
+            if (!isCurrent() || (expectedSpaceId && !existing.some(item => item.id === expectedSpaceId && item.revision === expectedRevision))) {
+                throw new Error('角色、存档或情侣空间已变化，请重新选择备份');
+            }
+            if (existing.length && !archiveExisting) throw new Error('当前存档已有活动情侣空间');
+            for (const previous of existing) {
+                await db.spaces.put({
+                    ...previous, status: 'archived', updatedAt: space.updatedAt,
+                    revision: (previous.revision || 0) + 1,
+                    settings: { ...previous.settings, roleParticipationEnabled: false }
+                });
+                await cancelPendingRequests(db, previous.id, space.updatedAt);
+            }
             await db.spaces.add(space);
             const opIds = new Map();
             for (const [table, rows] of tables) await db[table].bulkAdd(rows.map(row => {
@@ -505,15 +584,29 @@
                     if (!opIds.has(row.opId)) opIds.set(row.opId, id());
                     next.opId = opIds.get(row.opId);
                 }
-                if (table === 'events') next.comments = (Array.isArray(row.comments) ? row.comments : []).filter(comment => comment && typeof comment.content === 'string').map(comment => ({ id: id(), actor: comment.actor === 'character' ? 'character' : 'user', content: comment.content.slice(0, 1000), occurredAt: comment.occurredAt || new Date().toISOString(), localDate: isLocalDate(comment.localDate) ? comment.localDate : localDay() }));
+                if (table === 'events') {
+                    const request = requestsById.get(row.sourceRequestId);
+                    if (diaryRequests.get(request) === row) next.sourceRequestId = requestIds.get(request);
+                    next.comments = (Array.isArray(row.comments) ? row.comments : []).filter(comment => comment && typeof comment.content === 'string').map(comment => ({ id: id(), actor: comment.actor === 'character' ? 'character' : 'user', content: comment.content.slice(0, 1000), occurredAt: comment.occurredAt || new Date().toISOString(), localDate: isLocalDate(comment.localDate) ? comment.localDate : localDay() }));
+                }
                 return next;
             }));
-            await db.requests.bulkAdd(requestRows.filter(row => row && typeof row === 'object').map(row => ({
-                id: id(), spaceId: space.id, sourceId: idMap.get(row.sourceId) || '', sourceKind: row.sourceKind === 'letter' ? 'letter' : 'event',
-                status: row.status === 'draft' && row.draft && ['no_action', 'comment', 'diary', 'letter'].includes(row.draft.action) ? 'draft' : 'cancelled',
-                createdAt: typeof row.createdAt === 'string' ? row.createdAt : new Date().toISOString(), attempts: Number.isInteger(row.attempts) ? Math.max(0, Math.min(20, row.attempts)) : 0,
-                ...(row.status === 'draft' && row.draft ? { draft: { action: row.draft.action, title: String(row.draft.title || '').slice(0, 80), content: String(row.draft.content || '').slice(0, 2000) } } : {})
-            })));
+            await db.requests.bulkAdd(requestRows.map(row => {
+                const diary = diaryRequests.get(row);
+                const draft = row.status === 'draft' && row.draft && ['no_action', 'comment', 'diary', 'letter'].includes(row.draft.action) ? row.draft : null;
+                return {
+                    id: requestIds.get(row), spaceId: space.id, sourceId: idMap.get(row.sourceId) || '',
+                    sourceKind: row.sourceKind === 'letter' ? 'letter' : 'event',
+                    status: diary ? 'done' : draft ? 'draft' : 'cancelled',
+                    createdAt: typeof row.createdAt === 'string' ? row.createdAt : new Date().toISOString(),
+                    attempts: Number.isInteger(row.attempts) ? Math.max(0, Math.min(20, row.attempts)) : 0,
+                    ...(diary ? { outcome: 'diary', resultId: idMap.get(diary.id) } : {}),
+                    ...(draft ? { importedUnshared: true, draft: {
+                        action: draft.action, title: String(draft.title || '').slice(0, 80), content: String(draft.content || '').slice(0, 2000)
+                    } } : {})
+                };
+            }));
+            if (!isCurrent()) throw new Error('角色、存档或情侣空间已变化，请重新选择备份');
         });
         return space;
     }
@@ -521,21 +614,20 @@
     async function archiveSpace(spaceId) {
         const db = await open(), space = await db.spaces.get(spaceId);
         if (!space) throw new Error('情侣空间不存在');
-        return updateSpace(space, { status: 'archived', settings: { ...space.settings, roleParticipationEnabled: false } });
+        return updateSpace(space, { status: 'archived', settings: { roleParticipationEnabled: false } });
     }
 
     async function restoreSpace(spaceId) {
         const db = await open(), space = await db.spaces.get(spaceId);
         if (!space || space.status !== 'archived') throw new Error('只读归档不存在');
-        const conflict = await db.spaces.where('[characterId+archiveId]').equals([space.characterId, space.archiveId]).filter(item => item.status === 'active').first();
-        if (conflict) throw new Error('这个角色和存档已有活动空间');
         return updateSpace(space, { status: 'active' });
     }
 
     async function deleteArchive(spaceId) {
-        const db = await open(), space = await db.spaces.get(spaceId);
-        if (!space || space.status !== 'archived') throw new Error('只读归档不存在');
+        const db = await open();
         return db.transaction('rw', db.spaces, db.events, db.ledger, db.wishes, db.anniversaries, db.letters, db.requests, async () => {
+            const space = await db.spaces.get(spaceId);
+            if (!space || space.status !== 'archived') throw new Error('只读归档不存在');
             for (const table of [db.events, db.ledger, db.wishes, db.anniversaries, db.letters, db.requests]) {
                 const rows = await table.where('spaceId').equals(spaceId).primaryKeys();
                 await table.bulkDelete(rows);
@@ -544,5 +636,5 @@
         });
     }
 
-    root.UvUCoupleSpaceStorage = { open, getSpace, createSpace, updateSpace, list, addEvent, putCinemaTicketEvent, addComment, toggleLike, deleteEvent, setEventMemoryJournal, performAction, listReadyMissBatches, claimMissBatch, finishMissBatch, addWish, setWishStatus, addAnniversary, updateAnniversary, deleteAnniversary, addLetter, deliverLetter, updateRequest, publishRoleDraft, rejectRoleDraft, exportSpace, importSpace, archiveSpace, restoreSpace, deleteArchive, localDay };
+    root.UvUCoupleSpaceStorage = { open, getSpace, createSpace, updateSpace, list, addEvent, putCinemaTicketEvent, addComment, toggleLike, deleteEvent, setEventMemoryJournal, performAction, listReadyMissBatches, claimMissBatch, finishMissBatch, addWish, setWishStatus, addAnniversary, updateAnniversary, deleteAnniversary, addLetter, deliverLetter, updateRequest, roleDraftError, publishRoleDraft, rejectRoleDraft, exportSpace, importSpace, archiveSpace, restoreSpace, deleteArchive, localDay };
 })(typeof window !== 'undefined' ? window : globalThis);

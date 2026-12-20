@@ -35,7 +35,7 @@ function createSyncServer(options = {}) {
             cleanup(); const ip=req.socket.remoteAddress || 'unknown', rate=clients.get(ip) || {since:now(),count:0};rate.count++;clients.set(ip,rate);if(rate.count>500)throw fail(429,'请求过快，请稍后再试');
             const url=new URL(req.url,'http://localhost'); if(url.search)throw fail(400,'不允许在地址里传递密钥或查询参数');
             if(url.pathname==='/health'&&req.method==='GET')return respond(200,{ok:true,version:1});
-            let body={};if(req.method==='POST'){if(!String(req.headers['content-type']).startsWith('application/json'))throw fail(415,'请发送 JSON');let bytes=0,parts=[];for await(const part of req){bytes+=part.length;if(bytes>2*1024*1024)throw fail(413,'同步资料过大');parts.push(part);}try{body=JSON.parse(Buffer.concat(parts).toString('utf8')||'{}');}catch(_){throw fail(400,'JSON 无效');}}
+            let body={};if(req.method==='POST'){if(!String(req.headers['content-type']).startsWith('application/json'))throw fail(415,'请发送 JSON');let bytes=0,parts=[];for await(const part of req){bytes+=part.length;if(bytes>2*1024*1024)throw fail(413,'同步资料过大');parts.push(part);}try{body=JSON.parse(Buffer.concat(parts).toString('utf8')||'{}');}catch(_){throw fail(400,'JSON 无效');}if(!body||typeof body!=='object'||Array.isArray(body))throw fail(400,'请求体必须是 JSON 对象');}
             if(req.method==='POST'&&url.pathname==='/v1/rooms'){
                 if(body.version!==1)throw fail(409,'客户端版本不兼容');if(rooms.size>=maxRooms)throw fail(503,'房间已满');
                 const id=randomBytes(8).toString('hex'),host=token(),invite=token(),r={id,host,invite,guest:null,expiresAt:now()+ttl,revision:0,playlists:{version:1,playlists:[]},state:{version:1,revision:0,track:null,playing:false,position:0,updatedAt:now()}};rooms.set(id,r);return respond(201,{id,token:host,invite,expiresAt:r.expiresAt});
@@ -49,8 +49,9 @@ function createSyncServer(options = {}) {
             if(action==='state'&&req.method==='GET')return respond(200,{state:r.state,participants:{host:true,guest:!!r.guest},role,expiresAt:r.expiresAt});
             if(action==='control'&&req.method==='POST'){
                 if(role!=='host')throw fail(403,'仅房主可以控制播放');if(body.version!==1)throw fail(409,'客户端版本不兼容');if(!Number.isFinite(body.position)||body.position<0||body.position>86400)throw fail(400,'播放进度无效');
+                if (typeof body.playing !== 'boolean') throw fail(400, '播放状态无效');
                 const time=now(),age=Number.isFinite(body.clientTime)?Math.max(0,Math.min(5,(time-body.clientTime)/1000)):0;
-                r.state={version:1,revision:r.state.revision+1,track:song(body.track),playing:body.playing===true,position:Math.min(86400,body.position+(body.playing?age:0)),updatedAt:time};return respond(200,{state:r.state});
+                r.state={version:1,revision:r.state.revision+1,track:song(body.track),playing:body.playing,position:Math.min(86400,body.position+(body.playing?age:0)),updatedAt:time};return respond(200,{state:r.state});
             }
             if(action==='playlists'){
                 if(req.method==='GET')return respond(200,{snapshot:r.playlists,revision:r.revision});

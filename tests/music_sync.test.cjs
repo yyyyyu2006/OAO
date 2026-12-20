@@ -30,3 +30,27 @@ test('real client polling recovers after transient network failure and stops imm
     let resolveReconnect;const reconnected=new Promise(r=>resolveReconnect=r);const guest=g.sync.createClient({endpoint,onEvent:(type)=>{statuses.push(type);if(type==='reconnected')resolveReconnect();}});await guest.join(room.id,room.invite);const loop=guest.start();await Promise.race([reconnected,new Promise((_,reject)=>setTimeout(()=>reject(Error('reconnect timeout')),7000))]);g.configure({sync:false});await loop;assert.ok(statuses.includes('disconnected'));assert.ok(statuses.includes('reconnected'));await host.leave();
 });
 test('CORS origin allowlist, bounded payload and sanitized state protect service boundaries',async t=>{const {endpoint}=await service(t,{allowedOrigins:['https://uvu.example']});assert.equal((await fetch(endpoint+'/health',{headers:{origin:'https://evil.example'}})).status,403);const allowed=await fetch(endpoint+'/health',{headers:{origin:'https://uvu.example'}});assert.equal(allowed.headers.get('access-control-allow-origin'),'https://uvu.example');const e=browser(),host=e.sync.createClient({endpoint}),r=await host.create();await host.publish({track:{...song,url:'https://platform.test/?token=SECRET',cookie:'SECRET'},position:0,playing:false});const state=await host.poll();assert.ok(!JSON.stringify(state).includes('SECRET'));const raw=await fetch(endpoint+'/v1/rooms/'+r.id+'/control',{method:'POST',headers:{authorization:'Bearer '+r.token,'content-type':'application/json'},body:JSON.stringify({version:1,position:-1,track:song})});assert.equal(raw.status,400);await host.leave();});
+
+test('F-08 rejects a non-boolean playback flag before updating the room', async t => {
+    const { endpoint } = await service(t, { now: () => 100000 });
+    const host = browser().sync.createClient({ endpoint });
+    const room = await host.create();
+    const response = await fetch(endpoint + '/v1/rooms/' + room.id + '/control', {
+        method: 'POST',
+        headers: { authorization: 'Bearer ' + room.token, 'content-type': 'application/json' },
+        body: JSON.stringify({ version: 1, track: song, playing: 'false', position: 20, clientTime: 95000 })
+    });
+    assert.equal(response.status, 400);
+    assert.equal((await host.poll()).revision, 0);
+    await host.leave();
+});
+test('F-09 requires a JSON object when creating a room', async t => {
+    const { endpoint, s } = await service(t);
+    const response = await fetch(endpoint + '/v1/rooms', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: 'null'
+    });
+    assert.equal(response.status, 400);
+    assert.equal(s.rooms.size, 0);
+});

@@ -134,6 +134,49 @@ const { fullApp, root, stableUI } = require('./helpers/full_app_browser.cjs');
         assert.equal(await frame(), tappedFrame, 'watering redraws the page without resetting the angle');
         await page.setViewportSize({ width: 390, height: 844 });
         await page.locator('.cs-panel').screenshot({ path: path.join(root, 'outputs/couple-space-tree-390.png') });
+        const backup = await page.evaluate(async () => {
+            const source = db.characters[0];
+            const active = await UvUCoupleSpaceStorage.getSpace(source.id, source.activeArchiveId);
+            db.characters.push({ id: 'other-couple-char', realName: '阿白', remarkName: '阿白',
+                activeArchiveId: 'archive-two', history: [], memoryJournals: [], avatar: source.avatar, worldBookIds: [] });
+            await saveData();
+            const data = await UvUCoupleSpaceStorage.exportSpace(active.id);
+            const originalText = File.prototype.text;
+            const originalToast = window.showToast;
+            window.auditSpaceMessages = [];
+            window.showToast = message => {
+                window.auditSpaceMessages.push(message);
+                return originalToast(message);
+            };
+            File.prototype.text = function () {
+                if (this.name !== 'pending-space.json') return originalText.call(this);
+                return new Promise(resolve => { window.resumeFixtureSpaceRead = () => originalText.call(this).then(resolve); });
+            };
+            return { data, activeId: active.id };
+        });
+        await page.evaluate(() => UvUCoupleSpace.open());
+        await page.locator('[data-cs-more]').first().click();
+        const pendingChooser = page.waitForEvent('filechooser');
+        await page.getByRole('menuitem', { name: '导入空间备份' }).click();
+        await (await pendingChooser).setFiles({
+            name: 'pending-space.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(backup.data))
+        });
+        await page.waitForFunction(() => typeof window.resumeFixtureSpaceRead === 'function');
+        await page.evaluate(async () => {
+            UvUCoupleSpace.close();
+            await openChatRoom('other-couple-char', 'private');
+            await UvUCoupleSpace.open();
+            if (currentChatId !== 'other-couple-char') throw new Error('test did not switch chats');
+            await window.resumeFixtureSpaceRead();
+        });
+        await page.waitForFunction(() => window.auditSpaceMessages.some(message =>
+            typeof message === 'string' && message.includes('请重新选择备份')));
+        const ownership = await page.evaluate(async () => {
+            const rows = await UvUCoupleSpaceStorage.open().then(database => database.spaces.toArray());
+            return rows.map(space => ({ id: space.id, status: space.status }));
+        });
+        assert.deepEqual(ownership, [{ id: backup.activeId, status: 'active' }]);
+        console.log('PASS F-185 changing characters during backup read preserves both targets');
         assert.deepEqual(errors, []);
         console.log(JSON.stringify({ ok: true, entryAdjacentToPatPat: true, panel, narrow, imageInteractions: ['chat avatars shown by default', 'space avatar replacement and reset', 'tape background replacement and reset', 'chat avatar fields unchanged'], errors }, null, 2));
     } finally { await app.close(); }

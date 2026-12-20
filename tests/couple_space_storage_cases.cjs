@@ -15,6 +15,20 @@ test('couple space storage isolates identities, ledger actions and backups', asy
         const third = await store.createSpace({ characterId: 'char-b', archiveId: 'archive-1', userName: '我', characterName: '角色乙', startDate });
         assert.notEqual(first.id, second.id);
         assert.equal((await store.getSpace('char-a', 'archive-1')).id, first.id);
+        const pair = [first.characterId, first.archiveId];
+        const archived = { ...first, id: '', status: 'archived' };
+        await db.spaces.put(archived);
+        await assert.rejects(store.createSpace({ characterId: pair[0], archiveId: pair[1], startDate }), /已有|已经有/);
+        await Promise.all([
+            store.updateSpace(first, { theme: 'rose', settings: { allowCharacterDiary: true } }),
+            store.updateSpace(first, { userName: '并发保存', settings: { allowCharacterLetters: true } })
+        ]);
+        const concurrent = await store.getSpace(...pair);
+        assert.equal(concurrent.theme, 'rose');
+        assert.equal(concurrent.userName, '并发保存');
+        assert.equal(concurrent.revision, first.revision + 2);
+        assert.equal(concurrent.settings.allowCharacterDiary, true);
+        assert.equal(concurrent.settings.allowCharacterLetters, true);
         const image = 'data:image/webp;base64,UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEAAUAmJaQAA3AA/v89WAAAAA==';
         await store.updateSpace(first, { userAvatarOverride: image, characterAvatarOverride: image, tapeBackground: image });
         assert.deepEqual(Object.fromEntries(Object.entries(await store.getSpace('char-a', 'archive-1')).filter(([key]) => key.endsWith('Override') || key === 'tapeBackground')), { userAvatarOverride: image, characterAvatarOverride: image, tapeBackground: image });
@@ -70,6 +84,9 @@ test('couple space storage isolates identities, ledger actions and backups', asy
         const sharedComment = await store.addComment(sharedEvent.id, '公开评论');
         assert.ok(sharedComment.roleRequestId, 'a user comment on a shared public entry should queue a role event');
         assert.equal((await store.list('requests', first.id)).some(item => item.id === sharedComment.roleRequestId && item.sourceId === sharedEvent.id), true);
+        await Promise.all([store.addComment(sharedEvent.id, '评论甲'), store.addComment(sharedEvent.id, '评论乙')]);
+        const savedComments = (await db.events.get(sharedEvent.id)).comments.map(item => item.content);
+        assert.deepEqual(savedComments, ['公开评论', '评论甲', '评论乙']);
         const privateNotShared = await store.addEvent(first.id, { content: '私人记录', visibility: 'private', shareWithCharacter: true });
         assert.equal(privateNotShared.shareWithCharacter, false);
         const privateComment = await store.addComment(privateNotShared.id, '不可共享的评论');
@@ -158,4 +175,61 @@ test('couple space storage isolates identities, ledger actions and backups', asy
         db.close();
         await new global.Dexie('uvu-couple-space-v1').delete();
     }
+});
+
+test('F-13 and F-184 guard archive writes and preserve prior active space on cancelled import', async () => {
+    const store = global.UvUCoupleSpaceStorage;
+    const db = await store.open();
+    await db.open();
+    const identity = { characterId: 'archive-race', archiveId: 'main', startDate: store.localDay() };
+    const space = await store.createSpace(identity);
+    await store.updateSpace(space, { settings: { roleParticipationEnabled: true } });
+    const event = await store.addEvent(space.id, { content: '合成事实', shareWithCharacter: true });
+    const backup = await store.exportSpace(space.id);
+    await db.spaces.put({ ...backup.space, id: 'archived-before-active', status: 'archived' });
+    await assert.rejects(store.importSpace(backup, identity.characterId, identity.archiveId), /已有活动/);
+    let checked = 0;
+    await assert.rejects(store.importSpace(backup, identity.characterId, identity.archiveId, {
+        archiveExisting: true, isCurrent: () => ++checked === 1
+    }), /已变化/);
+    assert.equal((await db.spaces.get(space.id)).status, 'active');
+    assert.equal((await db.requests.get(event.roleRequestId)).status, 'pending');
+    const imported = await store.importSpace(backup, identity.characterId, identity.archiveId, { archiveExisting: true });
+    const matches = await db.spaces.where('[characterId+archiveId]').equals([identity.characterId, identity.archiveId]).toArray();
+    assert.deepEqual(matches.filter(item => item.status === 'active').map(item => item.id), [imported.id]);
+    assert.equal((await db.events.get(event.id)).content, '合成事实');
+    assert.equal((await db.requests.get(event.roleRequestId)).status, 'cancelled');
+    await assert.rejects(store.addWish(space.id, '迟到心愿'), /只读归档/);
+    await assert.rejects(store.addAnniversary(space.id, { title: '迟到纪念日', date: identity.startDate }), /只读归档/);
+    await assert.rejects(store.addEvent(space.id, { content: '迟到动态', shareWithCharacter: true }), /只读归档/);
+    await assert.rejects(store.addLetter(space.id, { content: '迟到信件', shareWithCharacter: true }), /只读归档/);
+    await assert.rejects(store.updateRequest(event.roleRequestId, { status: 'pending' }), /只读归档/);
+    db.close();
+});
+
+test('F-186 to F-188 imported drafts stay read-only, daily actions dedupe and published memories keep their source', async () => {
+    const store = global.UvUCoupleSpaceStorage, db = await store.open();
+    await db.open();
+    const identity = { characterId: 'portable', archiveId: 'origin', startDate: store.localDay() };
+    const space = await store.createSpace(identity);
+    await store.updateSpace(space, { settings: { roleParticipationEnabled: true, allowCharacterDiary: true } });
+    const action = { kind: 'water-tree', label: '浇水', resources: { growth: 1 } };
+    await store.performAction(space.id, 'old-watering-key', action);
+    const first = await store.addEvent(space.id, { content: '事实甲', shareWithCharacter: true });
+    const second = await store.addEvent(space.id, { content: '事实乙', shareWithCharacter: true });
+    for (const event of [first, second]) {
+        await store.updateRequest(event.roleRequestId, { status: 'draft', draft: { action: 'diary', content: '角色写的新时光' } });
+    }
+    await store.publishRoleDraft(first.roleRequestId);
+    const restored = await store.importSpace(await store.exportSpace(space.id), identity.characterId, 'new');
+    const requests = await store.list('requests', restored.id), events = await store.list('events', restored.id);
+    const published = events.find(event => event.actor === 'character');
+    assert.equal(requests.find(request => request.id === published.sourceRequestId).resultId, published.id);
+    assert.equal((await store.setEventMemoryJournal(published.id, 'journal')).memoryJournalId, 'journal');
+    const draft = requests.find(request => request.status === 'draft');
+    await store.updateSpace(restored, { settings: { roleParticipationEnabled: true, allowCharacterDiary: true } });
+    await assert.rejects(store.publishRoleDraft(draft.id), /仅供查看/);
+    assert.equal((await store.performAction(restored.id, 'new-watering-key', action)).duplicate, true);
+    assert.equal((await store.list('ledger', restored.id)).length, 1);
+    db.close();
 });
