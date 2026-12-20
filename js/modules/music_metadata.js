@@ -11,7 +11,16 @@
     function terminator(b,start,wide){for(let p=start;p<b.length-(wide?1:0);p+=wide?2:1)if(b[p]===0&&(!wide||b[p+1]===0))return p;return b.length;}
     function encoded(b,start=0){const encoding=['iso-8859-1','utf-16','utf-16be','utf-8'][b[0]];return encoding?decode(b.subarray(start||1),encoding):'';}
     function artists(value){return value.split(/\n|\s*;\s*|\s*\/\s*/).map(v=>v.trim().slice(0,300)).filter(Boolean).slice(0,30);}
-    function field(out,key,value){if(!value)return;if(key==='artists'){out.artists=[...new Set([...(out.artists||[]),...artists(value)])].slice(0,30);}else if(key==='trackNumber'||key==='discNumber'){const n=parseInt(value,10);if(n>0&&n<10000)out[key]=n;}else out[key]=value.slice(0,key==='embeddedLyrics'?MAXTEXT:300);}
+    function field(out, key, value, { singleArtist = false } = {}) {
+        if (!value) return;
+        if (key === 'artists') {
+            const names = singleArtist ? [value.slice(0, 300)] : artists(value);
+            out.artists = [...new Set([...(out.artists || []), ...names])].slice(0, 30);
+        } else if (key === 'trackNumber' || key === 'discNumber') {
+            const n = parseInt(value, 10);
+            if (n > 0 && n < 10000) out[key] = n;
+        } else out[key] = value.slice(0, key === 'embeddedLyrics' ? MAXTEXT : 300);
+    }
     function image(out,b,mime){
         if(!b?.length||b.length>PICTURE)return;
         if(b[0]===255&&b[1]===216&&b[2]===255)mime='image/jpeg';else if(ascii(b,0,8)===String.fromCharCode(137,80,78,71,13,10,26,10))mime='image/png';else if(ascii(b,0,4)==='RIFF'&&ascii(b,8,4)==='WEBP')mime='image/webp';else return;
@@ -35,7 +44,38 @@
         }return declared;
     }
     function flacPicture(b,out){if(b.length<32||b.length>PICTURE+2048)return;let p=4,n=u32(b,p);p+=4;if(n>100||p+n+4>b.length)return;const mime=decode(b.subarray(p,p+n));p+=n;n=u32(b,p);p+=4;if(n>4096||p+n+20>b.length)return;p+=n;const width=u32(b,p),height=u32(b,p+4);if(width*height>16777216)return;p+=16;n=u32(b,p);p+=4;if(p+n<=b.length)image(out,b.subarray(p,p+n),mime);}
-    function comments(b,out){let p=0,n=u32(b,p,true);p+=4;if(n>MAXTEXT||p+n+4>b.length)return;p+=n;const count=Math.min(2000,u32(b,p,true));p+=4;for(let i=0;i<count&&p+4<=b.length;i++){n=u32(b,p,true);p+=4;if(p+n>b.length)break;if(n<=PICTURE*1.4+100){const isPicture=ascii(b,p,23).startsWith('METADATA_BLOCK_PICTURE='),s=decode(b.subarray(p,p+n),'utf-8',isPicture?Math.ceil(PICTURE*1.4):MAXTEXT),equal=s.indexOf('='),k=s.slice(0,equal).toUpperCase(),v=s.slice(equal+1);const key={TITLE:'title',ARTIST:'artists',ALBUM:'album',TRACKNUMBER:'trackNumber',DISCNUMBER:'discNumber',LYRICS:'embeddedLyrics',UNSYNCEDLYRICS:'embeddedLyrics'}[k];if(equal>0&&key)field(out,key,v);else if(k==='METADATA_BLOCK_PICTURE'&&v.length<PICTURE*1.4&&typeof root.atob==='function'){try{const raw=root.atob(v),pic=Uint8Array.from(raw,c=>c.charCodeAt(0));flacPicture(pic,out);}catch(_){}}}p+=n;}}
+    function comments(b, out) {
+        const vendorLength = u32(b, 0, true);
+        let offset = 4 + vendorLength;
+        if (vendorLength > MAXTEXT || offset + 4 > b.length) return;
+        const count = Math.min(2000, u32(b, offset, true));
+        offset += 4;
+        const fields = { TITLE: 'title', ARTIST: 'artists', ALBUM: 'album', TRACKNUMBER: 'trackNumber',
+            DISCNUMBER: 'discNumber', LYRICS: 'embeddedLyrics', UNSYNCEDLYRICS: 'embeddedLyrics' };
+        const pictureLimit = Math.ceil(PICTURE * 1.4);
+        for (let i = 0; i < count && offset + 4 <= b.length; i++) {
+            const length = u32(b, offset, true);
+            offset += 4;
+            const end = offset + length;
+            if (end > b.length) break;
+            if (length <= pictureLimit + 100) {
+                const picture = ascii(b, offset, 23).toUpperCase() === 'METADATA_BLOCK_PICTURE=';
+                const value = decode(b.subarray(offset, end), 'utf-8', picture ? pictureLimit : MAXTEXT);
+                const equal = value.indexOf('=');
+                const name = value.slice(0, equal).toUpperCase();
+                const content = value.slice(equal + 1);
+                if (equal > 0 && Object.hasOwn(fields, name)) {
+                    field(out, fields[name], content, { singleArtist: true });
+                } else if (picture && name === 'METADATA_BLOCK_PICTURE' && content.length < pictureLimit && typeof root.atob === 'function') {
+                    try {
+                        const raw = root.atob(content);
+                        flacPicture(Uint8Array.from(raw, c => c.charCodeAt(0)), out);
+                    } catch (_) {}
+                }
+            }
+            offset = end;
+        }
+    }
     function flac(b,out){let p=4;for(let i=0;i<512&&p+4<=b.length;i++){const type=b[p]&127,last=!!(b[p]&128),size=b[p+1]*65536+b[p+2]*256+b[p+3];p+=4;if(p+size>b.length)break;const block=b.subarray(p,p+size);if(type===0&&size>=34){const rate=block[10]*4096+block[11]*16+(block[12]>>4),samples=(block[13]&15)*4294967296+u32(block,14);if(rate&&samples)out.duration=samples/rate;}else if(type===4)comments(block,out);else if(type===6)flacPicture(block,out);p+=size;if(last)break;}}
     function ogg(b,tail,out){let p=0,pieces=[],length=0,sampleRate=0,preSkip=0,serial;
         for(let pages=0;p+27<=b.length&&pages++<2048;){if(ascii(b,p,4)!=='OggS')break;const segments=b[p+26],head=p+27+segments;if(head>b.length)break;if(serial===undefined)serial=u32(b,p+14,true);let q=head;for(let i=0;i<segments;i++){const n=b[p+27+i];if(q+n>b.length)return;if(length+n<=LIMIT-131072){pieces.push(b.subarray(q,q+n));length+=n;}else{pieces=[];length=LIMIT-131072+1;}q+=n;if(n<255){if(length<=LIMIT-131072){const packet=new Uint8Array(length);let offset=0;for(const piece of pieces){packet.set(piece,offset);offset+=piece.length;}if(ascii(packet,0,8)==='OpusHead'){sampleRate=48000;preSkip=(packet[11]<<8)|packet[10];}else if(packet[0]===1&&ascii(packet,1,6)==='vorbis')sampleRate=u32(packet,12,true);else if(ascii(packet,0,8)==='OpusTags')comments(packet.subarray(8),out);else if(packet[0]===3&&ascii(packet,1,6)==='vorbis')comments(packet.subarray(7),out);}pieces=[];length=0;}}p=q;}

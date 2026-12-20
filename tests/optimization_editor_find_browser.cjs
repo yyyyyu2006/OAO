@@ -66,6 +66,18 @@ const root = path.join(__dirname, '..');
         await page.waitForFunction(() => document.querySelector('.editor-count').textContent === '0 / 2');
         await page.locator('[data-action=cancel]').click();
         assert.equal(await page.locator('#expanded-text-editor').count(), 0);
+        await page.evaluate(() => {
+            expandedEditorStates.clear();
+            startEditor('cat dog cat dog cat');
+            searchFor('cat');
+        });
+        await page.locator('.editor-find').press('Shift+Enter');
+        await page.waitForFunction(() => document.querySelector('.editor-count').textContent === '3 / 3');
+        await page.locator('.editor-draft').evaluate(t => { t.value = 'x'.repeat(2000001); });
+        await page.locator('[data-action=keepDraft]').click();
+        assert.match(await page.locator('.editor-draft-notice').textContent(), /超过暂存限制/);
+        assert.equal(await page.locator('.editor-draft').evaluate(t => t.value.length), 2000001);
+        await page.locator('[data-action=cancel]').click();
         assert.deepEqual(errors, []);
         console.log('PASS: Chrome long-find cooperation; stale query/body cancellation; pending replace-all; close; Unicode previous/replace-all/undo; no page errors');
     } finally { await browser.close(); }

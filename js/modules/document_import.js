@@ -80,7 +80,7 @@ function createDocumentImportProgress(externalSignal) {
     document.body.appendChild(overlay); overlay.querySelector('button').focus();
     return { signal: controller.signal, update: text => { overlay.querySelector('p').textContent = text; }, close() { if (closed) return; closed = true; externalSignal?.removeEventListener('abort', cancel); overlay.remove(); return Promise.resolve().then(() => { if (opener?.isConnected) opener.focus({ preventScroll: true }); }); } };
 }
-async function parseImportDocument(file, { images = false, signal, onProgress, encoding: requestedEncoding = 'auto' } = {}) {
+async function parseImportDocument(file, { images = false, signal, onProgress, encoding: requestedEncoding = 'auto', transformDocxText } = {}) {
     const checkpoint = async stage => {
         if (signal?.aborted) throw Object.assign(new Error('文档导入已取消'), { name: 'AbortError' });
         onProgress?.(stage);
@@ -96,11 +96,19 @@ async function parseImportDocument(file, { images = false, signal, onProgress, e
         await checkpoint('正在识别文字编码…');
         let encoding = bytes[0] === 255 && bytes[1] === 254 ? 'utf-16le' : bytes[0] === 254 && bytes[1] === 255 ? 'utf-16be' : 'utf-8';
         if (['utf-8', 'utf-16le', 'utf-16be', 'gb18030'].includes(requestedEncoding)) encoding = requestedEncoding;
-        let text = new TextDecoder(encoding).decode(buffer);
-        if (requestedEncoding === 'auto' && encoding === 'utf-8' && text.includes('�')) { encoding = 'gb18030'; text = new TextDecoder('gb18030').decode(buffer); }
+        let text, warnings = [];
+        try { text = new TextDecoder(encoding, { fatal: true }).decode(buffer); }
+        catch (_) {
+            if (requestedEncoding === 'auto' && encoding === 'utf-8') encoding = 'gb18030';
+            try { text = new TextDecoder(encoding, { fatal: true }).decode(buffer); }
+            catch (_) {
+                text = new TextDecoder(encoding).decode(buffer);
+                warnings = ['检测到无法解码的字符，请尝试其他编码后导入'];
+            }
+        }
         if (text.length > 2000000) throw new Error('文档文字过多，请拆分后导入');
         await checkpoint('文字解析完成（' + encoding + '）');
-        return { text: text.replace(/^\uFEFF/, ''), stickers: [], encoding, warnings: text.includes('�') ? ['检测到无法解码的字符，请尝试其他编码后导入'] : [] };
+        return { text: text.replace(/^\uFEFF/, ''), stickers: [], encoding, warnings };
     }
     if (extension !== 'docx') throw new Error('请选择 DOCX 或 TXT 文档（旧版 DOC 请另存为 DOCX）');
     const arrayBuffer = await file.arrayBuffer();
@@ -129,10 +137,12 @@ async function parseImportDocument(file, { images = false, signal, onProgress, e
     }
     await checkpoint('正在解析 DOCX；复杂格式将转为纯文字…');
     if (!images) {
-        const result = parser ? await parser.extractRawText({ arrayBuffer }) : await readImportedDocx(arrayBuffer, false, signal);
+        const result = parser ? await parser.extractRawText({ arrayBuffer })
+            : await readImportedDocx(transformDocxText ? arrayBuffer.slice(0) : arrayBuffer, false, signal);
         if (result.value.length > 2000000) throw new Error('文档文字过多，请拆分后导入');
         await checkpoint('DOCX 文字已解析；图片、表格样式与脚注布局不保留');
-        return { text: result.value, stickers: [], warnings: ['DOCX 已转为纯文字，图片、表格样式和脚注布局不保留'] };
+        const text = transformDocxText ? await transformDocxText(result.value, arrayBuffer) : result.value;
+        return { text, stickers: [], warnings: ['DOCX 已转为纯文字，图片、表格样式和脚注布局不保留'] };
     }
     let imageBytes = 0, imageCount = 0;
     const result = parser ? await parser.convertToHtml({ arrayBuffer }, {

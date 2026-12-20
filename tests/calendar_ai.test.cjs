@@ -112,3 +112,24 @@ test('invalid calendar actions never enter preview or the persisted review queue
         assert.match(A.status(owner),/安排失败/);
     }
 });
+
+test('F-106 a planner cannot move a different day or truncate a multi-day event', async () => {
+    const c = fixture(), C = c.UvUCalendar, A = c.UvUCalendarAI, owner = C.owner(c.chat);
+    const target = C.addDays(C.today(), 2), next = C.addDays(target, 1);
+    await C.saveProfile(owner, { autonomy: true });
+    for (const start of [target, next]) {
+        const event = await C.saveEvent({ owner, title: '保留', start, end: next });
+        c.fetchAiResponse = async () => JSON.stringify({ events: [{ id: event.id, action: 'update', title: '错日期' }] });
+        await assert.rejects(A.apply(c.chat, await A.generate(c.chat, target, undefined, { update: true })), /本次日期/);
+        assert.equal(C.state().events.find(row => row.id === event.id).end, next);
+    }
+});
+test('F-107 saving a fully unchecked preview leaves the day eligible for scheduling', async () => {
+    const c = fixture(), C = c.UvUCalendar, A = c.UvUCalendarAI, owner = C.owner(c.chat);
+    const first = await A.generate(c.chat, '2026-11-07');
+    await A.apply(c.chat, { ...first, events: [], includeMood: false });
+    assert.equal(C.profile(owner).generatedDates.includes(first.date), false);
+    const second = await A.generate(c.chat, first.date);
+    await A.apply(c.chat, { ...second, events: [] });
+    assert.equal(C.profile(owner).generatedDates.includes(first.date), true, 'saving the mood counts as a change');
+});

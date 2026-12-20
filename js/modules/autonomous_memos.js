@@ -118,8 +118,9 @@
             aborted.catch(() => {});
             const raw = await Promise.race([fetchAiResponse(api, request.requestBody, request.headers, request.endpoint, false, { signal: controller.signal }), aborted]);
             if (!current(owner)) return { skipped: true, reason: 'stale-owner' };
-            const decision = parseResponse(raw);
             const next = state(chat);
+            if (!next.settings.enabled || (!force && !next.settings.automatic)) return { skipped: true, reason: 'disabled' };
+            const decision = parseResponse(raw);
             next.triggers = [...next.triggers, id].slice(-100);
             next.lastRun = now;
             next.lastRunCount = eligibleCount;

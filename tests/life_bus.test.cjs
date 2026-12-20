@@ -97,3 +97,24 @@ test('life backup round-trips validated, owner-scoped event and state rows', asy
     assert.equal(bus.validateBackup(backup).events[0].payload.title, 'A');
     assert.throws(() => bus.validateBackup({ ...backup, events: [{ ...backup.events[0], owner: 'invalid' }] }), /无效/);
 });
+
+test('F-17 cleanup removes expired retries and preserves a newer dedupe entry', async t => {
+    const { db, bus } = await createBus();
+    t.after(() => db.delete());
+    await bus.saveSettings({ internal: true });
+    const owner = bus.owner({ id: 'retry-fixture' });
+    const input = { owner, type: 'schedule.created', dedupeKey: 'same', payload: { title: '合成事件' } };
+    const old = await bus.publish(input);
+    const lease = await bus.claim(old, 'cleanup');
+    await bus.release(lease, 'retry');
+    assert.equal((await db.lifeReceipts.where('eventId').equals(old.eventId).first()).status, 'retry');
+    const cutoff = Date.now() - 1;
+    await db.lifeEvents.update(old.eventId, { expiresAt: cutoff });
+    await db.lifeDedupe.update([owner, input.type, input.dedupeKey], { expiresAt: cutoff });
+    const recent = await bus.publish(input);
+    assert.notEqual(recent.eventId, old.eventId);
+    assert.equal(await bus.cleanup(cutoff), 1);
+    assert.equal(await db.lifeEvents.get(old.eventId), undefined);
+    assert.equal(await db.lifeReceipts.where('eventId').equals(old.eventId).count(), 0);
+    assert.equal((await bus.publish(input)).eventId, recent.eventId);
+});

@@ -122,3 +122,36 @@ test('CSS diff bounds work and output on a large unrelated replacement', () => {
     assert.ok(result.lines.length <= 300);
     assert.equal(c.window.GlobalCssIO.lineDiff('', '').lines.length, 0);
 });
+
+test('CSS DOCX roundtrip keeps escaped newlines, blank lines and final newline', async () => {
+    const { context } = fixture();
+    const css = '.notice::before { content: "one' + '\\' + '\ntwo"; }\n\nbody { color: red; }\n';
+    const mammothText = css.split('\n').map(line => line + '\n\n').join('');
+    const docx = await context.globalCssCreateDocx(css).arrayBuffer();
+    assert.equal(await context.restoreExportedCssLineBreaks(mammothText, docx), css);
+    const altered = docx.slice(0);
+    new Uint8Array(altered)[20] ^= 1;
+    assert.equal(await context.restoreExportedCssLineBreaks(mammothText, altered), mammothText);
+});
+
+test('CSS DOCX roundtrip keeps source bytes after transfer to the parser worker', async () => {
+    const { context } = fixture();
+    const css = '.notice::before { content: "one' + '\\' + '\ntwo"; }';
+    const text = css.split('\n').map(line => line + '\n\n').join('');
+    context.setTimeout = setTimeout;
+    context.clearTimeout = clearTimeout;
+    context.URL = URL;
+    context.document.baseURI = 'https://fixture.invalid/';
+    context.Worker = class {
+        postMessage(message, transfer) {
+            structuredClone(message, { transfer });
+            assert.equal(message.buffer.byteLength, 0);
+            this.onmessage({ data: { value: text } });
+        }
+        terminate() {}
+    };
+    vm.runInContext(fs.readFileSync(path.join(__dirname, '../js/modules/document_import.js'), 'utf8'), context);
+    const file = new File([context.globalCssCreateDocx(css)], 'style.docx');
+    const result = await context.parseImportDocument(file, { transformDocxText: context.restoreExportedCssLineBreaks });
+    assert.equal(result.text, css);
+});

@@ -20,6 +20,26 @@ function fixture() {
     return { c, chat, requests, storage };
 }
 
+test('F-18 a successful low-battery reply displays one trimmed thought', async () => {
+    const { c, chat } = fixture();
+    vm.runInContext(source('battery_interaction.js'), c);
+    const battery = c.window.BatteryInteraction;
+    const bubbles = [];
+    const requests = [];
+    battery.batteryManager = { level: 0.11, charging: false };
+    battery.showBatteryThoughtBubble = (text, avatar) => bubbles.push({ text, avatar });
+    c.fetchAiResponse = async (config, body) => {
+        requests.push(plain(body));
+        return '  记得给手机充电。  ';
+    };
+    await battery.triggerIndependentCheck(chat);
+    await battery.triggerIndependentCheck(chat);
+    assert.deepEqual(bubbles, [{ text: '记得给手机充电。', avatar: chat.avatar }]);
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0].stream, false);
+    assert.match(requests[0].messages[0].content, /11%/);
+});
+
 test('environment and avatar defaults are disabled and do not make network calls', async () => {
     const { c, chat, requests } = fixture();
     assert.equal(await c.getEnvironmentContext(chat), ''); assert.equal(await c.checkCharacterAvatar(chat), false);

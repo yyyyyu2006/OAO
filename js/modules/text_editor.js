@@ -54,11 +54,12 @@ function replaceEditorMatches(text, matches, replacement) {
 const expandedEditorStates = new Map();
 function rememberExpandedEditorState(target, state) {
     const key = getExpandedEditorScrollKey(target);
-    if (!key) return;
-    expandedEditorStates.delete(key);
     // Session drafts are bounded and never copied into durable backup/browser storage.
-    if (state.original.length + state.value.length <= 2000000) expandedEditorStates.set(key, { ...state });
+    if (!key || state.original.length + state.value.length > 2000000) return false;
+    expandedEditorStates.delete(key);
+    expandedEditorStates.set(key, { ...state });
     while (expandedEditorStates.size > 12 || Array.from(expandedEditorStates.values()).reduce((sum, item) => sum + item.original.length + item.value.length, 0) > 4000000) expandedEditorStates.delete(expandedEditorStates.keys().next().value);
+    return true;
 }
 function getExpandedEditorState(target, original) {
     const value = expandedEditorStates.get(getExpandedEditorScrollKey(target));
@@ -202,11 +203,17 @@ function openExpandedEditor(target, importedText) {
         draft.focus(); draft.setSelectionRange(matches[active].start, matches[active].end);
         scrollEditorSelection(draft, matches[active].start); status();
     };
+    const navigateMatch = direction => select(active < 0 && direction < 0 ? matches.length - 1 : active + direction);
     const close = (keepDraft = false, applied = false) => {
+        const stored = remember(keepDraft || applied ? draft.value : original, applied ? draft.value : original);
+        if (keepDraft && !stored) {
+            notice.hidden = false;
+            notice.textContent = scrollTarget.scrollKey ? '草稿超过暂存限制，请缩短或复制后再关闭。' : '当前字段无法暂存，请先复制草稿。';
+            return;
+        }
         if (scrollSaveTimer) clearTimeout(scrollSaveTimer);
         closed = true; invalidateSearch();
         saveExpandedEditorScroll(scrollTarget, draft);
-        remember(keepDraft || applied ? draft.value : original, applied ? draft.value : original);
         overlay.remove();
         // Modal isolation is restored by a MutationObserver after removal.
         queueMicrotask(() => {
@@ -231,8 +238,8 @@ function openExpandedEditor(target, importedText) {
             }
             target.value = draft.value; target.dispatchEvent(new Event('input', { bubbles: true })); target.dispatchEvent(new Event('change', { bubbles: true })); close(false, true);
         }
-        if (action === 'next') select(active + 1);
-        if (action === 'previous') select(active < 0 ? matches.length - 1 : active - 1);
+        if (action === 'next') navigateMatch(1);
+        if (action === 'previous') navigateMatch(-1);
         if (action === 'importReplace') { draft.value = importedText; update(); }
         if (action === 'importAppend') { draft.value = original + (original ? '\n\n' : '') + importedText; update(); }
         if (action === 'replace') {
@@ -248,7 +255,7 @@ function openExpandedEditor(target, importedText) {
     overlay.addEventListener('keydown', async e => {
         if (e.isComposing) return;
         if ((e.ctrlKey || e.metaKey) && ['f', 'h'].includes(e.key.toLowerCase())) { e.preventDefault(); find.focus(); find.select(); }
-        if (e.key === 'Enter' && e.target === find) { e.preventDefault(); if (await readyForSearchAction()) select(active + (e.shiftKey ? -1 : 1)); }
+        if (e.key === 'Enter' && e.target === find) { e.preventDefault(); if (await readyForSearchAction()) navigateMatch(e.shiftKey ? -1 : 1); }
         if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); overlay.querySelector('[data-action=cancel]').click(); }
         if (e.key === 'Tab') {
             const focusable = Array.from(overlay.querySelectorAll('button,input,textarea')).filter(n => !n.disabled && n.getClientRects().length);

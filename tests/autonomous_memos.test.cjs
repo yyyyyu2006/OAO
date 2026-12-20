@@ -138,3 +138,19 @@ test('failed entry edits roll back without mutating the previously saved object'
     await assert.rejects(context.UvUAutonomousMemos.patchEntry(f.chat,'saved',{favorite:true}),/disk/);
     assert.equal(JSON.stringify(f.chat.autonomousMemos),before);
 });
+
+test('F-120 late autonomous notes respect the current enable switches', async () => {
+    for (const change of ['enabled', 'automatic']) {
+        let finish;
+        const f = fixture(new Promise(resolve => { finish = resolve; }));
+        f.chat.autonomousMemos.settings.automatic = true;
+        f.chat.autonomousMemos.settings.cadence = 2;
+        const pending = f.api.run(f.chat, { force: change === 'enabled' });
+        f.chat.autonomousMemos.settings[change] = false;
+        finish('{"decision":"write","title":"迟到","content":"先前设置已关闭"}');
+        assert.equal((await pending).reason, 'disabled');
+        assert.equal(f.chat.autonomousMemos.entries.length, 0);
+        assert.equal(f.saves, 0);
+        assert.equal(f.calls, 1);
+    }
+});

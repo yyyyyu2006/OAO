@@ -234,3 +234,35 @@ test('main chat reports HTTP200 provider/malformed errors without delivering a r
         if (data?.error) assert.match(f.errors[0], /LIMIT.*quota failed/);
     }
 });
+
+for (const [mode, badReply] of [
+    ['HTTP 200 business error', () => new Response(JSON.stringify({ error: { message: 'secondary error' } }))],
+    ['invalid JSON', () => new Response('{')],
+    ['stream error after partial text', () => new Response(packet('partial') + 'data:{"error":{"message":"failed"}}\n\n')]
+]) test('call reply falls back after ' + mode, async () => {
+    const f = fixture(), sent = [];
+    f.c.db.apiSettings.streamEnabled = mode.startsWith('stream');
+    f.c.db.apiSettings.secondary = { enabled: true, provider: 'newapi', url: 'https://secondary.invalid', key: 'secondary-key', model: 'secondary-model' };
+    f.c.fetch = async url => {
+        sent.push(new URL(url).hostname);
+        return sent.length === 1 ? badReply() : new Response(JSON.stringify(complete('primary reply')));
+    };
+    assert.equal(await f.c.getCallReply(f.chat, 'voice', [], text => f.updates.push(text)), 'primary reply');
+    assert.deepEqual(sent, ['secondary.invalid', 'api.invalid']);
+    assert.deepEqual(f.updates, ['primary reply']);
+});
+
+test('a call whose archive changes during a failed secondary body read never falls back', async () => {
+    const f = fixture(), sent = [];
+    f.c.db.apiSettings.secondary = { enabled: true, provider: 'newapi', url: 'https://secondary.invalid', key: 'secondary-key', model: 'secondary-model' };
+    f.c.fetch = async url => {
+        sent.push(new URL(url).hostname);
+        return { ok: true, async json() {
+            f.chat.activeArchiveId = 'next-archive';
+            return { error: { message: 'late secondary error' } };
+        } };
+    };
+    assert.equal(await f.c.getCallReply(f.chat, 'voice', [], text => f.updates.push(text)), null);
+    assert.deepEqual(sent, ['secondary.invalid']);
+    assert.deepEqual(f.updates, []);
+});

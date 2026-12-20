@@ -386,82 +386,41 @@ async function getCallReply(chat, callType, callContext, onStreamUpdate, signal)
 
     console.log('[VideoCall] Request:', { provider, stream: streamEnabled, messages: messages.length });
 
+    const readCallReply = async config => {
+        const request = buildCallRequest(config);
+        const response = await fetch(request.endpoint, { method: 'POST', headers: request.headers, body: JSON.stringify(request.body), signal });
+        if (!response.ok) throw new Error(`API Error: ${response.status} ${await response.text()}`);
+        return config.streamEnabled
+            ? await readStreamResponse(response, config.provider)
+            : extractAiResponseText(await response.json(), config.provider);
+    };
+
     try {
         if (isCancelled()) return null;
-        let activeConfig = apiConfig;
-        let request = buildCallRequest(activeConfig);
-        let response;
+        let text;
         try {
-            response = await fetch(request.endpoint, { method: 'POST', headers: request.headers, body: JSON.stringify(request.body), signal });
-            if (!response.ok) throw new Error(`API Error: ${response.status} ${await response.text()}`);
+            text = await readCallReply(apiConfig);
         } catch (error) {
             const fallback = apiConfig._auxiliaryFallbackConfig;
-            if (!fallback || signal?.aborted || error?.name === 'AbortError') throw error;
-            activeConfig = fallback;
-            request = buildCallRequest(activeConfig);
-            response = await fetch(request.endpoint, { method: 'POST', headers: request.headers, body: JSON.stringify(request.body), signal });
-            if (!response.ok) throw new Error(`API Error: ${response.status} ${await response.text()}`);
-            provider = activeConfig.provider;
-            streamEnabled = Boolean(activeConfig.streamEnabled);
+            if (!fallback || isCancelled() || error?.name === 'AbortError') throw error;
+            text = await readCallReply(fallback);
         }
 
-        if (!streamEnabled) {
-            const data = await response.json();
-            let text = extractAiResponseText(data, provider);
-
-            // === CoT 处理：补全开头，提取思考，净化输出 ===
-            if (cotEnabled && text) {
-                // 1. 补全开头 (如果被 Prefill 吃掉)
-                if (!text.trim().startsWith('<thinking>') && text.includes('</thinking>')) {
-                    text = '<thinking>' + text;
-                }
-                
-                // 2. 提取并移除思考内容
-                const lastThinkingIndex = text.lastIndexOf('</thinking>');
-                if (lastThinkingIndex !== -1) {
-                    // 移除思考标签及内容
-                    text = text.substring(lastThinkingIndex + 11).trim();
-                }
-                
-                // 3. 移除 [incipere] (如果有残留)
-                text = text.replace(/\[incipere\]/g, "");
+        // Keep the same final-text cleanup for streaming and nonstreaming replies.
+        if (cotEnabled && text) {
+            if (!text.trim().startsWith('<thinking>') && text.includes('</thinking>')) {
+                text = '<thinking>' + text;
             }
-            // =============================================
-
-            console.log('[VideoCall] Reply received:', { characters: text.length });
-            // 一次性回调
-            if (signal?.aborted) return null;
-            onStreamUpdate(text);
-            return text;
-        } else {
-            console.log('[VideoCall] Stream started (Background Mode)...');
-            let buffer = await readStreamResponse(response, provider);
-
-            // === CoT 处理：补全开头，提取思考，净化输出 ===
-            if (cotEnabled && buffer) {
-                // 1. 补全开头 (如果被 Prefill 吃掉)
-                if (!buffer.trim().startsWith('<thinking>') && buffer.includes('</thinking>')) {
-                    buffer = '<thinking>' + buffer;
-                }
-                
-                // 2. 提取并移除思考内容
-                const lastThinkingIndex = buffer.lastIndexOf('</thinking>');
-                if (lastThinkingIndex !== -1) {
-                    // 移除思考标签及内容
-                    buffer = buffer.substring(lastThinkingIndex + 11).trim();
-                }
-                
-                // 3. 移除 [incipere] (如果有残留)
-                buffer = buffer.replace(/\[incipere\]/g, "");
-            }
-
-            // 流结束后一次性回调
-            if (signal?.aborted) return null;
-            onStreamUpdate(buffer);
-            return buffer;
+            const lastThinkingIndex = text.lastIndexOf('</thinking>');
+            if (lastThinkingIndex !== -1) text = text.substring(lastThinkingIndex + 11).trim();
+            text = text.replace(/\[incipere\]/g, "");
         }
+        if (isCancelled()) return null;
+        console.log('[VideoCall] Reply received:', { characters: text.length });
+        onStreamUpdate(text);
+        return text;
     } catch (e) {
-        if (signal?.aborted) return null;
+        if (isCancelled()) return null;
         console.error("Call API Error:", { name: e.name, code: e.code || null });
         showToast("通话连接不稳定...");
         return null;

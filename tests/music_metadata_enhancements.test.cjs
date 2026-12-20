@@ -18,3 +18,12 @@ test('aborted reads reject with AbortError instead of hiding cancellation as mal
 test('Worker runs only on explicit read, terminates after completion, and cancellation terminates without a result',async()=>{let starts=0,stops=0,instance;class Worker{constructor(){starts++;instance=this;}postMessage(){queueMicrotask(()=>this.onmessage({data:{result:{title:'worker'}}}));}terminate(){stops++;}}const a=api({Worker,URL,document:{currentScript:{src:'https://app.test/js/modules/music_metadata.js'}}});assert.equal(starts,0);assert.equal((await a.read(new Blob(['x']))).title,'worker');assert.equal(stops,1);class WaitingWorker extends Worker{postMessage(){}}const c=new AbortController(),b=api({Worker:WaitingWorker,URL,document:{currentScript:{src:'https://app.test/js/modules/music_metadata.js'}}}),task=b.read(new Blob(['x']),{signal:c.signal});c.abort();await assert.rejects(task,{name:'AbortError'});assert.equal(stops,2);});
 
 test('Ogg continued comment packets retain text and a substantial embedded cover within the image budget',async()=>{const substantial=cat(png,Buffer.alloc(350000)),packet=cat(Buffer.from('OpusTags'),comment(['TITLE=Continued','METADATA_BLOCK_PICTURE='+picture(substantial).toString('base64'),'ARTIST=After picture'])),pages=[];let p=0;while(packet.length-p>65025){const h=Buffer.alloc(27);h.write('OggS');h[5]=p?1:0;h.writeUInt32LE(1,14);h[26]=255;pages.push(cat(h,Buffer.alloc(255,255),packet.subarray(p,p+65025)));p+=65025;}pages.push(oggPage(packet.subarray(p)));const r=await api().read(new Blob(pages));assert.equal(r.title,'Continued');assert.deepEqual(plain(r.artists),['After picture']);assert.ok(r.coverData.length>400000);});
+
+test('F-147 and F-148 FLAC comments preserve each artist and accept a large lowercase picture tag', async () => {
+    const cover = cat(png, Buffer.alloc(120000));
+    const tags = comment(['ARTIST=AC/DC', 'artist=Guest', 'metadata_block_picture=' + picture(cover).toString('base64')]);
+    const audio = cat(Buffer.from('fLaC'), block(4, tags, true));
+    const result = await api().read(new Blob([audio]));
+    assert.deepEqual(plain(result.artists), ['AC/DC', 'Guest']);
+    assert.equal(Buffer.from(result.coverData.split(',')[1], 'base64').length, cover.length);
+});

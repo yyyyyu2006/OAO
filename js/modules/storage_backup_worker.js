@@ -9,7 +9,7 @@ function createBackupParser(keys, fullRestore = false) {
         const parent = top();
         if (!parent) return { keep: false, mode: 'root' };
         if (parent.mode === 'root' && parent.key === 'modules') return { keep: true, mode: 'modules' };
-        if (parent.mode === 'root' && parent.key === 'backupManifest') return { keep: true, mode: '' };
+        if (parent.mode === 'root' && ['backupManifest', 'version', 'timestamp'].includes(parent.key)) return { keep: true, mode: '' };
         return { keep: parent.mode ? selected.has(parent.key) : parent.keep, mode: '' };
     };
     const complete = value => {

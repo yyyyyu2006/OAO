@@ -310,14 +310,16 @@
         const db = root.dexieDB;
         if (!db?.lifeEvents || !db?.lifeReceipts) return 0;
         return db.transaction('rw', db.lifeEvents, db.lifeReceipts, db.lifeDedupe, async () => {
-            const oldRows = await db.lifeEvents.where('expiresAt').below(cutoff).toArray();
+            const oldRows = await db.lifeEvents.where('expiresAt').belowOrEqual(Math.min(cutoff, now())).toArray();
             let removed = 0;
             for (const event of oldRows) {
-                const receipts = await db.lifeReceipts.where('eventId').equals(event.eventId).toArray();
-                if (receipts.some(receipt => receipt.status !== 'done' && receipt.status !== 'dead')) continue;
                 await db.lifeEvents.delete(event.eventId);
                 await db.lifeReceipts.where('eventId').equals(event.eventId).delete();
-                if (event.dedupeKey) await db.lifeDedupe.delete([event.owner, event.type, event.dedupeKey]);
+                if (event.dedupeKey) {
+                    const key = [event.owner, event.type, event.dedupeKey];
+                    const row = await db.lifeDedupe.get(key);
+                    if (row?.eventId === event.eventId) await db.lifeDedupe.delete(key);
+                }
                 removed++;
             }
             return removed;

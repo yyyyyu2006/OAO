@@ -42,6 +42,16 @@ function globalCssCreateDocx(css) {
     return new Blob([...localParts, ...centralParts, end], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
 }
 
+async function restoreExportedCssLineBreaks(text, arrayBuffer) {
+    if (!text.endsWith('\n\n')) return text;
+    // The CSS exporter creates one paragraph per line. Mammoth adds two
+    // newlines to each paragraph, including the last one.
+    const css = text.slice(0, -2).replace(/\n\n/g, '\n');
+    const original = new Uint8Array(arrayBuffer);
+    const reconstructed = new Uint8Array(await globalCssCreateDocx(css).arrayBuffer());
+    return original.length === reconstructed.length && original.every((byte, index) => byte === reconstructed[index]) ? css : text;
+}
+
 function globalCssLineDiff(previous, incoming) {
     const split = text => text === '' ? [] : String(text).split(/\r\n|\r|\n/);
     const before = split(previous), after = split(incoming), lines = [];
@@ -139,7 +149,7 @@ function setupGlobalCssDocumentTools() {
         importing = true;
         const previous = db.globalCss || '', previousDraft = textarea.value;
         try {
-            const result = await readImportDocument(file, { preview: false });
+            const result = await readImportDocument(file, { preview: false, transformDocxText: restoreExportedCssLineBreaks });
             if (!await previewGlobalCssImport(previousDraft, result.text)) return;
             if ((db.globalCss || '') !== previous || textarea.value !== previousDraft) throw new Error('CSS 或编辑草稿已变化，请重新导入预览后再应用');
             textarea.value = result.text;

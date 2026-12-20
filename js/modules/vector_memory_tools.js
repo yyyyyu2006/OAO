@@ -215,8 +215,13 @@ const VectorMemoryTools = (() => {
             value >= dateQuery.start && value <= dateQuery.end;
         const monthDayInRange = (from, to) => {
             const target = `${String(dateQuery.month).padStart(2, '0')}-${String(dateQuery.day).padStart(2, '0')}`;
-            const start = from.slice(5), end = to.slice(5);
-            return start <= end ? target >= start && target <= end : target >= start || target <= end;
+            const lastYear = Number(to.slice(0, 4));
+            for (let year = Number(from.slice(0, 4)); year <= lastYear; year++) {
+                const candidate = String(year).padStart(4, '0') + '-' + target;
+                if (candidate > to) return false;
+                if (candidate >= from && validIsoDate(candidate)) return true;
+            }
+            return false;
         };
         if (dates.some(matchesDate)) return true;
         return (Array.isArray(journal.memoryFacts) ? journal.memoryFacts : []).some(fact => fact?.confirmed === true && fact.period === 'range' &&

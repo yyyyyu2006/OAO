@@ -126,3 +126,15 @@ test('date hints recognize only confirmed event ranges and can reject stale fact
     assert.equal(tools.matchQueryHints('2026-03-12', journal, date).dateMatch, true);
     assert.equal(tools.matchQueryHints('2026-03-12', journal, date, () => false).dateMatch, false);
 });
+
+test('F-122 month and day must occur inside the confirmed interval in a real calendar year', () => {
+    const tools = fixture();
+    const match = (query, from, to, canUse) => tools.matchQueryHints(query, {
+        memoryFacts: [{ confirmed: true, period: 'range', from, to }]
+    }, tools.resolveDateQuery(query), canUse).dateMatch;
+    assert.equal(match('5月1日', '2024-04-04', '2025-04-08'), true);
+    assert.equal(match('5月1日', '2024-05-02', '2025-04-30'), false);
+    assert.equal(match('2月29日', '2023-03-01', '2024-03-01'), true);
+    assert.equal(match('2月29日', '2025-01-01', '2027-12-31'), false);
+    assert.equal(match('5月1日', '2024-04-04', '2025-04-08', () => false), false);
+});

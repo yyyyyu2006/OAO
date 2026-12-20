@@ -162,10 +162,9 @@ ${recentHistory}
             if (!apiConfig.url || !apiConfig.key || !apiConfig.model) return;
             const request = buildChatApiRequest(apiConfig, [{ role: 'user', content: systemPrompt }], { temperature: 0.7 });
             request.requestBody.stream = false;
-            const responseText = await fetchAiResponse(apiConfig, request.requestBody, request.headers, request.endpoint);
+            const responseText = (await fetchAiResponse(apiConfig, request.requestBody, request.headers, request.endpoint)).trim();
 
             // 3. 处理结果
-            responseText = responseText.trim();
             console.log('BatteryInteraction: AI Response:', responseText);
 
             if (responseText) {

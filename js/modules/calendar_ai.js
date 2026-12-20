@@ -122,6 +122,7 @@
                     old = data.events.find(e => e.id === input.id && e.owner === s.owner);
                     if (!old || C().isImportant(old) || old.locked || old.repeat !== 'none' || old.start < now || (old.start === now && (!old.time || old.time <= clock))) throw new Error('不能调整重要日、已开始、锁定或重复的日程');
                 }
+                if (old && (old.start !== proposal.date || old.end !== proposal.date)) throw new Error('只能调整本次日期内的日程');
                 if (update && (proposal.date < now || (proposal.date === now && input.time && input.time <= clock))) throw new Error('角色只能安排尚未开始的事项');
                 if (input.action === 'delete') { data.events.splice(data.events.indexOf(old), 1); saved++; continue; }
                 const e = { id: old?.id || C().id(), owner: s.owner, title: input.title, start: proposal.date, end: proposal.date, time: input.time, endTime: input.endTime, location: input.location, note: input.note,
@@ -131,11 +132,16 @@
                 if (old) data.events[data.events.indexOf(old)] = e; else data.events.push(e); saved++;
             }
             const mood = ticket.proposal.mood;
-            if (proposal.includeMood !== false && mood && !data.moods.some(m => m.owner === s.owner && m.date === proposal.date && m.source === 'manual')) {
+            const saveMood = proposal.includeMood !== false && mood && !data.moods.some(m => m.owner === s.owner && m.date === proposal.date && m.source === 'manual');
+            if (saveMood) {
                 data.moods = data.moods.filter(m => !(m.owner === s.owner && m.date === proposal.date && m.source === 'ai'));
                 data.moods.push({ id: C().id(), owner: s.owner, date: proposal.date, mood: mood.mood, note: mood.note, color: C().moodColor, source: 'ai', at: Date.now() });
             }
-            const p = data.profiles.find(p => p.owner === s.owner) || C().profile(s.owner); p.generatedDates = [...new Set([...p.generatedDates, proposal.date])].slice(-90); if (!data.profiles.includes(p)) data.profiles.push(p);
+            if (saved || saveMood) {
+                const p = data.profiles.find(p => p.owner === s.owner) || C().profile(s.owner);
+                p.generatedDates = [...new Set([...p.generatedDates, proposal.date])].slice(-90);
+                if (!data.profiles.includes(p)) data.profiles.push(p);
+            }
         }, { expected: s.revision, guard: () => valid(s) && (!update || C().profile(s.owner).autonomy) });
         forget(proposal.token); setStatus(s.owner, '已保存' + saved + '项' + (skipped ? '，冲突跳过' + skipped + '项' : '')); return { saved, skipped };
     }

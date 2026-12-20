@@ -19,8 +19,10 @@ function buildMessageForwardSnapshot(chat, type, ids) {
                 messageForwardText(message.forwardedChat) : getQuoteMessageContent(message) };
         if (!message.isWithdrawn) {
             if (message.quote) record.quote = { senderName: String(message.quote.senderName || ''), content: String(message.quote.content || '') };
-            const images = (message.parts || []).filter(part => part.type === 'image')
-                .map(part => part.data || part.url || part.image_url?.url).filter(isForwardImageUrl);
+            const parts = (message.parts || []).filter(part => part.type === 'image')
+                .map(part => part.data || part.url || part.image_url?.url);
+            const nested = (message.forwardedChat?.records || []).flatMap(item => item.images || []);
+            const images = [...parts, ...nested].filter(isForwardImageUrl);
             if (images.length) record.images = images;
         }
         return record;

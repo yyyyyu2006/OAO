@@ -87,8 +87,11 @@ test('archive switch during a failed save does not remove new archive messages',
 });
 
 test('forwarding a record card again includes its contents rather than only a media placeholder', () => {
-    const f = fixture(); f.source.history.push({ id: 'nested', role: 'user', type: 'forwarded-chat', forwardedChat: f.snapshot(), content: 'old card' });
+    const f = fixture(), original = f.snapshot();
+    f.source.history.push({ id: 'nested', role: 'user', type: 'forwarded-chat', forwardedChat: original, content: 'old card' });
     const snapshot = f.c.buildMessageForwardSnapshot(f.source, 'private', new Set(['nested']));
     assert.match(snapshot.records[0].content, /原文[\s\S]*回复/);
+    assert.deepEqual(JSON.parse(JSON.stringify(snapshot.records[0].images)),
+        JSON.parse(JSON.stringify(original.records.flatMap(record => record.images || []))));
 });
 test('forward preflight measures records and images and rejects oversized snapshots without writing',async()=>{const f=fixture(),snapshot=f.snapshot();assert.equal(typeof f.c.getMessageForwardSummary,'function');const report=f.c.getMessageForwardSummary(snapshot);assert.equal(report.records,4);assert.equal(report.images,1);assert.ok(report.estimatedBytes>0);snapshot.records[0].content='长'.repeat(9*1024*1024);await assert.rejects(f.c.sendMessageForward(snapshot,'target','private','a'),/过大|16MB|缩小/);assert.equal(f.target.history.length,0);});

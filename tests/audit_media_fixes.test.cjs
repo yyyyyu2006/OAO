@@ -20,3 +20,17 @@ test('I02 history quota errors propagate so callers keep a retry action',async()
 test('I04 SSE final data without a newline is parsed and its reader released',async()=>{let released=false,cancelled=false;const bytes=new TextEncoder().encode('data: {"b64":"AAAA"}');let n=0;const c=context();vm.runInContext(source('image-workshop/generation.js'),c);const response={headers:{get:()=> 'text/event-stream'},body:{getReader:()=>({read:async()=>n++?{done:true}:{value:bytes,done:false},cancel:async()=>cancelled=true,releaseLock:()=>released=true})}};assert.equal(await c.parseImageResponse(response),'AAAA');assert.equal(released,true);assert.equal(cancelled,true);});
 test('I03 data URL downloads preserve MIME and avoid duplicated prefixes',()=>{const c=context();vm.runInContext(source('image-workshop/generation.js'),c);assert.equal(c.workshopImageDownload('data:image/webp;base64,AAAA').href,'data:image/webp;base64,AAAA');assert.equal(c.workshopImageDownload('data:image/jpeg;base64,AAAA').extension,'jpg');});
 test('R01 R02 plain reader nodes render markup literally and validate Base64 and HTTPS illustrations',()=>{const make=tag=>({tag,children:[],appendChild(n){this.children.push(n)},addEventListener(){},set textContent(v){this.text=String(v)}});const c=context({document:{createElement:make,addEventListener(){}}});vm.runInContext(source('reader_view.js'),c);const p=c.readerPlainNode('p','<img onerror=x>');assert.equal(p.text,'<img onerror=x>');assert.equal(c.readerIllustrationSource('[ILLUSTRATION]AAAA" onerror="x'),null);assert.equal(c.readerIllustrationSource('[ILLUSTRATION]AAAA'),'data:image/png;base64,AAAA');assert.equal(c.readerIllustrationSource('[ILLUSTRATION]https://images.example.test/art.png?size=large'),'https://images.example.test/art.png?size=large');for(const value of ['http://images.example.test/a.png','javascript:alert(1)','https://user:pass@images.example.test/a.png'])assert.equal(c.readerIllustrationSource('[ILLUSTRATION]'+value),null);});
+
+test('F-131 preserves a literal replacement character in UTF-8 and detects GB18030 by bytes', async () => {
+    const c = context({ TextDecoder, Uint8Array });
+    vm.runInContext(source('document_import.js'), c);
+    const literal = await c.parseImportDocument(new File(['标签：�，结尾。'], 'sample.txt'));
+    assert.equal(literal.text, '标签：�，结尾。');
+    assert.equal(literal.encoding, 'utf-8');
+    assert.equal(literal.warnings.length, 0);
+    const gb = await c.parseImportDocument(new File([Uint8Array.from([0xd6, 0xd0, 0xce, 0xc4])], 'sample.txt'));
+    assert.equal(gb.text, '中文');
+    assert.equal(gb.encoding, 'gb18030');
+    const invalid = await c.parseImportDocument(new File([Uint8Array.from([0xff])], 'sample.txt'), { encoding: 'utf-8' });
+    assert.equal(invalid.warnings.length, 1);
+});

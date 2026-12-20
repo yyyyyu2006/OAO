@@ -77,3 +77,11 @@ test('worker recognizes gzip signature even with Android appended TXT extension'
  const result = await parse(new File([body], 'backup.ee (1).txt'), ['worldBooks']);
  assert.equal(result.modules.worldBooks[0].id, 'w');
 });
+
+test('F-27 selective background parsing returns the envelope date and version', async () => {
+    const input = { version: '1.2.3', timestamp: '2025-03-04T05:06:07.000Z', modules: { worldBooks: [] } };
+    const result = await parse(new File([JSON.stringify(input)], 'backup.json'), ['worldBooks']);
+    assert.equal(result.metadata.appVersion, input.version);
+    assert.equal(result.metadata.timestamp, input.timestamp);
+    assert.equal(result.modules.version, undefined);
+});
