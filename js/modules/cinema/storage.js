@@ -37,7 +37,8 @@ export async function saveMovie(db, movie, subtitle) {
 }
 
 export async function saveProgress(db, record) {
-    await db.transaction('rw', db.playback, async () => {
+    await db.transaction('rw', db.movies, db.playback, async () => {
+        if (!await db.movies.get(record.movieId)) return;
         const before = await db.playback.get(playbackKey(record, record.movieId));
         if (!before || before.sessionStartedAt < record.sessionStartedAt ||
             (before.sessionStartedAt === record.sessionStartedAt && before.updatedAt <= record.updatedAt)) {
@@ -138,7 +139,8 @@ export async function exportCinema({ includeSubtitles = false, existingOnly = fa
         const [movies, subtitles, playback, tickets] = await Promise.all([
             db.movies.toArray(), includeSubtitles ? db.subtitles.toArray() : [], db.playback.toArray(), db.tickets.toArray()
         ]);
-        return validateCinemaBackup({version: 1, movies, subtitles, playback, tickets});
+        const movieIds = new Set(movies.map(movie => movie.id));
+        return validateCinemaBackup({ version: 1, movies, subtitles, playback: playback.filter(row => movieIds.has(row.movieId)), tickets });
     });
 }
 

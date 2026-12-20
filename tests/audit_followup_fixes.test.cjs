@@ -14,7 +14,10 @@ async function cacheFixture(fail){
  const nodes=Object.fromEntries(['open-clean-cache-btn','clean-image-cache-modal','clean-image-cache-form','cancel-clean-btn','confirm-clean-btn','clean-cache-loading'].map(id=>[id,element()]));
  nodes['clean-image-cache-form'].querySelectorAll=()=>['chat','gallery','generated'].map(value=>({checked:true,value,addEventListener(){}}));
  const ordinary='保留中文正文'.repeat(240), image='data:image/png;base64,AAAA';
- const char={id:'c',activeArchiveId:'a',history:[{id:'text',content:ordinary},{id:'pic',content:image}],gallery:[{url:image},{url:image},{url:'https://example.invalid/a'}],archives:[{id:'a',data:{history:[],gallery:[{url:image},{url:'https://example.invalid/archive'}]}}]};
+ const remote='https://example.invalid/forwarded.png';
+ const history = [{ id: 'text', content: ordinary }, { id: 'pic', content: image },
+  { id: 'forward', type: 'forwarded-chat', content: '转发正文', forwardedChat: { records: [{ text: '转发文字', images: [image, remote] }] } }];
+ const char={id:'c',activeArchiveId:'a',history,gallery:[{url:image},{url:image},{url:'https://example.invalid/a'}],archives:[{id:'a',data:{history:structuredClone(history),gallery:[{url:image},{url:'https://example.invalid/archive'}]}}]};
  const Dexie=require('dexie'),{indexedDB,IDBKeyRange}=require('fake-indexeddb');
  const dbx=new Dexie('cache-audit-'+Date.now()+'-'+Math.random(),{indexedDB,IDBKeyRange});
  dbx.version(1).stores({workshopHistory:'&id',characterPhotos:'&id',reader_comments:'&id'});
@@ -25,7 +28,7 @@ async function cacheFixture(fail){
    if(fail){char.gallery.push({url:'https://example.invalid/later'});char.archives[0].data.gallery.push({url:'https://example.invalid/concurrent'});char.history[0].content=ordinary+'新编辑';throw Error('quota')}
   }});
  load(c,'js/modules/storage.js');c.window.setupCleanImageCache();
- try {await nodes['clean-image-cache-form'].onsubmit({preventDefault(){}});return{char,ordinary,image,counts:await Promise.all([dbx.workshopHistory.count(),dbx.characterPhotos.count(),dbx.reader_comments.count()])};}
+ try {await nodes['clean-image-cache-form'].onsubmit({preventDefault(){}});return{char,ordinary,image,remote,counts:await Promise.all([dbx.workshopHistory.count(),dbx.characterPhotos.count(),dbx.reader_comments.count()])};}
  finally{dbx.close();await dbx.delete();}
 }
 test('image cleanup preserves long text and clears current and archived character galleries together',async()=>{
@@ -33,6 +36,15 @@ test('image cleanup preserves long text and clears current and archived characte
 });
 test('failed image cleanup restores pictures, nameless gallery and archive clones while retaining later edits',async()=>{
  const h=await cacheFixture(true);assert.equal(h.char.history[0].content,h.ordinary+'新编辑');assert.equal(h.char.history[1].content,h.image);assert.equal(h.char.archives[0].data.history[1].content,h.image);assert.equal(h.char.gallery.filter(x=>x.url===h.image).length,2);assert.equal(h.char.gallery.at(-1).url,'https://example.invalid/later');assert.equal(h.char.archives[0].data.gallery.filter(x=>x.url===h.image).length,1);assert.equal(h.char.archives[0].data.gallery.at(-1).url,'https://example.invalid/concurrent');assert.deepEqual(h.counts,[1,1,1]);
+});
+test('F-46 forwarded cards keep remote images and restore local images after a failed cleanup', async () => {
+ const records = history => structuredClone(history[2].forwardedChat.records);
+ const completed = await cacheFixture(false);
+ assert.deepEqual(records(completed.char.history), [{ text: '转发文字', images: [completed.remote] }]);
+ assert.deepEqual(records(completed.char.archives[0].data.history), records(completed.char.history));
+ const failed = await cacheFixture(true);
+ assert.deepEqual(records(failed.char.history), [{ text: '转发文字', images: [failed.image, failed.remote] }]);
+ assert.deepEqual(records(failed.char.archives[0].data.history), records(failed.char.history));
 });
 test('battery reminder applies the shared context filter to its bounded recent history',()=>{
  const received=[];const history=Array.from({length:35},(_,i)=>({id:i,content:String(i),isContextDisabled:i===34,relationshipDelivery:i===33}));

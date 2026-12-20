@@ -2135,12 +2135,18 @@ function setupCleanImageCache() {
                         }
                     });
                 }
+                for (const record of msg.forwardedChat?.records || []) {
+                    for (const image of record.images || []) {
+                        if (isBase64Image(image)) cacheSizes.chat += getStringSize(image);
+                    }
+                }
             });
         };
-        storageChatHistories().forEach(processHistory);
+        storageChatHistories({ includeActiveCopies: false }).forEach(processHistory);
 
         (db.characters || []).forEach(char => {
-            const galleries = [char.gallery, ...(Array.isArray(char.archives) ? char.archives.map(archive => archive?.data?.gallery) : [])];
+            const galleries = [char.gallery, ...(char.archives || [])
+                .filter(archive => archive.id !== char.activeArchiveId).map(archive => archive.data?.gallery)];
             galleries.forEach(gallery => {
                 if (Array.isArray(gallery)) gallery.forEach(item => {
                     if (isBase64Image(item?.url)) cacheSizes.gallery += getStringSize(item.url);
@@ -2253,6 +2259,13 @@ function setupCleanImageCache() {
                                 }
                             });
                         }
+                        for (const record of msg.forwardedChat?.records || []) {
+                            if (!Array.isArray(record.images)) continue;
+                            const retained = record.images.filter(image => !isBase64Image(image));
+                            if (retained.length === record.images.length) continue;
+                            record.images = retained;
+                            dataChanged = true;
+                        }
                     });
                 };
                 storageChatHistories().forEach(cleanHistory);
@@ -2317,7 +2330,7 @@ function setupCleanImageCache() {
                         if (current) copies.add(current);
                     }
                 }
-                for (const copy of copies) for (const key of ['content', 'parts']) {
+                for (const copy of copies) for (const key of ['content', 'parts', 'forwardedChat']) {
                     if (JSON.stringify(copy[key]) !== JSON.stringify(applied[key])) continue;
                     if (key in before) copy[key] = before[key]; else delete copy[key];
                 }
@@ -2353,11 +2366,12 @@ window.setupStorageAnalysisScreen = setupStorageAnalysisScreen;
 window.setupCleanImageCache = setupCleanImageCache;
 
 // 当前存档与所有非当前分支均需清理，避免切换分支后图片重新出现。
-function storageChatHistories() {
+function storageChatHistories({ includeActiveCopies = true } = {}) {
     const histories = new Set();
     for (const chat of [...(db.characters || []), ...(db.groups || [])]) {
         if (Array.isArray(chat.history)) histories.add(chat.history);
         for (const archive of chat.archives || []) {
+            if (!includeActiveCopies && archive.id === chat.activeArchiveId) continue;
             if (Array.isArray(archive.data?.history)) histories.add(archive.data.history);
         }
     }

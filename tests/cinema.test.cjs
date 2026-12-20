@@ -82,6 +82,15 @@ test('cinema IndexedDB separates archive progress, merges backups and excludes s
         await storage.deleteMovie(db,'m');
         assert.equal(await db.subtitles.count(),0);
         assert.equal(await db.playback.count(),0);
+        const late = { ...owner, positionSec: 8, sessionStartedAt: 121, updatedAt: 131 };
+        await storage.saveProgress(db, late);
+        assert.equal(await db.playback.count(), 0, 'F-55 deleted movie cannot regain progress');
+        await db.playback.put(late); // An orphan written by an older app instance.
+        assert.deepEqual((await storage.exportCinema()).playback, []);
+        await storage.saveMovie(db, movie);
+        await storage.clearCinema(db, 'movies');
+        await storage.saveProgress(db, late);
+        assert.equal(await db.playback.count(), 0);
         db.close();
     } finally { globalThis.Dexie = prev; }
 });

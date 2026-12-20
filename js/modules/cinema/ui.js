@@ -41,13 +41,24 @@ export async function createCinema(root, options) {
         openCinema()
     ]);
     if (!options.isActive()) return null;
-    root.innerHTML = markup;
-    // Older cached cinema entry scripts still need the checkbox in the shared template.
-    root.getElementById('vision-consent')?.remove();
     const style = element('link');
     style.rel = 'stylesheet';
-    style.href = new URL('../../../css/modules/cinema.css',import.meta.url);
-    root.prepend(style);
+    style.href = new URL('../../../css/modules/cinema.css', import.meta.url);
+    const styled = new Promise((resolve, reject) => {
+        style.addEventListener('load', resolve, { once: true });
+        style.addEventListener('error', () => {
+            style.remove();
+            reject(new Error('影院样式加载失败'));
+        }, { once: true });
+    });
+    root.append(style);
+    await styled;
+    if (!options.isActive()) { style.remove(); return null; }
+    const view = element('template');
+    view.innerHTML = markup;
+    root.append(view.content);
+    // Older cached cinema entry scripts still need the checkbox in the shared template.
+    root.getElementById('vision-consent')?.remove();
 
     const byId = id => root.getElementById(id);
     const on = (id, event, fn) => byId(id).addEventListener(event,fn,{signal});
