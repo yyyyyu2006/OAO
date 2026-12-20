@@ -61,5 +61,81 @@ fs.mkdirSync(out, { recursive: true });
             assert.match(result.feedback, /聊天内容已有变化/);
         }
         console.log('PASS full application: pending image survives stale reroll at 320/390px; IndexedDB unchanged; zero requests/page errors');
+
+        const { page, context, errors } = await app.page();
+        try {
+            await page.evaluate(async () => {
+                db.apiSettings = { provider: 'newapi', url: 'https://reroll.test/v1', key: 'synthetic', model: 'test', streamEnabled: false };
+                db.cotSettings = { enabled: false };
+                db.characters = [{ id: 'live-reroll', realName: '测试角色', remarkName: '测试角色', myName: '我', persona: '',
+                    maxMemory: 20, worldBookIds: [], history: [
+                        { id: 'user', role: 'user', content: '[我的消息：原始问题]', timestamp: 1 },
+                        { id: 'old', role: 'assistant', content: '[测试角色的消息：原始回复]', timestamp: 2 },
+                        { id: 'notice', role: 'system', content: '[system-display: 已有事件]', timestamp: 3 }
+                    ] }];
+                ensureAllChatArchives();
+                await saveData();
+                openChatRoom('live-reroll', 'private');
+                GuideSystem.cleanup();
+                showRegenerateGuidanceDialog = async () => '';
+                let returnFixture;
+                const originalFetch = window.fetch;
+                window.fetch = (url, init) => {
+                    if (!String(url).startsWith('https://reroll.test/')) return originalFetch(url, init);
+                    window.requestPayload = JSON.parse(init.body);
+                    return new Promise(resolve => { returnFixture = resolve; });
+                };
+                window.returnReroll = (status, text) => returnFixture(new Response(
+                    status === 200 ? JSON.stringify({ choices: [{ message: { content: text } }] }) : 'synthetic error',
+                    { status, headers: { 'Content-Type': 'application/json' } }));
+            });
+            const run = async (kind, response, status = 200) => {
+                await page.evaluate(() => {
+                    window.requestPayload = null;
+                    window.rerollPending = handleRegenerate();
+                });
+                await page.waitForFunction(() => Boolean(window.requestPayload));
+                const during = await page.evaluate(() => ({ ids: db.characters[0].history.map(message => message.id), payload: requestPayload }));
+                assert.ok(during.ids.includes('old'), kind);
+                assert.doesNotMatch(JSON.stringify(during.payload), /原始回复/);
+                if (kind === 'cancel') await page.evaluate(() => stopAiReply());
+                if (kind === 'edited source') await page.evaluate(async () => {
+                    db.characters[0].history[0].content = '[我的消息：已编辑的问题]';
+                    await saveData();
+                });
+                if (kind === 'write failed') await page.evaluate(() => {
+                    window.fixtureTransaction = dexieDB.transaction;
+                    dexieDB.transaction = async () => { throw Error('synthetic quota failure'); };
+                });
+                await page.evaluate(([status, response]) => returnReroll(status, response), [status, response]);
+                await page.evaluate(() => window.rerollPending);
+                if (kind === 'write failed') await page.evaluate(() => { dexieDB.transaction = fixtureTransaction; });
+                const stored = await page.evaluate(async () => {
+                    const chat = db.characters[0];
+                    return { live: chat.history, stored: (await dexieDB.characters.get(chat.id)).history };
+                });
+                assert.deepEqual(stored.live, stored.stored, kind);
+                assert.ok(stored.live.some(message => message.id === 'notice'), kind);
+                if (kind.endsWith('success')) {
+                    assert.ok(!stored.live.some(message => message.id === 'old'), kind);
+                    assert.ok(stored.live.some(message => message.role === 'assistant' && /新的回复/.test(message.content)), kind);
+                } else {
+                    assert.deepEqual(stored.live.map(message => message.id), ['user', 'old', 'notice'], kind);
+                }
+            };
+            for (const kind of ['HTTP failed', 'cancel', 'edited source', 'write failed', 'online success']) {
+                await run(kind, '[测试角色的消息：新的回复]', kind === 'HTTP failed' ? 500 : 200);
+            }
+            await page.evaluate(async () => {
+                const chat = db.characters[0];
+                chat.history = chat.history.filter(message => message.role !== 'assistant');
+                chat.history.splice(1, 0, { id: 'old', role: 'assistant', content: '原始回复', timestamp: 2 });
+                chat.sceneMode = { ...UvUScene.defaultMode(), enabled: true };
+                await saveData();
+            });
+            await run('scene success', JSON.stringify({version: 1, blocks: [{kind: 'dialogue', text: '新的回复'}]}));
+            assert.deepEqual(errors, []);
+            console.log('PASS mock request reroll: HTTP failure, cancellation, edited source, write failure, online and scene replacement');
+        } finally { await context.close(); }
     } finally { await app.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

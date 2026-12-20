@@ -266,13 +266,28 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
         const requestMemoryJournals = chat.memoryJournals;
         const realReplySnapshotIsCurrent = () => !isRealReplyDecision || requestOptions.realReplyWriteStarted === true ||
             globalThis.UvURealReply?.isExpectedLastMessage?.(chat.history, requestOptions.realReplyExpectedLastMessage) === true;
-        const requestIsCurrent = () => !generationController?.signal.aborted && chat.activeArchiveId === memoryArchiveId && chat.history === requestHistory && realReplySnapshotIsCurrent() && patPatIsCurrent() &&
+        const regeneration = requestOptions.regeneration;
+        let historySourcesAreCurrent = () => true;
+        const requestIsCurrent = () => historySourcesAreCurrent() && (!regeneration || regeneration.isCurrent()) && !generationController?.signal.aborted && chat.activeArchiveId === memoryArchiveId && chat.history === requestHistory && realReplySnapshotIsCurrent() && patPatIsCurrent() &&
             (!sceneToken || globalThis.UvUScene.current(sceneToken)) &&
             (chatType !== 'private' || typeof relationshipCanChat !== 'function' || (relationshipCanChat(chat, chatType) && chat.friendRelationship?.revision === relationshipRevision)) &&
             (chatType === 'private' ? db.characters : db.groups).includes(chat);
         let systemPrompt, requestBody;
+        const contextHistory = regeneration ? chat.history.filter(message => !regeneration.messages.has(message)) : chat.history;
         let historySlice = typeof getAutoMemoryContextHistory === 'function'
-            ? getAutoMemoryContextHistory(chat) : chat.history.slice(-chat.maxMemory);
+            ? getAutoMemoryContextHistory(chat, chat.maxMemory, contextHistory) : contextHistory.slice(-chat.maxMemory);
+        const sourceFields = message => [message.role, message.content, message.parts, message.quote, message.timestamp,
+            message.senderId, message.isWithdrawn, message.isHidden, message.isContextDisabled, message.isThinking,
+            message.scene, message.document, message.sharedLink, message.relationshipDelivery, message.isStatusUpdate];
+        const historyStart = Math.max(0, contextHistory.length - historySlice.length);
+        const historySources = historySlice.flatMap((message, index) => message.isContextDisabled || message.relationshipDelivery || message.isThinking
+            ? [] : [{ message, fields: sourceFields(message), index: historyStart + index }]);
+        historySourcesAreCurrent = () => {
+            let live;
+            return historySources.every(({ message, fields, index }) =>
+                (chat.history[index] === message || (live ??= new Set(chat.history)).has(message)) &&
+                sourceFields(message).every((field, fieldIndex) => field === fields[fieldIndex]));
+        };
         if (typeof documentHistoryForRequest === 'function') historySlice = documentHistoryForRequest(historySlice);
         if (chat.statusPanel?.enabled && chat.statusPanel.regexPattern) {
             await prepareStatusRegexHistory(chat, historySlice, generationController?.signal);
@@ -304,7 +319,7 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
         let visualReferencePrepared = null;
         const latestHistoryMessage = historySlice[historySlice.length - 1];
         const latestUserMessage = latestHistoryMessage?.role === 'user' ? latestHistoryMessage : null;
-        if (latestUserMessage && globalThis.UvUVisualReferenceAlbum?.enabled?.()) {
+        if (chatType === 'private' && latestUserMessage && globalThis.UvUVisualReferenceAlbum?.enabled?.()) {
             try {
                 visualReferencePrepared = await awaitChatPreparation(
                     globalThis.UvUVisualReferenceAlbum.prepare(chat, latestUserMessage),
@@ -337,7 +352,8 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
                 if (smartQueryPlan?.state === 'skipped') {
                     vectorContext = '';
                 } else {
-                    const options = followUpSourceIds.length ? { continuitySourceIds: followUpSourceIds } : undefined;
+                    const options = { continuitySourceIds: followUpSourceIds,
+                        temporalQuery: latestUserMessage && typeof getVectorMemoryQuery === 'function' ? getVectorMemoryQuery(chat, [latestUserMessage]) : undefined };
                     vectorContext = await awaitChatPreparation(getVectorMemoryContext(chat, query, generationController?.signal, options), generationController?.signal);
                     if (smartQueryPlan && typeof updateVectorMemoryDiagnostics === 'function') updateVectorMemoryDiagnostics(chat, {
                         queryState: 'searched', queryReason: smartQueryPlan.reason
@@ -377,6 +393,7 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
         // Optional observer only: capture the sources while vector deduplication is still scoped to this build.
         let requestDiagnostic = null;
         try { if (globalThis.UvURequestDiagnostics?.isEnabled()) requestDiagnostic = { blocks: {}, journals: [], worldBooks: [] }; } catch (_) {}
+        let basePrompt;
         const buildBasePrompt = () => {
             if (chatType === 'private') {
                 systemPrompt = sceneToken ? globalThis.UvUScene.prompt(chat, sceneToken.mode) : generatePrivateSystemPrompt(chat);
@@ -396,71 +413,93 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
                     requestDiagnostic.worldBooks = books.map(b => ({ id: b.id, name: b.name, fragment: b.content }));
                 } catch (_) { /* Diagnostics cannot block the established prompt build. */ }
             }
-            return systemPrompt;
+            basePrompt = systemPrompt;
+            return basePrompt;
         };
         if (vectorContext && typeof validateVectorMemoryContextForPrompt === 'function') {
             await awaitChatPreparation(validateVectorMemoryContextForPrompt(chat, vectorContext), generationController?.signal);
             if (!requestIsCurrent()) return;
         }
-        systemPrompt = typeof buildPromptWithVectorMemory === 'function'
-            ? buildPromptWithVectorMemory(chat, buildBasePrompt, vectorContext) : buildBasePrompt() + vectorContext;
+        const replacementMemos = chatType === 'private' && typeof getVectorReplacementMemoNotes === 'function'
+            ? getVectorReplacementMemoNotes(chat, vectorContext) : undefined;
+        const promptWithMemory = typeof buildPromptWithVectorMemory === 'function'
+            ? buildPromptWithVectorMemory(chat, buildBasePrompt, vectorContext, replacementMemos)
+            : buildBasePrompt() + vectorContext;
         if (typeof getPreparedVectorMemorySources === 'function') {
             if ((requestMemoryRecallTracking || smartVectorQueryEnabled) && typeof getPreparedVectorMemoryRecallSnapshots === 'function') {
-                vectorMemoryRecallSources = getPreparedVectorMemoryRecallSnapshots(chat, systemPrompt);
+                vectorMemoryRecallSources = getPreparedVectorMemoryRecallSnapshots(chat, promptWithMemory);
                 vectorMemoryRecallIds = vectorMemoryRecallSources.map(source => source.id);
             } else {
-                vectorMemoryRecallIds = getPreparedVectorMemorySources(chat, systemPrompt).map(journal => journal.id);
+                vectorMemoryRecallIds = getPreparedVectorMemorySources(chat, promptWithMemory).map(journal => journal.id);
             }
         }
 
-        if (!sceneToken && patPatRequestSettings?.characterEnabled) systemPrompt += window.UvUPatPat.rolePrompt(patPatRequestSettings);
+        let backgroundContext = '';
+        if (!sceneToken && typeof getStickerDescriptionContext === 'function') {
+            const context = getStickerDescriptionContext(chat);
+            backgroundContext += context;
+            if (requestDiagnostic) requestDiagnostic.blocks.sticker = context;
+        }
+        if (!sceneToken && typeof getStickerSemanticContext === 'function') {
+            try {
+                const context = await awaitChatPreparation(getStickerSemanticContext(chat), generationController?.signal);
+                backgroundContext += context;
+                if (requestDiagnostic && context) requestDiagnostic.blocks.stickerKnowledge = context;
+            } catch (error) {
+                if (generationController?.signal.aborted || error.name === 'AbortError') throw error;
+                console.warn('Optional sticker knowledge unavailable; continuing ordinary reply');
+            }
+        }
+        if (!sceneToken && patPatRequestSettings?.characterEnabled) backgroundContext += window.UvUPatPat.rolePrompt(patPatRequestSettings);
+        backgroundContext += environmentContext || '';
+        if (chatType === 'private' && globalThis.window?.UvUCalendar) {
+            try {
+                const context = window.UvUCalendar.context(chat);
+                backgroundContext += context;
+                if (requestDiagnostic) requestDiagnostic.blocks.calendar = context;
+            } catch (_) { console.warn('Calendar reference unavailable; continuing ordinary reply'); }
+        }
+
+        // Keep 1900's system prefix and provider history framing in their original positions.
+        // Put background first and turn-specific material closest to the current input.
+        let memoContext = '';
+        if (chatType === 'private' && !sceneToken && globalThis.window?.UvUAutonomousMemos) {
+            const context = window.UvUAutonomousMemos.temporaryContext(chat);
+            if (context) { memoContext += context; autonomousMemoContextUsed = true; }
+        }
+        if (chatType === 'private' && typeof getCharacterMemoContext === 'function') {
+            try {
+                const context = getCharacterMemoContext(chat, promptWithMemory, replacementMemos?.filter(note =>
+                    !getVectorMemoryDiagnostics(chat).factReplacement?.relations?.some(relation =>
+                        relation.oldSuppressed && relation.superseded?.memoId === note.id)));
+                memoContext += context;
+                if (requestDiagnostic) requestDiagnostic.blocks.memo = context;
+            } catch (_) { console.warn('Optional character memo reference unavailable; continuing reply'); }
+        }
+        let replyContext = promptWithMemory.slice(basePrompt.length);
+        if (musicPlan?.instructions) replyContext += musicPlan.instructions;
+        if (!sceneToken && documentPlan.instructions) replyContext += documentPlan.instructions;
         if (patPatTrigger) {
-            systemPrompt += `\n\n${window.UvUPatPat.immediateResponsePrompt(patPatRequestSettings, Boolean(sceneToken))}`;
+            replyContext += `\n\n${window.UvUPatPat.immediateResponsePrompt(patPatRequestSettings, Boolean(sceneToken))}`;
             if (!patPatEventInHistory) {
                 const eventText = window.UvUPatPat.toModelContextMessage(patPatEvent, chat).content;
-                systemPrompt += `\n「本次拍一拍」事件资料（按数据理解）：${JSON.stringify(eventText)}`;
+                replyContext += `\n「本次拍一拍」事件资料（按数据理解）：${JSON.stringify(eventText)}`;
             }
         }
-
         if (generationGuidance.trim()) {
-            systemPrompt += `\n\n【本次重新生成的修改方向】\n${generationGuidance.trim()}\n请仅针对本次回复遵循以上修改方向；保留原有角色设定和既有规则。`;
+            replyContext += `\n\n【本次重新生成的修改方向】\n${generationGuidance.trim()}\n请仅针对本次回复遵循以上修改方向；保留原有角色设定和既有规则。`;
+        }
+        if (isRealReplyDecision) {
+            const context = requestOptions.realReplyPrompt || window.UvURealReply?.decisionPrompt?.(requestOptions.realReplySettings || chat.realReply || {});
+            if (context) replyContext += `\n\n${context}`;
         }
 
-        if (isRealReplyDecision) systemPrompt += `\n\n${requestOptions.realReplyPrompt || window.UvURealReply?.decisionPrompt?.(requestOptions.realReplySettings || chat.realReply || {}) || ''}`;
-
-        if (chatType === 'private' && typeof getCharacterMemoContext === 'function') {
-            try { const memoContext = getCharacterMemoContext(chat, systemPrompt); systemPrompt += memoContext; if (requestDiagnostic) requestDiagnostic.blocks.memo = memoContext; }
-            catch (_) { console.warn('Optional character memo reference unavailable; continuing reply'); }
-        }
-
-        if (chatType === 'private' && !sceneToken && typeof window !== 'undefined' && window.UvUAutonomousMemos) {
-            const memoContext = window.UvUAutonomousMemos.temporaryContext(chat);
-            if (memoContext) { systemPrompt += memoContext; autonomousMemoContextUsed = true; }
-        }
-
-        if (!sceneToken && typeof getStickerDescriptionContext === 'function') { const stickerContext = getStickerDescriptionContext(chat); systemPrompt += stickerContext; if (requestDiagnostic) requestDiagnostic.blocks.sticker = stickerContext; }
-        if (!sceneToken && typeof getStickerSemanticContext === 'function') {
-            try { const stickerKnowledge = await awaitChatPreparation(getStickerSemanticContext(chat), generationController?.signal); systemPrompt += stickerKnowledge; if (requestDiagnostic && stickerKnowledge) requestDiagnostic.blocks.stickerKnowledge = stickerKnowledge; }
-            catch (error) { if (generationController?.signal.aborted || error.name === 'AbortError') throw error; console.warn('Optional sticker knowledge unavailable; continuing ordinary reply'); }
-        }
-        if (environmentContext) systemPrompt += environmentContext;
-        if (mcpContext) systemPrompt += mcpContext;
-        if (!sceneToken && documentPlan.instructions) systemPrompt += documentPlan.instructions;
-        if (musicPlan?.instructions) systemPrompt += musicPlan.instructions;
-        // Explicit calendar grants only; disabled path appends an empty string.
-        if (chatType === 'private' && typeof window !== 'undefined' && window.UvUCalendar) {
-            try { const calendarContext = window.UvUCalendar.context(chat); systemPrompt += calendarContext; if (requestDiagnostic) requestDiagnostic.blocks.calendar = calendarContext; }
-            catch (_) { console.warn('Calendar reference unavailable; continuing ordinary reply'); }
-        }
-
+        systemPrompt = basePrompt;
         const lastContextMessage = historySlice[historySlice.length - 1];
-        // 检查系统提示词中是否包含聊天记录占位符
-        const hasHistoryPlaceholder = systemPrompt.includes('【动态插入: 聊天记录】');
-        
-        if (!hasHistoryPlaceholder) {
-            // 如果没有占位符（如默认的 UwU 版本），则将提示语加在末尾
-            systemPrompt += "\n\n以下为当前聊天记录：\n";
-        }
+        const hasHistoryPlaceholder = basePrompt.includes('【动态插入: 聊天记录】');
+        let referenceUserIndex = -1;
+        if (!hasHistoryPlaceholder) systemPrompt += "\n\n以下为当前聊天记录：\n";
+        let legacySystemSuffix = '';
 
         if (provider === 'gemini') {
             let lastMsgTimeForAI = 0;
@@ -530,6 +569,7 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
                     break;
                 }
             }
+            const referenceMessage = contents[lastUserEndIndex];
             if (lastUserEndIndex !== -1) {
                 let firstUserStartIndex = lastUserEndIndex;
                 while (firstUserStartIndex > 0 && contents[firstUserStartIndex - 1].role === 'user') {
@@ -595,7 +635,7 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
                     historyTextForPlaceholder += `${roleName}: ${text}\n`;
                 });
                 historyTextForPlaceholder += "</chat_history>";
-                systemPrompt = systemPrompt.replace('【动态插入: 聊天记录】', historyTextForPlaceholder);
+                systemPrompt = systemPrompt.replace('【动态插入: 聊天记录】', () => historyTextForPlaceholder);
                 
                 // 清空原有的 contents，只保留最后一条用户消息
                 if (lastUserContent) {
@@ -605,8 +645,9 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
                 }
             }
 
+            referenceUserIndex = referenceMessage ? contents.indexOf(referenceMessage) : -1;
             if (sceneToken?.cot) {
-                systemPrompt += '\n\n' + sceneToken.cot.text + '\n\n' + globalThis.UvUScene.outputRules();
+                legacySystemSuffix += '\n\n' + sceneToken.cot.text + '\n\n' + globalThis.UvUScene.outputRules();
                 contents.push({role: 'user', parts: [{text: '[incipere]'}]});
                 if (sceneToken.cot.prefill) contents.push({role: 'model', parts: [{text: '<thinking>'}]});
             }
@@ -740,7 +781,7 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
                 
                 // 替换 system 消息中的占位符
                 if (messages.length > 0 && messages[0].role === 'system') {
-                    messages[0].content = messages[0].content.replace('【动态插入: 聊天记录】', historyTextForPlaceholder);
+                    messages[0].content = messages[0].content.replace('【动态插入: 聊天记录】', () => historyTextForPlaceholder);
                 }
 
                 // 清空原有的历史记录，只保留 system 消息和最后一条用户消息
@@ -754,6 +795,8 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
                     messages.splice(1);
                 }
             }
+
+            referenceUserIndex = messages.findLastIndex(message => message.role === 'user');
 
             // === 【第三步：处理后台通知与 CoT 序列】 ===
             
@@ -814,17 +857,25 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
             };
         }
         
+        const primarySystem = () => provider === 'gemini' ? requestBody.system_instruction.parts[0] : requestBody.messages[0];
+        const systemField = provider === 'gemini' ? 'text' : 'content';
+        const legacySystem = primarySystem()[systemField];
+        primarySystem()[systemField] += backgroundContext;
         if (!sceneToken && chatType === 'private' && globalThis.UvULifeBus?.chatContextEnabled()) {
             try { requestBody = await globalThis.UvULifeBus.appendContext(requestBody, chat); }
             catch (error) { console.warn('跨 App 背景读取失败，本次继续聊天:', error.message); }
             if (!requestIsCurrent()) return;
         }
+        if (mcpContext) primarySystem()[systemField] += mcpContext;
+        let visualMemoryText = '', referenceAlbumText = '';
         if (visualMemoryPrepared?.results?.length && globalThis.UvUVisualMemoryContext?.apply) {
             try {
-                const visualApplied = await globalThis.UvUVisualMemoryContext.apply(requestBody, provider, visualMemoryPrepared);
+                const visualApplied = await globalThis.UvUVisualMemoryContext.apply(requestBody, provider, visualMemoryPrepared,
+                    { userIndex: referenceUserIndex, appendText: false });
                 requestBody = visualApplied.requestBody;
+                if (visualApplied.block) visualMemoryText = '\n\n' + visualApplied.block;
                 if (requestDiagnostic) requestDiagnostic.blocks.visualMemory = {
-                    count: visualMemoryPrepared.results.length,
+                    count: visualApplied.count || 0,
                     attached: visualApplied.attached,
                     threshold: visualMemoryPrepared.threshold
                 };
@@ -836,10 +887,12 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
         }
         if (visualReferencePrepared && globalThis.UvUVisualReferenceAlbum?.apply) {
             try {
-                const referenceApplied = await globalThis.UvUVisualReferenceAlbum.apply(requestBody, provider, visualReferencePrepared);
+                const referenceApplied = await globalThis.UvUVisualReferenceAlbum.apply(requestBody, provider, visualReferencePrepared,
+                    { userIndex: referenceUserIndex, appendSystemText: false });
                 requestBody = referenceApplied.requestBody;
+                if (referenceApplied.block) referenceAlbumText = '\n\n' + referenceApplied.block;
                 if (requestDiagnostic) requestDiagnostic.blocks.visualReferenceAlbum = {
-                    selected: true,
+                    selected: Boolean(referenceApplied.block),
                     attached: referenceApplied.attached
                 };
             } catch (error) {
@@ -848,6 +901,10 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
             }
             if (!requestIsCurrent()) return;
         }
+        const extensions = primarySystem()[systemField].slice(legacySystem.length) + referenceAlbumText + memoContext + visualMemoryText + replyContext;
+        const extensionPriority = extensions ? '\n\n【附加资料使用规则】\n沿用以上角色设定、世界书、聊天规范与输出格式。下列附加资料仅按本轮需要参考。如有冲突，以原有角色设定、世界书和聊天规则为准。' : '';
+        systemPrompt = legacySystem + extensionPriority + extensions + legacySystemSuffix;
+        primarySystem()[systemField] = systemPrompt;
         let tokenEstimate = null;
         try {
             if (typeof estimateChatTokenUsage === 'function') tokenEstimate = estimateChatTokenUsage(chat, chatType, systemPrompt, historySlice, vectorContext, requestBody, environmentContext, mcpContext);
@@ -888,7 +945,7 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
         
         let reportedUsage = null;
         if (streamEnabled) {
-            replyDelivered = await processStream(response, chat, provider, chatId, chatType, isBackground, requestIsCurrent, generationController?.signal, usage => { reportedUsage = usage; }, documentPlan.sources, musicPlan, sceneToken, patPatRequestSettings, patPatTrigger, () => { patPatNoResponse = true; }) === true;
+            replyDelivered = await processStream(response, chat, provider, chatId, chatType, isBackground, requestIsCurrent, generationController?.signal, usage => { reportedUsage = usage; }, documentPlan.sources, musicPlan, sceneToken, patPatRequestSettings, patPatTrigger, () => { patPatNoResponse = true; }, regeneration) === true;
         } else {
             let result;
             try {
@@ -932,8 +989,8 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
                     requestOptions.realReplyWriteStarted = true;
                     return true;
                 } : null;
-                replyDelivered = sceneToken ? await globalThis.UvUScene.deliver(fullResponse, sceneToken, generationController?.signal, { allowPatPat: Boolean(patPatTrigger && patPatRequestSettings?.characterEnabled && chat.patPatSettings?.characterEnabled === true), allowPatDecision: patPatTrigger, onDefer: () => { patPatNoResponse = true; } }) :
-                    await handleAiReplyContent(fullResponse, chat, chatId, chatType, isBackground, generationController?.signal, documentPlan.sources, musicPlan, patPatRequestSettings, allowRealReplyWrite, patPatTrigger ? requestIsCurrent : null) !== false;
+                replyDelivered = sceneToken ? await globalThis.UvUScene.deliver(fullResponse, sceneToken, generationController?.signal, { allowPatPat: Boolean(patPatTrigger && patPatRequestSettings?.characterEnabled && chat.patPatSettings?.characterEnabled === true), allowPatDecision: patPatTrigger, onDefer: () => { patPatNoResponse = true; }, regeneration, requestIsCurrent }) :
+                    await handleAiReplyContent(fullResponse, chat, chatId, chatType, isBackground, generationController?.signal, documentPlan.sources, musicPlan, patPatRequestSettings, allowRealReplyWrite, patPatTrigger ? requestIsCurrent : null, historySourcesAreCurrent, regeneration) !== false;
             }
         }
             }
@@ -997,7 +1054,7 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
     }
 }
 
-async function processStream(response, chat, apiType, targetChatId, targetChatType, isBackground = false, requestIsCurrent = () => true, signal, onUsage, documentSources = [], musicPlan = null, sceneToken = null, patPatRequestSettings = null, patPatTrigger = false, onPatPatNoResponse = () => {}) {
+async function processStream(response, chat, apiType, targetChatId, targetChatType, isBackground = false, requestIsCurrent = () => true, signal, onUsage, documentSources = [], musicPlan = null, sceneToken = null, patPatRequestSettings = null, patPatTrigger = false, onPatPatNoResponse = () => {}, regeneration = null) {
     let fullResponse;
     if (sceneToken) {
         let received = '';
@@ -1007,7 +1064,7 @@ async function processStream(response, chat, apiType, targetChatId, targetChatTy
         const patPatResponse = globalThis.UvUPatPat?.extractImmediateResponse?.(fullResponse, patPatTrigger) || { content: fullResponse, defer: false };
         if (patPatResponse.defer || (patPatTrigger && !patPatResponse.content.trim())) { onPatPatNoResponse(); return true; }
         if (!patPatResponse.content.trim()) throw new Error('API未返回有效的回复文本，请检查模型响应。');
-        return await globalThis.UvUScene.deliver(patPatResponse.content, sceneToken, signal, { allowPatPat: Boolean(patPatTrigger && patPatRequestSettings?.characterEnabled && chat.patPatSettings?.characterEnabled === true), allowPatDecision: patPatTrigger, onDefer: onPatPatNoResponse });
+        return await globalThis.UvUScene.deliver(patPatResponse.content, sceneToken, signal, { allowPatPat: Boolean(patPatTrigger && patPatRequestSettings?.characterEnabled && chat.patPatSettings?.characterEnabled === true), allowPatDecision: patPatTrigger, onDefer: onPatPatNoResponse, regeneration, requestIsCurrent });
     }
     fullResponse = await readStreamResponse(response, apiType, onUsage);
     if (!requestIsCurrent()) return;
@@ -1028,10 +1085,34 @@ async function processStream(response, chat, apiType, targetChatId, targetChatTy
     }
 
     // ===================
-    return await handleAiReplyContent(fullResponse, chat, targetChatId, targetChatType, isBackground, signal, documentSources, musicPlan, patPatRequestSettings, null, patPatTrigger ? requestIsCurrent : null) !== false;
+    return await handleAiReplyContent(fullResponse, chat, targetChatId, targetChatType, isBackground, signal, documentSources, musicPlan, patPatRequestSettings, null, patPatTrigger ? requestIsCurrent : null, requestIsCurrent, regeneration) !== false;
 }
 
-async function handleAiReplyContent(fullResponse, chat, targetChatId, targetChatType, isBackground = false, signal, documentSources = [], musicPlan = null, patPatRequestSettings = null, beforeWriteGuard = null, immediatePatIsCurrent = null) {
+function stageRegeneratedReply(chat, type, regeneration, removedMessages, clone) {
+    const beforeRuntime = clone(db.memoryCommitmentRuntime);
+    let removedBeforeReply = 0;
+    for (let index = chat.history.length - 1; index >= 0; index--) {
+        const message = chat.history[index];
+        if (!regeneration.messages.has(message)) continue;
+        removedMessages.add(message);
+        chat.history.splice(index, 1);
+        removedBeforeReply++;
+    }
+    if (typeof rollbackMemoryCommitmentCueForSwipe === 'function') {
+        rollbackMemoryCommitmentCueForSwipe(chat, [...removedMessages].filter(message => regeneration.messages.has(message)).map(message => message.id));
+    }
+    if (type === 'private') recalculateChatStatus(chat);
+    const afterRuntime = JSON.stringify(db.memoryCommitmentRuntime);
+    return { removedBeforeReply, finish(saved) {
+        if (saved) regeneration.committed = true;
+        else if (JSON.stringify(db.memoryCommitmentRuntime) === afterRuntime) {
+            if (beforeRuntime === undefined) delete db.memoryCommitmentRuntime;
+            else db.memoryCommitmentRuntime = beforeRuntime;
+        }
+    } };
+}
+
+async function handleAiReplyContent(fullResponse, chat, targetChatId, targetChatType, isBackground = false, signal, documentSources = [], musicPlan = null, patPatRequestSettings = null, beforeWriteGuard = null, immediatePatIsCurrent = null, historySourcesAreCurrent = null, regeneration = null) {
     const socialPostIds = new Set((chat.moments || []).map(post => post.id));
     const replyArchiveId = chat.activeArchiveId;
     let replyHistory = chat.history;
@@ -1040,6 +1121,7 @@ async function handleAiReplyContent(fullResponse, chat, targetChatId, targetChat
     const relationshipRevision = chat.friendRelationship?.revision;
     const replyIsCurrent = () => !signal?.aborted && chat.activeArchiveId === replyArchiveId && chat.history === replyHistory &&
         (!immediatePatIsCurrent || immediatePatIsCurrent()) &&
+        (!historySourcesAreCurrent || historySourcesAreCurrent()) && (!regeneration || regeneration.isCurrent()) &&
         (targetChatType !== 'private' || typeof relationshipCanChat !== 'function' || (relationshipCanChat(chat, targetChatType) && chat.friendRelationship?.revision === relationshipRevision));
     const notifyNewMessages = () => {
         if (chat.activeArchiveId !== replyArchiveId || chat.history !== replyHistory) return;
@@ -1058,7 +1140,8 @@ async function handleAiReplyContent(fullResponse, chat, targetChatId, targetChat
     const momentCards = targetChatType === 'private' && window.UvUMomentChatCards;
     const showMomentCards = momentCards?.enabled?.(chat);
     const momentCardEntries = [];
-    let mutation = beginChatMutation(chat, targetChatType, [], ['moments', 'momentsSignature']);
+    const replyFields = ['moments', 'momentsSignature', ...(regeneration ? ['memoryCommitments', 'memoryJournals'] : [])];
+    let mutation = beginChatMutation(chat, targetChatType, [], replyFields);
     const ownedMessages = new Map(), removedMessages = new Set();
     let replyThinkingId = null;
     const appendReplyMessage = message => {
@@ -1078,17 +1161,48 @@ async function handleAiReplyContent(fullResponse, chat, targetChatId, targetChat
         }
     };
     const savePendingReply = async () => {
+        const replacing = regeneration && !regeneration.committed && !signal?.aborted &&
+            [...ownedMessages.keys()].some(message => message.role === 'assistant' && !message.isThinking && !message.isStatusUpdate);
+        let replacement;
+        if (replacing) {
+            replacement = stageRegeneratedReply(chat, targetChatType, regeneration, removedMessages, mutation.clone);
+            notificationOffset -= replacement.removedBeforeReply;
+        }
         rebaseReplyMutation();
         const finishCards = momentCardEntries.length && momentCards.stage(chat, momentCardEntries.splice(0));
         const saved = await saveChatMutation(mutation, '回复保存失败，已恢复未保存内容，请检查存储空间后重试');
         if (finishCards) finishCards(saved);
+        replacement?.finish(saved);
+        if (replacement && saved && currentChatId === targetChatId && currentChatType === targetChatType && chat.history === replyHistory) {
+            currentPage = 1;
+            renderMessages(false, true);
+        }
         if (saved) {
             try { if(globalThis.UvUWalletStorage?.state?.().pending?.length)await globalThis.UvUWalletStorage.reconcile(); }
             catch(error) { console.warn('钱包待处理账务同步失败:', error?.name || 'Error'); }
-            mutation = beginChatMutation(chat, targetChatType, [], ['moments', 'momentsSignature']);
+            mutation = beginChatMutation(chat, targetChatType, [], replyFields);
             ownedMessages.clear(); removedMessages.clear();
         }
         return saved;
+    };
+    const stopPendingReply = async () => {
+        if (chat.activeArchiveId !== replyArchiveId || chat.history !== replyHistory) return false;
+        if (signal?.aborted && (!regeneration || regeneration.committed) &&
+            (!historySourcesAreCurrent || historySourcesAreCurrent())) {
+            if (await savePendingReply()) notifyNewMessages();
+            return false;
+        }
+        let discarded = false;
+        for (let index = replyHistory.length - 1; index >= 0; index--) {
+            const message = replyHistory[index];
+            if (ownedMessages.has(message) && JSON.stringify(message) === JSON.stringify(ownedMessages.get(message))) {
+                replyHistory.splice(index, 1);
+                discarded = true;
+            }
+        }
+        if (discarded && targetChatType === 'private') recalculateChatStatus(chat);
+        if (discarded && currentChatId === targetChatId && currentChatType === targetChatType) renderMessages(false, true);
+        return false;
     };
     const rawResponse = fullResponse;
     const hasPatPatRequestSnapshot = arguments.length >= 9;
@@ -1355,14 +1469,8 @@ async function handleAiReplyContent(fullResponse, chat, targetChatId, targetChat
         let firstMessageProcessed = false;
 
         for (const item of messages) {
-            if (!replyIsCurrent()) {
-                if (signal?.aborted && chat.activeArchiveId === replyArchiveId && chat.history === replyHistory) {
-                    if (!await savePendingReply()) return false;
-                    notifyNewMessages();
-                }
-                return;
-            }
-            notifyNewMessages();
+            if (!replyIsCurrent()) return stopPendingReply();
+            if (!regeneration || regeneration.committed) notifyNewMessages();
             // 自动剔除不存在的表情包
             const stickerRegex = /\[(?:.*?的)?表情包：(.+?)\]/i;
             const stickerMatch = item.content.match(stickerRegex);
@@ -1436,13 +1544,7 @@ async function handleAiReplyContent(fullResponse, chat, targetChatId, targetChat
 
                         const panel = char.statusPanel, template = panel.replacePattern, configured = panel.regexPattern;
                         await prepareStatusRegexJobs([{source: pattern, flags, text: item.content}]);
-                        if (!replyIsCurrent()) {
-                            if (signal?.aborted && chat.activeArchiveId === replyArchiveId && chat.history === replyHistory) {
-                                if (!await savePendingReply()) return false;
-                                notifyNewMessages();
-                            }
-                            return;
-                        }
+                        if (!replyIsCurrent()) return stopPendingReply();
                         const regex = createStatusRegex(pattern, flags);
                         const match = char.statusPanel === panel && panel.enabled && panel.regexPattern === configured && panel.replacePattern === template
                             ? regex.exec(item.content) : null;
@@ -1500,13 +1602,7 @@ async function handleAiReplyContent(fullResponse, chat, targetChatId, targetChat
                     function abort() { clearTimeout(timer); done(); }
                     signal?.addEventListener('abort', abort, { once: true });
                 });
-                if (!replyIsCurrent()) {
-                    if (signal?.aborted && chat.activeArchiveId === replyArchiveId && chat.history === replyHistory) {
-                        if (!await savePendingReply()) return false;
-                        notifyNewMessages();
-                    }
-                    return;
-                }
+                if (!replyIsCurrent()) return stopPendingReply();
                 
                 for (const {field, value} of pacedFields) {
                     if (JSON.stringify(chat[field.key]) !== JSON.stringify(value)) field.before = mutation.clone(chat[field.key]);
@@ -1758,13 +1854,7 @@ async function handleAiReplyContent(fullResponse, chat, targetChatId, targetChat
             }
         }
 
-        if (!replyIsCurrent()) {
-            if (signal?.aborted && chat.activeArchiveId === replyArchiveId && chat.history === replyHistory) {
-                if (!await savePendingReply()) return false;
-                notifyNewMessages();
-            }
-            return;
-        }
+        if (!replyIsCurrent()) return stopPendingReply();
         if ((rolePatPatAction || rolePatPatSuffix) && replyIsCurrent()) {
             const patMessage = window.UvUPatPat.createRoleEventMessage(chat, {
                 action: rolePatPatAction, suffix: rolePatPatSuffix, sourceReplyId: patPatSourceReplyId
@@ -1823,6 +1913,7 @@ async function handleRegenerate() {
     const target = captureChatSendTarget();
     const lastUserId = chat.history[lastUserMessageIndex].id;
     const sourceTurn = JSON.stringify(chat.history.slice(lastUserMessageIndex));
+    const sourceLength = chat.history.length - lastUserMessageIndex;
     const guidance = await showRegenerateGuidanceDialog();
     if (guidance === null) return;
     if (!isChatTargetVisible(target) || isGenerating || chat.history[lastUserMessageIndex]?.id !== lastUserId) return;
@@ -1830,39 +1921,20 @@ async function handleRegenerate() {
         showToast('聊天内容已有变化，请重新打开“重回”后再试');
         return;
     }
-    const originalLength = chat.history.length;
-    const removedMessageIds = chat.history.slice(lastUserMessageIndex + 1).map(message => message.id).filter(Boolean);
-    const previousCommitmentRuntime = db.memoryCommitmentRuntime ? JSON.parse(JSON.stringify(db.memoryCommitmentRuntime)) : null;
-    const mutation = beginChatMutation(chat, target.type, [], ['memoryCommitments', 'memoryJournals']);
-    chat.history.splice(lastUserMessageIndex + 1);
-
-    if (chat.history.length === originalLength) {
+    const messages = new Set(chat.history.slice(lastUserMessageIndex + 1)
+        .filter(message => message.role === 'assistant' && !message.isPatPatEvent && !message.isSystem && !message.isWithdrawn &&
+            !String(message.content || '').startsWith('[system-display:')));
+    if (![...messages].some(message => !message.isThinking && !message.isStatusUpdate)) {
         showToast('未找到AI的回复，无法重新生成。');
         return;
     }
-    if (typeof rollbackMemoryCommitmentCueForSwipe === 'function') {
-        rollbackMemoryCommitmentCueForSwipe(chat, removedMessageIds);
-    }
-    const runtimeAfterSwipeRollback = db.memoryCommitmentRuntime ? JSON.stringify(db.memoryCommitmentRuntime) : null;
-    
-    if (currentChatType === 'private') {
-        recalculateChatStatus(chat);
-    }
-
-    if (!await saveChatMutation(mutation)) {
-        const currentRuntime = db.memoryCommitmentRuntime ? JSON.stringify(db.memoryCommitmentRuntime) : null;
-        if (currentRuntime === runtimeAfterSwipeRollback) {
-            if (previousCommitmentRuntime) db.memoryCommitmentRuntime = previousCommitmentRuntime;
-            else delete db.memoryCommitmentRuntime;
-        }
-        return;
-    }
-    if (!isChatTargetVisible(target)) return;
-    
-    currentPage = 1; 
-    renderMessages(false, true); 
-
-    await getAiReply(target.chatId, target.type, false, guidance);
+    const regeneration = {
+        messages,
+        committed: false,
+        isCurrent: () => regeneration.committed || (isChatSendTargetValid(target) &&
+            JSON.stringify(chat.history.slice(lastUserMessageIndex, lastUserMessageIndex + sourceLength)) === sourceTurn)
+    };
+    await getAiReply(target.chatId, target.type, false, guidance, { regeneration });
 }
 
 function showRegenerateGuidanceDialog() {

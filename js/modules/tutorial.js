@@ -618,8 +618,12 @@ async function createFullBackupData(options = {}) {
             ...exportOptions, resources: 'external-links-preserved', capturedAt, snapshotScope: 'detached-app-data-with-portable-stores' } };
 }
 
-function tutorialBackupSelection() {
-    return { chats:true,contacts:true,worldbooks:true,personas:true,wallpapers:true,fonts:true,settings:true,other:true,replaceAll:true };
+function tutorialBackupSelection(manifest) {
+    const full = { chats:true,contacts:true,worldbooks:true,personas:true,wallpapers:true,fonts:true,settings:true,other:true };
+    if (!Array.isArray(manifest?.categories)) return { ...full, replaceAll: true };
+    const selection = Object.fromEntries(Object.keys(full).map(key => [key, manifest.categories.includes(key)]));
+    if (!Object.values(selection).some(Boolean)) throw new Error('备份未声明可导入的分类');
+    return { ...selection, replaceAll: Object.values(selection).every(Boolean) };
 }
 function tutorialConvertBackup(data) {
     const source = data?.modules ?? data;
@@ -640,11 +644,11 @@ function tutorialConvertBackup(data) {
         item.type === 'entry' && ['middle','center'].includes(item.position) ? { ...item,position:'before',depth:300 } : item);
     return result;
 }
-async function importBackupData(data) {
+async function importBackupData(data, manifest = data?.backupManifest) {
     const start = Date.now();
     try {
         const modules = storageResolveImportOptions(tutorialConvertBackup(data));
-        await storageCommitImport(tutorialBackupSelection(), modules);
+        await storageCommitImport(tutorialBackupSelection(manifest), modules);
         return { success:true,message:'导入完成 (耗时' + (Date.now()-start) + 'ms)' };
     } catch (error) { return { success:false,error:error.message,duration:Date.now()-start }; }
 }
@@ -660,12 +664,13 @@ async function tutorialImportFile(event) {
     const controller=new AbortController();
     GitHubMgr.controller=controller;
     try {
-        const modules=await storageReadBackup(file,tutorialBackupSelection(),{signal:controller.signal});
+        let manifest;
+        const modules=await storageReadBackup(file,tutorialBackupSelection(),{signal:controller.signal, onMetadata: metadata => { manifest = metadata.backupManifest; }});
         if(controller.signal.aborted)throw new Error('备份导入已取消');
         storageValidateModules(tutorialConvertBackup(modules));
         if (!confirm('此操作将用备份替换文件中提供的聊天与设置；未提供的分类保留。写入失败会保留原数据。确定导入？')) return;
         if(controller.signal.aborted)throw new Error('备份导入已取消');
-        const result=await importBackupData(modules);
+        const result=await importBackupData(modules, manifest);
         if (!result.success) throw new Error(result.error);
         showToast('数据导入成功，应用即将刷新。');
         setTimeout(()=>window.location.reload(),1500);
@@ -855,10 +860,11 @@ const GitHubMgr = {
         const response=await GitHubMgr.request(GitHubMgr.contentsUrl(config,path),{headers:{...headers,Accept:'application/vnd.github.raw+json'}},120000,64*1024*1024);
         if(!response.ok)throw GitHubMgr.httpError(response);
         const file=new File([await response.blob()],path);
-        const modules=await storageReadBackup(file,tutorialBackupSelection(),{signal:GitHubMgr.controller?.signal});
+        let manifest;
+        const modules=await storageReadBackup(file,tutorialBackupSelection(),{signal:GitHubMgr.controller?.signal, onMetadata: metadata => { manifest = metadata.backupManifest; }});
         storageValidateModules(tutorialConvertBackup(modules));
         if(!confirm('已校验备份 '+path+'。确认替换文件中提供的聊天与设置？取消不会写入数据。'))return;
-        const result=await importBackupData(modules);if(!result.success)throw new Error(result.error);
+        const result=await importBackupData(modules, manifest);if(!result.success)throw new Error(result.error);
         showToast('恢复成功，应用即将刷新。');setTimeout(()=>window.location.reload(),1500);
     }
 };

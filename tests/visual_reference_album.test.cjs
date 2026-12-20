@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 
 const source = fs.readFileSync('js/modules/visual_reference_album.js', 'utf8');
+const chatPersona = (id = 'p1') => ({ id: 'char', myName: id, myPersona: id + ' profile', myAvatar: id + '.png' });
 
 function createTable(rows) {
     return {
@@ -36,7 +37,7 @@ function load({ enabled = true, imageSupport = false, persona = 'p1', records = 
         Set,
         Map,
         console,
-        db: { activePersonaId: persona, apiSettings: { visualReferenceAlbumEnabled: enabled, visualReferenceImageModelEnabled: imageSupport } },
+        db: { activePersonaId: persona, myPersonaPresets: ['p1', 'p2'].map(id => ({ id, name: id, persona: id + ' profile', avatar: id + '.png' })), apiSettings: { visualReferenceAlbumEnabled: enabled, visualReferenceImageModelEnabled: imageSupport } },
         dexieDB: { visualReferenceAlbum: createTable(records) },
         UvUVisualMemoryStorage: { async blobToDataUrl(blob) { return `data:${blob.type || 'image/jpeg'};base64,${Buffer.from(await blob.arrayBuffer()).toString('base64')}`; } }
     });
@@ -72,7 +73,8 @@ test('selects one best tag match within the active user persona', async () => {
         reference({ refId: 'other-persona', ownerKey: 'persona:p2', tags: ['发型'], note: '另一人设' })
     ];
     const context = load({ records: rows });
-    const prepared = await context.UvUVisualReferenceAlbum.prepare({ id: 'char' }, { role: 'user', content: '我剪短发合适吗？' });
+    context.db.activePersonaId = 'p2';
+    const prepared = await context.UvUVisualReferenceAlbum.prepare(chatPersona(), { role: 'user', content: '我剪短发合适吗？' });
     assert.equal(prepared.record.refId, 'hair');
     assert.equal(prepared.ownerKey, 'persona:p1');
     assert.equal(context.UvUVisualReferenceAlbum.selectBest(rows, 'persona:p2', '短发适合吗').refId, 'other-persona');
@@ -80,7 +82,7 @@ test('selects one best tag match within the active user persona', async () => {
 
 test('non-visual model receives only the low-weight text metadata', async () => {
     const context = load({ records: [reference()] });
-    const prepared = await context.UvUVisualReferenceAlbum.prepare({ id: 'char' }, { role: 'user', content: '我这个发型好看吗' });
+    const prepared = await context.UvUVisualReferenceAlbum.prepare(chatPersona(), { role: 'user', content: '我这个发型好看吗' });
     assert.equal(prepared.imageBlob, null);
     const body = { model: 'text-model', messages: [{ role: 'system', content: 'base prompt' }, { role: 'user', content: '我这个发型好看吗' }] };
     const applied = await context.UvUVisualReferenceAlbum.apply(body, 'newapi', prepared);
@@ -95,7 +97,7 @@ test('non-visual model receives only the low-weight text metadata', async () => 
 test('explicit visual-model setting attaches exactly one image to a request copy', async () => {
     const context = load({ imageSupport: true, records: [reference()] });
     const history = [{ role: 'user', content: '我的发型怎么样' }];
-    const prepared = await context.UvUVisualReferenceAlbum.prepare({ id: 'char' }, history[0]);
+    const prepared = await context.UvUVisualReferenceAlbum.prepare(chatPersona(), history[0]);
     const body = { messages: [{ role: 'system', content: 'base prompt' }, { role: 'user', content: history[0].content }] };
     const result = await context.UvUVisualReferenceAlbum.apply(body, 'newapi', prepared);
     assert.equal(result.attached, true);
@@ -106,9 +108,10 @@ test('explicit visual-model setting attaches exactly one image to a request copy
 
 test('persona switch during preparation prevents applying a stale persona photo', async () => {
     const context = load({ records: [reference()] });
-    const prepared = await context.UvUVisualReferenceAlbum.prepare({ id: 'char' }, { role: 'user', content: '我的发型适合吗' });
+    const chat = chatPersona();
+    const prepared = await context.UvUVisualReferenceAlbum.prepare(chat, { role: 'user', content: '我的发型适合吗' });
     const request = { messages: [{ role: 'system', content: 'base' }, { role: 'user', content: '我的发型适合吗' }] };
-    context.db.activePersonaId = 'p2';
+    Object.assign(chat, chatPersona('p2'));
     const result = await context.UvUVisualReferenceAlbum.apply(request, 'newapi', prepared);
     assert.equal(result.requestBody, request);
     assert.equal(result.attached, false);
@@ -117,7 +120,7 @@ test('persona switch during preparation prevents applying a stale persona photo'
 test('disabled or deleted reference is rechecked before the final request is changed', async () => {
     const record = reference();
     const context = load({ records: [record] });
-    const prepared = await context.UvUVisualReferenceAlbum.prepare({ id: 'char' }, { role: 'user', content: '我的发型如何' });
+    const prepared = await context.UvUVisualReferenceAlbum.prepare(chatPersona(), { role: 'user', content: '我的发型如何' });
     record.enabled = false;
     const request = { messages: [{ role: 'system', content: 'base' }, { role: 'user', content: '我的发型如何' }] };
     const disabled = await context.UvUVisualReferenceAlbum.apply(request, 'newapi', prepared);
@@ -127,7 +130,7 @@ test('disabled or deleted reference is rechecked before the final request is cha
 
 test('Gemini attachment stays limited to one part and appends reference metadata at the end', async () => {
     const context = load({ imageSupport: true, records: [reference()] });
-    const prepared = await context.UvUVisualReferenceAlbum.prepare({ id: 'char' }, { role: 'user', content: '你觉得我的发型如何' });
+    const prepared = await context.UvUVisualReferenceAlbum.prepare(chatPersona(), { role: 'user', content: '你觉得我的发型如何' });
     const body = {
         system_instruction: { parts: [{ text: 'base prompt' }] },
         contents: [{ role: 'user', parts: [{ text: '你觉得我的发型如何' }] }]

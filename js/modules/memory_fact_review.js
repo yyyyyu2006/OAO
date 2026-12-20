@@ -39,24 +39,29 @@ function memoryFactValid(chat, journal, fact) {
         String(journal.content || '').includes(fact.fact) && fact.sourceStamp === memoryFactSourceStamp(chat, journal) && memoryFactJournalAllowed(chat, journal);
 }
 function memoryFactRelationRecords(chat) {
-    const records = new Map();
+    const records = new Map(), owner = memoryFactOwner(chat);
     for (const journal of chat.memoryJournals || []) for (const relation of Array.isArray(journal.memoryFactRelations) ? journal.memoryFactRelations : []) {
-        if (!relation || relation.owner !== memoryFactOwner(chat) || typeof relation.key !== 'string') continue;
+        if (!relation || relation.owner !== owner || typeof relation.key !== 'string') continue;
         const previous = records.get(relation.key);
         if (!previous || (Number.isFinite(relation.at) ? relation.at : -Infinity) >= (Number.isFinite(previous.at) ? previous.at : -Infinity))
             records.set(relation.key, relation);
     }
     return records;
 }
-function memoryFactRows(chat) {
-    const rows = [];
-    for (const journal of (chat.memoryJournals || []).slice(-200)) {
+function memoryFactRows(chat, { keys, journalId } = {}) {
+    const rows = [], journals = chat.memoryJournals || [];
+    const visibleJournals = keys ? journals : [...new Set([...journals.slice(-200), ...journals.filter(journal => journal.id === journalId)])];
+    for (const journal of visibleJournals) {
         for (const fact of (Array.isArray(journal.memoryFacts) ? journal.memoryFacts : []).slice(0, 20)) {
-            if (memoryFactValid(chat, journal, fact)) rows.push({ ...fact, key: 'journal:' + journal.id + ':' + fact.id, journalId: journal.id, title: journal.title });
+            const key = 'journal:' + journal.id + ':' + fact.id;
+            if ((!keys || keys.has(key)) && memoryFactValid(chat, journal, fact)) rows.push({ ...fact, key, journalId: journal.id, title: journal.title });
         }
     }
-    if (typeof queryCharacterMemoRecords === 'function') for (const note of queryCharacterMemoRecords(chat).slice(-200)) {
-        if (note.status !== 'approved' || note.localOnly || note.useContext === false || !characterMemoAt(note) ||
+    const memos = typeof queryCharacterMemoRecords === 'function' ? queryCharacterMemoRecords(chat) : [];
+    for (const note of keys ? memos : memos.slice(-200)) {
+        if (keys && !keys.has('memo:' + note.id)) continue;
+        if (!(typeof characterMemoApprovedAt === 'function' ? characterMemoApprovedAt(note) : note.status === 'approved' && characterMemoAt(note)) ||
+            note.localOnly || note.useContext === false ||
             !characterMemoSourceValid(chat, note) || !characterMemoPrivacyAllowed(chat, note.fact + ' ' + (note.content || ''))) continue;
         const range = Number.isFinite(note.validFrom) && Number.isFinite(note.validTo);
         rows.push({ key: 'memo:' + note.id, memoId: note.id, title: '角色备忘录', fact: note.fact, subject: note.subject,
@@ -68,7 +73,9 @@ function memoryFactRows(chat) {
     return rows;
 }
 function memoryFactSuggestions(chat, journalId) {
-    const rows = memoryFactRows(chat), relations = memoryFactRelationRecords(chat), suggestions = [], normalize = value => String(value || '').trim().toLocaleLowerCase();
+    const relations = memoryFactRelationRecords(chat);
+    const rows = [...new Map([...memoryFactRows(chat, { journalId }), ...memoryFactRelationRows(chat, relations)].map(row => [row.key, row])).values()];
+    const suggestions = [], normalize = value => String(value || '').trim().toLocaleLowerCase();
     for (const a of rows.filter(row => row.journalId === journalId)) for (const b of rows) {
         if (a.journalId === b.journalId) continue;
         if (!a.entityId || a.entityId !== b.entityId || !a.attribute || normalize(a.attribute) !== normalize(b.attribute) || !a.value || !b.value) continue;
@@ -94,14 +101,25 @@ function memoryFactQueryMode(query) {
     const value = String(query || '');
     const explicitDate = value.match(/\b\d{4}[-/]\d{1,2}[-/]\d{1,2}\b|(?<!\d)\d{4}年\d{1,2}月\d{1,2}日?|(?<!\d)\d{1,2}月\d{1,2}[日号]?/);
     const historical = /当时|那时|那时候|那天|当初|以前|过去|之前|从前|曾经|原来|旧时|旧日期|历史上/.test(value);
-    return { mode: explicitDate || historical ? 'historical' : 'current', explicitDate: Boolean(explicitDate) };
+    const current = /现在|目前|如今|当前|这会儿|现阶段|现今|今天|\b(?:now|currently|today)\b/i.test(value);
+    const previous = historical || Boolean(explicitDate) || /\b(?:previously|back then|in the past)\b/i.test(value);
+    return { mode: previous ? current ? 'mixed' : 'historical' : 'current', explicitDate: Boolean(explicitDate) };
+}
+function memoryFactRelationRows(chat, records = memoryFactRelationRecords(chat)) {
+    const keys = new Set();
+    for (const relation of records.values()) {
+        if (relation.decision !== 'changed') continue;
+        for (const key of relation.key.split('|')) keys.add(key);
+    }
+    return keys.size ? memoryFactRows(chat, { keys }) : [];
 }
 function memoryFactReplacementState(chat, query, now = Date.now()) {
     const temporal = memoryFactQueryMode(query), todayDate = new Date(now);
     const today = `${todayDate.getFullYear()}-${String(todayDate.getMonth() + 1).padStart(2, '0')}-${String(todayDate.getDate()).padStart(2, '0')}`;
-    const rows = memoryFactRows(chat), byKey = new Map(rows.map(row => [row.key, row]));
+    const records = memoryFactRelationRecords(chat);
+    const byKey = new Map(memoryFactRelationRows(chat, records).map(row => [row.key, row]));
     const relations = [];
-    for (const relation of memoryFactRelationRecords(chat).values()) {
+    for (const relation of records.values()) {
         if (relation?.decision !== 'changed') continue;
         const [leftKey, rightKey] = String(relation.key || '').split('|');
         const left = byKey.get(leftKey), right = byKey.get(rightKey);

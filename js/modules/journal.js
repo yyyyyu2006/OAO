@@ -404,7 +404,9 @@ function setupMemoryJournalScreen() {
         switchScreen('memory-journal-detail-screen');
     });
 
+    let savingJournalEdit = false;
     editDetailBtn.addEventListener('click', async () => {
+        if (savingJournalEdit) return;
         if (!currentJournalDetailId) return;
 
         const titleEl = document.getElementById('journal-detail-title');
@@ -417,9 +419,30 @@ function setupMemoryJournalScreen() {
             const journal = chat.memoryJournals.find(j => j.id === currentJournalDetailId);
             if (!journal) return;
 
-            journal.title = titleEl.textContent.trim();
-            journal.content = contentEl.textContent.trim();
-            await saveData();
+            const target = captureJournalTarget(chat);
+            const edited = { ...journal, title: titleEl.textContent.trim(), content: contentEl.textContent.trim() };
+            savingJournalEdit = true;
+            try {
+                await runDataPersistence(async () => {
+                    assertJournalTarget(target);
+                    if (!target.journals.includes(journal)) throw new Error('日记已不存在');
+                    const table = target.chatType === 'private' ? dexieDB.characters : dexieDB.groups;
+                    const pending = { ...chat, memoryJournals: target.journals.map(item => item === journal ? edited : item),
+                        archives: chat.archives?.map(archive => ({ ...archive })) };
+                    if (typeof syncChatActiveArchive === 'function') syncChatActiveArchive(pending);
+                    await dexieDB.transaction('rw', table, () => putChangedRecords(table, [pending], 'id', 1));
+                    Object.assign(journal, { title: edited.title, content: edited.content });
+                    const archived = chat.archives?.find(archive => archive.id === target.archiveId)?.data?.memoryJournals?.find(item => item.id === journal.id);
+                    if (archived && archived !== journal) Object.assign(archived, { title: edited.title, content: edited.content });
+                });
+            } catch (error) {
+                showToast('日记保存失败，编辑内容已保留，请重试。');
+                return;
+            } finally {
+                savingJournalEdit = false;
+            }
+            if (currentChatId !== target.chatId || currentChatType !== target.chatType ||
+                chat.activeArchiveId !== target.archiveId || currentJournalDetailId !== journal.id) return;
             renderMessages(false, false);
 
             titleEl.contentEditable = "false";

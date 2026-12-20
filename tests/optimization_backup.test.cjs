@@ -146,3 +146,30 @@ test('flat reranking credential follows the effective rerank endpoint and is nev
  incoming.vectorMemoryApiSettings.rerankUrl='https://rank.test';
  assert.equal(c.storageResolveImportOptions(incoming,{credentialMode:'preserve'}).vectorMemoryApiSettings.rerankKey,'LOCAL-RANK');
 });
+
+test('chat-only backups merge by archive id and preserve local identity, gallery, and active history', () => {
+    const c = fixture();
+    const active = { id: 'c', activeArchiveId: 'a', persona: '甲设定', myPersona: '甲用户', gallery: ['甲图'],
+        history: [{id:'a-current'}], archives: [
+            {id:'a', data:{history:[{id:'a-snapshot'}], persona:'甲设定', gallery:['甲图']}},
+            {id:'b', data:{history:[{id:'b-old'}], persona:'乙设定', myPersona:'乙用户', gallery:['乙图']}}
+        ] };
+    c.db.characters = [active];
+    const modules = {characters:[{id:'c', activeArchiveId:'b', history:[{id:'b-imported'}],
+        archives:[{id:'b', data:{history:[{id:'b-imported'}]}}]}]};
+    vm.runInContext(fs.readFileSync(path.join(__dirname, '../js/modules/tutorial.js'), 'utf8'), c);
+    const selection = c.tutorialBackupSelection({categories:['chats']});
+    assert.equal(selection.replaceAll, false);
+    assert.equal(selection.contacts, false);
+    const pending = c.storagePrepareImport(selection, modules).characters[0];
+    assert.equal(pending.activeArchiveId, 'a');
+    assert.equal(pending.history[0].id, 'a-current');
+    assert.equal(pending.persona, '甲设定');
+    assert.deepEqual(pending.gallery, ['甲图']);
+    const b = Array.from(pending.archives).find(archive => archive.id === 'b').data;
+    assert.equal(b.history[0].id, 'b-imported');
+    assert.equal(b.persona, '乙设定');
+    assert.equal(b.myPersona, '乙用户');
+    assert.deepEqual(b.gallery, ['乙图']);
+    assert.equal(c.tutorialBackupSelection().replaceAll, true);
+});

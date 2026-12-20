@@ -17,14 +17,14 @@
     }
 
     function textOf(message) {
-        if (!message || typeof message !== 'object') return '';
+        if (!message || typeof message !== 'object' || message.isHidden || message.isWithdrawn || message.isContextDisabled) return '';
         const values = [];
         if (typeof message.content === 'string' && !/^data:image\//i.test(message.content)) values.push(message.content);
         if (Array.isArray(message.parts)) message.parts.forEach(part => {
             if (part?.type === 'text' && typeof part.text === 'string') values.push(part.text);
             else if (part?.type === 'text' && typeof part.content === 'string') values.push(part.content);
         });
-        return values.join('\n').trim();
+        return root.UvUVisualMemoryRetrieval?.cleanText?.(values.join('\n')) ?? values.join('\n').trim();
     }
 
     function queryFromHistory(history) {
@@ -118,6 +118,7 @@
 
     async function prepare(chat, history, options = {}) {
         if (!enabled() || !chat || !root.UvUVisualMemoryRetrieval?.search) return null;
+        const archiveId = chat.activeArchiveId, sourceHistory = chat.history;
         const query = String(options.query || queryFromHistory(history)).trim();
         if (!query) return null;
         const results = await root.UvUVisualMemoryRetrieval.search(chat, query, {
@@ -126,7 +127,7 @@
         const high = results.filter(result => Number(result.score) >= threshold(options));
         if (!high.length) return null;
         const selected = await loadAssets(chooseTiers(high, query, options));
-        return { query, results: selected, block: formatBlock(selected), threshold: threshold(options) };
+        return { chat, archiveId, sourceHistory, query, results: selected, block: formatBlock(selected), threshold: threshold(options) };
     }
 
     function appendTextToSystem(requestBody, provider, block) {
@@ -143,19 +144,19 @@
         return true;
     }
 
-    function appendImages(requestBody, provider, results) {
+    function appendImages(requestBody, provider, results, userIndex) {
         const assets = results.filter(result => result.imageDataUrl);
         if (!assets.length) return 0;
         if (provider === 'gemini') {
-            const target = [...(requestBody?.contents || [])].reverse().find(message => message.role === 'user');
-            if (!target) return 0;
+            const target = userIndex === undefined ? requestBody.contents?.findLast(message => message.role === 'user') : requestBody.contents?.[userIndex];
+            if (target?.role !== 'user') return 0;
             target.parts ||= [];
             target.parts.push({ text: '[按需附上的视觉记忆参考图，请仅用于核对已有文字描述]' });
             assets.forEach(result => target.parts.push({ inline_data: { mime_type: result.imageDataUrl.match(/^data:([^;]+);/)?.[1] || 'image/jpeg', data: result.imageDataUrl.split(',')[1] || '' } }));
             return assets.length;
         }
-        const target = [...(requestBody?.messages || [])].reverse().find(message => message.role === 'user');
-        if (!target) return 0;
+        const target = userIndex === undefined ? requestBody.messages?.findLast(message => message.role === 'user') : requestBody.messages?.[userIndex];
+        if (target?.role !== 'user') return 0;
         const content = Array.isArray(target.content) ? target.content : [{ type: 'text', text: String(target.content ?? '') }];
         content.push({ type: 'text', text: '[按需附上的视觉记忆参考图，请仅用于核对已有文字描述]' });
         assets.forEach(result => content.push({ type: 'image_url', image_url: { url: result.imageDataUrl } }));
@@ -168,12 +169,19 @@
         return JSON.parse(JSON.stringify(requestBody));
     }
 
-    async function apply(requestBody, provider, prepared) {
-        if (!prepared?.results?.length) return { requestBody, attached: 0 };
+    async function apply(requestBody, provider, prepared, { userIndex, appendText = true } = {}) {
+        if (!enabled() || !prepared?.results?.length) return { requestBody, attached: 0 };
+        const { chat, archiveId, sourceHistory } = prepared;
+        const isCurrent = () => !chat || (chat.activeArchiveId === archiveId && chat.history === sourceHistory);
+        if (!isCurrent()) return { requestBody, attached: 0 };
+        const revalidate = root.UvUVisualMemoryRetrieval?.revalidate;
+        const results = revalidate ? await revalidate(chat, prepared.results) : prepared.results;
+        if (!enabled() || !isCurrent() || !results.length) return { requestBody, attached: 0 };
         const next = cloneRequestBody(requestBody);
-        if (!appendTextToSystem(next, provider, prepared.block)) return { requestBody, attached: 0 };
-        const attached = appendImages(next, provider, prepared.results);
-        return { requestBody: next, attached };
+        const block = formatBlock(results);
+        if (appendText && !appendTextToSystem(next, provider, block)) return { requestBody, attached: 0 };
+        const attached = appendImages(next, provider, results, userIndex);
+        return { requestBody: next, attached, block, count: results.length };
     }
 
     root.UvUVisualMemoryContext = Object.freeze({ enabled, prepare, apply, tierFor, chooseTiers, formatBlock, queryFromHistory });

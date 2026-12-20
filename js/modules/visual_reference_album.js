@@ -20,6 +20,19 @@
         return id ? `persona:${String(id)}` : DEFAULT_IDENTITY;
     }
 
+    function chatOwnerKey(chat) {
+        if (!chat?.myName || !chat.myAvatar) return null;
+        const matches = (root.db?.myPersonaPresets || []).filter(preset => {
+            if (!preset.id || preset.avatar !== chat.myAvatar) return false;
+            const binding = preset.bindings && Object.hasOwn(preset.bindings, chat.id) ? preset.bindings[chat.id] : null;
+            const base = preset.persona || '', extra = binding?.extraPersona || '';
+            const persona = binding?.override ? extra : [base, extra].filter(Boolean).join('\n');
+            return persona === (chat.myPersona || '') &&
+                ((!binding && Boolean(persona)) || (preset.name || 'User') === chat.myName);
+        });
+        return matches.length === 1 ? `persona:${matches[0].id}` : null;
+    }
+
     function getTable() {
         const table = root.dexieDB?.visualReferenceAlbum;
         if (!table) throw new Error('用户参考相册数据表尚未初始化');
@@ -85,18 +98,19 @@
     async function prepare(chat, latestUserMessage) {
         if (!enabled() || !chat || !detectIntent(latestUserMessage).length) return null;
         const table = getTable();
-        const identity = ownerKey();
+        const identity = chatOwnerKey(chat), archiveId = chat.activeArchiveId, history = chat.history;
+        if (!identity) return null;
         const records = await table.where('[ownerKey+enabled]').equals([identity, true]).toArray()
             .catch(async () => (await table.where('ownerKey').equals(identity).toArray()).filter(item => item.enabled === true));
         const selected = selectBest(records, identity, latestUserMessage);
-        if (!selected) return null;
+        if (!selected || chatOwnerKey(chat) !== identity || chat.activeArchiveId !== archiveId || chat.history !== history) return null;
         const supportsImages = settings().visualReferenceImageModelEnabled === true;
         return {
             record: selected,
             queryText: detectIntent(latestUserMessage).length ? (typeof latestUserMessage === 'string' ? latestUserMessage : [latestUserMessage?.content, ...(Array.isArray(latestUserMessage?.parts) ? latestUserMessage.parts.map(part => part?.text || '') : [])].filter(value => typeof value === 'string').join('\n')) : '',
             block: formatReference(selected),
             imageBlob: supportsImages ? (selected.thumbnail || selected.originalBlob || null) : null,
-            ownerKey: identity
+            ownerKey: identity, chat, archiveId, history
         };
     }
 
@@ -124,19 +138,19 @@
         return root.UvUVisualMemoryStorage.blobToDataUrl(blob);
     }
 
-    async function appendImage(requestBody, provider, blob) {
+    async function appendImage(requestBody, provider, blob, userIndex) {
         const dataUrl = await blobDataUrl(blob);
         if (!dataUrl) return false;
         if (provider === 'gemini') {
-            const target = [...(requestBody.contents || [])].reverse().find(message => message.role === 'user');
-            if (!target) return false;
+            const target = userIndex === undefined ? requestBody.contents?.findLast(message => message.role === 'user') : requestBody.contents?.[userIndex];
+            if (target?.role !== 'user') return false;
             target.parts ||= [];
             target.parts.push({ text: '[用户手动保存的参考照片，仅用于本轮外貌或穿搭问题]' });
             target.parts.push({ inline_data: { mime_type: dataUrl.match(/^data:([^;]+);/)?.[1] || 'image/jpeg', data: dataUrl.split(',')[1] || '' } });
             return true;
         }
-        const target = [...(requestBody.messages || [])].reverse().find(message => message.role === 'user');
-        if (!target) return false;
+        const target = userIndex === undefined ? requestBody.messages?.findLast(message => message.role === 'user') : requestBody.messages?.[userIndex];
+        if (target?.role !== 'user') return false;
         const content = Array.isArray(target.content) ? target.content : [{ type: 'text', text: String(target.content ?? '') }];
         content.push({ type: 'text', text: '[用户手动保存的参考照片，仅用于本轮外貌或穿搭问题]' });
         content.push({ type: 'image_url', image_url: { url: dataUrl } });
@@ -144,16 +158,26 @@
         return true;
     }
 
-    async function apply(requestBody, provider, prepared) {
-        if (!prepared?.block || !enabled() || ownerKey() !== prepared.ownerKey) return { requestBody, attached: false };
+    async function apply(requestBody, provider, prepared, { userIndex, appendSystemText = true } = {}) {
+        if (!prepared?.block) return { requestBody, attached: false };
+        const { chat, archiveId, history } = prepared;
+        const isCurrent = () => enabled() && chatOwnerKey(chat) === prepared.ownerKey &&
+            chat.activeArchiveId === archiveId && chat.history === history;
+        if (!isCurrent()) return { requestBody, attached: false };
         const record = await getTable().get(prepared.record.refId);
-        const current = record && selectBest([record], ownerKey(), prepared.queryText);
-        if (!current) return { requestBody, attached: false };
-        const next = cloneRequestBody(requestBody);
-        if (!appendText(next, provider, formatReference(current))) return { requestBody, attached: false };
+        const current = record && selectBest([record], prepared.ownerKey, prepared.queryText);
+        if (!current || !isCurrent()) return { requestBody, attached: false };
+        const next = cloneRequestBody(requestBody), block = formatReference(current);
+        if (appendSystemText && !appendText(next, provider, block)) return { requestBody, attached: false };
         const imageBlob = settings().visualReferenceImageModelEnabled === true ? (current.thumbnail || current.originalBlob || null) : null;
-        const imageAttached = imageBlob ? await appendImage(next, provider, imageBlob) : false;
-        return { requestBody: next, attached: imageAttached };
+        const imageAttached = imageBlob ? await appendImage(next, provider, imageBlob, userIndex) : false;
+        if (!isCurrent() || (imageAttached && settings().visualReferenceImageModelEnabled !== true)) return { requestBody, attached: false };
+        if (imageAttached) {
+            const latest = await getTable().get(current.refId);
+            if (!isCurrent() || !latest?.enabled || latest.ownerKey !== prepared.ownerKey ||
+                settings().visualReferenceImageModelEnabled !== true || formatReference(latest) !== block) return { requestBody, attached: false };
+        }
+        return { requestBody: next, attached: imageAttached, block };
     }
 
     function dataUrlToBlob(value) {

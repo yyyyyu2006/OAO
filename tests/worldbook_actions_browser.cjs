@@ -13,8 +13,13 @@ const { fullApp } = require('./helpers/full_app_browser.cjs');
             db.worldBooks = [
                 { id: 'folder', type: 'folder', name: '原文件夹', parentId: null },
                 { id: 'target', type: 'folder', name: '目标文件夹', parentId: null },
-                { id: 'entry', type: 'entry', name: '测试条目', content: '保留正文', position: 'before', depth: 100, parentId: null }
+                { id: 'entry', type: 'entry', name: '测试条目', content: '保留正文', position: 'before', depth: 100, parentId: null },
+                { id: 'unsupported', type: 'entry', name: '停用条目', content: '停用正文', position: 'unsupported', depth: 34, parentId: null, rules: { unsupportedPosition: true } }
             ];
+            const chat = { id: 'book-owner', name: '测试角色', history: [], worldBookIds: ['entry'] };
+            db.characters = [chat];
+            ensureAllChatArchives();
+            chat.archives.push({ id: 'old-archive', data: { history: [], worldBookIds: ['entry'] } });
             wbPathStack = [{ id: null, name: '世界书' }];
             await saveData(); renderWorldBookList(); switchScreen('world-book-screen');
         });
@@ -48,7 +53,19 @@ const { fullApp } = require('./helpers/full_app_browser.cjs');
         await page.locator('#delete-selected-world-books-btn').click();
         await page.waitForFunction(() => !isWorldBookMultiSelectMode);
         assert.equal(await page.evaluate(async () => await dexieDB.worldBooks.get('entry')), undefined);
+        const bindings = await page.evaluate(async () => {
+            const stored = await dexieDB.characters.get('book-owner');
+            return [stored.worldBookIds, ...stored.archives.map(archive => archive.data.worldBookIds)];
+        });
+        assert.ok(bindings.every(ids => Array.isArray(ids) && !ids.includes('entry')));
         await page.locator('#world-book-back-btn').click();
+        await card('unsupported').locator('.wb-item-name').tap();
+        assert.equal(await page.locator('input[name="world-book-position"]:checked').count(), 0);
+        assert.equal(await page.locator('#world-book-position-unsupported').isVisible(), true);
+        await page.locator('#world-book-name').fill('只改了名称');
+        await page.locator('#edit-world-book-form button[type="submit"]').click();
+        await page.waitForFunction(() => db.worldBooks.find(book => book.id === 'unsupported').name === '只改了名称');
+        assert.equal(await page.evaluate(async () => (await dexieDB.worldBooks.get('unsupported')).position), 'unsupported');
         await touchHold('folder', '.wb-item-name');
         await menu.locator('[data-wb-action="rename"]').click();
         await page.waitForFunction(() => db.worldBooks.find(item => item.id === 'folder').name === '新的文件夹');

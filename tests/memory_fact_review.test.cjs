@@ -119,3 +119,16 @@ test('failed saves restore annotations in the original archive and preserve conc
     assert.equal(chat.archives[0].data.memoryJournals[0].memoryFacts, undefined);
     assert.match(chat.archives[0].data.memoryJournals[0].content, /保留后来编辑/);
 });
+
+test('confirmed relation survives 201 unrelated journals and still requires live sources', async () => {
+    const { c, chat, a, b, fields } = fixture();
+    await c.saveMemoryFactReview(chat, a, 'add', fields(a));
+    await c.saveMemoryFactReview(chat, b, 'add', fields(b));
+    const pair = c.memoryFactSuggestions(chat, a.id)[0];
+    await c.saveMemoryFactReview(chat, a, 'relation', { ...pair, decision: 'changed', supersedingKey: pair.b.key, supersededKey: pair.a.key });
+    chat.memoryJournals.push(...Array.from({length: 201}, (_, index) => ({id: 'unrelated-' + index})));
+    assert.equal(c.memoryFactReplacementState(chat, '现在还喜欢喝茶吗').relations[0].superseding.journalId, b.id);
+    assert.equal(c.memoryFactSuggestions(chat, a.id)[0].decision, 'changed');
+    b.denied = true;
+    assert.equal(c.memoryFactReplacementState(chat, '现在还喜欢喝茶吗').relations.length, 0);
+});

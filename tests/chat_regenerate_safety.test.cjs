@@ -40,8 +40,10 @@ for (const type of ['private', 'group']) {
     test('unchanged regeneration preserves earlier turns and forwards guidance: ' + type, async () => {
         const f = fixture(type), pending = f.c.handleRegenerate();
         f.confirm('保留人物语气'); await pending;
-        assert.deepEqual(f.chat.history.map(message => message.id), ['old-user', 'old-ai', 'user']);
-        assert.equal(f.saves(), 1); assert.deepEqual(f.calls, [['regenerate', type, false, '保留人物语气']]);
+        assert.deepEqual(f.chat.history.map(message => message.id), ['old-user', 'old-ai', 'user', 'ai']);
+        assert.equal(f.saves(), 0);
+        assert.deepEqual(f.calls[0].slice(0, 4), ['regenerate', type, false, '保留人物语气']);
+        assert.deepEqual(Array.from(f.calls[0][4].regeneration.messages, message => message.id), ['ai']);
     });
     test('cancel leaves every message intact: ' + type, async () => {
         const f = fixture(type), before = plain(f.chat.history), pending = f.c.handleRegenerate();
@@ -68,9 +70,14 @@ test('regeneration rolls back memory cue state with the removed reply and restor
         f.c.db.memoryCommitmentRuntime = { version: 1, lastTriggeredAt: null, lastTriggeredKey: null };
     };
     f.c.saveData = async () => { throw new Error('quota'); };
+    f.c.getAiReply = async (id, type, _background, _guidance, { regeneration }) => {
+        const mutation = f.c.beginChatMutation(f.chat, type, [], ['memoryCommitments']);
+        const staged = f.c.stageRegeneratedReply(f.chat, type, regeneration, new Set(), mutation.clone);
+        staged.finish(await f.c.saveChatMutation(mutation));
+    };
     const pending = f.c.handleRegenerate();
     f.confirm(''); await pending;
-    assert.deepEqual(rollbackCalls, [['ai']]);
+    assert.deepEqual(plain(rollbackCalls), [['ai']]);
     assert.deepEqual(plain(f.chat.history).map(message => message.id), ['old-user', 'old-ai', 'user', 'ai']);
     assert.deepEqual(plain(f.chat.memoryCommitments), plain(originalCommitments));
     assert.deepEqual(plain(f.c.db.memoryCommitmentRuntime), { version: 1, lastTriggeredAt: 100, lastTriggeredKey: 'cue-key' });

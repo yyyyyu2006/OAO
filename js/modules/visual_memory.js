@@ -24,12 +24,16 @@
         return { chatId: String(chat.id), chatType: type, archiveId: String(chat.activeArchiveId || 'default') };
     }
 
-    async function saveImageShare({ chat, chatType, message, originalFile, thumbnailDataUrl, attachmentIndex = 0 }) {
+    async function saveImageShare({ chat, chatType, archiveId = chat?.activeArchiveId, message, originalFile, thumbnailDataUrl, attachmentIndex = 0 }) {
         if (!enabled() || !originalFile || !message?.id) return null;
         const originalBlob = originalFile instanceof Blob ? originalFile : new Blob([originalFile]);
         const sha256 = await root.UvUVisualMemoryStorage.sha256(new Uint8Array(await originalBlob.arrayBuffer()));
         const mediaId = `sha256:${sha256}`;
-        const scope = captureScope(chat, chatType);
+        const scope = { chatId: String(chat.id), chatType, archiveId: String(archiveId || 'default') };
+        const sourceHistory = String(chat.activeArchiveId || 'default') === scope.archiveId ? chat.history :
+            chat.archives?.find(archive => archive.id === scope.archiveId)?.data?.history;
+        if (Array.isArray(chat.history) && !sourceHistory?.some(source => source.id === message.id &&
+            !source.isWithdrawn && !source.isHidden && !source.isContextDisabled)) return null;
         const media = {
             mediaId, sha256, hashScope: 'original-bytes', hashAlgorithm: 'SHA-256', mime: originalBlob.type || 'application/octet-stream',
             thumbnail: thumbnailDataUrl ? dataUrlToBlob(thumbnailDataUrl) : null, originalBlob,

@@ -186,3 +186,23 @@ for (const active of [false, true]) {
         assert.equal(arrivalData.history.at(-1).id, 'arrival');
     });
 }
+
+test('two failed concurrent switches each roll back to the last committed archive', async () => {
+    const { c, chat, opened } = fixture();
+    chat.archives.push({id:'third', name:'third', data:{persona:'third persona', history:[{id:'third-message',content:'third'}]}});
+    const writes = [];
+    c.saveData = () => new Promise((resolve, reject) => { writes.push({ id: chat.activeArchiveId, reject }); });
+    const first = c.switchChatArchive('second');
+    const second = c.switchChatArchive('third');
+    assert.deepEqual(writes.map(write => write.id), ['second']);
+    writes[0].reject(Error('first quota failure'));
+    await first;
+    if (writes.length < 2) await new Promise(setImmediate);
+    assert.deepEqual(writes.map(write => write.id), ['second', 'third']);
+    writes[1].reject(Error('second quota failure'));
+    assert.equal(await second, false);
+    assert.equal(chat.activeArchiveId, 'first');
+    assert.equal(chat.persona, 'persona');
+    assert.equal(chat.history.at(-1).id, 'u2');
+    assert.equal(opened.length, 0);
+});

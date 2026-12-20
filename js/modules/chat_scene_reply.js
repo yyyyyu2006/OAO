@@ -246,7 +246,7 @@ function generateSceneSystemPrompt(character, sceneMode) {
     }
     async function deliver(raw, token, signal, options = {}) {
         const chat = token.chat;
-        if (signal?.aborted || !scene.current(token) || !db.characters.includes(chat)) {
+        if (signal?.aborted || !scene.current(token) || !db.characters.includes(chat) || options.requestIsCurrent?.() === false) {
             await retain(token, raw, '回复完成前聊天或场景已变化，原文未写入正式消息'); return false;
         }
         let parsed;
@@ -272,7 +272,10 @@ function generateSceneSystemPrompt(character, sceneMode) {
                         addressMode: mode, sourceReplyId: turnId } };
             }
         }
-        const mutation = beginChatMutation(chat, 'private');
+        const regeneration = options.regeneration;
+        const mutation = beginChatMutation(chat, 'private', [], regeneration ? ['memoryCommitments', 'memoryJournals'] : []);
+        const replacement = message && regeneration?.isCurrent()
+            ? stageRegeneratedReply(chat, 'private', regeneration, new Set(), mutation.clone) : null;
         if (message) {
             if (parsed.thinking) {
                 const thinking = { id: scene.id('thinking'), role: 'assistant', content: parsed.thinking, timestamp: message.timestamp,
@@ -284,6 +287,7 @@ function generateSceneSystemPrompt(character, sceneMode) {
         }
         if (patMessage) chat.history.push(patMessage);
         const saved = await saveChatMutation(mutation, '旁白回复未保存，原文保留在场景设置');
+        replacement?.finish(saved);
         if (!saved) { await retain(token, raw, '保存失败，正式消息已回滚'); return false; }
         token.source = scene.signature(token.history);
         token.sourceLength = token.history.length;

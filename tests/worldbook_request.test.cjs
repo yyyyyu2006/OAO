@@ -95,7 +95,11 @@ for (const provider of ['newapi', 'gemini']) test(`real ${provider} request appe
     assert.match(system, /<secondary_life_context priority="low">/);
     assert.ok(system.startsWith('ORIGINAL_RULES'));
     assert.ok(system.endsWith('</secondary_life_context>'));
-    assert.equal(system.slice(0, system.indexOf('\n\n<secondary_life_context')), baselineSystem);
+    const rule = '\n\n【附加资料使用规则】';
+    const prefix = baselineSystem.slice(0, baselineSystem.indexOf(rule));
+    assert.equal(system.slice(0, system.indexOf(rule)), prefix);
+    assert.ok(system.startsWith(baselineSystem));
+    assert.ok(system.indexOf('【已授权日历资料】') < system.indexOf('<secondary_life_context'));
     const history = provider === 'gemini' ? body.contents : body.messages.filter(item => item.role !== 'system');
     assert.ok(!JSON.stringify(history).includes('secondary_life_context'));
 });
@@ -169,4 +173,86 @@ for (const provider of ['newapi','gemini']) test('scene uses static worldbooks w
     for(const value of ['WORLD_HEAD','WORLD_MIDDLE','WORLD_TAIL'])assert.equal(body.split(value).length-1,1);
     assert.match(body,/WORLD_PREVIOUSLY_DISABLED/);assert.doesNotMatch(body,/SHOULD_NOT_RUN/);
     assert.equal(JSON.stringify(f.chat.history),original);
+});
+
+for (const provider of ['newapi', 'gemini']) {
+    const firstSystem = body => provider === 'gemini' ? body.system_instruction.parts[0].text : body.messages[0].content;
+
+    test(`T.T. copies literal history into the original placeholder for ${provider}`, async () => {
+        const f = fixture(provider, true, 'private', 'system');
+        f.chat.history[0].content = "开头 $& $' $` $$ 结尾";
+        await f.c.getAiReply(f.chat.id, 'private');
+        assert.deepEqual(f.errors, []);
+        const system = firstSystem(f.requests[0]);
+        assert.ok(system.includes(f.chat.history[0].content));
+        assert.doesNotMatch(system, /【动态插入: 聊天记录】/);
+        assert.ok(system.indexOf('</chat_history>') < system.indexOf('ORIGINAL_END'));
+    });
+
+    test(`extension order preserves the legacy prefix and message roles for ${provider}`, async () => {
+        const base = fixture(provider, false, 'private', 'system');
+        const f = fixture(provider, false, 'private', 'system');
+        const {c, chat} = f;
+        c.window = c;
+        const block = name => '\n\n<' + name + '>';
+        const append = name => (body) => {
+            if (provider === 'gemini') body.system_instruction.parts[0].text += block(name);
+            else body.messages[0].content += block(name);
+            return body;
+        };
+        c.getStickerDescriptionContext = () => block('sticker');
+        c.getStickerSemanticContext = async () => block('sticker-meaning');
+        c.getEnvironmentContext = async () => block('environment');
+        c.UvUCalendar = {context: () => block('calendar')};
+        c.UvULifeBus = {chatContextEnabled: () => true, appendContext: append('life')};
+        c.prepareMcpChatContext = async () => block('mcp');
+        c.UvUVisualMemoryContext = {enabled: () => true, prepare: async () => ({results: [{}]}),
+            apply: async (body, _provider, _prepared, {appendText}) => ({
+                requestBody: appendText === false ? body : append('visual')(body), block: '<visual>'
+            })};
+        c.UvUVisualReferenceAlbum = {enabled: () => true, prepare: async () => ({}),
+            apply: async (body, _provider, _prepared, {appendSystemText}) => ({
+                requestBody: appendSystemText === false ? body : append('album')(body), block: '<album>'
+            })};
+        c.UvUAutonomousMemos = {temporaryContext: () => block('autonomous'), schedule() {}};
+        c.getCharacterMemoContext = () => block('memo');
+        c.getVectorMemoryContext = async () => block('vector');
+        c.buildPromptWithVectorMemory = (_chat, build, context) => build() + context + block('commitment');
+        c.UvUMusicChat = {requestPlan: () => ({instructions: block('music')})};
+        c.prepareDocumentContext = history => ({history, instructions: block('document'), sources: []});
+        c.UvUPatPat = {normalizeSettings: () => ({characterEnabled: true}), rolePrompt: () => block('pat')};
+        await base.c.getAiReply(base.chat.id, 'private');
+        await c.getAiReply(chat.id, 'private', false, 'REVISION_GUIDANCE');
+        assert.deepEqual(f.errors, []);
+        const system = firstSystem(f.requests[0]);
+        assert.ok(system.startsWith(firstSystem(base.requests[0]) + '\n\n【附加资料使用规则】'));
+        const expected = ['sticker', 'sticker-meaning', 'pat', 'environment', 'calendar', 'life', 'mcp', 'album',
+            'autonomous', 'memo', 'visual', 'vector', 'commitment', 'music', 'document'];
+        assert.deepEqual([...system.matchAll(/\n\n<([a-z-]+)>/g)].map(match => match[1]), expected);
+        assert.ok(system.endsWith('REVISION_GUIDANCE\n请仅针对本次回复遵循以上修改方向；保留原有角色设定和既有规则。'));
+        const history = body => provider === 'gemini' ? body.contents : body.messages.slice(1);
+        assert.deepEqual(history(f.requests[0]), history(base.requests[0]));
+    });
+}
+
+test('reply based on edited history is discarded after the real request returns', async () => {
+    const f = fixture('newapi', false, 'private', 'system');
+    const fetch = f.c.fetch;
+    let release, entered;
+    const started = new Promise(resolve => { entered = resolve; });
+    f.c.fetch = async (...args) => {
+        const response = await fetch(...args);
+        await new Promise(resolve => { release = resolve; entered(); });
+        return response;
+    };
+    let delivered = 0;
+    f.c.handleAiReplyContent = async () => { delivered++; };
+    const pending = f.c.getAiReply(f.chat.id, 'private');
+    await started;
+    f.chat.history.at(-1).content = 'EDITED_DURING_GENERATION';
+    release();
+    await pending;
+    assert.deepEqual(f.errors, []);
+    assert.equal(f.requests.length, 1);
+    assert.equal(delivered, 0);
 });

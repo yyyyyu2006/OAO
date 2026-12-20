@@ -354,9 +354,23 @@ async function createBranchArchiveAtMessage(messageId) {
     return true;
 }
 
-async function switchChatArchive(archiveId) {
+const pendingArchiveSwitches = new WeakMap();
+
+function switchChatArchive(archiveId) {
     const chat = getCurrentChatEntity();
     const type = currentChatType;
+    if (!chat) return Promise.resolve(false);
+    const previous = pendingArchiveSwitches.get(chat);
+    const switchArchive = () => switchChatArchiveFor(chat, type, archiveId);
+    const pending = previous ? previous.catch(() => {}).then(switchArchive) : switchArchive();
+    pendingArchiveSwitches.set(chat, pending);
+    return pending.finally(() => {
+        if (pendingArchiveSwitches.get(chat) === pending) pendingArchiveSwitches.delete(chat);
+    });
+}
+
+async function switchChatArchiveFor(chat, type, archiveId) {
+    if (getCurrentChatEntity() !== chat || currentChatType !== type) return false;
     if (!chat || chat.activeArchiveId === archiveId) {
         closeArchiveManager();
         return Boolean(chat);

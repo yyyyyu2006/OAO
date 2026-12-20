@@ -1346,19 +1346,27 @@ function storageMergeChats(targets, incoming, contacts, chats) {
         };
         if (Array.isArray(imported.archives) && imported.archives.length) {
             const previous = target.archives || [];
+            const localActiveId = target.activeArchiveId;
             const archives = imported.archives.map(archive => {
                 const existing = previous.find(item => item.id === archive.id);
+                const local = archive.id === localActiveId ? target : existing?.data;
                 const data = contacts ? storageContactData(archive.data || {}, { archive: true }) :
-                    { ...storageContactData(target, { archive: true }), ...storageContactData(existing?.data || {}, { archive: true }) };
+                    local === target
+                        ? { ...storageContactData(target, { archive: true }), ...storageRuntimeData(target) }
+                        : local ? { ...local } : storageContactData(target, { archive: true });
                 applyRuntime(data, archive.data || {}, archive.id);
                 if (contacts && archive.data?.statusPanel) data.statusPanel = storageClone(archive.data.statusPanel);
-                if (existing?.data?.gallery) data.gallery = existing.data.gallery;
+                if (local?.gallery !== undefined) data.gallery = local.gallery;
                 return { ...storageClone(archive), data };
             });
             previous.forEach(archive => { if (!archives.some(item => item.id === archive.id)) archives.push(archive); });
             target.archives = archives;
-            target.activeArchiveId = archives.some(item => item.id === imported.activeArchiveId) ? imported.activeArchiveId : archives[0].id;
-            applyRuntime(target, archives.find(item => item.id === target.activeArchiveId).data, target.activeArchiveId);
+            const requested = contacts ? imported.activeArchiveId : localActiveId;
+            target.activeArchiveId = [requested, imported.activeArchiveId].find(id => archives.some(item => item.id === id)) ?? archives[0].id;
+            if (contacts || imported.archives.some(archive => archive.id === target.activeArchiveId)) {
+                applyRuntime(target, archives.find(item => item.id === target.activeArchiveId).data, target.activeArchiveId);
+            }
+            if (!contacts && localActiveId && target.activeArchiveId !== imported.activeArchiveId) return;
         }
         applyRuntime(target, imported, target.activeArchiveId === imported.activeArchiveId ? imported.activeArchiveId : undefined);
     });

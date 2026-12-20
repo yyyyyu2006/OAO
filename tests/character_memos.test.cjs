@@ -115,3 +115,23 @@ test('quoted speech is reviewed, and quoted credentials are not sent to memo API
 test('memo extraction accepts the instructed bare empty array without losing retry state',async()=>{const f=fixture();enable(f);f.c.fetchAiResponse=async()=> '[]';const result=await f.c.runCharacterMemos(f.chat,true);assert.equal(result.added,0);assert.equal(f.chat.characterMemos.notes.length,0);assert.equal(f.saves,2);assert.equal(f.chat.characterMemos.task.status,'completed')});
 test('bare memo arrays retain evidence and subject validation',async()=>{const f=fixture();enable(f);f.c.fetchAiResponse=async()=>JSON.stringify([{subject:'user',fact:'喜欢喝茶',sourceIds:['u1'],evidence:[{id:'u1',quote:'喜欢喝茶'}]},{subject:'user',fact:'角色说的事',sourceIds:['a1'],evidence:[{id:'a1',quote:'我记下了'}]}]);await f.c.runCharacterMemos(f.chat,true);assert.equal(f.chat.characterMemos.notes.length,1);assert.equal(f.chat.characterMemos.notes[0].fact,'喜欢喝茶')});
 test('invalid memo envelopes persist only retry status and never mark messages processed',async()=>{for(const raw of ['null','{}','{"notes":"none"}','不是JSON']){const f=fixture();enable(f);const before=JSON.stringify(f.chat.characterMemos);f.c.fetchAiResponse=async()=>raw;await assert.rejects(f.c.runCharacterMemos(f.chat,true));assert.equal(f.saves,2);assert.equal(f.chat.characterMemos.task.status,'failed');assert.equal(f.chat.characterMemos.notes.length,0);assert.equal(JSON.stringify(f.chat.characterMemos.processed),'{}')}});
+
+test('approved scheduled correction retains the previous fact until the effective instant', async () => {
+    const f = fixture();
+    enable(f);
+    await f.c.runCharacterMemos(f.chat,true);
+    const old = f.chat.characterMemos.notes[0];
+    f.chat.history.push({id:'u2', role:'user', content:'我不喝茶了'});
+    f.c.fetchAiResponse = async () => JSON.stringify({notes:[{subject:'user', fact:'不喝茶', sourceIds:['u2'],
+        evidence:[{id:'u2',quote:'我不喝茶'}], replacesId:old.id}]});
+    await f.c.runCharacterMemos(f.chat,true);
+    const effective = Date.now() + 86400000;
+    await f.c.changeCharacterMemo(f.chat, f.chat.characterMemos.notes[1].id, {status:'approved', validFrom:effective});
+    const [before, after] = f.chat.characterMemos.notes;
+    assert.match(f.c.getCharacterMemoContext(f.chat), /喜欢喝茶/);
+    assert.doesNotMatch(f.c.getCharacterMemoContext(f.chat), /不喝茶/);
+    assert.equal(f.c.characterMemoApprovedAt(before, effective - 1), true);
+    assert.equal(f.c.characterMemoApprovedAt(before, effective), false);
+    assert.equal(f.c.characterMemoApprovedAt(after, effective - 1), false);
+    assert.equal(f.c.characterMemoApprovedAt(after, effective), true);
+});

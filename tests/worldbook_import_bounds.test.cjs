@@ -83,3 +83,17 @@ test('failed worldbook import only removes its own records and preserves concurr
     assert.deepEqual(Array.from(c.db.worldBooks), [shared, replacement, addition]);
     assert.equal(shared.content, 'edited while saving');
 });
+
+test('import preserves same-position ranking through portable depth, raw depth and insertion order', () => {
+    const { c } = fixture();
+    const rows = [
+        { content:'last', position:'before', insertion_order:800 },
+        { content:'first', position:'before', depth:-4, insertion_order:900 },
+        { content:'second', position:'before', depth:88, insertion_order:999,
+            extensions:{ uvu:{version:1, original:{position:'before', depth:12}} } },
+        { content:'third', position:'before', depth:'', insertion_order:52 }
+    ];
+    const books = Array.from(c.importWorldBookJson({entries:rows}, 'root').books);
+    assert.deepEqual(books.map(book => book.depth), [800,-4,12,52]);
+    assert.deepEqual(books.sort((a,b) => (a.depth || 100) - (b.depth || 100)).map(book => book.content), ['first','second','third','last']);
+});

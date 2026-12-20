@@ -26,7 +26,7 @@
         const sources=(values,systemOnly)=>Array.isArray(values)?values.slice(0,100).map(v=>({id:compact(v.id),label:compact(v.title||v.name||v.id,80),...match(v.fragment,systemOnly)})):[];
         const factChange=options.memoryFactReplacement;
         const memoryFactReplacement=factChange&&typeof factChange==='object'?{
-            queryMode:factChange.queryMode==='historical'?'historical':'current',triggered:factChange.triggered===true,
+            queryMode:['historical','mixed'].includes(factChange.queryMode)?factChange.queryMode:'current',triggered:factChange.triggered===true,
             relations:Array.isArray(factChange.relations)?factChange.relations.slice(0,20).map(item=>({
                 supersedingId:compact(item.supersedingId),supersededId:compact(item.supersededId),
                 oldSuppressed:item.oldSuppressed===true,oldAnnotated:item.oldAnnotated===true,

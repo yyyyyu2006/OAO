@@ -90,8 +90,9 @@ const { fullApp, stableUI } = require('./helpers/full_app_browser.cjs');
         await page.locator('.visual-reference-row').waitFor();
 
         const prepared = await page.evaluate(async () => {
+            Object.assign(db.myPersonaPresets.find(preset => preset.id === 'persona-one'), { name: '一号', persona: '一号设定', avatar: 'one.png' });
             const value = await UvUVisualReferenceAlbum.prepare(
-                { id: 'char-one' }, { role: 'user', content: '我的发型适合吗' }
+                { id: 'char-one', myName: '一号', myPersona: '一号设定', myAvatar: 'one.png' }, { role: 'user', content: '我的发型适合吗' }
             );
             const body = { messages: [
                 { role: 'system', content: 'base prompt' },

@@ -44,8 +44,16 @@
         return JSON.stringify([NAMESPACE, resolveChatType(chat), String(chat.id), archiveId(chat), modelFingerprint(config)]);
     }
 
+    function visibleMessage(message) {
+        return Boolean(message && !message.isWithdrawn && !message.isHidden && !message.isContextDisabled);
+    }
+
+    function cleanText(value) {
+        return String(value || '').replace(/data:image\/[\w.+-]+;base64,[a-z\d+/=]+/gi, '').trim();
+    }
+
     function messageText(message) {
-        if (!message || typeof message !== 'object') return '';
+        if (!visibleMessage(message)) return '';
         const values = [];
         if (typeof message.content === 'string') values.push(message.content);
         if (Array.isArray(message.parts)) {
@@ -54,7 +62,7 @@
                 else if (part?.type === 'text' && typeof part.content === 'string') values.push(part.content);
             }
         }
-        return values.map(value => value.trim()).filter(Boolean).join('\n').slice(0, 3000);
+        return values.map(cleanText).filter(Boolean).join('\n').slice(0, 3000);
     }
 
     function activeHistory(chat) {
@@ -69,8 +77,8 @@
             ...(Array.isArray(share.nearbyContext) ? share.nearbyContext : [])
         ].map(String))];
         const followUps = followUpIds.map(id => messageText(history.byId.get(id))).filter(Boolean).slice(0, 6);
-        const description = String(media.description || '').trim().slice(0, 3000);
-        const ocrText = String(media.ocrText || '').trim().slice(0, 2000);
+        const description = cleanText(media.description).slice(0, 3000);
+        const ocrText = cleanText(media.ocrText).slice(0, 2000);
         const followUpContext = followUps.join('\n').slice(0, 3000);
         const text = [description, ocrText, caption, followUpContext].filter(Boolean).join('\n').slice(0, 9000);
         if (!text) return null;
@@ -86,7 +94,7 @@
         const rows = [];
         for (const share of shares) {
             if (share.withdrawn === true || share.chatId !== String(chat.id) || share.archiveId !== archiveId(chat) ||
-                !history.byId.has(String(share.messageId))) continue;
+                !visibleMessage(history.byId.get(String(share.messageId)))) continue;
             const media = await tables.media.get(share.mediaId);
             if (!media || media.analysisStatus !== 'ready') continue;
             const content = sourceText(media, share, history);
@@ -173,15 +181,17 @@
 
     async function search(chat, query, options = {}) {
         if (!visualMemoryEnabled()) return [];
-        const cleanQuery = String(query || '').trim();
+        const cleanQuery = cleanText(query);
         if (!cleanQuery) return [];
         const sync = await rebuild(chat, { config: options.config, signal: options.signal });
         if (!sync.indexed) return [];
+        const expectedHistory = chat.history, expectedArchive = archiveId(chat);
         const config = resolveConfig(options.config);
         const queryVector = await root.requestMemoryEmbedding(cleanQuery, config, options.signal, 'query');
         const scope = indexScope(chat, config);
         const stored = await root.VectorIndexStore.read(scope);
         const rows = await collectSources(chat);
+        await ensureCurrent(chat, expectedHistory, expectedArchive);
         const current = new Map(rows.map(row => [row.share.shareId, row]));
         const threshold = Number.isFinite(Number(options.threshold)) ? Number(options.threshold) : 0.2;
         const limit = Math.max(1, Math.min(50, Math.floor(Number(options.topK) || 5)));
@@ -195,7 +205,7 @@
             if (score < threshold) continue;
             results.push({ shareId, mediaId: row.media.mediaId, description: row.description, ocrText: row.ocrText,
                 nearbyContext: row.nearbyContext, followUpContext: row.followUpContext, createdAt: row.createdAt,
-                messageId: row.messageId, score, ...(options.diagnostic ? { sources: {
+                messageId: row.messageId, score, contextStamp: sourceSignature([{ ...row, textFingerprint: row.text }]), ...(options.diagnostic ? { sources: {
                     description: Boolean(row.description), ocrText: Boolean(row.ocrText), nearbyContext: Boolean(row.nearbyContext),
                     followUpContext: Boolean(row.followUpContext), model: modelDescriptor(config).model
                 } } : {}) });
@@ -259,5 +269,18 @@
         scheduledScopes.set(key, timer);
     }
 
-    root.UvUVisualMemoryRetrieval = Object.freeze({ search, rebuild, diagnose, removeScope, onSourceChanged, indexScope });
+    async function revalidate(chat, results) {
+        if (!visualMemoryEnabled()) return [];
+        const history = chat.history, archive = archiveId(chat);
+        const rows = await collectSources(chat);
+        if (chat.history !== history || archiveId(chat) !== archive) return [];
+        const latest = new Map(rows.map(row => [row.share.shareId, row]));
+        return results.filter(result => {
+            const row = latest.get(result.shareId);
+            return row && visibleMessage(history.find(message => String(message.id) === row.messageId)) &&
+                result.contextStamp === sourceSignature([{ ...row, textFingerprint: row.text }]);
+        });
+    }
+
+    root.UvUVisualMemoryRetrieval = Object.freeze({ search, rebuild, diagnose, removeScope, onSourceChanged, indexScope, revalidate, cleanText });
 })(globalThis);

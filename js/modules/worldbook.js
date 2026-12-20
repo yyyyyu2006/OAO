@@ -102,11 +102,14 @@ async function deleteSelectedWorldBooks() {
                 after = db.worldBooks.filter(book => !allIdsToDelete.has(book.id));
                 db.worldBooks = after;
                 [...db.characters, ...db.groups].forEach(chat => {
-                    if (!chat.worldBookIds) return;
-                    const old = chat.worldBookIds;
-                    const next = old.filter(id => !allIdsToDelete.has(id));
-                    bindings.push({ chat, old, next });
-                    chat.worldBookIds = next;
+                    for (const owner of [chat, ...(chat.archives || []).map(archive => archive.data)]) {
+                        const old = owner?.worldBookIds;
+                        if (!Array.isArray(old)) continue;
+                        const next = old.filter(id => !allIdsToDelete.has(id));
+                        if (next.length === old.length) continue;
+                        bindings.push({ owner, archiveId: chat.activeArchiveId, chat, old, next });
+                        owner.worldBookIds = next;
+                    }
                 });
                 await saveData();
             }));
@@ -117,7 +120,14 @@ async function deleteSelectedWorldBooks() {
                     if (allIdsToDelete.has(book.id) && !present.has(book.id)) after.splice(Math.min(index, after.length), 0, book);
                 });
             }
-            bindings.forEach(({ chat, old, next }) => { if (chat.worldBookIds === next) chat.worldBookIds = old; });
+            for (const { owner, archiveId, chat, old, next } of bindings) {
+                if (owner.worldBookIds === next) owner.worldBookIds = old;
+                if (owner === chat) {
+                    // saveData takes a fresh snapshot of the active archive.
+                    const data = chat.archives?.find(archive => archive.id === archiveId)?.data;
+                    if (data && JSON.stringify(data.worldBookIds) === JSON.stringify(next)) data.worldBookIds = old.slice();
+                }
+            }
             showToast(error.name === 'DataConflictError' ? error.message : '删除失败，已恢复本次操作，请重试');
             return;
         }
@@ -308,6 +318,7 @@ async function setupWorldBookApp() {
         document.getElementById('world-book-id').value = '';
         document.getElementById('world-book-category').value = '';
         document.getElementById('world-book-depth').value = '100';
+        document.getElementById('world-book-position-unsupported').hidden = true;
         document.querySelector('input[name="world-book-position"][value="before"]').checked = true;
         switchScreen('edit-world-book-screen');
     });
@@ -317,7 +328,7 @@ async function setupWorldBookApp() {
         const name = worldBookNameInput.value.trim();
         const content = worldBookContentInput.value.trim();
         const category = document.getElementById('world-book-category').value.trim();
-        const position = document.querySelector('input[name="world-book-position"]:checked').value;
+        const position = document.querySelector('input[name="world-book-position"]:checked')?.value || 'unsupported';
         const depth = Number(document.getElementById('world-book-depth').value);
         const currentFolderId = wbPathStack[wbPathStack.length - 1].id;
 
@@ -327,7 +338,7 @@ async function setupWorldBookApp() {
             const book = db.worldBooks.find(wb => wb.id === currentEditingWorldBookId);
             if (book) {
                 if (!await saveLocalSettingsFields([{target: book, values: {
-                    name, content, position, category, depth, ...(book.position === 'unsupported' && book.rules ? { rules: { ...book.rules, unsupportedPosition: false } } : {})
+                    name, content, position, category, depth, ...(book.rules?.unsupportedPosition && position !== 'unsupported' ? { rules: { ...book.rules, unsupportedPosition: false } } : {})
                 }}])) return;
             } else return showToast('条目已变更，请重新打开');
         } else {
@@ -380,14 +391,12 @@ async function setupWorldBookApp() {
             document.getElementById('world-book-category').value = item.category || '';
             document.getElementById('world-book-depth').value = item.depth !== undefined ? item.depth : 100;
             
-        // 安全地设置注入位置，如果不是 after 或 guidelines 或 limit_break 则默认为 before
-        let positionValue = 'before';
-        if (item.position === 'after') positionValue = 'after';
-        else if (item.position === 'guidelines') positionValue = 'guidelines';
-        else if (item.position === 'limit_break') positionValue = 'limit_break';
-        
-        const positionRadio = document.querySelector(`input[name="world-book-position"][value="${positionValue}"]`);
-        if (positionRadio) positionRadio.checked = true;
+            const unsupported = item.position === 'unsupported' || item.rules?.unsupportedPosition === true;
+            document.getElementById('world-book-position-unsupported').hidden = !unsupported;
+            const positionValue = ['after', 'guidelines', 'limit_break'].includes(item.position) ? item.position : 'before';
+            for (const radio of editWorldBookForm.querySelectorAll('input[name="world-book-position"]')) {
+                radio.checked = !unsupported && radio.value === positionValue;
+            }
             
             switchScreen('edit-world-book-screen');
         }

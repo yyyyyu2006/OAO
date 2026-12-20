@@ -723,7 +723,7 @@ async function sendImageForRecognition(base64Data, target = captureChatSendTarge
     if (!await saveChatMutation(mutation, '图片发送未保存，请重试')) return;
     renderChatList();
     if (originalFile && globalThis.UvUVisualMemory?.enabled()) {
-        globalThis.UvUVisualMemory.saveImageShare({ chat, chatType: currentChatType, message, originalFile, thumbnailDataUrl: base64Data })
+        globalThis.UvUVisualMemory.saveImageShare({ chat, chatType: currentChatType, archiveId: target.archiveId, message, originalFile, thumbnailDataUrl: base64Data })
             .catch(error => console.warn('视觉记忆图片保存失败:', error.message));
     }
 }

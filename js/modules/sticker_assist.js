@@ -85,7 +85,7 @@ function openStickerDescriptionSettings() {
         try {
             if (!isCurrent()) throw new Error('聊天或存档已切换，请重新打开');
             const before = chat.stickerDescriptionSettings, next = { ...(before || {}) };
-            for (const name of ['enabled', 'relevantOnly', 'semanticPick', 'semanticRead', 'maxItems', 'maxChars']) { const input = overlay.querySelector(`[name="${name}"]`); if (!input.checkValidity()) throw new Error('请按范围填写说明条数与字数'); next[name] = input.type === 'checkbox' ? input.checked : Number(input.value); }
+            for (const name of ['enabled', 'relevantOnly', 'semanticPick', 'semanticRead', 'maxItems', 'maxChars']) { const input = overlay.querySelector(`[name="${name}"]`); if (!input.checkValidity() || (input.type === 'number' && input.value === '')) throw new Error('请按范围填写说明条数与字数'); next[name] = input.type === 'checkbox' ? input.checked : Number(input.value); }
             chat.stickerDescriptionSettings = next;
             try { await saveData(); } catch (error) { if (chat.stickerDescriptionSettings === next) chat.stickerDescriptionSettings = before; throw error; }
             if (!isCurrent()) throw new Error('保存期间已切换聊天，请重新打开'); preview();
