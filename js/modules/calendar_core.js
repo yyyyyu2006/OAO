@@ -217,9 +217,20 @@
             { guard: () => type !== 'moods' || owner === 'user' || !!resolve(owner) });
     }
     function saveProfile(key, changes) { return mutate(s => { if (!resolve(key)) throw new Error('角色或存档已变化，请重新选择'); const old = s.profiles.find(p => p.owner === key), next = { ...profile(key), ...changes, owner: key }; if (old) s.profiles[s.profiles.indexOf(old)] = next; else s.profiles.push(next); return next; }, { guard: () => !!resolve(key) }); }
-    async function undo() {
+    async function undo(owner) {
         const entry = undoEntry; if (!entry || database().calendarData !== entry.after) throw new Error('暂无可撤销的修改');
-        await mutate(s => { for (const key of Object.keys(entry.before)) if (key !== 'revision') s[key] = clone(entry.before[key]); }, { expected: entry.after.revision, undo: false }); undoEntry = null;
+        if (owner !== undefined) {
+            const outsideOwner = ({ revision, version, events, moods, profiles, ...personal }) => ({
+                events: events.filter(row => row.owner !== owner),
+                moods: moods.filter(row => row.owner !== owner),
+                profiles: profiles.filter(row => row.owner !== owner),
+                ...(owner === 'user' ? {} : personal)
+            });
+            if (JSON.stringify(outsideOwner(entry.before)) !== JSON.stringify(outsideOwner(entry.after))) throw new Error('最近的修改涉及其他日历，请切换到对应日历后撤销');
+        }
+        await mutate(s => { for (const key of Object.keys(entry.before)) if (key !== 'revision') s[key] = clone(entry.before[key]); },
+            { expected: entry.after.revision, undo: false, guard: () => owner === undefined || owner === 'user' || !!resolve(owner) });
+        undoEntry = null;
     }
     function occurs(e, day) {
         if (day < e.start || (e.until && day > e.until) || e.except.includes(day)) return false;

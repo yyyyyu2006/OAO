@@ -345,7 +345,7 @@ function calendarDayWatcher(readDay, changed) {
             section.replaceChildren(); const heading = node('div', undefined, 'calendar-section-heading'); heading.append(node('h3', span.days > 1 ? span.days + '天的记录' : selected)); section.append(heading);
             const actions = node('div', undefined, 'calendar-inline-actions'); section.append(actions);
             actions.append(button(mode === 'mood' ? '记录心情' : mode === 'period' ? '记录经期' : '添加日程', () => { if (!valid()) return; if (mode === 'mood') editMood(key, selected); else if (mode === 'period') { if (key !== 'user') { feedback.textContent = '经期记录属于我的日历'; return; } editPeriod(span); } else editEvent(key, span); }, mode === 'schedule' ? 'calendar-primary calendar-action-button' : 'calendar-primary'));
-            actions.append(button('撤销', async () => { try { await C().undo(); feedback.textContent = '已撤销'; } catch (e) { feedback.textContent = e.message; } }));
+            actions.append(button('撤销', async () => { try { if (!valid()) throw new Error('请重新打开日历'); await C().undo(key); feedback.textContent = '已撤销'; } catch (e) { feedback.textContent = e.message; } }));
             if (mode === 'schedule') heading.append(button('添加重要日', () => { if (valid()) editImportant(key, span); }, 'calendar-add-important calendar-action-button'));
             if (mode === 'schedule') { const latestMood = C().state().moods.filter(m => m.owner === key && m.date === selected).sort((a,b) => b.at-a.at)[0]; actions.append(button('记录心情', () => { if (valid()) editMood(key, selected, latestMood); })); }
             if (chat && mode === 'schedule') actions.append(button('生成行程', () => generate(false)));
@@ -372,12 +372,22 @@ function calendarDayWatcher(readDay, changed) {
                 list.forEach(e => { const row = node('div', undefined, 'calendar-timeline-row'), clock = node('time', (e.date !== selected || span.days > 1 ? e.date.slice(5) + '\n' : '') + (e.time || '全天')), card = button('', () => editEvent(key, { start: e.date, end: e.occurrenceEnd }, e), 'calendar-event-card'); card.style.setProperty('--event-color', e.color); card.append(node('strong', e.title), node('span', [e.location, e.locked ? '已锁定' : '', e.status === 'done' ? '已完成' : e.status === 'cancelled' ? '已取消' : ''].filter(Boolean).join(' · '))); if (e.note) card.append(node('p', e.note)); row.append(clock, card); timeline.append(row); });
                 if (chat) actions.append(button(span.days > 1 ? '分享所选日期' : '分享当天', () => {
                     const target = chat, owner = key, sharedSpan = { ...span }, text = records => (sharedSpan.days > 1 ? sharedSpan.start + '—' + sharedSpan.end + '\n' : '') + (records.map(e => (sharedSpan.days > 1 ? e.date + ' ' : '') + (C().isImportant(e) ? C().importantKinds[e.kind] : e.time || '全天') + ' ' + e.title + (e.location ? ' · ' + e.location : '')).join('\n') || '暂无安排');
-                    const candidates = important.filter(e => e.status !== 'cancelled');
-                    if (!candidates.length) return share(target, '日程', text(list));
+                    const revision = C().state().revision;
+                    const active = C().events(owner, sharedSpan.start, sharedSpan.end).filter(e => e.status !== 'cancelled');
+                    const schedule = active.filter(e => !C().isImportant(e));
+                    const candidates = active.filter(C().isImportant);
+                    const sharedDate = selected;
+                    if (!candidates.length) return share(target, '日程', text(schedule), sharedDate);
                     const preview = editor('预览分享内容', 'calendar-share-preview');
-                    preview.fields.append(node('p', text(list), 'calendar-share-text'), node('p', '重要日默认不分享，请选择本次要发送的条目。', 'calendar-muted'));
+                    preview.fields.append(node('p', text(schedule), 'calendar-share-text'), node('p', '重要日默认不分享，请选择本次要发送的条目。', 'calendar-muted'));
                     const selections = candidates.map(e => ({ e, input: check(preview.fields, e.date + ' ' + e.title, false) }));
-                    preview.form.onsubmit = ev => { ev.preventDefault(); preview.run(async () => { if (!valid() || key !== owner || chat !== target) throw new Error('角色或存档已变化，请重新分享'); await share(target, '日程', text([...list, ...selections.filter(s => s.input.checked).map(s => s.e)])); }); };
+                    preview.form.onsubmit = ev => {
+                        ev.preventDefault();
+                        preview.run(async () => {
+                            if (!valid() || key !== owner || chat !== target || C().state().revision !== revision) throw new Error('日历或存档已变化，请重新打开分享预览');
+                            await share(target, '日程', text([...schedule, ...selections.filter(s => s.input.checked).map(s => s.e)]), sharedDate);
+                        });
+                    };
                 }));
             } else if (mode === 'mood') {
                 const owners = key === 'user' ? ['user'] : ['user', key];
@@ -386,7 +396,7 @@ function calendarDayWatcher(readDay, changed) {
                     records.forEach(m => { const b = button('', () => editMood(who, m.date, m), 'calendar-mood-record'); b.append(face(m.mood, m.color), node('strong', C().moods[m.mood]), node('span', m.note || m.date)); group.append(b); });
                     if (who !== key) group.append(button('记录我的心情', () => editMood('user', selected)));
                 });
-                if (chat) actions.append(button('分享我的心情', () => { const m = s.moods.filter(m => m.owner === 'user' && m.date === selected).at(-1); if (!m) { feedback.textContent = '请先记录我的心情'; return; } share(chat, '心情', C().moods[m.mood] + (m.note ? ' · ' + m.note : '')); }));
+                if (chat) actions.append(button('分享我的心情', () => { const m = C().state().moods.filter(m => m.owner === 'user' && m.date === selected).sort((a, b) => b.at - a.at)[0]; if (!m) { feedback.textContent = '请先记录我的心情'; return; } share(chat, '心情', C().moods[m.mood] + (m.note ? ' · ' + m.note : '')); }));
             } else {
                 actions.append(button('记录观测',()=>editObservation(selected)));
                 const p = C().predict(); if (p) { const summary = node('div', undefined, 'calendar-prediction'); summary.append(node('strong', '预计 ' + p.expected), node('p', p.earliest + '—' + p.latest), node('small', p.basis + ' · ' + p.samples + '个有效周期 / ' + p.records + '次开始记录 · ' + p.cycleDays + '天 · 已按当前记录更新' + (p.overdue ? ' · 已超过预计日，等待实际记录' : '') + (p.ongoing ? ' · 当前记录尚未结束' : ''))); section.append(summary); }
@@ -412,7 +422,7 @@ function calendarDayWatcher(readDay, changed) {
                 const shareTarget = node('select'); shareTarget.setAttribute('aria-label', '经期分享给角色'); shareTarget.append(new Option('选择分享角色', '')); db.characters.forEach(c => shareTarget.append(new Option(c.remarkName || c.realName, c.id))); actions.append(shareTarget, button('分享状态', () => { const c = db.characters.find(c => c.id === shareTarget.value); if (!c) { feedback.textContent = '请选择分享角色'; return; } const actual = s.periods.find(p => p.start <= selected && (!p.end || p.end >= selected)); share(c, '经期', (actual ? '已记录经期：' + actual.start + '—' + (actual.end || '进行中') : '该日未记录经期') + (p ? '\n预计下次：' + p.earliest + '—' + p.latest + '（估计）' : '')); }));
             }
         }
-        async function share(target, kind, text) { try { if (!valid()) throw new Error('请重新打开日历'); if (!confirm('将' + kind + '卡片发送给“' + (target.remarkName || target.realName) + '”？')) return; const sent = await root.UvUCalendarChat.share(target, { title: kind, date: selected, text }); feedback.textContent = sent ? '已分享' : '当前关系状态下无法分享'; } catch (e) { feedback.textContent = e.message; } }
+        async function share(target, kind, text, date = selected) { try { if (!valid()) throw new Error('请重新打开日历'); if (!confirm('将' + kind + '卡片发送给“' + (target.remarkName || target.realName) + '”？')) return; const sent = await root.UvUCalendarChat.share(target, { title: kind, date, text }); feedback.textContent = sent ? '已分享' : '当前关系状态下无法分享'; } catch (e) { feedback.textContent = e.message; } }
         async function generate(auto) { if (!chat || !valid() || !root.UvUCalendarAI) return; const target = chat, owner = key; feedback.textContent = '正在安排…'; try { const proposal = await root.UvUCalendarAI.generate(target, auto ? currentDay() : selected, life.signal); if (!valid() || owner !== key) return; if (auto) { if (C().profile(owner).reviewChanges) { root.UvUCalendarAI.defer(target, proposal); paint(); } else await root.UvUCalendarAI.apply(target, proposal); feedback.textContent = root.UvUCalendarAI.status(owner); } else showProposal(target, proposal); } catch (e) { if (valid() && e.name !== 'AbortError') feedback.textContent = e.message; } }
         function maybeGenerate() { if (chat && C().profile(key).autoGenerate && !C().profile(key).generatedDates.includes(currentDay()) && !root.UvUCalendarAI?.pending(chat).length) generate(true); }
         function showProposal(target, proposal) {

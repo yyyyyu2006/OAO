@@ -73,3 +73,13 @@ test('irregular or ongoing cycles suppress misleading ovulation estimates',async
  assert.equal(C.predict('2026-11-07').ovulation,null); assert.equal(C.predict('2026-11-07').irregular,true);
  assert.throws(()=>C.validate({...C.state(),prefs:{...C.state().prefs,ovulationEnabled:'yes'}}));
 });
+
+test('F-104 a calendar cannot undo a change to another owner', async () => {
+ const c = fixture(), C = c.UvUCalendar, first = { id: 'a', activeArchiveId: '1' }, second = { id: 'b', activeArchiveId: '1' };
+ c.db.characters.push(first, second);
+ const created = await C.saveEvent(event({ owner: C.owner(first) }));
+ await assert.rejects(C.undo(C.owner(second)), /其他日历/);
+ assert.equal(C.state().events[0].id, created.id);
+ await C.undo(C.owner(first));
+ assert.equal(C.state().events.length, 0);
+});
