@@ -5,7 +5,8 @@
     const root = screen?.querySelector('.uvu-otome-root');
     if (!root) return;
 
-    let projectId = 'demo-rain';
+    let projectId = 'demo-rain', projectGeneration = '';
+    let loadRevision = 0;
     const scenes = {
         start: { name: '旁白', text: '雨停在傍晚，车站的钟慢慢走向六点。你在长椅旁发现一张被雨水打湿的车票。', next: 'meet' },
         meet: { name: '沈砚', text: '「是我的票。谢谢你，差一点就赶不上了。」他接过车票，抬眼看向你。', next: 'choice' },
@@ -173,13 +174,16 @@
     }
 
     function projectDefinition(record) {
-        const { id, projectId: ignoredProjectId, updatedAt, installed, ...project } = record || {};
+        const { id, projectId: ignoredProjectId, updatedAt, installed, installGeneration, ...project } = record || {};
         return structuredClone(project);
     }
 
     function selectProject(project) {
+        const generation = project.installGeneration || '';
+        if (projectId !== project.metadata.id || projectGeneration !== generation || state?.preview) state = null;
         activeProject = projectDefinition(project);
         projectId = project.metadata.id;
+        projectGeneration = generation;
         openView('detail');
     }
 
@@ -549,6 +553,7 @@
             const chapter = activeProject.chapters?.find(item => item.id === scene?.chapterId);
             const speaker = activeProject.characters?.find(item => item.id === scene?.speakerId);
             await window.UvUOtomeStorage.saveState(projectId, state.runId, id, state, {
+                installGeneration: projectGeneration,
                 chapterId: scene?.chapterId,
                 locationId: scene?.location || state.clock.period,
                 thumbnailRef: scene?.cgId || scene?.backgroundId || scene?.portraitId || speaker?.portraitId || activeProject.metadata.coverId,
@@ -562,25 +567,33 @@
             });
             return true;
         } catch (error) {
-            const message = '保存失败，请检查设备存储空间。';
+            const message = error?.message?.startsWith('作品已删除') ? error.message : '保存失败，请检查设备存储空间。';
             if (status) status.textContent = message;
             else showToast(message);
             return false;
         }
     }
 
-    async function load(slot, startIfEmpty = false, panel = null) {
+    async function load(slot, startIfEmpty = false, panel = null, selectedRunId) {
+        const revision = ++loadRevision;
         const origin = root.firstElementChild;
+        const forProject = projectId;
+        const current = () => revision === loadRevision && projectId === forProject
+            && root.firstElementChild === origin && screen.classList.contains('active') && (!panel || panel.open);
         try {
             let row;
-            if (slot === 'auto' && !state) row = await window.UvUOtomeStorage.latestAutoSave(projectId);
+            if (slot === 'auto' && !state && selectedRunId === undefined) row = await window.UvUOtomeStorage.latestAutoSave(forProject);
             else {
-                const runId = state?.runId || (await window.UvUOtomeStorage.latestAutoSave(projectId))?.runId
-                    || (await window.UvUOtomeStorage.latestSave(projectId))?.runId || '';
-                row = await window.UvUOtomeStorage.readState(projectId, runId, slotId(slot));
+                const runId = selectedRunId ?? (state?.runId || (await window.UvUOtomeStorage.latestAutoSave(forProject))?.runId
+                    || (await window.UvUOtomeStorage.latestSave(forProject))?.runId || '');
+                if (!current()) return;
+                row = await window.UvUOtomeStorage.readState(forProject, runId, slotId(slot));
+                if (selectedRunId && row?.migratedFrom) row = null;
             }
-            if (row && !row.state?.schemaVersion && row.projectId === projectId) row = window.UvUOtomeEngine.migrateLegacySave(row, row.runId || newRunId());
-            if (root.firstElementChild !== origin || (panel && !panel.open)) return;
+            if (!current()) return;
+            if (row && !row.state?.schemaVersion && row.projectId === forProject) {
+                row = window.UvUOtomeEngine.migrateLegacySave(row, row.runId || newRunId());
+            }
             if (!row && startIfEmpty) {
                 reset();
                 openView('play');
@@ -605,9 +618,9 @@
             maybePlayNodeBgm();
             render();
         } catch (error) {
-            if (panel) {
-                if (panel.open) panel.querySelector('.uvu-otome-sheet-status').textContent = '读取存档失败。';
-            } else showToast('读取存档失败。');
+            if (!current()) return;
+            if (panel) panel.querySelector('.uvu-otome-sheet-status').textContent = '读取存档失败。';
+            else showToast('读取存档失败。');
         }
     }
 
@@ -646,7 +659,10 @@
         if (unlockRecorded.has(key)) return;
         unlockRecorded.add(key);
         const kind = scene.type === 'cg' ? 'cgs' : 'endings';
-        window.UvUOtomeStorage.unlock(projectId, kind, scene.cgId || scene.endingId || nodeId).catch(() => showToast('图鉴记录保存失败。'));
+        window.UvUOtomeStorage.unlock(projectId, kind, scene.cgId || scene.endingId || nodeId, projectGeneration).catch(error => {
+            unlockRecorded.delete(key);
+            showToast(error?.message?.startsWith('作品已删除') ? error.message : '图鉴记录保存失败。');
+        });
     }
 
     async function runRealtimeScene(node) {
@@ -770,7 +786,7 @@
         const importButton = button('导入', () => importInput.click(), 'upload', 'uvu-otome-import-button');
         searchRow.append(searchWrap, importButton, importInput);
 
-        const featured = button('', () => openView('detail'), '', 'uvu-otome-featured');
+        const featured = button('', () => selectProject(demoProject), '', 'uvu-otome-featured');
         featured.setAttribute('aria-label', '打开推荐作品 雨停以后');
         const featuredCover = element('img', 'uvu-otome-featured-cover');
         featuredCover.src = projectCover(demoProject);
@@ -2040,53 +2056,89 @@
         const { panel, body, status } = openSheet(mode === 'save' ? '保存进度' : '读取存档', '取消');
         body.classList.add('uvu-otome-slot-list');
         const numbers = mode === 'load' ? ['auto', 1, 2, 3, 4, 5, 6] : [1, 2, 3, 4, 5, 6];
-        let existing;
+        const forProject = projectId;
+        let selectedRun = state?.runId || '';
+        let list;
         try {
-            const runId = state?.runId || (await window.UvUOtomeStorage.latestAutoSave(projectId))?.runId
-                || (await window.UvUOtomeStorage.latestSave(projectId))?.runId || '';
-            existing = await window.UvUOtomeStorage.listSaves(projectId, runId);
-        }
-        catch (_) { status.textContent = '存档读取失败，请检查本地存储。'; return; }
-        if (!panel.open) return;
-        const quickSave = existing.find(row => row.slotId === 'quick');
-        const quickButton = button(mode === 'save' ? '快速存档' : '快速读档', async () => {
-            if (mode === 'save') {
-                if (quickSave && !window.confirm('覆盖本周目的快速存档吗？')) return;
-                if (await save('quick', status) && panel.open) {
-                    panel.close();
-                    showToast('已保存快速进度');
-                }
-            } else await load('quick', false, panel);
-        }, mode === 'save' ? 'save' : 'download', 'uvu-otome-quick-save');
-        quickButton.disabled = mode === 'load' && !quickSave;
-        if (quickSave) quickButton.append(element('small', '', new Date(quickSave.savedAt).toLocaleString()));
-        body.append(quickButton);
-        for (const i of numbers) {
-            const id = slotId(i);
-            const row = existing.find(item => item.slotId === id || (i !== 'auto' && item.slotId === `manual-${i}`));
-            if (!panel.open) return;
-            const label = i === 'auto' ? '自动存档' : `存档 ${i}`;
-            const detail = row ? saveSummaryText(row) : '空存档';
-            const slotButton = button('', async () => {
-                if (mode === 'save' && state) {
-                    if (row && !window.confirm(`覆盖${label}吗？`)) return;
-                    if (await save(i, status) && panel.open) {
-                        panel.close();
-                        showToast(`已保存到存档 ${i}`);
+            if (mode === 'load') {
+                const runs = await window.UvUOtomeStorage.listSaveRuns(forProject);
+                if (!panel.open || projectId !== forProject) return;
+                selectedRun = runs.find(run => run.runId === selectedRun)?.runId ?? runs[0]?.runId ?? '';
+                if (runs.length > 1) {
+                    const chooser = element('select', 'uvu-otome-field');
+                    chooser.setAttribute('aria-label', '读取存档周目');
+                    for (const [index, run] of runs.entries()) {
+                        const label = run.runId ? '周目 ' + (runs.length - index) : '旧格式存档';
+                        chooser.append(new Option(label + ' · ' + new Date(run.savedAt).toLocaleString(), run.runId));
                     }
-                } else await load(i, false, panel);
-            }, 'save', `uvu-otome-slot${row ? ' is-filled' : ''}`);
-            slotButton.setAttribute('aria-label', `${label} · ${detail}`);
-            slotButton.prepend(element('span', 'uvu-otome-slot-number', i === 'auto' ? 'A' : String(i)));
-            if (row?.thumbnailRef) {
-                const preview = element('img', 'uvu-otome-slot-preview');
-                preview.src = mediaSource(activeProject, row.thumbnailRef);
-                preview.alt = '';
-                slotButton.append(preview);
+                    chooser.value = selectedRun;
+                    chooser.addEventListener('change', () => {
+                        loadRevision++;
+                        selectedRun = chooser.value;
+                        void populate();
+                    });
+                    body.append(chooser);
+                }
             }
-            slotButton.append(element('strong', '', label), element('small', '', detail));
-            body.append(slotButton);
+            list = element('div', 'uvu-otome-slot-list');
+            body.append(list);
+        } catch (_) { status.textContent = '存档读取失败，请检查本地存储。'; return; }
+        let listRevision = 0;
+        async function populate() {
+            const revision = ++listRevision, runId = selectedRun;
+            list.replaceChildren();
+            let existing;
+            try { existing = await window.UvUOtomeStorage.listSaves(forProject, runId); }
+            catch (_) {
+                if (revision === listRevision) status.textContent = '存档读取失败，请检查本地存储。';
+                return;
+            }
+            if (!panel.open || projectId !== forProject || revision !== listRevision) return;
+            status.textContent = '';
+            renderSlots(existing, runId);
         }
+        function renderSlots(existing, runId) {
+            const quickSave = existing.find(row => row.slotId === 'quick');
+            const quickButton = button(mode === 'save' ? '快速存档' : '快速读档', async () => {
+                if (mode === 'save') {
+                    if (quickSave && !window.confirm('覆盖本周目的快速存档吗？')) return;
+                    if (await save('quick', status) && panel.open) {
+                        panel.close();
+                        showToast('已保存快速进度');
+                    }
+                } else await load('quick', false, panel, runId);
+            }, mode === 'save' ? 'save' : 'download', 'uvu-otome-quick-save');
+            quickButton.disabled = mode === 'load' && !quickSave;
+            if (quickSave) quickButton.append(element('small', '', new Date(quickSave.savedAt).toLocaleString()));
+            list.append(quickButton);
+            for (const i of numbers) {
+                const id = slotId(i);
+                const row = existing.find(item => item.slotId === id || (i !== 'auto' && item.slotId === `manual-${i}`));
+                if (!panel.open) return;
+                const label = i === 'auto' ? '自动存档' : `存档 ${i}`;
+                const detail = row ? saveSummaryText(row) : '空存档';
+                const slotButton = button('', async () => {
+                    if (mode === 'save' && state) {
+                        if (row && !window.confirm(`覆盖${label}吗？`)) return;
+                        if (await save(i, status) && panel.open) {
+                            panel.close();
+                            showToast(`已保存到存档 ${i}`);
+                        }
+                    } else if (row) await load(i, false, panel, runId);
+                }, 'save', `uvu-otome-slot${row ? ' is-filled' : ''}`);
+                slotButton.setAttribute('aria-label', `${label} · ${detail}`);
+                slotButton.prepend(element('span', 'uvu-otome-slot-number', i === 'auto' ? 'A' : String(i)));
+                if (row?.thumbnailRef) {
+                    const preview = element('img', 'uvu-otome-slot-preview');
+                    preview.src = mediaSource(activeProject, row.thumbnailRef);
+                    preview.alt = '';
+                    slotButton.append(preview);
+                }
+                slotButton.append(element('strong', '', label), element('small', '', detail));
+                list.append(slotButton);
+            }
+        }
+        await populate();
     }
 
     function saveSummaryText(row) {
@@ -2124,13 +2176,15 @@
 
     function restoreHistoryEntry(index) {
         const targetLength = index + 1;
-        while (state.history.length > targetLength && window.UvUOtomeEngine.canUndo(state)) {
-            state = window.UvUOtomeEngine.rollback(state);
+        let restored = state;
+        while (restored.history.length > targetLength && window.UvUOtomeEngine.canUndo(restored)) {
+            restored = window.UvUOtomeEngine.rollback(restored);
         }
-        if (state.history.length !== targetLength || state.nodeId !== state.history[index]?.nodeId) {
+        if (restored.history.length !== targetLength || restored.nodeId !== restored.history[index]?.nodeId) {
             showToast('这条记录对应的回退快照已不可用。');
             return;
         }
+        state = restored;
         persistUnlock(state.nodeId);
         void save('auto');
         root.querySelector('dialog[open]')?.close();

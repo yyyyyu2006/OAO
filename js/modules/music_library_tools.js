@@ -52,7 +52,11 @@
         for (const [id,value] of Object.entries(raw.fingerprints || {}).slice(0,10000)) if (value&&/^[\w-]{1,160}$/.test(id) && /^[a-f0-9]{64}$/.test(value.digest || '') && integer(value.size)) result.fingerprints[id] = { size:integer(value.size),digest:value.digest };
         for (const [id,value] of Object.entries(raw.lastPlayed||{}).slice(-10000)) if (/^(?:netease|qq|gd-netease|local|navidrome):.{1,262}$/.test(id)&&integer(value)) result.lastPlayed[id]=value;
         // These fields belong to the core/lyrics normalizers; keep them across unrelated library edits.
-        for (const field of ['playback','matches','lyrics']) if (raw[field] && JSON.stringify(raw[field]).length < 2 * 1024 * 1024) result[field] = clone(raw[field]);
+        for (const field of ['playback','matches']) if (raw[field] && JSON.stringify(raw[field]).length < 2 * 1024 * 1024) result[field] = clone(raw[field]);
+        if (raw.lyrics) {
+            if (root.UvUMusicLyrics) result.lyrics = root.UvUMusicLyrics.normalize(raw.lyrics);
+            else if (JSON.stringify(raw.lyrics).length < 2 * 1024 * 1024) result.lyrics = clone(raw.lyrics);
+        }
         return result;
     }
     const tools = library => library.tools = normalize(library.tools || {});
@@ -131,8 +135,13 @@
             if(p.tracks.length>1000)throw new Error('同步后超过1000首，请先整理歌单');
             if(rename && p.name===preview.binding.localName)p.name=preview.draft.name;
             t.bindings[p.id]={...preview.draft,localName:p.name===preview.binding.localName||rename&&before.name===preview.binding.localName?p.name:preview.binding.localName,savedAt:Date.now()};
-            // Keep the old source membership for deletions skipped by an add-only sync.
-            if(!remove) t.bindings[p.id].tracks=normalizedTracks([...preview.draft.tracks,...preview.removed],1000);
+            // Track only applied changes. Skipped edits can still be selected next time.
+            const skipped = new Map(preview.changed.filter(edit => !updateMetadata || edit.localEdited)
+                .map(edit => [key(edit.after), edit.before]));
+            const oldTracks = new Map(preview.binding.tracks.map(track => [key(track), track]));
+            const syncedTracks = preview.draft.tracks.map(track => skipped.get(key(track)) || track);
+            if (!remove) syncedTracks.push(...preview.removed.map(track => oldTracks.get(key(track)) || track));
+            t.bindings[p.id].tracks = normalizedTracks(syncedTracks, 1000);
             preview.undo={before,after:revision(p),bindingBefore:preview.binding,bindingAfter:clone(t.bindings[p.id])};return lib;
         });
         cancelPreview(token);return {playlist:playlist(M().library(),preview.id),undoToken:rememberUndo(preview.undo)};
@@ -212,7 +221,15 @@
     }
     async function relinkLocal(localId,file,{signal}={}){
         abort(signal);if(!file||file.size<=0||file.size>MAX_AUDIO)throw new Error('请选择不超过30MB的音频');
-        return fileLock(async()=>{await M().refreshLibrary?.();if(!referencedIds(M().library()).has(localId))throw new Error('歌曲已不再引用此文件');if(await M().localFiles.get(localId))throw new Error('此歌曲已有音频，未覆盖');await capacity(file.size);abort(signal);await M().localFiles.put({id:localId,blob:file});return localId;});
+        return fileLock(async () => {
+            await M().refreshLibrary?.();
+            if (await M().localFiles.get(localId)) throw new Error('此歌曲已有音频，未覆盖');
+            await capacity(file.size);
+            if (!(await protectedFileIds(M().library())).has(localId)) throw new Error('歌曲已不再引用此文件');
+            abort(signal);
+            await M().localFiles.put({ id: localId, blob: file });
+            return localId;
+        });
     }
     function relinkSource(trackKey,url){const track=allTracks().find(t=>key(t)===trackKey);if(!track||track.provider!=='local'||track.localId)throw new Error('此歌曲不是需要恢复音源链接的歌曲');return M().importURL(url,track);}
     async function storageUsage(){const records=await M().localFiles.list(),lib=M().library(),refs=await protectedFileIds(lib),ids=new Set(records.map(r=>r.id));let estimate={};try{estimate=await root.navigator?.storage?.estimate?.()||{};}catch(_){}return{audioBytes:records.reduce((n,r)=>n+(r.blob?.size||0),0),audioCount:records.length,siteUsage:estimate.usage??null,siteQuota:estimate.quota??null,orphanCount:records.filter(r=>!refs.has(r.id)).length,missing:[...refs].filter(id=>!ids.has(id)),missingSources:allTracks(lib).filter(t=>t.provider==='local'&&!t.localId&&!M().hasDirectSource?.(t)).map(t=>({key:key(t),title:t.title,verified:typeof M().hasDirectSource==='function'})),persistent:await root.navigator?.storage?.persisted?.()||false};}

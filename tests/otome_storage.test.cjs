@@ -17,6 +17,7 @@ const project = {
 test('concurrent writes for one slot serialize and preserve the newest full state', async t => {
     t.after(async () => { global.dexieDB.close(); await global.dexieDB.delete(); });
     await global.dexieDB.open();
+    await storage.saveProject(project);
     const states = Array.from({ length: 5 }, (_, value) => ({ schemaVersion: 1, projectId: 'storage-story', runId: 'run-1', nodeId: 'start', vars: { bond: value + 1 }, flags: [], inventory: [], clock: { day: 1, period: 'morning', actionPoints: 2 }, history: [], readNodeIds: [] }));
     await Promise.all(states.map(state => storage.saveState('storage-story', 'run-1', 'auto', state)));
     const row = await global.dexieDB.otomeSaves.get('storage-story:run-1:auto');
@@ -52,6 +53,7 @@ test('project imports round-trip, rename conflicting IDs, and unlocks persist se
 
 test('latest save lookup finds a manual save when a project has no autosave yet', async t => {
     await global.dexieDB.open();
+    await storage.saveProject(project);
     const state = engine.createState(project, 'run-manual-only');
     const row = await storage.saveState(project.metadata.id, state.runId, 'manual-2', state);
     assert.equal((await storage.latestSave(project.metadata.id)).id, row.id);
@@ -63,8 +65,14 @@ test('deleting a work removes its saves and player data in one transaction', asy
     await storage.saveProject(project);
     await storage.saveState(project.metadata.id, state.runId, 'auto', state);
     await storage.unlock(project.metadata.id, 'cgs', 'cg-1');
+    const generation = (await storage.getProject(project.metadata.id)).installGeneration;
     await storage.removeProject(project.metadata.id);
+    await assert.rejects(storage.saveState(project.metadata.id, state.runId, 'auto', state, { installGeneration: generation }), /作品已删除/);
+    await assert.rejects(storage.unlock(project.metadata.id, 'endings', 'end', generation), /作品已删除/);
     assert.equal(await storage.getProject(project.metadata.id), undefined);
     assert.deepEqual(await global.dexieDB.otomeSaves.where('projectId').equals(project.metadata.id).toArray(), []);
     assert.equal(await global.dexieDB.otomePlayerData.get(project.metadata.id), undefined);
+    const reimported = await storage.saveProject(project);
+    await assert.rejects(storage.saveState(project.metadata.id, state.runId, 'auto', state, { installGeneration: generation }), /重新导入/);
+    await storage.saveState(project.metadata.id, state.runId, 'auto', state, { installGeneration: reimported.installGeneration });
 });

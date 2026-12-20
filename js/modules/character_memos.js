@@ -205,7 +205,11 @@ async function batchCharacterMemos(chat,preview,action,fields={}) {
     if(notes.some((n,i)=>!n||JSON.stringify(n)!==preview.items[i].snapshot))throw new Error('所选记录已变化，请重新预览');
     if(action==='approve'&&notes.some(n=>n.status!=='pending'||n.replacesId||!characterMemoAt(n)||!characterMemoSourceValid(chat,n)))throw new Error('含冲突、到期或来源失效记录，请单独审核');
     const ids=new Set(notes.map(n=>n.id));
-    if(action==='delete'){next.notes=next.notes.filter(n=>!ids.has(n.id));next.trash=[...next.trash,...notes.map(note=>({note,block:null,deletedAt:Date.now()}))].slice(-50);}
+    if(action==='delete'){
+        if(notes.length>50)throw new Error('单次最多删除 50 条，请取消部分选择后重试');
+        next.notes=next.notes.filter(n=>!ids.has(n.id));
+        next.trash=[...next.trash,...notes.map(note=>({note,block:null,deletedAt:Date.now()}))].slice(-50);
+    }
     else next.notes=next.notes.map(n=>ids.has(n.id)?{...n,...(action==='approve'?{status:'approved'}:action==='tag'?{topics:characterMemoFields(chat,{...n,topics:fields.topics}).topics}:{useContext:false}),revisions:[...(n.revisions||[]),characterMemoRevision(n)].slice(-10),updatedAt:Date.now()}:n);
     await saveCharacterMemoState(owner,next);
 }
@@ -387,7 +391,8 @@ async function runCharacterMemos(chat, force = false, retryInputs = null) {
         }
         if (next.notes.length>500) throw new Error('当前备忘录达到500条，请先整理或导出旧记录');
         // Bound provenance cache; existing notes retain their own independent fingerprints.
-        const seen = Object.fromEntries([...eligible,...sources].map(m=>[m.id,characterMemoFingerprint(m)]).filter(([id])=>processed[id] || sources.some(m=>m.id===id)));
+        const seen = Object.fromEntries(eligible.filter(m => Object.hasOwn(processed, m.id)).map(m => [m.id, processed[m.id]]));
+        sources.forEach((source, index) => { seen[source.id] = fingerprints[index]; });
         next.processed = { ...next.processed, [owner.persona]:seen }; next.lastRun=Date.now(); next.lastError='';next.task={...next.task,status:'completed',completedAt:Date.now()};
         await saveCharacterMemoState(owner,next); characterMemoFailures.delete(key); return {added};
     } catch (error) { characterMemoFailures.set(key,{at:Date.now(),message:error.name==='AbortError'?'整理超时，请重试':'整理未完成，请检查所选 API 或重试'});

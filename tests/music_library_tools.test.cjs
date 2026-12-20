@@ -16,6 +16,7 @@ function harness(initial={},records=[]){
     const context=vm.createContext({window,db,URL,Blob,TextEncoder,TextDecoder,AbortController,DOMException,Event,EventTarget,CustomEvent:class extends Event{constructor(n,o){super(n);this.detail=o.detail;}},navigator:window.navigator,sessionStorage:storage,localStorage:storage,setTimeout,clearTimeout,saveData:async()=>{}});
     vm.runInContext(fs.readFileSync(path.join(__dirname,'../js/modules/music_core.js'),'utf8'),context);
     vm.runInContext(fs.readFileSync(path.join(__dirname,'../js/modules/music_library_tools.js'),'utf8'),context);
+    vm.runInContext(fs.readFileSync(path.join(__dirname,'../js/modules/music_lyrics.js'),'utf8'),context);
     const M=window.UvUMusic,L=window.UvUMusicLibraryTools,files=new Map(records.map(r=>[r.id,r])),h={M,L,files,context,db,writes:0,failSave:false,refs:[],snapshot:{}};
     let tail=Promise.resolve(),importCount=0;
     M.library=()=>({...M.normalizeLibrary(db.musicLibrary),tools:L.normalize(db.musicLibrary.tools)});
@@ -125,4 +126,42 @@ test('migration distinguishes a missing audio file from a missing direct source 
 });
 test('direct-source relinking rejects unsafe URLs and songs that already refer to stored audio',()=>{
     const h=harness({favorites:[local('file'),local('direct',{localId:undefined})]});assert.throws(()=>h.L.relinkSource('local:file','https://audio.test/source'),/不是/);assert.throws(()=>h.L.relinkSource('local:direct','javascript:alert(1)'),/HTTPS/);assert.equal(h.M.hasDirectSource(local('direct',{localId:undefined})),false);assert.equal(h.writes,0);
+});
+
+test('F-69 saving an unrelated playlist rule keeps lyrics within the text budget', async () => {
+    const lyric = '\n'.repeat(100000);
+    const entries = Object.fromEntries(Array.from({ length: 11 }, (_, index) => [String(index), { lyric, bound: true }]));
+    const h = harness({ tools: { lyrics: { wordTiming: true, entries } } });
+    assert.ok(JSON.stringify(h.db.musicLibrary.tools.lyrics).length > 2 * 1024 * 1024);
+    await h.L.saveRule('保留歌词', { query: '' });
+    assert.equal(h.db.musicLibrary.tools.lyrics.wordTiming, true);
+    assert.equal(Object.keys(h.db.musicLibrary.tools.lyrics.entries).length, 11);
+    assert.equal(h.db.musicLibrary.tools.lyrics.entries['10'].lyric, lyric);
+});
+
+test('F-62 skipped source metadata remains selectable without replacing manually edited titles', async () => {
+    const h = harness({ playlists: [list('p', [song('1'), song('2')])] });
+    await h.L.bindPlaylist('p', source([song('1'), song('2')]));
+    await h.M.mutateLibrary(library => {
+        library.playlists[0].tracks[1].title = 'My title';
+        return library;
+    });
+    const updated = source([song('1', { title: 'New one' }), song('2', { title: 'New two' })]);
+    await h.L.applySync(h.L.previewSync('p', updated).token);
+    const again = h.L.previewSync('p', updated);
+    assert.equal(again.changed.length, 2);
+    assert.equal(again.changed[1].localEdited, true);
+    await h.L.applySync(again.token, { updateMetadata: true });
+    assert.deepEqual(plain(h.M.library().playlists[0].tracks.map(track => track.title)), ['New one', 'My title']);
+});
+
+test('F-64 missing audio referenced outside the library can be restored once', async () => {
+    const h = harness();
+    h.refs = ['archive-card'];
+    assert.deepEqual(plain((await h.L.storageUsage()).missing), ['archive-card']);
+    await h.L.relinkLocal('archive-card', audio('restored.mp3'));
+    assert.ok(h.files.has('archive-card'));
+    await assert.rejects(h.L.relinkLocal('archive-card', audio('another.mp3')), /已有音频/);
+    h.refs = [];
+    await assert.rejects(h.L.relinkLocal('deleted-card', audio('deleted.mp3')), /不再引用/);
 });

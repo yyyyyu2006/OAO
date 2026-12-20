@@ -20,12 +20,21 @@
         return match ? Number(match[1]) : null;
     }
 
+    async function assertProjectGeneration(projectId, generation) {
+        if (projectId === 'demo-rain') return;
+        const project = await table('otomeProjects').get(projectId);
+        if (!project || (generation !== undefined && generation !== (project.installGeneration || ''))) {
+            throw new Error('作品已删除或重新导入，请从书架重新打开。');
+        }
+    }
+
     async function saveState(projectId, runId, slotId, state, details = {}) {
         const id = keyFor(projectId, runId, slotId);
         const previous = writeQueues.get(id) || Promise.resolve();
         const operation = previous.catch(() => {}).then(async () => {
             let row;
-            await global.dexieDB.transaction('rw', table('otomeSaves'), async () => {
+            await global.dexieDB.transaction('rw', table('otomeSaves'), table('otomeProjects'), async () => {
+                await assertProjectGeneration(projectId, details.installGeneration);
                 const existing = await table('otomeSaves').get(id);
                 row = {
                     id, projectId, runId, slotId,
@@ -74,10 +83,21 @@
         return rows.sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0))[0] || null;
     }
 
+    async function listSaveRuns(projectId) {
+        const rows = await table('otomeSaves').where('projectId').equals(projectId).toArray();
+        const runs = new Map();
+        for (const row of rows) {
+            if (!row.runId && projectId !== 'demo-rain') continue;
+            const runId = row.runId || '';
+            runs.set(runId, Math.max(runs.get(runId) || 0, Number(row.savedAt) || 0));
+        }
+        return [...runs].map(([runId, savedAt]) => ({ runId, savedAt })).sort((a, b) => b.savedAt - a.savedAt);
+    }
+
     async function listSaves(projectId, runId) {
         const rows = await table('otomeSaves').where('projectId').equals(projectId).toArray();
-        const current = rows.filter(row => row.runId === runId);
-        if (projectId === 'demo-rain') {
+        const current = rows.filter(row => row.runId && row.runId === runId);
+        if (projectId === 'demo-rain' && !runId) {
             for (const row of rows.filter(item => !item.runId && ['auto', 1, 2, 3, 4, 5, 6].includes(item.slot))) {
                 const migrated = engine.migrateLegacySave(row, runId);
                 if (migrated && !current.some(item => item.slotId === migrated.slotId)) current.push(migrated);
@@ -90,9 +110,14 @@
         const validation = engine.validateProject(project);
         if (!validation.valid) throw new Error(validation.errors.join('；'));
         const id = options.id || project.metadata.id;
-        const row = { ...structuredClone(project), id, projectId: id, updatedAt: Date.now(), installed: options.installed !== false };
-        await table('otomeProjects').put(row);
-        return row;
+        return global.dexieDB.transaction('rw', table('otomeProjects'), async () => {
+            const existing = await table('otomeProjects').get(id);
+            const installGeneration = existing ? existing.installGeneration || '' : global.crypto.randomUUID();
+            const row = { ...structuredClone(project), id, projectId: id, installGeneration,
+                updatedAt: Date.now(), installed: options.installed !== false };
+            await table('otomeProjects').put(row);
+            return row;
+        });
     }
 
     async function getProject(projectId) {
@@ -115,11 +140,12 @@
         return await table('otomePlayerData').get(projectId) || { id: projectId, projectId, cgs: [], endings: [], createdAt: Date.now() };
     }
 
-    async function unlock(projectId, type, id) {
+    async function unlock(projectId, type, id, installGeneration) {
         if (!['cgs', 'endings'].includes(type) || typeof id !== 'string') throw new Error('图鉴解锁信息无效');
         const db = global.dexieDB;
         let next;
-        await db.transaction('rw', table('otomePlayerData'), async () => {
+        await db.transaction('rw', table('otomePlayerData'), table('otomeProjects'), async () => {
+            await assertProjectGeneration(projectId, installGeneration);
             const current = await table('otomePlayerData').get(projectId) || { id: projectId, projectId, cgs: [], endings: [] };
             next = { ...current, [type]: [...new Set([...(current[type] || []), id])], updatedAt: Date.now() };
             await table('otomePlayerData').put(next);
@@ -152,11 +178,11 @@
     async function exportProject(projectId) {
         const row = await getProject(projectId);
         if (!row) throw new Error('找不到这部作品');
-        const { id, projectId: ignored, updatedAt, installed, ...project } = row;
+        const { id, projectId: ignored, updatedAt, installed, installGeneration, ...project } = row;
         return JSON.stringify(project, null, 2);
     }
 
-    const api = { keyFor, saveState, readState, latestAutoSave, latestSave, listSaves,
+    const api = { keyFor, saveState, readState, latestAutoSave, latestSave, listSaves, listSaveRuns,
         saveProject, getProject, listProjects, setInstalled, playerData, unlock, removeProject, importProject, exportProject };
     global.UvUOtomeStorage = api;
     if (typeof module !== 'undefined' && module.exports) module.exports = api;

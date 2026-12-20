@@ -47,3 +47,40 @@ test('memo revision and expiry renewal preserve local-only and paused state',asy
     row=f.chat.characterMemos.notes[0];assert.equal(row.expiresAt,until);assert.equal(row.localOnly,true);assert.equal(row.useContext,false);
     await assert.rejects(f.c.renewCharacterMemo(f.chat,n.id,expected,until+1000),/变化/);
 });
+
+test('F-199 oversized delete leaves all selected memos intact', async () => {
+    const f = fixture();
+    const ids = [];
+    for (let i = 0; i < 55; i++) ids.push((await note(f, { fact: '合成事实 ' + i })).id);
+    const preview = f.c.characterMemoBatchPreview(f.chat, ids);
+    await assert.rejects(f.c.batchCharacterMemos(f.chat, preview, 'delete'), /最多删除 50 条/);
+    assert.equal(f.c.characterMemoState(f.chat).notes.length, 55);
+    assert.equal(f.c.characterMemoState(f.chat).trash.length, 0);
+    await f.c.batchCharacterMemos(f.chat, f.c.characterMemoBatchPreview(f.chat, ids.slice(0, 50)), 'delete');
+    assert.equal(f.c.characterMemoState(f.chat).notes.length, 5);
+    assert.equal(f.c.characterMemoState(f.chat).trash.length, 50);
+});
+
+test('F-201 an edited source outside the first batch stays eligible for the next batch', async () => {
+    const { c, chat } = fixture();
+    await c.runCharacterMemos(chat, true);
+    const edited = chat.history[0];
+    const oldFingerprint = c.characterMemoFingerprint(edited);
+    chat.history = Array.from({ length: 31 }, (_, i) =>
+        ({ id: 'new' + i, role: 'user', content: '新原话 ' + i, timestamp: i + 1 }));
+    edited.timestamp = 100;
+    edited.content = '后来改过的原话';
+    chat.history.push(edited);
+    const batches = [];
+    c.fetchAiResponse = async (_, body) => {
+        batches.push(JSON.parse(body[1].content).records.map(row => row.id));
+        return '{"notes":[]}';
+    };
+    await c.runCharacterMemos(chat, true);
+    assert.equal(batches[0].length, 30);
+    assert.ok(!batches[0].includes(edited.id));
+    assert.equal(Object.values(chat.characterMemos.processed)[0][edited.id], oldFingerprint);
+    await c.runCharacterMemos(chat, true);
+    assert.deepEqual(batches[1], ['new30', edited.id]);
+    assert.equal(Object.values(chat.characterMemos.processed)[0][edited.id], c.characterMemoFingerprint(edited));
+});

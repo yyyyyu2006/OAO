@@ -21,6 +21,23 @@ const { fullApp, stableUI, root } = require('./helpers/full_app_browser.cjs');
         await toggle.click();
         const shareEntry = page.locator('#share-link-btn');
         await shareEntry.waitFor({ state: 'visible' });
+        for (const linksFirst of [true, false]) {
+            const order = await page.evaluate(linksFirst => {
+                const doc = document.getElementById('share-document-btn');
+                document.getElementById('character-memos-btn').remove();
+                document.getElementById('share-link-btn').remove();
+                delete doc.dataset.bound;
+                if (linksFirst) {
+                    setupSharedLinks();
+                    setupSharedDocuments();
+                } else {
+                    setupSharedDocuments();
+                    setupSharedLinks();
+                }
+                return [doc.id, doc.nextElementSibling.id, doc.nextElementSibling.nextElementSibling.id];
+            }, linksFirst);
+            assert.deepEqual(order, ['share-document-btn', 'character-memos-btn', 'share-link-btn']);
+        }
         await shareEntry.click();
         const dialog = page.locator('.shared-link-dialog');
         await dialog.waitFor({ state: 'visible' });
@@ -36,14 +53,15 @@ const { fullApp, stableUI, root } = require('./helpers/full_app_browser.cjs');
         await dialog.waitFor({ state: 'hidden' });
         const card = page.locator('.message-wrapper[data-id] .shared-link-card');
         await card.waitFor({ state: 'visible' });
-        assert.equal(await card.locator('h3 a').getAttribute('href'), 'https://example.com/story');
+        assert.equal(await card.locator('h3 a').getAttribute('href'), 'https://example.com/story#tracking');
         assert.match(await card.textContent(), /角色可读正文/);
         assert.deepEqual(JSON.parse(JSON.stringify(await page.evaluate(() => {
             const message = db.characters.find(item => item.id === 'shared-link-test').history[0];
             const plan = prepareSharedLinkContext([message]);
             return { type: message.type, status: message.linkShare.status, source: message.linkShare.readableSource,
-                unchangedRawMessage: !message.content.includes('角色可以读到'), includedContext: plan.history[0].content.includes('角色可以读到') };
-        }))), { type: 'link-share', status: 'user-provided', source: 'user', unchangedRawMessage: true, includedContext: true });
+                unchangedRawMessage: !message.content.includes('角色可以读到'), includedContext: plan.history[0].content.includes('角色可以读到'),
+                fragmentOmitted: !plan.history[0].content.includes('#tracking') };
+        }))), { type: 'link-share', status: 'user-provided', source: 'user', unchangedRawMessage: true, includedContext: true, fragmentOmitted: true });
 
         await card.getByRole('button', { name: '查看或编辑链接资料' }).click();
         await dialog.waitFor({ state: 'visible' });

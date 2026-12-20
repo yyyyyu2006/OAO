@@ -624,18 +624,20 @@
         return { ...structuredClone(future), runtimeNodes: structuredClone(state.runtimeNodes || []), undoStack: [...(state.undoStack || []), snapshot(state)].slice(-200), redoStack };
     }
 
-    function migrateLegacySave(row, runId = `legacy-${Date.now()}`) {
+    function migrateLegacySave(row, runId) {
         const nodeMap = { start: 'start', meet: 'meet', choice: 'choice', book: 'book', station: 'station', good: 'good', end: 'end' };
         if (!row || row.projectId !== 'demo-rain' || !row.state || !nodeMap[row.state.node] || !Array.isArray(row.state.history)) return null;
+        const migratedRunId = runId || `legacy-${Date.now()}`;
         const state = {
-            schemaVersion: 1, projectId: 'demo-rain', projectVersion: 1, runId,
+            schemaVersion: 1, projectId: 'demo-rain', projectVersion: 1, runId: migratedRunId,
             nodeId: nodeMap[row.state.node], vars: { affection_shenyan: Number(row.state.affection) || 0, trust: 0 },
             flags: [], inventory: [], clock: { day: 1, period: 'evening', actionPoints: 2 }, routeId: 'common',
+            visitedLocations: [], mapReturnNode: null, runtimeNodes: [],
             readNodeIds: [...new Set(row.state.history.map(entry => nodeMap[entry?.node]).filter(Boolean))],
             history: row.state.history.map(entry => ({ nodeId: nodeMap[entry.node], fromNodeId: null, choiceId: null, text: '', effects: {}, readAt: row.savedAt || 0 })),
             undoStack: [], redoStack: []
         };
-        return { projectId: row.projectId, runId, slotId: row.slot === 'auto' ? 'auto' : `manual-${row.slot}`, state, savedAt: row.savedAt, migratedFrom: row.id };
+        return { projectId: row.projectId, runId: migratedRunId, slotId: row.slot === 'auto' ? 'auto' : `manual-${row.slot}`, state, savedAt: row.savedAt, migratedFrom: row.id };
     }
 
     const api = { MAX_PACKAGE_BYTES, validateProject, validateState, parsePackage, applyWorkshopProposal, createState, applyEffects,

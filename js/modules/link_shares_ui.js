@@ -49,6 +49,13 @@ function openSharedLinkDialog(message = null, chat = null) {
     dialog.panel.append(body, actions);
 
     let busy = false, metadataSource = meta?.metadataSource || '';
+    const previewFields = { title, author, description };
+    const knownFields = Array.isArray(meta?.metadataFields);
+    let legacyPreview = Boolean(metadataSource && !knownFields);
+    // Older cards identify only the preview source. Clear its unconfirmed fields on a URL change.
+    const automaticFields = new Set(knownFields ? meta.metadataFields.filter(key => Object.hasOwn(previewFields, key))
+        : legacyPreview ? Object.keys(previewFields).filter(key => previewFields[key].value.trim()) : []);
+    for (const [key, field] of Object.entries(previewFields)) field.addEventListener('input', () => automaticFields.delete(key));
     const updateThumbnail = candidate => {
         thumbnail.removeAttribute('src'); thumbnail.hidden = true;
         if (!candidate) return;
@@ -64,7 +71,7 @@ function openSharedLinkDialog(message = null, chat = null) {
     let thumbnailValue = meta?.thumbnailUrl || '';
     let metadataSourceUrl = meta?.metadataSource ? normalizeSharedLinkUrl(meta.url) : '';
     const createDraft = () => makeSharedLink({ url: url.value, title: title.value, author: author.value, description: description.value,
-        readableText: readableText.value, metadataSource, thumbnailUrl: thumbnailValue });
+        readableText: readableText.value, metadataSource, metadataFields: [...automaticFields], thumbnailUrl: thumbnailValue });
     const setBusy = value => { busy = value; dialog.setBusy(value); analyze.disabled = value; send.disabled = value; url.disabled = value; };
     analyze.onclick = async () => {
         if (busy) return;
@@ -72,8 +79,12 @@ function openSharedLinkDialog(message = null, chat = null) {
         try {
             const result = await fetchTikTokShareMetadata(url.value);
             if (!isChatSendTargetValid(target)) throw new Error('角色或存档已变化，请重新打开链接分享');
-            if (!title.value.trim()) title.value = result.title;
-            if (!author.value.trim()) author.value = result.author;
+            for (const [key, field] of Object.entries(previewFields)) {
+                if (field.value.trim() && (legacyPreview || !automaticFields.has(key))) continue;
+                field.value = result[key] || '';
+                if (field.value) automaticFields.add(key);
+                else automaticFields.delete(key);
+            }
             metadataSource = result.metadataSource;
             metadataSourceUrl = result.metadataSource ? normalizeSharedLinkUrl(result.url) : '';
             thumbnailValue = result.thumbnailUrl || '';
@@ -100,9 +111,9 @@ function openSharedLinkDialog(message = null, chat = null) {
             metadataSourceUrl = '';
             metadataSource = '';
             thumbnailValue = '';
-            title.value = '';
-            author.value = '';
-            description.value = '';
+            for (const key of automaticFields) previewFields[key].value = '';
+            automaticFields.clear();
+            legacyPreview = false;
             updateThumbnail('');
             sourceStatus.textContent = '尚未读取';
             status.textContent = '网址已更改，旧链接的预览资料已清除。';
@@ -168,5 +179,6 @@ function setupSharedLinks() {
     icon.innerHTML = window.UvULucide?.link || '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>';
     button.append(icon, sharedLinkNode('span', '链接', 'expansion-item-name'));
     button.addEventListener('click', () => openSharedLinkDialog());
-    documentButton.after(button);
+    const memo = document.getElementById('character-memos-btn');
+    (memo?.parentElement === documentButton.parentElement ? memo : documentButton).after(button);
 }

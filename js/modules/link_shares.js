@@ -5,7 +5,7 @@ const SHARED_LINK_AUTHOR_LIMIT = 120;
 const SHARED_LINK_HISTORY_LIMIT = 6;
 const SHARED_LINK_CONTEXT_BUDGET = 18000;
 
-function normalizeSharedLinkUrl(value) {
+function normalizeSharedLinkUrl(value, { preserveFragment = false } = {}) {
     let input = String(value || '').trim().replace(/^<|>$/g, '');
     input = input.replace(/[),.;!?\]}>，。！？、；：]+$/u, '');
     if (/\bhttps?:\/\/[^\s]+\s+https?:\/\//i.test(input)) throw new Error('一次只能分享一个网址');
@@ -20,7 +20,7 @@ function normalizeSharedLinkUrl(value) {
         /^172\.(1[6-9]|2\d|3[01])\./.test(host) || host === '::1' || host.startsWith('fc') || host.startsWith('fd') || host.startsWith('fe80:');
     if (localHost || !host.includes('.') || /^\d+(?:\.\d+){3}$/.test(host) || host.includes(':')) throw new Error('请使用公网网站网址');
     url.hostname = host;
-    url.hash = '';
+    if (!preserveFragment) url.hash = '';
     return url.href;
 }
 
@@ -41,6 +41,7 @@ function isTikTokThumbnailUrl(url) {
 
 function sharedLinkContextUrl(value) {
     const url = new URL(value);
+    url.hash = '';
     const sensitiveParameter = /^(?:accesstoken|refreshtoken|token|authorization|auth|apikey|key|secret|signature|sig|session|sessionid|credential|password|jwt|code|xamzsignature|xamzcredential|xamzsecuritytoken|xgoogcredential|xgoogsignature|xgoogalgorithm|xgoogdate|xgoogexpires|xgoogsignedheaders|awsaccesskeyid|googleapikey)$/i;
     for (const key of Array.from(url.searchParams.keys())) {
         if (sensitiveParameter.test(key.toLowerCase().replace(/[^a-z0-9]/g, ''))) url.searchParams.delete(key);
@@ -49,7 +50,7 @@ function sharedLinkContextUrl(value) {
 }
 
 function makeSharedLink(value) {
-    const url = normalizeSharedLinkUrl(value.url);
+    const url = normalizeSharedLinkUrl(value.url, { preserveFragment: true });
     const platform = sharedLinkPlatform(url);
     const title = String(value.title || '').trim().slice(0, SHARED_LINK_TITLE_LIMIT);
     const description = String(value.description || '').trim().slice(0, SHARED_LINK_DESCRIPTION_LIMIT);
@@ -67,7 +68,12 @@ function makeSharedLink(value) {
     const readableSource = readableText ? 'user' : '';
     const metadataSource = platform === 'tiktok' && value.metadataSource === 'tiktok-oembed' ? 'tiktok-oembed' : '';
     const status = readableText ? 'user-provided' : (title || description || author || thumbnailUrl ? 'metadata-only' : 'link-only');
-    return { version: 1, url, platform, title, description, author, thumbnailUrl, readableText, readableSource, metadataSource, status };
+    const fields = { title, author, description };
+    const metadataFields = metadataSource && Array.isArray(value.metadataFields)
+        ? Object.keys(fields).filter(key => fields[key] && value.metadataFields.includes(key))
+        : null;
+    return { version: 1, url, platform, title, description, author, thumbnailUrl, readableText, readableSource, metadataSource, status,
+        ...(metadataFields ? { metadataFields } : {}) };
 }
 
 function validateSharedLink(value) {
@@ -76,9 +82,13 @@ function validateSharedLink(value) {
     return value;
 }
 
+function sharedLinkCaption(url, senderName = '我') {
+    return `[${String(senderName || '我').slice(0, 80)}分享了链接：${normalizeSharedLinkUrl(url)}]`;
+}
+
 function sharedLinkMessage(linkShare, role = 'user', senderName = '我') {
     const link = makeSharedLink(linkShare);
-    const messageText = `[${String(senderName || '我').slice(0, 80)}分享了链接：${link.url}]`;
+    const messageText = sharedLinkCaption(link.url, senderName);
     return { id: 'msg_' + crypto.randomUUID(), role, type: 'link-share', linkShare: link, content: messageText,
         parts: [{ type: 'text', text: messageText }], timestamp: Date.now() };
 }
@@ -87,13 +97,18 @@ function prepareSharedLinkContext(history) {
     if (!Array.isArray(history) || !history.some(message => message?.type === 'link-share' && message.linkShare))
         return { history, sources: [] };
     let budget = SHARED_LINK_CONTEXT_BUDGET;
-    const contexts = new Map(), safeUrls = new Map(), sources = [];
+    const contexts = new Map(), sources = [];
     const candidates = history.filter(message => message?.type === 'link-share' && message.role === 'user' &&
-        message.linkShare && !message.isWithdrawn && !message.isContextDisabled && !message.relationshipDelivery).slice(-SHARED_LINK_HISTORY_LIMIT);
-    for (const message of candidates.slice().reverse()) {
+        message.linkShare && !message.isWithdrawn && !message.isContextDisabled && !message.relationshipDelivery);
+    const links = new Map();
+    for (const message of candidates) {
+        try { links.set(message, makeSharedLink(message.linkShare)); }
+        catch (_) { /* Preserve existing handling of malformed archived cards. */ }
+    }
+    for (const message of candidates.slice(-SHARED_LINK_HISTORY_LIMIT).reverse()) {
         if (budget <= 0) break;
-        let link;
-        try { link = makeSharedLink(message.linkShare); } catch (_) { continue; }
+        const link = links.get(message);
+        if (!link) continue;
         const fields = [`网址：${sharedLinkContextUrl(link.url)}`, `平台：${link.platform}`];
         if (link.title) fields.push(`标题：${link.title}`);
         if (link.author) fields.push(`作者：${link.author}`);
@@ -113,19 +128,18 @@ function prepareSharedLinkContext(history) {
         const boundedBody = complete ? body : body.slice(0, bodyBudget - marker.length) + marker;
         const bounded = start + boundedBody + end;
         budget -= 1 + bounded.length;
-        contexts.set(message.id, bounded);
+        contexts.set(message, bounded);
         const contextUrl = sharedLinkContextUrl(link.url);
-        safeUrls.set(message.id, contextUrl);
         sources.push({ id: message.id, url: contextUrl, source: sourceLabels.join('；'), complete });
     }
-    if (!contexts.size) return { history, sources: [] };
+    if (!links.size) return { history, sources: [] };
     return { history: history.map(message => {
-        const context = contexts.get(message.id);
-        if (!context) return message;
-        const contextUrl = safeUrls.get(message.id);
-        const originalUrl = normalizeSharedLinkUrl(message.linkShare.url);
-        const safeOriginalContent = String(message.content || '').split(originalUrl).join(contextUrl);
-        const content = `${safeOriginalContent}\n${context}`;
+        const link = links.get(message);
+        if (!link) return message;
+        const context = contexts.get(message);
+        const sender = String(message.content || '').match(/^\[([\s\S]{1,80}?)分享了链接：/)?.[1];
+        const caption = sharedLinkCaption(sharedLinkContextUrl(link.url), sender);
+        const content = context ? `${caption}\n${context}` : caption;
         return { ...message, content, parts: [{ type: 'text', text: content }] };
     }), sources };
 }
@@ -176,8 +190,10 @@ async function sendSharedLink(target, value) {
 
 async function updateSharedLink(target, message, value) {
     if (!isChatSendTargetValid(target) || !target.history.includes(message) || message.type !== 'link-share') throw new Error('消息或存档已变化，请重新打开链接资料');
-    const link = makeSharedLink(value), mutation = beginChatMutation(target.chat, target.type);
+    const link = makeSharedLink(value), mutation = beginChatMutation(target.chat, target.type, [message]);
     message.linkShare = link;
+    message.content = sharedLinkCaption(link.url, target.chat.myName);
+    message.parts = [{ type: 'text', text: message.content }];
     const saved = await saveChatMutation(mutation, '链接资料未保存，已恢复，请重试');
     if (saved && isChatTargetVisible(target)) renderMessages(false, false);
     return saved;
