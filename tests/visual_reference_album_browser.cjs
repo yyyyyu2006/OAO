@@ -8,6 +8,7 @@ const { fullApp, stableUI } = require('./helpers/full_app_browser.cjs');
     try {
         const { page, errors } = await app.page({ viewport: { width: 360, height: 780 } });
         await page.evaluate(() => {
+            db.myPersonaPresets = [{ id: 'persona-one' }, { id: 'persona-two' }];
             db.activePersonaId = 'persona-one';
             switchScreen('api-settings-screen');
         });
@@ -144,6 +145,13 @@ const { fullApp, stableUI } = require('./helpers/full_app_browser.cjs');
             db.myPersonaPresets = [{ id: 'persona-one' }, { id: 'persona-two' }];
             db.activePersonaId = 'persona-one';
             currentPersonaIndex = 0;
+            for (const [id, label] of [['persona-one', '遗留照片'], ['persona-two', '仍在使用']]) {
+                const blob = new Blob([id], { type: 'image/png' });
+                await dexieDB.visualReferenceAlbum.put({
+                    refId: label, ownerKey: 'persona:' + id, tags: [label], originalBlob: blob, thumbnail: blob,
+                    mime: 'image/png', sha256: 'b'.repeat(64), createdAt: Date.now()
+                });
+            }
             let observed = false;
             const originalDispatch = globalThis.dispatchEvent.bind(globalThis);
             globalThis.dispatchEvent = event => {
@@ -157,7 +165,16 @@ const { fullApp, stableUI } = require('./helpers/full_app_browser.cjs');
             return observed;
         });
         assert.equal(personaDeleteRefreshObserved, true, 'deleting the active persona refreshes the album list');
+        const deleted = page.getByText('已删除人设保留的照片（1）', { exact: true });
+        await deleted.evaluate(summary => summary.click());
+        await page.getByText('遗留照片', { exact: true }).waitFor();
+        const checked = await page.evaluate(async () => {
+            const items = (await UvUVisualMemory.exportBackup(true)).referenceAlbum.items;
+            return { ids: items.map(item => item.refId), originals: await dexieDB.visualReferenceAlbum.count() };
+        });
+        assert.deepEqual(checked, { ids: ['仍在使用'], originals: 2 });
         assert.deepEqual(errors, []);
+        console.log('PASS F-43 deleted persona photos stay locally manageable and stay out of classified backup');
         console.log('PASS visual reference album IndexedDB, persona isolation, UI, single-image request adapter and backup states');
     } finally {
         await app.close();

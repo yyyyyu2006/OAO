@@ -46,7 +46,8 @@
             followUpWindowEnd: Date.now() + FOLLOW_UP_WINDOW_MS, followUpInvalidated: false,
             withdrawn: false, createdAt: Date.now()
         };
-        const saved = await root.UvUVisualMemoryStorage.saveShare(media, share);
+        const saved = await root.UvUVisualMemoryStorage.saveShare(media, share, chat.id);
+        if (!saved) return null;
         notifyRetrieval({ kind: 'share-changed', chatId: scope.chatId, archiveId: scope.archiveId });
         if (saved.media.analysisStatus !== 'ready') queueAnalysis(saved.media);
         return { mediaId, shareId: share.shareId };
@@ -208,18 +209,44 @@
         notifyRetrieval({ kind: 'share-changed', chatId: String(chatId), archiveId: String(archiveId) });
     }
 
-    async function deleteChat(chatId) {
-        const { shares } = root.UvUVisualMemoryStorage.tables();
-        await shares.where('chatId').equals(String(chatId)).delete();
+    async function deleteChat(chatId, chatType, entityTable, deleteEntity) {
+        const { shares, media } = root.UvUVisualMemoryStorage.tables();
+        const tables = [shares, media, ...(entityTable ? [entityTable] : [])];
+        await root.dexieDB.transaction('rw', tables, async () => {
+            if (deleteEntity) await deleteEntity();
+            const matches = shares.where('chatId').equals(String(chatId))
+                .filter(share => !chatType || !share.chatType || share.chatType === chatType);
+            const records = await matches.toArray();
+            await shares.bulkDelete(records.map(share => share.shareId));
+            const mediaIds = new Set(records.map(share => share.mediaId));
+            for (const mediaId of mediaIds) {
+                if (!await shares.where('mediaId').equals(mediaId).count()) await media.delete(mediaId);
+            }
+        });
         notifyRetrieval({ kind: 'chat-deleted', chatId: String(chatId), archiveId: '*' });
     }
 
     async function exportBackup(includeOriginals = false) {
         const { media, shares, referenceAlbum } = root.UvUVisualMemoryStorage.tables();
-        const transactionTables = [media, shares, ...(referenceAlbum ? [referenceAlbum] : [])];
-        const [mediaRows, shareRows, referenceRows] = await root.dexieDB.transaction('r', transactionTables, () =>
-            Promise.all([media.toArray(), shares.toArray(), referenceAlbum ? referenceAlbum.toArray() : []]));
-        return root.UvUVisualMemoryStorage.makeBackup(mediaRows, shareRows, includeOriginals, referenceRows);
+        const { characters, groups } = root.dexieDB;
+        const transactionTables = [media, shares, referenceAlbum, characters, groups].filter(Boolean);
+        const [mediaRows, shareRows, referenceRows, privateIds, groupIds] = await root.dexieDB.transaction('r', transactionTables, () =>
+            Promise.all([
+                media.toArray(), shares.toArray(), referenceAlbum ? referenceAlbum.toArray() : [],
+                characters?.toCollection().primaryKeys(), groups?.toCollection().primaryKeys()
+            ]));
+        const owners = { private: privateIds && new Set(privateIds.map(String)), group: groupIds && new Set(groupIds.map(String)) };
+        const mediaById = new Set(mediaRows.map(row => row.mediaId));
+        const liveShares = shareRows.filter(row => {
+            if (!mediaById.has(row.mediaId)) return false;
+            const ids = owners[row.chatType];
+            if (ids) return ids.has(row.chatId);
+            return row.chatType === 'private' || row.chatType === 'group' ||
+                !privateIds || !groupIds || owners.private.has(row.chatId) || owners.group.has(row.chatId);
+        });
+        const liveMedia = new Set(liveShares.map(row => row.mediaId));
+        const liveReference = root.UvUVisualMemoryStorage.referenceOwnerFilter(root.db?.myPersonaPresets);
+        return root.UvUVisualMemoryStorage.makeBackup(mediaRows.filter(row => liveMedia.has(row.mediaId)), liveShares, includeOriginals, referenceRows.filter(liveReference));
     }
 
     async function importBackup(value) {
@@ -227,26 +254,33 @@
         const payload = value || { version: 1, media: [], shares: [] };
         if (payload.version !== 1 || !Array.isArray(payload.media) || !Array.isArray(payload.shares)) throw new Error('视觉记忆备份格式无效');
         const transactionTables = [media, shares, ...(referenceAlbum && payload.referenceAlbum ? [referenceAlbum] : [])];
-        await root.dexieDB.transaction('rw', transactionTables, async () => {
-            await media.clear(); await shares.clear();
-            if (payload.media.length) await media.bulkPut(payload.media.map(row => ({
-                ...row,
-                originalBlob: row.originalData ? dataUrlToBlob(row.originalData) : null,
-                thumbnail: row.thumbnailData ? dataUrlToBlob(row.thumbnailData) : null
-            })));
-            if (payload.shares.length) await shares.bulkPut(payload.shares);
-            if (referenceAlbum && payload.referenceAlbum) {
-                await referenceAlbum.clear();
-                if (payload.referenceAlbum.items?.length) await referenceAlbum.bulkPut(payload.referenceAlbum.items.map(row => {
-                    const { originalData, thumbnailData, ...metadata } = row;
-                    return { ...metadata,
-                        originalBlob: originalData ? dataUrlToBlob(originalData) : null,
-                        thumbnail: thumbnailData ? dataUrlToBlob(thumbnailData) : null };
-                }));
-            }
-        });
+        await root.dexieDB.transaction('rw', transactionTables, () => replaceBackup(payload));
     }
 
-    root.UvUVisualMemory = { enabled, saveImageShare, retry, onMessagesCommitted, withdrawImageShare, invalidateFollowUp, invalidateArchive, deleteArchive, deleteChat, exportBackup, importBackup,
+    async function replaceBackup(payload) {
+        const { media, shares, referenceAlbum } = root.UvUVisualMemoryStorage.tables();
+        await replaceImageRows(media, payload.media, 'mediaId', (row, local) => row.sha256 === local.sha256);
+        await shares.clear();
+        if (payload.shares.length) await shares.bulkPut(payload.shares);
+        if (referenceAlbum && payload.referenceAlbum) {
+            await replaceImageRows(referenceAlbum, payload.referenceAlbum.items, 'refId',
+                (row, local) => row.sha256 === local.sha256 && row.ownerKey === local.ownerKey);
+        }
+    }
+
+    async function replaceImageRows(table, rows, key, sameImage) {
+        const localRows = await table.bulkGet(rows.map(row => row[key]));
+        const next = rows.map(({ originalData, thumbnailData, ...metadata }, index) => {
+            const existing = localRows[index];
+            const local = existing && sameImage(metadata, existing) ? existing : null;
+            return { ...metadata,
+                originalBlob: originalData ? dataUrlToBlob(originalData) : local?.originalBlob || null,
+                thumbnail: thumbnailData ? dataUrlToBlob(thumbnailData) : local?.thumbnail || null };
+        });
+        await table.clear();
+        if (next.length) await table.bulkPut(next);
+    }
+
+    root.UvUVisualMemory = { replaceBackup, enabled, saveImageShare, retry, onMessagesCommitted, withdrawImageShare, invalidateFollowUp, invalidateArchive, deleteArchive, deleteChat, exportBackup, importBackup,
         status: async mediaId => root.dexieDB.visualMedia.get(mediaId) };
 })(globalThis);

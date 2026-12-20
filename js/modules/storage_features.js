@@ -88,7 +88,7 @@ function storageResolveImportOptions(modules, options = {}) {
 
 function storageDescribeImport(selection, modules, metadata) {
     const lines = ['仅处理本次勾选的分类；未勾选的聊天、人设、提示词和设置保留。'];
-    const labels = { contacts: '角色资料', chats: '聊天与存档', worldbooks: '世界书', personas: '用户设定', wallpapers: '外观与表情', fonts: '字体', settings: '基础设置', other: '相册／工坊／阅读／影院数据' };
+    const labels = { contacts: '角色资料', chats: '聊天与存档', worldbooks: '世界书', personas: '用户设定', wallpapers: '外观与表情', fonts: '字体', settings: '基础设置', other: '相册／工坊／阅读／影院数据', otome: '文游作品与存档' };
     if (metadata) {
         const date = metadata.timestamp ? new Date(metadata.timestamp) : null;
         const validDate = date && Number.isFinite(date.getTime());
@@ -129,6 +129,15 @@ function storageDescribeImport(selection, modules, metadata) {
         lines.push(name + (key === 'worldbooks' ? `：整表替换 ${modules.worldBooks?.length || 0} 项（文件缺少此表则保留）。`
             : key === 'wallpapers' ? `：恢复文件中提供的外观；表情整表替换 ${modules.myStickers?.length || 0} 项。`
             : key === 'other' ? '：恢复提供的缓存快照；未选择的类别保留。' : '：恢复文件中提供的字段；缺少的字段保留。'));
+    }
+    const otomeTables = modules.mediaCache?.tables;
+    if (otomeTables && (selection.otome ?? selection.other)) {
+        const labels = { otomeProjects: '作品', otomeSaves: '存档', otomePlayerData: '图鉴等游玩数据', otomeAssets: '素材' };
+        const replacements = STORAGE_OTOME_TABLES.filter(key => Object.hasOwn(otomeTables, key))
+            .map(key => labels[key] + ' ' + otomeTables[key].length + ' 条');
+        if (replacements.length) lines.push('文游：整表替换为备份中的' + replacements.join('、') + '。仅本机存在的对应记录会从这些表移除。');
+    } else if (otomeTables && STORAGE_OTOME_TABLES.some(key => Object.hasOwn(otomeTables, key))) {
+        lines.push('文件含文游数据。勾选「文游作品与存档」才会恢复。');
     }
     if ((selection.other || selection.replaceAll) && modules.cinema) lines.push('影院片单、进度和票根按记录合并。影院备份不会自动同步到日记或情侣空间。');
     const available = new Set((selection.worldbooks && Array.isArray(modules.worldBooks) ? modules.worldBooks : db.worldBooks || []).map(book => book.id));

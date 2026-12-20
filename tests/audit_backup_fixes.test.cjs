@@ -110,7 +110,9 @@ test('cloud restore selects the newest remote snapshot rather than this device l
   if (new URL(url).pathname.endsWith('/contents/backups/')) throw new Error('unexpected trailing slash');
   if (new URL(url).pathname.endsWith('/contents/backups')) return Response.json([
    { type: 'file', name: 'user_100_old.json', path: oldPath },
-   { type: 'file', name: 'user_200_new.json', path: newPath }
+   { type: 'file', name: 'user_200_new.json', path: newPath },
+   { type: 'file', name: 'user_other_300_new.json', path: 'backups/user_other_300_new.json' },
+   { type: 'file', name: 'user.json', path: 'backups/user.json' }
   ]);
   return Response.json({ modules: { characters: [{ id: url.includes('user_200_new') ? 'newest' : 'stale', history: [] }] } });
  };
@@ -211,4 +213,29 @@ test('failed restore releases its task ownership so a subsequent upload can run'
  f.mgr.uploadSnapshot = async () => { uploads++; };
  await f.mgr.performUpload();
  assert.equal(uploads, 1); assert.equal(f.mgr.inFlight, null); assert.equal(f.mgr.inFlightType, null);
+});
+
+test('F-28 tutorial backup includes cinema and visual memory and restores both through their stores', async t => {
+ const f = await fixture(t), calls = [];
+ const cinema = { version: 1, movies: [], subtitles: [], playback: [], tickets: [] };
+ const visualMemory = { version: 1, media: [], shares: [] };
+ f.c.UvUCinemaBackup = async () => ({
+  exportCinema: async () => cinema,
+  validateCinemaBackup: value => { assert.equal(value.version, 1); calls.push('validate'); return value; },
+  importCinema: async () => { calls.push('cinema'); }
+ });
+ f.c.UvUVisualMemory = { exportBackup: async includeImages => { calls.push(includeImages); return visualMemory; } };
+ const commit = f.c.storageCommitImport;
+ f.c.storageCommitImport = async (selection, modules) => {
+  assert.ok(selection.visualMemory);
+  assert.equal(modules.visualMemory.version, 1);
+  calls.push('visual');
+  return commit(selection, modules);
+ };
+ const backup = await f.c.createFullBackupData({ includeVisualOriginals: false });
+ assert.equal(backup.modules.cinema, cinema);
+ assert.equal(backup.modules.visualMemory, visualMemory);
+ const result = await f.c.importBackupData(backup);
+ assert.equal(result.success, true);
+ assert.deepEqual(calls, [false, 'validate', 'visual', 'cinema']);
 });

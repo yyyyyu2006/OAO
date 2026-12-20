@@ -257,7 +257,7 @@
         const noteInput = document.getElementById('visual-reference-note');
         const previewRoot = document.getElementById('visual-reference-preview');
         let previewUrl = '';
-        let rowUrls = [];
+        let rowUrls = [], renderVersion = 0;
         enabledSwitch.checked = enabled();
         imageSwitch.checked = settings().visualReferenceImageModelEnabled === true;
 
@@ -284,12 +284,18 @@
         });
 
         async function render() {
+            const identity = ownerKey(), version = ++renderVersion;
+            const records = await getTable().toArray();
+            if (version !== renderVersion || identity !== ownerKey()) return;
+            const liveOwner = root.UvUVisualMemoryStorage.referenceOwnerFilter(root.db?.myPersonaPresets);
+            const current = records.filter(record => record.ownerKey === identity && liveOwner(record));
+            const deleted = records.filter(record => !liveOwner(record));
             if (previewUrl) URL.revokeObjectURL(previewUrl);
             previewUrl = '';
             rowUrls.forEach(url => URL.revokeObjectURL(url));
             rowUrls = [];
             listRoot.replaceChildren();
-            for (const record of await list()) {
+            for (const record of current) {
                 const row = document.createElement('div');
                 row.className = 'visual-reference-row';
                 const image = document.createElement('img');
@@ -364,6 +370,38 @@
                 empty.className = 'visual-reference-empty';
                 empty.textContent = '当前人设还没有参考照片';
                 listRoot.append(empty);
+            }
+            if (deleted.length) {
+                const management = document.createElement('details');
+                const heading = document.createElement('summary');
+                heading.textContent = '已删除人设保留的照片（' + deleted.length + '）';
+                const description = document.createElement('p');
+                description.textContent = '这些照片仍在本机，可在此查看或删除。分类备份不会包含这些照片。';
+                management.append(heading, description);
+                for (const record of deleted) {
+                    const row = document.createElement('div');
+                    row.className = 'visual-reference-row';
+                    const image = document.createElement('img');
+                    image.alt = '';
+                    if (record.thumbnail instanceof Blob) {
+                        image.src = URL.createObjectURL(record.thumbnail);
+                        rowUrls.push(image.src);
+                    }
+                    const label = document.createElement('span');
+                    label.textContent = (record.tags || []).join(' · ') || '参考照片';
+                    const removeButton = document.createElement('button');
+                    removeButton.type = 'button';
+                    removeButton.className = 'visual-reference-delete';
+                    removeButton.textContent = '删除';
+                    removeButton.addEventListener('click', async () => {
+                        if (!confirm('删除这张保留在本机的参考照片？')) return;
+                        try { await remove(record.refId); await render(); }
+                        catch (error) { root.showToast?.(error.message); }
+                    });
+                    row.append(image, label, removeButton);
+                    management.append(row);
+                }
+                listRoot.append(management);
             }
         }
 

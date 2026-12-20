@@ -556,7 +556,7 @@ async function deleteCurrentPersona() {
         return;
     }
     
-    if (confirm('确定删除当前人设档案吗？')) {
+    if (confirm('确定删除当前人设档案吗？参考照片会留在本机，可在参考相册中查看或删除。')) {
         const deletedIndex = currentPersonaIndex;
         const deleted = db.myPersonaPresets[deletedIndex];
         if (!deleted) return;
@@ -566,7 +566,7 @@ async function deleteCurrentPersona() {
         const wasActive = deleted.id === db.activePersonaId;
         if (wasActive) values.activePersonaId = myPersonaPresets[nextIndex].id;
         if (!await saveLocalSettingsFields([{ target: db, values }])) return;
-        if (wasActive) globalThis.dispatchEvent?.(new CustomEvent('uvu:active-persona-changed'));
+        globalThis.dispatchEvent?.(new CustomEvent('uvu:active-persona-changed'));
 
         currentPersonaIndex = nextIndex;
         renderPersonaCarousel();

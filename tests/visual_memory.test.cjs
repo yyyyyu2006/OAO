@@ -56,6 +56,10 @@ function createTable(keyPath) {
     return {
         rows,
         async get(key) { return rows.get(key) || null; },
+        async bulkGet(keys) { return keys.map(key => rows.get(key)); },
+        async delete(key) { rows.delete(key); },
+        async bulkDelete(keys) { keys.forEach(key => rows.delete(key)); },
+        toCollection() { return { primaryKeys: async () => [...rows.keys()] }; },
         async add(value) { rows.set(value[keyPath], structuredClone(value)); },
         async put(value) { rows.set(value[keyPath], structuredClone(value)); },
         async bulkPut(values) { values.forEach(value => rows.set(value[keyPath], structuredClone(value))); },
@@ -71,12 +75,15 @@ function createTable(keyPath) {
                     const match = row => index === '[chatId+archiveId]'
                         ? row.chatId === value[0] && row.archiveId === value[1]
                         : row[index] === value;
-                    return {
-                        async toArray() { return [...rows.values()].filter(match).map(value => structuredClone(value)); },
+                    const query = predicate => ({
+                        filter: extra => query(row => predicate(row) && extra(row)),
+                        count: async () => [...rows.values()].filter(predicate).length,
+                        async toArray() { return [...rows.values()].filter(predicate).map(value => structuredClone(value)); },
                         async delete() {
-                            for (const [key, row] of rows) if (match(row)) rows.delete(key);
+                            for (const [key, row] of rows) if (predicate(row)) rows.delete(key);
                         }
-                    };
+                    });
+                    return query(match);
                 }
             };
         }
@@ -239,9 +246,15 @@ test('archive cleanup and backup import preserve metadata-only and full-image st
     await app.context.UvUVisualMemory.importBackup(legacy);
     assert.equal(app.visualReferenceAlbum.rows.size, 1, '旧备份缺少相册字段时保留本机相册');
     await app.context.UvUVisualMemory.importBackup(metadata);
-    assert.equal((await app.visualMedia.get(saved.mediaId)).originalBlob, null);
-    assert.equal((await app.visualReferenceAlbum.get('ref-1')).originalBlob, null);
-    await assert.rejects(app.context.UvUVisualMemory.retry(saved.mediaId), /没有原图/);
+    assert.equal(await (await app.visualMedia.get(saved.mediaId)).originalBlob.text(), 'picture');
+    assert.equal(await (await app.visualReferenceAlbum.get('ref-1')).originalBlob.text(), 'portrait');
+    assert.equal(await (await app.visualReferenceAlbum.get('ref-1')).thumbnail.text(), 'thumb');
+
+    const changedOwner = { ...metadata, referenceAlbum: { version: 1, items: [
+        { ...metadata.referenceAlbum.items[0], ownerKey: 'persona:unrelated' }
+    ] } };
+    await app.context.UvUVisualMemory.importBackup(changedOwner);
+    assert.equal((await app.visualReferenceAlbum.get('ref-1')).originalBlob, null, 'a matching ID cannot move a local photo between identities');
 
     await app.context.UvUVisualMemory.importBackup(full);
     assert.ok((await app.visualMedia.get(saved.mediaId)).originalBlob?.size > 0);
@@ -260,4 +273,28 @@ test('visual-memory changes leave the 1900 prompt module byte-identical and isol
     assert.equal(fs.readFileSync('js/modules/chat_ai_prompt.js', 'utf8'), promptBase, '1900 prompt source changed from the 89d6b79 baseline');
     const chatSource = fs.readFileSync('js/modules/chat_ai.js', 'utf8');
     assert.match(chatSource, /UvUVisualMemoryContext/);
+});
+
+test('F-38 deleted chats lose their shares and backups exclude legacy orphan images', async () => {
+    const app = loadMemory();
+    const db = app.context.dexieDB;
+    db.characters = createTable('id');
+    db.groups = createTable('id');
+    for (const id of ['delete', 'keep', 'orphan']) await db.characters.put({ id });
+    const save = (id, image, messageId) => app.context.UvUVisualMemory.saveImageShare({
+        chat: { id, activeArchiveId: 'archive' }, chatType: 'private',
+        message: { id: messageId }, originalFile: new Blob([image], { type: 'image/png' })
+    });
+    const shared = await save('delete', 'shared', 'a');
+    const onlyDeleted = await save('delete', 'only deleted', 'b');
+    await save('keep', 'shared', 'c');
+    await save('orphan', 'legacy orphan', 'd');
+    await db.characters.delete('orphan');
+    await app.context.UvUVisualMemory.deleteChat('delete', 'private', db.characters, () => db.characters.delete('delete'));
+    assert.ok(await app.visualMedia.get(shared.mediaId));
+    assert.equal(await app.visualMedia.get(onlyDeleted.mediaId), null);
+    assert.equal(await save('delete', 'late image', 'e'), null);
+    const exported = await app.context.UvUVisualMemory.exportBackup(true);
+    assert.deepEqual(Array.from(exported.shares, share => share.chatId), ['keep']);
+    assert.deepEqual(Array.from(exported.media, row => row.mediaId), [shared.mediaId]);
 });

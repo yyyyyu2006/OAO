@@ -610,20 +610,26 @@ async function createFullBackupData(options = {}) {
     const capturedAt = Date.now();
     const media = storageExportMediaCache(modules), fonts = storageExportFonts();
     const vectors = exportOptions.includeVectorIndex && typeof VectorMemoryTools !== 'undefined' ? VectorMemoryTools.portableExport(modules) : Promise.resolve();
-    [modules.mediaCache, modules.customFonts] = await Promise.all([media, fonts, vectors]);
+    const visuals = globalThis.UvUVisualMemory?.exportBackup(options.includeVisualOriginals !== false);
+    const [mediaCache, customFonts, visualMemory] = await Promise.all([media, fonts, visuals, vectors, storageExportCinemaModule(modules)]);
+    Object.assign(modules, { mediaCache, customFonts });
+    if (visualMemory) modules.visualMemory = visualMemory;
     modules = storageApplyExportOptions(modules, exportOptions);
     modules._exportVersion = '3.0';
     return { version: '3.0', timestamp: new Date(capturedAt).toISOString(), modules,
-        backupManifest: { version: 1, categories: ['chats','contacts','worldbooks','personas','wallpapers','fonts','settings','other'],
+        backupManifest: { version: 1, categories: ['chats','contacts','worldbooks','personas','wallpapers','fonts','settings','other',
+            ...(modules.visualMemory ? ['visualMemory'] : [])],
             ...exportOptions, resources: 'external-links-preserved', capturedAt, snapshotScope: 'detached-app-data-with-portable-stores' } };
 }
 
 function tutorialBackupSelection(manifest) {
     const full = { chats:true,contacts:true,worldbooks:true,personas:true,wallpapers:true,fonts:true,settings:true,other:true };
-    if (!Array.isArray(manifest?.categories)) return { ...full, replaceAll: true };
+    if (!Array.isArray(manifest?.categories)) return { ...full, visualMemory: true, replaceAll: true };
     const selection = Object.fromEntries(Object.keys(full).map(key => [key, manifest.categories.includes(key)]));
-    if (!Object.values(selection).some(Boolean)) throw new Error('备份未声明可导入的分类');
-    return { ...selection, replaceAll: Object.values(selection).every(Boolean) };
+    const otome = manifest.categories.includes('otome');
+    const visualMemory = manifest.categories.includes('visualMemory');
+    if (!otome && !visualMemory && !Object.values(selection).some(Boolean)) throw new Error('备份未声明可导入的分类');
+    return { ...selection, visualMemory, ...(otome ? { otome: true } : {}), replaceAll: Object.values(selection).every(Boolean) };
 }
 function tutorialConvertBackup(data) {
     const source = data?.modules ?? data;
@@ -648,7 +654,20 @@ async function importBackupData(data, manifest = data?.backupManifest) {
     const start = Date.now();
     try {
         const modules = storageResolveImportOptions(tutorialConvertBackup(data));
-        await storageCommitImport(tutorialBackupSelection(manifest), modules);
+        const selection = tutorialBackupSelection(manifest);
+        let cinema, cinemaData;
+        if (modules.cinema !== undefined && (selection.other || selection.replaceAll)) {
+            cinema = await storageCinemaModule();
+            if (!cinema) throw new Error('影院模块未加载，请重新打开页面后再导入');
+            cinemaData = cinema.validateCinemaBackup(modules.cinema);
+        }
+        await storageCommitImport(selection, modules);
+        if (cinemaData) {
+            try { await cinema.importCinema(cinemaData); }
+            catch (error) {
+                return { success: true, warning: '应用资料已导入，影院写入失败，请用原备份重试影院导入。' };
+            }
+        }
         return { success:true,message:'导入完成 (耗时' + (Date.now()-start) + 'ms)' };
     } catch (error) { return { success:false,error:error.message,duration:Date.now()-start }; }
 }
@@ -668,11 +687,11 @@ async function tutorialImportFile(event) {
         const modules=await storageReadBackup(file,tutorialBackupSelection(),{signal:controller.signal, onMetadata: metadata => { manifest = metadata.backupManifest; }});
         if(controller.signal.aborted)throw new Error('备份导入已取消');
         storageValidateModules(tutorialConvertBackup(modules));
-        if (!confirm('此操作将用备份替换文件中提供的聊天与设置；未提供的分类保留。写入失败会保留原数据。确定导入？')) return;
+        if (!confirm('确认恢复文件中提供的资料？影院资料按记录合并，使用独立数据库保存。')) return;
         if(controller.signal.aborted)throw new Error('备份导入已取消');
         const result=await importBackupData(modules, manifest);
         if (!result.success) throw new Error(result.error);
-        showToast('数据导入成功，应用即将刷新。');
+        showToast(result.warning || '数据导入成功，应用即将刷新。');
         setTimeout(()=>window.location.reload(),1500);
     } catch(error) { showToast('导入失败: '+error.message); }
     finally { input.value='';loadingBtn=false;if(GitHubMgr.controller===controller)GitHubMgr.controller=null; }
@@ -806,7 +825,7 @@ const GitHubMgr = {
         if(repo.permissions?.push===false)throw new Error('Token 缺少写入权限 (push)');
         if(!config.branch)config.branch=repo.default_branch||'';
         onProgress('正在打包数据...');
-        const data=await createFullBackupData({includeCredentials:config.includeCredentials===true,includeVectorIndex:config.includeVectorIndex!==false});
+        const data=await createFullBackupData({includeCredentials:config.includeCredentials===true,includeVectorIndex:config.includeVectorIndex!==false,includeVisualOriginals:false});
         const output=await tutorialBackupBlob(data);
         if(GitHubMgr.controller?.signal.aborted)throw new Error('备份已取消');
         if(output.blob.size>48*1024*1024)throw new Error('云端备份超过 48 MB，请使用本地分类文件迁移');
@@ -851,8 +870,14 @@ const GitHubMgr = {
         const slash=prefix.lastIndexOf('/'),directory=slash>=0?prefix.slice(0,slash):'',name=prefix.slice(slash+1);
         const listing=await GitHubMgr.request(GitHubMgr.contentsUrl(config,directory),{headers});if(!listing.ok)throw GitHubMgr.httpError(listing);
         const files=await listing.json();if(!Array.isArray(files))throw new Error('备份目录无效');
-        const backups=files.filter(file=>file.type==='file'&&/\.(ee|json)$/i.test(file.name)&&(file.name.startsWith(name+'_')||file.name===name+'.ee'||file.name===name+'.json'));
-        backups.sort((x,y)=>{const stamp=name=>Number(name.match(/_(\d+)(?:_[a-z0-9]+)?\.(?:ee|json)$/i)?.[1]||0);return stamp(y.name)-stamp(x.name);});
+        const backups = [];
+        for (const file of files) {
+            if (file.type !== 'file' || typeof file.name !== 'string' || !file.name.startsWith(name)) continue;
+            const suffix = file.name.slice(name.length);
+            const snapshot = /^_(\d+)(?:_[a-z0-9]+)?\.(?:ee|json)$/i.exec(suffix);
+            if (snapshot || /^\.(?:ee|json)$/i.test(suffix)) backups.push({ ...file, timestamp: Number(snapshot?.[1] || 0) });
+        }
+        backups.sort((x, y) => y.timestamp - x.timestamp);
         if(!backups.length)throw new Error('未找到备份；请检查目录和分支，或下载本地分类文件恢复');
         if(files.length>=1000)throw new Error('目录文件过多，无法可靠判断最新快照；请下载指定文件后本地导入');
         const path=backups[0].path||[directory,backups[0].name].filter(Boolean).join('/');
@@ -865,7 +890,7 @@ const GitHubMgr = {
         storageValidateModules(tutorialConvertBackup(modules));
         if(!confirm('已校验备份 '+path+'。确认替换文件中提供的聊天与设置？取消不会写入数据。'))return;
         const result=await importBackupData(modules, manifest);if(!result.success)throw new Error(result.error);
-        showToast('恢复成功，应用即将刷新。');setTimeout(()=>window.location.reload(),1500);
+        showToast(result.warning || '恢复成功，应用即将刷新。');setTimeout(()=>window.location.reload(),1500);
     }
 };
 window.GitHubMgr = GitHubMgr;

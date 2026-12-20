@@ -54,9 +54,12 @@
         return { media: root.dexieDB.visualMedia, shares: root.dexieDB.visualShares, referenceAlbum: root.dexieDB.visualReferenceAlbum || null };
     }
 
-    async function saveShare(media, share) {
+    async function saveShare(media, share, chatId = share.chatId) {
         const db = tables();
-        return root.dexieDB.transaction('rw', [db.media, db.shares], async () => {
+        const chatTable = share.chatType === 'group' ? root.dexieDB.groups : root.dexieDB.characters;
+        const transactionTables = [db.media, db.shares, ...(chatTable ? [chatTable] : [])];
+        return root.dexieDB.transaction('rw', transactionTables, async () => {
+            if (chatTable && !await chatTable.get(chatId)) return null;
             const existing = await db.media.get(media.mediaId);
             if (!existing) await db.media.add(media);
             else if (!existing.originalBlob && media.originalBlob) {
@@ -121,5 +124,11 @@
         };
     }
 
-    root.UvUVisualMemoryStorage = { sha256, sha256Fallback, tables, saveShare, updateMedia, sharesFor, updateShare, removeSharesFor, blobToDataUrl, makeBackup };
+    function referenceOwnerFilter(presets) {
+        if (!Array.isArray(presets)) return () => true;
+        const owners = new Set(presets.filter(preset => preset?.id != null).map(preset => 'persona:' + String(preset.id)));
+        return record => !record.ownerKey?.startsWith('persona:') || owners.has(record.ownerKey);
+    }
+
+    root.UvUVisualMemoryStorage = { referenceOwnerFilter, sha256, sha256Fallback, tables, saveShare, updateMedia, sharesFor, updateShare, removeSharesFor, blobToDataUrl, makeBackup };
 })(globalThis);

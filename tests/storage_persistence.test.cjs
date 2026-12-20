@@ -15,12 +15,12 @@ async function peerOf(f) {
 async function fixture(t) {
     const database = new Dexie(`uvu-regression-${Date.now()}-${serial++}`, { indexedDB, IDBKeyRange });
     database.version(1).stores({ characters: '&id', groups: '&id', worldBooks: '&id', myStickers: '&id', globalSettings: 'key', customFonts: '&id',
-        workshopHistory: '++id', workshopVibeGroups: '++id', characterPhotos: '++id', reader_books: '&id', reader_chapters: '&id', reader_comments: '++id',
-        visualMedia: '&mediaId, &sha256', visualShares: '&shareId', visualReferenceAlbum: '&refId' });
+        workshopHistory: '++id', workshopVibeGroups: '++id', characterPhotos: '++id', otomeSaves: '&id', otomeProjects: '&id', reader_books: '&id', reader_chapters: '&id', reader_comments: '++id',
+        visualMedia: '&mediaId, &sha256', visualShares: '&shareId, mediaId, chatId, archiveId, messageId, createdAt, [chatId+archiveId], [chatId+messageId]', visualReferenceAlbum: '&refId' });
     await database.open();
     t.after(() => database.delete());
     const c = vm.createContext({ Dexie, console, structuredClone, Blob, File, atob, window: {}, document: { addEventListener() {} } });
-    for (const file of ['db.js', 'modules/chat_archives.js', 'modules/storage.js']) {
+    for (const file of ['db.js', 'modules/chat_archives.js', 'modules/visual_memory_storage.js', 'modules/visual_memory.js', 'modules/storage.js']) {
         vm.runInContext(fs.readFileSync(path.join(__dirname, '../js', file), 'utf8'), c);
     }
     c.dexieDB = database;
@@ -101,6 +101,32 @@ test('optional media migration round-trips galleries, archived galleries and all
     assert.equal(f.c.db.characters[0].persona, 'original persona');
 });
 
+test('F-26 gallery-only restores by local active archive and preserves missing archive entries', async t => {
+    const f = await fixture(t), chat = f.c.db.characters[0];
+    const active = chat.activeArchiveId;
+    chat.gallery = [{ url: 'local-active' }];
+    chat.archives.push({ id: 'other', name: 'Other', data: { gallery: [{ url: 'local-other' }] } });
+    await f.save();
+
+    const restore = archives => f.c.storageCommitImport({ other: true }, {
+        mediaCache: { version: 1, characters: [{ id: 'c', gallery: [{ url: 'backup-other' }], archives }], tables: {} }
+    });
+    await restore([{ id: 'other', gallery: [{ url: 'backup-other' }] }]);
+    let saved = await f.database.characters.get('c');
+    assert.equal(saved.gallery[0].url, 'local-active');
+    assert.equal(saved.archives.find(archive => archive.id === 'other').data.gallery[0].url, 'backup-other');
+
+    await restore([
+        { id: active, gallery: [{ url: 'backup-active' }] },
+        { id: 'other', gallery: [{ url: 'backup-other' }] }
+    ]);
+    saved = await f.database.characters.get('c');
+    assert.equal(saved.activeArchiveId, active);
+    assert.equal(saved.gallery[0].url, 'backup-active');
+    assert.equal(saved.archives.find(archive => archive.id === active).data.gallery[0].url, 'backup-active');
+    assert.equal(saved.history[0].content, 'original');
+});
+
 test('visual memory backup restores native record IDs and rejects duplicate or broken identities before writing', async t => {
     const f = await fixture(t);
     const sha256 = 'a'.repeat(64);
@@ -119,6 +145,14 @@ test('visual memory backup restores native record IDs and rejects duplicate or b
     assert.deepEqual([...new Uint8Array(await image.originalBlob.arrayBuffer())], [0]);
     assert.deepEqual([...new Uint8Array(await photo.originalBlob.arrayBuffer())], [0]);
     assert.deepEqual(await f.database.visualShares.get(share.shareId), share);
+
+    const { originalData: mediaData, ...textImage } = media;
+    const { originalData: refData, ...textPhoto } = reference;
+    await f.c.storageCommitImport(selection, { visualMemory: {
+        ...visualMemory, media: [textImage], referenceAlbum: { version: 1, items: [textPhoto] }
+    } });
+    assert.deepEqual([...new Uint8Array(await (await f.database.visualMedia.get(mediaId)).originalBlob.arrayBuffer())], [0]);
+    assert.deepEqual([...new Uint8Array(await (await f.database.visualReferenceAlbum.get(reference.refId)).originalBlob.arrayBuffer())], [0]);
 
     f.writes.length = 0;
     for (const [overrides, error] of [
@@ -583,4 +617,40 @@ test('each save hashes a local record once and reuses only that operation result
     await assert.rejects(f.save(), /更新/);
     assert.equal((await f.database.characters.get('c')).persona, 'peer edit');
     assert.equal(record.persona, 'stale local draft');
+});
+
+test('F-47 old combined backups require separate opt-in for game saves in classified restore', async t => {
+    const f = await fixture(t);
+    const localSave = { id: 'demo-rain:1', projectId: 'demo-rain', slot: 1,
+        state: { node: 'start', affection: 0, history: [] }, savedAt: 1 };
+    await f.database.otomeSaves.put(localSave);
+    await f.database.otomeProjects.put({ id: 'local-project' });
+    assert.ok((await f.c.calculateStorageSize()).otome > 0);
+    const mediaCache = { version: 1, characters: [], groups: [], tables: {
+        otomeSaves: [], otomeProjects: [], workshopHistory: [{ id: 1, image: 'fixture' }]
+    } };
+    const snapshot = await f.c.storageCapturePortableTables({ other: true, otome: false });
+    const exported = await f.c.storageExportMediaCache(f.c.db, snapshot, null, { other: true, otome: false });
+    assert.equal(Object.hasOwn(exported.tables, 'otomeSaves'), false);
+    await f.c.storageCommitImport({ other: true, otome: false }, { mediaCache });
+    assert.deepEqual(await f.database.otomeSaves.get(localSave.id), localSave);
+    assert.ok(await f.database.otomeProjects.get('local-project'));
+    assert.ok(await f.database.workshopHistory.get(1));
+
+    await f.c.storageCommitImport({ other: false, otome: true }, { mediaCache });
+    assert.equal(await f.database.otomeSaves.count(), 0);
+    assert.equal(await f.database.otomeProjects.count(), 0);
+    assert.ok(await f.database.workshopHistory.get(1), 'selecting games does not replace workshop tables');
+});
+
+test('F-221 storage analysis counts local visual media and reference photos', async t => {
+    const { c, database } = await fixture(t);
+    const originalBlob = new Blob([new Uint8Array(4096)], { type: 'image/png' });
+    const thumbnail = originalBlob.slice(0, 512, 'image/png');
+    const before = await c.calculateStorageSize();
+    await database.visualMedia.put({ mediaId: 'fixture-image', sha256: 'a'.repeat(64), originalBlob, thumbnail });
+    await database.visualReferenceAlbum.put({ refId: 'fixture-reference', originalBlob, thumbnail });
+    const after = await c.calculateStorageSize();
+    assert.ok(after.visualMemory >= 2 * (originalBlob.size + thumbnail.size));
+    assert.equal(after.total - before.total, after.visualMemory - before.visualMemory);
 });

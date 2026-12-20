@@ -9,7 +9,8 @@ const STORAGE_CATEGORIES = [
     { key: 'fonts', name: '字体', desc: '自定义字体文件' },
     { key: 'visualMemory', name: '视觉记忆', desc: '图片文字描述、OCR 与分享语境' },
     { key: 'settings', name: '基础设置', desc: 'API配置、UI偏好等' },
-    { key: 'other', name: '相册／工坊／阅读／影院数据', desc: '可选大数据迁移；导入会按备份快照替换工坊和阅读数据' }
+    { key: 'other', name: '相册／工坊／阅读／影院数据', desc: '可选大数据迁移；导入会按备份快照替换工坊和阅读数据' },
+    { key: 'otome', name: '文游作品与存档', desc: '含作品、游玩存档、图鉴与素材；导入会替换备份中提供的数据表' }
 ];
 
 const STORAGE_IMPORT_SETTING_KEYS = [
@@ -37,7 +38,8 @@ let selectedModules = {
     fonts: true,
     visualMemory: true,
     settings: true,
-    other: false
+    other: false,
+    otome: false
 };
 const selectedImportModules = { ...selectedModules };
 let storageBackupMode = 'export';
@@ -142,6 +144,8 @@ async function calculateStorageSize() {
         fonts: 0,
         settings: 0,
         other: 0,
+        otome: 0,
+        visualMemory: 0,
         total: 0
     };
 
@@ -221,6 +225,17 @@ async function calculateStorageSize() {
             }
             for (const name of ['reader_books', 'reader_chapters']) {
                 if (dexieDB[name]) (await dexieDB[name].toArray()).forEach(item => sizes.other += stringifySize(item));
+            }
+            for (const name of STORAGE_OTOME_TABLES) {
+                if (dexieDB[name]) await dexieDB[name].each(item => { sizes.otome += stringifySize(item); });
+            }
+
+            for (const name of ['visualMedia', 'visualShares', 'visualReferenceAlbum']) {
+                if (!dexieDB[name]) continue;
+                await dexieDB[name].each(({ originalBlob, thumbnail, ...metadata }) => {
+                    sizes.visualMemory += (originalBlob?.size || 0) +
+                        (thumbnail instanceof Blob ? thumbnail.size : stringifySize(thumbnail)) + stringifySize(metadata);
+                });
             }
             
             if (dexieDB.customFonts) {
@@ -425,7 +440,13 @@ const STORAGE_CHAT_KEYS = ['history', 'callHistory', 'memoryJournals', 'characte
     'status', 'peekData', 'privateSessions', 'gossipSessions', 'friendRelationship', 'avatarAutonomy', 'environmentProfile', 'sceneMode', 'sceneDraft',
     'momentChatCardsEnabled', 'momentChatCards'];
 const STORAGE_STATUS_KEYS = ['currentStatusRaw', 'currentStatusHtml', 'history'];
-const STORAGE_CACHE_TABLES = ['workshopHistory', 'workshopVibeGroups', 'characterPhotos', 'reader_books', 'reader_chapters', 'reader_comments', 'otomeSaves', 'otomeProjects', 'otomePlayerData', 'otomeAssets', 'workshopIdentityProfiles', 'workshopIdentityAssets'];
+const STORAGE_OTOME_TABLES = ['otomeSaves', 'otomeProjects', 'otomePlayerData', 'otomeAssets'];
+const STORAGE_CACHE_TABLES = ['workshopHistory', 'workshopVibeGroups', 'characterPhotos', 'reader_books', 'reader_chapters', 'reader_comments', ...STORAGE_OTOME_TABLES, 'workshopIdentityProfiles', 'workshopIdentityAssets'];
+function storageSelectedCacheTables(selection, names = STORAGE_CACHE_TABLES) {
+    return names.filter(name => STORAGE_OTOME_TABLES.includes(name)
+        ? (selection.otome ?? selection.other)
+        : selection.other);
+}
 const storageClone = value => value === undefined ? undefined : (typeof structuredClone === 'function' ? structuredClone(value) : JSON.parse(JSON.stringify(value)));
 function storageRuntimeData(chat, options = {}) {
     const result = {};
@@ -530,7 +551,11 @@ function storagePrepareImport(selection, modules) {
                 const incoming = galleries.find(item => item.id === chat.id);
                 if (!incoming) return chat;
                 const result = { ...chat };
-                if (incoming.gallery !== undefined) result.gallery = storageClone(incoming.gallery);
+                // The top-level gallery comes from the archive active when the file was exported.
+                const activeGallery = incoming.archives && chat.activeArchiveId
+                    ? incoming.archives.find(item => item.id === chat.activeArchiveId)?.gallery
+                    : incoming.gallery;
+                if (activeGallery !== undefined) result.gallery = storageClone(activeGallery);
                 if (chat.archives) result.archives = chat.archives.map(archive => {
                     const source = incoming.archives?.find(item => item.id === archive.id);
                     return source ? { ...archive, data: { ...archive.data, gallery: storageClone(source.gallery) } } : archive;
@@ -1388,7 +1413,7 @@ function storageCaptureMediaGalleries(snapshot = db) {
 
 async function storageCapturePortableTables(selection = {}) {
     const names = [
-        ...(selection.other ? STORAGE_CACHE_TABLES.filter(key => dexieDB?.[key]) : []),
+        ...storageSelectedCacheTables(selection).filter(key => dexieDB?.[key]),
         ...(selection.fonts && dexieDB?.customFonts ? ['customFonts'] : [])
     ];
     const result = {};
@@ -1416,12 +1441,12 @@ function storageDataUrlToBlob(dataUrl) {
     return new Blob([bytes], { type: match[1].toLowerCase() });
 }
 
-async function storageExportMediaCache(snapshot = db, tableSnapshot, gallerySnapshot) {
+async function storageExportMediaCache(snapshot = db, tableSnapshot, gallerySnapshot, selection = { other: true }) {
     const tables = {};
-    const galleries = gallerySnapshot || storageCaptureMediaGalleries(snapshot);
+    const galleries = selection.other ? (gallerySnapshot || storageCaptureMediaGalleries(snapshot)) : { characters: [], groups: [] };
     const result = { version: 1, ...galleries, tables };
-    if (globalThis.UvULifeBus && dexieDB?.lifeEvents) result.life = await globalThis.UvULifeBus.exportData();
-    const names = STORAGE_CACHE_TABLES.filter(key => dexieDB?.[key]);
+    if (selection.other && globalThis.UvULifeBus && dexieDB?.lifeEvents) result.life = await globalThis.UvULifeBus.exportData();
+    const names = storageSelectedCacheTables(selection).filter(key => dexieDB?.[key]);
     // Current cache tables store JSON and data URLs; never silently drop a future Blob field.
     const assertPortable = value => {
         if ((typeof Blob !== 'undefined' && value instanceof Blob) || value instanceof ArrayBuffer || ArrayBuffer.isView(value)) {
@@ -1491,11 +1516,10 @@ async function storageBuildRecoveryBackup(selection) {
     if (selection.settings) for (const key of STORAGE_IMPORT_SETTING_KEYS) if (db[key] !== undefined) modules[key] = storageClone(db[key]);
     if (selection.visualMemory && globalThis.UvUVisualMemory) modules.visualMemory = await globalThis.UvUVisualMemory.exportBackup(true);
 
-    const gallerySnapshot = selection.other ? storageCaptureMediaGalleries(db) : null;
-    const portableRows = selection.fonts || selection.other ? await storageCapturePortableTables({
-        fonts: selection.fonts, other: selection.other
-    }) : {};
-    if (selection.other || selection.replaceAll) modules.mediaCache = await storageExportMediaCache(db, portableRows, gallerySnapshot);
+    const mediaSelection = selection.replaceAll ? { ...selection, other: true, otome: true } : selection;
+    const gallerySnapshot = mediaSelection.other ? storageCaptureMediaGalleries(db) : null;
+    const portableRows = await storageCapturePortableTables(mediaSelection);
+    if (mediaSelection.other || mediaSelection.otome) modules.mediaCache = await storageExportMediaCache(db, portableRows, gallerySnapshot, mediaSelection);
     if ((selection.other || selection.replaceAll) && typeof document !== 'undefined') await storageExportCinemaModule(modules);
     if (selection.fonts) modules.customFonts = await storageExportFonts(portableRows.customFonts || []);
     if (selection.chats && typeof VectorMemoryTools !== 'undefined') await VectorMemoryTools.portableExport(modules);
@@ -1547,7 +1571,7 @@ function storageBackupImportKeys(selection) {
     return ['_uvuBackup', ...(selection.replaceAll ? ['_exportVersion', '__chunks__'] : []),
         ...(selection.contacts || selection.chats ? ['characters', 'groups'] : []),
         ...(selection.worldbooks ? ['worldBooks'] : []), ...(selection.wallpapers ? ['myStickers'] : []),
-        ...(selection.fonts ? ['customFonts'] : []), ...(selection.visualMemory ? ['visualMemory'] : []), ...(selection.other || selection.replaceAll ? ['mediaCache', 'cinema'] : []),
+        ...(selection.fonts ? ['customFonts'] : []), ...(selection.visualMemory ? ['visualMemory'] : []), ...(selection.other || selection.replaceAll ? ['mediaCache', 'cinema'] : selection.otome ? ['mediaCache'] : []),
         ...Object.entries(STORAGE_IMPORT_CATEGORY_KEYS).flatMap(([category, items]) => selection[category] ? items : [])];
 }
 async function storageReadBackup(file, selection, { signal, onProgress, onMetadata } = {}) {
@@ -1560,7 +1584,7 @@ async function storageReadBackup(file, selection, { signal, onProgress, onMetada
         const keys = storageBackupImportKeys(selection);
         return new Promise((resolve, reject) => {
             let worker;
-            try { worker = new Worker('js/modules/storage_backup_worker.js?v=20261205-backup-recovery-v2'); }
+            try { worker = new Worker('js/modules/storage_backup_worker.js?v=202612-audit-metadata'); }
             catch (_) { reject(new Error('备份后台解析无法启动，请检查浏览器或网站脚本策略')); return; }
             let settled = false;
             const finish = () => { settled = true; worker.terminate(); clearTimeout(timer); signal?.removeEventListener('abort', abort); };
@@ -1650,7 +1674,7 @@ async function storagePersistImportedSelection(selection, modules, pending) {
     if (hasFonts) tables.push(dexieDB.customFonts);
     if (hasVisualMemory) tables.push(dexieDB.visualMedia, dexieDB.visualShares, ...(hasReferenceAlbum ? [dexieDB.visualReferenceAlbum] : []));
     if (selectedSettingKeys.length) tables.push(dexieDB.globalSettings);
-    const cacheTables = selection.other && modules.mediaCache ? Object.keys(modules.mediaCache.tables) : [];
+    const cacheTables = modules.mediaCache ? storageSelectedCacheTables(selection, Object.keys(modules.mediaCache.tables)) : [];
     if (selection.replaceAll && modules.mediaCache && dexieDB.workshopIdentityProfiles && dexieDB.workshopIdentityAssets) {
         for (const name of ['workshopIdentityProfiles', 'workshopIdentityAssets']) if (!cacheTables.includes(name)) cacheTables.push(name);
     }
@@ -1711,36 +1735,8 @@ async function storagePersistImportedSelection(selection, modules, pending) {
         }
         if (hasVisualMemory) {
             const payload = modules.visualMemory;
-            await dexieDB.visualMedia.clear();
-            await dexieDB.visualShares.clear();
-            if (hasReferenceAlbum) await dexieDB.visualReferenceAlbum.clear();
-            const mediaRows = payload.media.map(row => {
-                const { originalData, thumbnailData, ...metadata } = row;
-                const blobFromData = value => {
-                    if (!value) return null;
-                    const match = String(value).match(/^data:(image\/[a-z0-9.+-]+);base64,([a-z0-9+/=]+)$/i);
-                    if (!match) throw new Error('视觉记忆图片备份数据无效');
-                    const binary = atob(match[2]), bytes = Uint8Array.from(binary, character => character.charCodeAt(0));
-                    return new Blob([bytes], { type: match[1].toLowerCase() });
-                };
-                return { ...metadata, originalBlob: blobFromData(originalData), thumbnail: blobFromData(thumbnailData) };
-            });
-            if (mediaRows.length) await dexieDB.visualMedia.bulkPut(mediaRows);
-            if (payload.shares.length) await dexieDB.visualShares.bulkPut(payload.shares);
-            if (hasReferenceAlbum) {
-                const referenceRows = payload.referenceAlbum.items.map(row => {
-                    const { originalData, thumbnailData, ...metadata } = row;
-                    const blobFromData = value => {
-                        if (!value) return null;
-                        const match = String(value).match(/^data:(image\/[a-z0-9.+-]+);base64,([a-z0-9+/=]+)$/i);
-                        if (!match) throw new Error('参考相册图片备份数据无效');
-                        const binary = atob(match[2]), bytes = Uint8Array.from(binary, character => character.charCodeAt(0));
-                        return new Blob([bytes], { type: match[1].toLowerCase() });
-                    };
-                    return { ...metadata, originalBlob: blobFromData(originalData), thumbnail: blobFromData(thumbnailData) };
-                });
-                if (referenceRows.length) await dexieDB.visualReferenceAlbum.bulkPut(referenceRows);
-            }
+            if (!globalThis.UvUVisualMemory?.replaceBackup) throw new Error('视觉记忆导入模块尚未初始化');
+            await globalThis.UvUVisualMemory.replaceBackup(payload);
         }
         for (const name of cacheTables) {
             // Cache IDs and reader relationships form a snapshot; replace selected tables atomically.
@@ -1872,7 +1868,7 @@ async function handleExport() {
         await Promise.all([
             // Media captures live galleries synchronously before any external
             // index hydration can yield or switch the active archive.
-            exportSelection.other ? storageExportMediaCache(db, portableRows, gallerySnapshot).then(cache => { exportData.modules.mediaCache = cache; }) : undefined,
+            exportSelection.other || exportSelection.otome ? storageExportMediaCache(db, portableRows, gallerySnapshot, exportSelection).then(cache => { exportData.modules.mediaCache = cache; }) : undefined,
             exportSelection.fonts ? storageExportFonts(portableRows.customFonts || []).then(fonts => { exportData.modules.customFonts = fonts; }) : undefined,
             exportSelection.chats && exportOptions.includeVectorIndex && typeof VectorMemoryTools !== 'undefined' ? VectorMemoryTools.portableExport(exportData.modules) : undefined
         ]);

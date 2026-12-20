@@ -26,7 +26,13 @@ async function deleteChatEntity(chat, type) {
     if (index < 0) return false;
     // Remove from live state before enqueuing deletion so later saves cannot resurrect it.
     db[key] = db[key].filter(item => item !== chat);
-    try { await runDataPersistence(() => dexieDB.transaction("rw", dexieDB[key], () => typeof deleteGuardedRecords === 'function' ? deleteGuardedRecords(dexieDB[key], [chat.id]) : dexieDB[key].delete(chat.id))); }
+    const table = dexieDB[key];
+    const deleteEntity = () => typeof deleteGuardedRecords === 'function' ? deleteGuardedRecords(table, [chat.id]) : table.delete(chat.id);
+    try {
+        await runDataPersistence(() => globalThis.UvUVisualMemory?.deleteChat && dexieDB.visualShares && dexieDB.visualMedia
+            ? globalThis.UvUVisualMemory.deleteChat(chat.id, type, table, deleteEntity)
+            : dexieDB.transaction("rw", table, deleteEntity));
+    }
     catch (error) {
         if (!db[key].some(item => item.id === chat.id)) db[key].splice(Math.min(index, db[key].length), 0, chat);
         renderChatList();

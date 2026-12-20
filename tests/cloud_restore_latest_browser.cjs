@@ -41,6 +41,7 @@ const { fullApp } = require('./helpers/full_app_browser.cjs');
             const directory = prefix.includes('/') ? prefix.slice(0, prefix.lastIndexOf('/') + 1) : '';
             const name = prefix.slice(prefix.lastIndexOf('/') + 1) || 'AutoBackup';
             files = [100, 200].map(stamp => ({ type: 'file', name: `${name}_${stamp}_id.json`, path: `${directory}${name}_${stamp}_id.json` }));
+            files.push({ type: 'file', name: name + '_other_999_id.json', path: directory + name + '_other_999_id.json' });
             await page.evaluate(async ({ prefix, branch, cached }) => {
                 db.characters = [{ id: 'original', realName: '原角色', persona: '保留原人设', history: [] }];
                 await saveData();
