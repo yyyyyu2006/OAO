@@ -39,8 +39,11 @@ const { fullApp, root, stableUI } = require('./helpers/full_app_browser.cjs');
         await page.evaluate(() => {
             db.apiSettings = { url: 'https://mock.invalid/v1', key: 'test-only', model: 'fixture', provider: 'openai' };
             window.buildChatApiRequest = () => ({ endpoint: 'https://mock.invalid/v1/chat/completions', headers: {}, requestBody: { stream: true } });
-            window.extractAiResponseText = () => '["的头发","的肩膀","的手背"]';
-            window.fetch = async () => ({ ok: true, status: 200, json: async () => ({ fixture: true }) });
+            window.patGenerationCalls = 0;
+            window.fetchAiResponse = async () => {
+                window.patGenerationCalls++;
+                return '["的头发","的肩膀","的手背"]';
+            };
         });
         await page.locator('[data-pat-pat-generate]').click();
         await page.waitForFunction(() => document.querySelectorAll('#pat-pat-dialog [data-pat-pat-select]').length === 3);
@@ -51,9 +54,54 @@ const { fullApp, root, stableUI } = require('./helpers/full_app_browser.cjs');
         assert.equal(await page.locator('#pat-pat-dialog [data-pat-pat-select]').count(), 4);
         assert.equal(await page.locator('#pat-pat-dialog [data-pat-pat-select][aria-pressed="true"]').textContent(), '的袖口');
 
-        await page.locator('[data-pat-pat-save]').click();
-        await page.waitForFunction(() => db.characters[0].patPatSettings.selectedUserSuffix === '的袖口' && db.characters[0].patPatSettings.characterEnabled === true);
+        const beforeSave = await page.evaluate(async () => {
+            const id = 'pat-browser-char';
+            const before = (await dexieDB.characters.get(id)).patPatSettings;
+            function rejectFirstUpdate(_changes, key) {
+                if (key !== id) return;
+                dexieDB.characters.hook('updating').unsubscribe(rejectFirstUpdate);
+                throw new Error('fixture IndexedDB write failure');
+            }
+            dexieDB.characters.hook('updating', rejectFirstUpdate);
+            return before;
+        });
+        const save = page.locator('[data-pat-pat-save]');
+        await save.click();
+        await page.waitForFunction(() => document.querySelector('[data-pat-pat-status]')?.textContent.includes('草稿已保留'));
+        assert.deepEqual(await page.evaluate(async () => [
+            db.characters[0].patPatSettings, (await dexieDB.characters.get('pat-browser-char')).patPatSettings
+        ]), [beforeSave, beforeSave]);
+        assert.equal(await page.locator('[data-pat-pat-enabled]').isChecked(), true);
+        assert.equal(await page.locator('[data-pat-pat-select][aria-pressed="true"]').textContent(), '的袖口');
+        await save.click();
+        await page.locator('#pat-pat-dialog').waitFor({ state: 'hidden' });
+        assert.equal(await page.evaluate(async () => (await dexieDB.characters.get('pat-browser-char')).patPatSettings.selectedUserSuffix), '的袖口');
+        console.log('PASS F-196: saved settings rolled back, draft preserved and retry persisted');
         const settings = await page.evaluate(() => structuredClone(db.characters[0].patPatSettings));
+        await page.locator('[data-open-pat-pat]').click();
+        const field = page.locator('[data-pat-pat-input]');
+        for (let i = 0; i < 25; i++) {
+            await field.fill('自定义' + i);
+            await field.press('Enter');
+        }
+        const candidates = page.locator('[data-pat-pat-select]');
+        assert.equal(await candidates.count(), 29);
+        await page.evaluate(() => {
+            window.fetchAiResponse = async () => {
+                window.patGenerationCalls++;
+                return '["候选甲","候选乙","候选丙","候选丁","候选戊"]';
+            };
+        });
+        const generate = page.locator('[data-pat-pat-generate]');
+        await generate.click();
+        await page.waitForFunction(() => document.querySelectorAll('[data-pat-pat-select]').length === 30);
+        assert.equal(await page.evaluate(() => window.patGenerationCalls), 2);
+        await generate.click();
+        assert.match(await page.locator('[data-pat-pat-status]').textContent(), /候选已满/);
+        assert.equal(await page.evaluate(() => window.patGenerationCalls), 2);
+        assert.equal(await candidates.count(), 30);
+        await page.locator('[data-pat-pat-close]').click();
+        console.log('PASS F-197: 29 candidates accept one result and 30 candidates send no request');
         await page.reload({ waitUntil: 'domcontentloaded' });
         await page.waitForFunction(() => db.characters.some(character => character.id === 'pat-browser-char'));
         assert.deepEqual(await page.evaluate(() => db.characters.find(character => character.id === 'pat-browser-char').patPatSettings), settings,

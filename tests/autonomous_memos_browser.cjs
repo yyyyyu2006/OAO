@@ -13,8 +13,27 @@ const server=http.createServer((req,res)=>{const file=path.resolve(root,'.'+(req
   const page=await context.newPage(),errors=[];page.on('pageerror',error=>errors.push(error.message));page.on('dialog',dialog=>dialog.accept());
   await page.goto(origin,{waitUntil:'domcontentloaded'});await page.waitForFunction(()=>document.getElementById('message-area')?.dataset.replyGesturesBound==='true');
   await page.evaluate(async()=>{db.characters=[{id:'memo-test',realName:'林间来信',remarkName:'林间来信',myName:'我',myPersona:'读书',maxMemory:20,worldBookIds:[],activeArchiveId:'archive-a',history:[{id:'u',role:'user',content:'今天雨停了。'},{id:'a',role:'assistant',content:'窗边的绿灯还亮着。'}],memoryJournals:[],autonomousMemos:{version:1,settings:{enabled:true,automatic:false,apiSource:'journal',cadence:10,maxPerDay:2},triggers:[],entries:[{id:'sealed-1',title:'雨后的旧书店',content:'店主把营业时间写在纸上。',theme:'雨天',visibility:'hidden',revealed:false,favorite:false,createdAt:Date.now()}]}}];db.groups=[];db.worldBooks=[];db.backupReminderSettings={enabled:false};await saveData();openChatRoom('memo-test','private');});
-  await page.evaluate(()=>openCharacterMemos(db.characters[0]));
+  const memoId=await page.evaluate(async()=>{
+   const chat=db.characters[0];
+   const memo=await addManualCharacterMemo(chat,{fact:'怕冷的合成记录'});
+   await changeCharacterMemo(chat,memo.id,{useContext:false});
+   openCharacterMemos(chat);
+   return memo.id;
+  });
   await page.locator('#character-memos-dialog .character-memos-panel').waitFor();
+  await page.getByRole('checkbox',{name:'选择 怕冷的合成记录',exact:true}).check();
+  const addJournal=page.getByRole('button',{name:'加入日记',exact:true});
+  for(const added of [1,0]){
+   await addJournal.tap();
+   await page.getByText(`已加入 ${added} 条日记`,{exact:false}).waitFor();
+  }
+  const linked=await page.evaluate(async memoId=>{
+   const chat=db.characters[0],saved=await dexieDB.characters.get(chat.id);
+   return saved.memoryJournals.filter(journal=>journal.characterMemoId===memoId)
+    .map(journal=>({content:journal.content,canRecall:characterMemoJournalAllowed(chat,journal)}));
+  },memoId);
+  assert.deepEqual(linked,[{content:'怕冷的合成记录',canRecall:false}]);
+  console.log('PASS F-202: adding a paused memo twice saves one journal and keeps it excluded from recall');
   await page.getByRole('tab',{name:'AI 手记',exact:true}).tap();
   const autoControls=await page.locator('#character-memos-dialog .autonomous-memo-toolbar').evaluate(row=>{const buttons=[...row.querySelectorAll('button')],filter=row.querySelector('.autonomous-memo-filters'),filterButtons=[...filter.querySelectorAll('button')],rowRect=row.getBoundingClientRect(),buttonRects=buttons.map(b=>b.getBoundingClientRect()),filterRects=filterButtons.map(b=>b.getBoundingClientRect());return{count:buttons.length,inBounds:buttonRects.every(r=>r.left>=rowRect.left-1&&r.right<=rowRect.right+1),filterGap:filterRects[1].left-filterRects[0].right,filterDisplayGap:getComputedStyle(filter).gap};});
   assert.equal(autoControls.count,3,'write and both filters appear as three controls');
@@ -50,6 +69,20 @@ const server=http.createServer((req,res)=>{const file=path.resolve(root,'.'+(req
   assert.ok(narrowControls.buttons.every(b=>b.x>=-1&&b.right<=narrowControls.width+1),'memo toolbar controls remain within the narrow layout: '+JSON.stringify(narrowControls));
   const panel=page.locator('#character-memos-dialog .character-memos-panel');
   assert.equal(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+1),true,'memo sheet stays within a narrow viewport');
+  const entry=page.locator('[data-autonomous-memo-id="sealed-1"]');
+  await entry.getByRole('button',{name:'带入聊天',exact:true}).tap();
+  const cancelContext=page.locator('#character-memos-dialog .autonomous-memo-context').getByRole('button',{name:'取消带入',exact:true});
+  await cancelContext.waitFor();
+  await entry.getByRole('button',{name:'删除',exact:true}).tap();
+  await entry.waitFor({state:'detached'});
+  await cancelContext.waitFor({state:'hidden'});
+  const afterDelete=await page.evaluate(async()=>{
+   const chat=db.characters[0],saved=await dexieDB.characters.get(chat.id);
+   return {status:chat.autonomousMemoContext,savedStatus:saved.autonomousMemoContext,
+    context:UvUAutonomousMemos.temporaryContext(chat),kept:saved.autonomousMemos.entries.map(entry=>entry.title)};
+  });
+  assert.deepEqual(afterDelete,{status:undefined,savedStatus:undefined,context:'',kept:['雨停后的灯']});
+  console.log('PASS F-119: deleting the active note clears its UI and saved context while preserving the other note');
   assert.deepEqual(errors,[]);await page.screenshot({path:path.join(out,'autonomous-memo-320.png')});
   console.log('PASS integrated memo tabs, hidden sealed body, reveal, favorites, mock-model writing and 320px layout');
  }finally{await browser.close();server.close();}

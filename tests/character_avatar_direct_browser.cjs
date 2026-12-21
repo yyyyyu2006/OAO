@@ -49,7 +49,7 @@ const { fullApp, stableUI } = require('./helpers/full_app_browser.cjs');
         assert.equal(await directPermission.isChecked(), false, 'new direct-change permission defaults off');
         await directPermission.evaluate(input => input.click());
         await panel.getByRole('button', { name: '保存', exact: true }).click();
-        await page.waitForFunction(() => characterAvatarSettings(db.characters[0]).allowDirectUserAvatarChange === true);
+        await page.waitForFunction(() => !derivedChatWrites.has(db.characters[0]) && characterAvatarSettings(db.characters[0]).allowDirectUserAvatarChange === true);
         const report = await page.evaluate(async () => {
             const chat = db.characters[0];
             const changed = await checkCharacterAvatar(chat);
@@ -103,15 +103,56 @@ const { fullApp, stableUI } = require('./helpers/full_app_browser.cjs');
         await page.waitForFunction(() => db.characters[0].myAvatar === 'https://test.invalid/user-old.png' && db.characters[0].myAvatarPrevious === '');
         await page.waitForFunction(() => document.querySelector('[data-restore-user]')?.hidden === true);
         assert.equal(await panel.locator('[data-restore-user]').isVisible(), false);
+        await panel.locator('[name="allowUserAvatarChange"]').evaluate(input => input.click());
+        await panel.getByRole('button', { name: '保存', exact: true }).click();
+        await page.waitForFunction(() => !derivedChatWrites.has(db.characters[0]) && characterAvatarSettings(db.characters[0]).allowUserAvatarChange === true);
+        const suggestion = await page.evaluate(async () => {
+            const chat = db.characters[0];
+            const canvas = document.createElement('canvas');
+            canvas.width = canvas.height = 96;
+            const paint = canvas.getContext('2d');
+            paint.fillStyle = '#2a763c';
+            paint.fillRect(0, 0, 96, 96);
+            chat.history.push({ id: 'manual-photo', role: 'user', content: '', timestamp: Date.now() + 10,
+                parts: [{ type: 'image', data: canvas.toDataURL('image/png') }] });
+            window.fetchAiResponse = async () => '{"action":"suggest_user_avatar","imageId":"message:manual-photo:0","reason":"合成测试建议"}';
+            await checkCharacterAvatar(chat, true);
+            return { pending: chat.avatarAutonomy.pendingSuggestion?.target, result: chat.avatarAutonomy.lastResult,
+                readable: Boolean(await getCharacterAvatarSuggestion(chat)) };
+        });
+        assert.equal(suggestion.pending, 'user', JSON.stringify(suggestion));
+        assert.equal(suggestion.readable, true, JSON.stringify(suggestion));
+        await panel.locator('.gp-head>button').first().click();
+        await page.evaluate(() => openCharacterAvatarSettings());
+        await panel.getByRole('button', { name: '确认更换我的头像', exact: true }).click();
+        const undo = panel.getByRole('button', { name: '撤销上次换用户头像', exact: true });
+        await undo.waitFor({ state: 'visible' });
+        const persisted = await page.evaluate(async () => {
+            const { myAvatar, myAvatarPrevious, myAvatarUndoFingerprint } = await dexieDB.characters.get('avatar-direct-browser');
+            return { hasNewAvatar: myAvatar.startsWith('data:image/'), myAvatarPrevious, myAvatarUndoFingerprint };
+        });
+        assert.equal(persisted.hasNewAvatar, true);
+        assert.equal(persisted.myAvatarPrevious, 'https://test.invalid/user-old.png');
+        assert.ok(persisted.myAvatarUndoFingerprint);
+        await undo.click();
+        await undo.waitFor({ state: 'hidden' });
+        assert.equal(await page.evaluate(async () => (await dexieDB.characters.get('avatar-direct-browser')).myAvatar), persisted.myAvatarPrevious);
+        console.log('PASS F-164: confirming a suggestion keeps undo available and restores the original avatar in IndexedDB');
         await page.setViewportSize({ width: 320, height: 640 });
         await stableUI(page, '.gp-panel');
         const bounds = await panel.evaluate(element => {
             const rect = element.getBoundingClientRect();
             const body = element.querySelector('.gp-body');
-            return { left: rect.left, right: rect.right, width: rect.width, overflow: body.scrollWidth > body.clientWidth + 1 };
+            const bodyRect = body.getBoundingClientRect();
+            const overflowing = [...body.querySelectorAll('*')].filter(el => {
+                const r = el.getBoundingClientRect();
+                return r.width && r.right > bodyRect.right + 1;
+            }).map(el => ({ tag: el.tagName, className: String(el.className), width: el.getBoundingClientRect().width }));
+            return { left: rect.left, right: rect.right, width: rect.width, client: body.clientWidth,
+                scroll: body.scrollWidth, overflowing };
         });
         assert(bounds.left >= 0 && bounds.right <= 320, 'avatar settings stay within a narrow viewport');
-        assert.equal(bounds.overflow, false, 'avatar settings do not create horizontal overflow');
+        assert.ok(bounds.scroll <= bounds.client + 1, 'avatar settings do not create horizontal overflow: ' + JSON.stringify(bounds));
         assert.deepEqual(errors, []);
         console.log('PASS user-avatar direct permission defaults off, persists on opt-in, changes only after explicit request, saves through the app, and remains usable at 320px.');
     } finally {

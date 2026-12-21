@@ -24,7 +24,7 @@ function fixture(response = '{"decision":"skip"}') {
     context.window = context;
     vm.runInContext(fs.readFileSync('js/modules/autonomous_memos.js', 'utf8'), context);
     chat.autonomousMemos = { settings: { enabled: true, automatic: false, apiSource: 'journal', cadence: 10, maxPerDay: 2 }, entries: [], triggers: [] };
-    return { chat, api: context.UvUAutonomousMemos, get calls() { return calls; }, get saves() { return saves; } };
+    return { chat, context, api: context.UvUAutonomousMemos, get calls() { return calls; }, get saves() { return saves; } };
 }
 
 test('autonomous memo stays inert when disabled and does not use journal or factual memo state', async () => {
@@ -110,6 +110,29 @@ test('temporary context settings control budget, expiry and explicit cancellatio
     assert.equal(f.chat.autonomousMemoContext.expiresAt, now + 15 * 60 * 1000);
     await context.UvUAutonomousMemos.cancelTemporaryContext(f.chat);
     assert.equal(f.chat.autonomousMemoContext, undefined);
+});
+
+test('F-119 deleting an active memo rolls back its entry and temporary context together on save failure', async () => {
+    const { chat, context, api } = fixture('{"decision":"write","title":"书店灯光","content":"窗边的绿灯","visibility":"public"}');
+    await api.run(chat, { force: true });
+    const [entry] = chat.autonomousMemos.entries;
+    await api.useInChat(chat, entry.id);
+    const previous = chat.autonomousMemoContext;
+    context.saveData = async () => {
+        assert.equal(chat.autonomousMemos.entries.length, 0);
+        assert.equal(chat.autonomousMemoContext, undefined);
+        throw new Error('storage failure');
+    };
+    await assert.rejects(api.patchEntry(chat, entry.id, { deleted: true }), /storage failure/);
+    assert.deepEqual(chat.autonomousMemos.entries, [entry]);
+    assert.equal(chat.autonomousMemoContext, previous);
+    assert.match(api.temporaryContext(chat), /绿灯/);
+
+    context.saveData = async () => {};
+    await api.patchEntry(chat, entry.id, { deleted: true });
+    assert.equal(chat.autonomousMemos.entries.length, 0);
+    assert.equal(chat.autonomousMemoContext, undefined);
+    assert.equal(api.temporaryContext(chat), '');
 });
 
 test('invalid model output is rejected without committing trigger or records', async () => {

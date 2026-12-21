@@ -286,6 +286,9 @@
 
     function reset() {
         cancelRequest('已取消角色思考。');
+        if (lifeSession) lifeSession = {
+            ...lifeSession, id: 'gomoku:' + Date.now() + ':' + Math.random(), done: false
+        };
         state = logic.createGame();
         persist();
         focusIndex = 112;

@@ -2,6 +2,44 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const characterApi = require('../js/modules/gomoku_character.js');
+const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
+
+function routedFixture(apiSettings) {
+    const context = vm.createContext({ URL, db: { apiSettings } });
+    require('./helpers/api_transport.cjs')(context);
+    const utils = fs.readFileSync(path.join(__dirname, '../js/utils.js'), 'utf8');
+    vm.runInContext(utils.slice(utils.indexOf('function resolveAuxiliaryApiConfig('),
+        utils.indexOf('function resolveWorkshopLlmApiConfig(')), context);
+    vm.runInContext(fs.readFileSync(path.join(__dirname, '../js/modules/gomoku_character.js'), 'utf8'), context);
+    return { api: context.UVUGomokuCharacter, appDb: context.db };
+}
+
+test('F-32, F-33 and F-34 route Gomoku to a complete secondary API and handle failure and explicit Gemini versions', async () => {
+    const apiSettings = { provider: 'newapi', url: 'https://primary.invalid', key: '', model: '',
+        secondary: { enabled: true, provider: 'gemini', url: 'https://secondary.invalid/proxy/v1beta/',
+            model: 'fixture-gemini', key: 'secondary-fixture', routes: { gomoku: true }, routePreferencesVersion: 1 } };
+    const { api, appDb } = routedFixture(apiSettings);
+    const calls = [];
+    const run = fetchImpl => api.requestMove({ character: {}, appDb,
+        state: { size: 15, turn: 'white', board: Array(225).fill(null) }, candidates: [{ row: 7, col: 7 }], fetchImpl });
+    const move = '{"row":7,"col":7}';
+    await run(async url => {
+        calls.push(new URL(url).pathname);
+        return { ok: true, json: async () => ({ candidates: [{ content: { parts: [{ text: move }] } }] }) };
+    });
+    assert.deepEqual(calls, ['/proxy/v1beta/models/fixture-gemini:generateContent']);
+    apiSettings.key = 'primary-fixture';
+    apiSettings.model = 'fixture-primary';
+    for (const failure of [{ ok: false, status: 502 }, { ok: true, json: async () => ({ candidates: [] }) }]) {
+        calls.length = 0;
+        await run(async url => {
+            calls.push(new URL(url).hostname);
+            return url.startsWith(apiSettings.secondary.url.replace(/\/$/, '')) ? failure :
+                { ok: true, json: async () => ({ choices: [{ message: { content: move } }] }) };
+        });
+        assert.deepEqual(calls, ['secondary.invalid', 'primary.invalid']);
+    }
+});
 
 test('parses only a legal candidate and clamps character dialogue', () => {
     const candidates = [{ row: 7, col: 7 }, { row: 7, col: 8 }];

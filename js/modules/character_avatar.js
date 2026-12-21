@@ -470,7 +470,7 @@ async function runCharacterAvatarCheck(chat, force = false) {
             ...(nextAvatar && decision.action !== 'set_user_avatar' ? { lastChangedAt: changedAt } : {}),
             ...(decision.action !== 'set_user_avatar' && selected && (nextAvatar || isCurrent(selected)) ? { currentImageId: selected.id, currentAvatarFingerprint: nextFingerprint } : {}),
             lastResult: (nextAvatar ? (decision.action === 'set_user_avatar' ? '已按你的明确要求更换用户头像：' : '角色已自主更换头像：') : pendingSuggestion ? (changePolicy === 'confirm' ? '有一条待你确认的头像建议：' : '头像建议已生成：') : '角色本次选择保留头像：') + explanation };
-        const change = nextAvatar ? (decision.action === 'set_user_avatar' ? { myAvatar: nextAvatar, myAvatarPrevious: userAvatar, myAvatarUndoFingerprint: nextFingerprint } : avatarChangeFields(chat, avatar, avatarFingerprint, nextAvatar, nextFingerprint, changedAt, 'automatic')) : {};
+        const change = nextAvatar ? (decision.action === 'set_user_avatar' ? userAvatarChangeFields(userAvatar, nextAvatar, nextFingerprint) : avatarChangeFields(chat, avatar, avatarFingerprint, nextAvatar, nextFingerprint, changedAt, 'automatic')) : {};
         await saveDerivedChatFields(chat, { avatarAutonomy: next, ...change });
         if (nextAvatar) decision.action === 'set_user_avatar' ? refreshUserAvatar(chat) : refreshCharacterAvatar(chat);
         if (explicit && typeof showToast === 'function') showToast(next.lastResult.slice(0, 180));
@@ -510,6 +510,10 @@ async function getCharacterAvatarSuggestion(chat) {
     return { settings, suggestion, candidate, stillCurrent, avatar };
 }
 
+function userAvatarChangeFields(previous, next, fingerprint) {
+    return { myAvatar: next, myAvatarPrevious: previous, myAvatarUndoFingerprint: fingerprint };
+}
+
 async function applyCharacterAvatarSuggestion(chat, expectedSuggestion = chat?.avatarAutonomy?.pendingSuggestion) {
     const pending = await getCharacterAvatarSuggestion(chat);
     if (!pending || (pending.suggestion.target !== 'user' && pending.settings.changePolicy !== 'confirm' && !pending.suggestion.cropRect) || pending.suggestion !== expectedSuggestion) return false;
@@ -525,7 +529,7 @@ async function applyCharacterAvatarSuggestion(chat, expectedSuggestion = chat?.a
         const nextFingerprint = await avatarImageFingerprint(nextAvatar);
         if (!await avatarCandidateAvailable(chat, candidate) || !stillCurrent() || controller.signal.aborted) return false;
         const changedAt = Date.now();
-        const change = suggestion.target === 'user' ? { myAvatar: nextAvatar } : avatarChangeFields(chat, avatar, suggestion.avatarFingerprint, nextAvatar, nextFingerprint, changedAt, suggestion.cropRect ? 'cropped' : 'confirmed');
+        const change = suggestion.target === 'user' ? userAvatarChangeFields(String(chat.myAvatar || ''), nextAvatar, nextFingerprint) : avatarChangeFields(chat, avatar, suggestion.avatarFingerprint, nextAvatar, nextFingerprint, changedAt, suggestion.cropRect ? 'cropped' : 'confirmed');
         await saveDerivedChatFields(chat, { ...change, avatarAutonomy: { ...settings, pendingSuggestion: null,
             lastChangedAt: Object.hasOwn(change, 'avatar') ? changedAt : settings.lastChangedAt, ...(suggestion.target !== 'user' ? { currentImageId: candidate.id, currentAvatarFingerprint: nextFingerprint } : {}),
             lastResult: (suggestion.target === 'user' ? '已确认并更换用户头像：' : suggestion.cropRect ? '已确认裁剪头像：' : '已确认并应用头像建议：') + String(suggestion.reason || '').slice(0, 300) } });
@@ -589,8 +593,11 @@ function openCharacterAvatarSettings() {
         preview.hidden = false;
         displayedSuggestion = suggestion;
         applySuggestionButton.hidden = suggestion.target !== 'user' && !suggestion.cropRect && saved.changePolicy !== 'confirm';
-        if (suggestion.target === 'user') applySuggestionButton.textContent = '确认更换我的头像';
-        else if (suggestion.cropRect) applySuggestionButton.textContent = '确认使用这块裁剪头像';
+        const labelText = suggestion.target === 'user' ? '确认更换我的头像'
+            : suggestion.cropRect ? '确认使用这块裁剪头像' : '应用待确认建议';
+        applySuggestionButton.textContent = labelText;
+        applySuggestionButton.setAttribute('aria-label', labelText);
+        applySuggestionButton.title = labelText;
     };
     const attempt = characterAvatarAttempts.get(chat);
     status.textContent = (attempt?.archiveId === archiveId && attempt.error) || settings.lastResult || '尚未检查；默认关闭。';

@@ -317,10 +317,12 @@
     }
 
     async function requestSuffixCandidates(chat, signal) {
-        let apiConfig = db.apiSettings;
+        let apiConfig = db.apiSettings || {};
+        let hasPreset = false;
         if (chat.exclusiveApiEnabled && chat.exclusiveApiPreset) {
             const preset = (db.apiPresets || []).find(item => item.name === chat.exclusiveApiPreset);
             if (preset?.data) {
+                hasPreset = true;
                 apiConfig = {
                     ...db.apiSettings,
                     url: preset.data.apiUrl || db.apiSettings.url,
@@ -333,14 +335,15 @@
                 };
             }
         }
+        if (!hasPreset && typeof resolveAuxiliaryApiConfig === 'function') apiConfig = resolveAuxiliaryApiConfig('patPat', apiConfig);
         if (!apiConfig?.url || !apiConfig?.key || !apiConfig?.model) throw new Error('请先完成 API 设置');
         const blockedDomains = typeof BLOCKED_API_DOMAINS !== 'undefined' ? BLOCKED_API_DOMAINS : [];
         if (blockedDomains.some(domain => apiConfig.url.includes(domain))) throw new Error('当前 API 站点不可用');
         if (typeof buildChatApiRequest !== 'function' || typeof extractAiResponseText !== 'function' || typeof fetchAiResponse !== 'function') throw new Error('AI 接口模块尚未就绪');
-        if (!chat.exclusiveApiEnabled || !chat.exclusiveApiPreset) apiConfig = resolveAuxiliaryApiConfig('patPat', apiConfig);
-        apiConfig = { ...apiConfig, streamEnabled: false };
-        if (apiConfig._auxiliaryFallbackConfig) {
-            apiConfig._auxiliaryFallbackConfig = { ...apiConfig._auxiliaryFallbackConfig, streamEnabled: false };
+        const { _auxiliaryFallbackConfig: fallback, ...route } = apiConfig;
+        apiConfig = { ...route, streamEnabled: false };
+        if (fallback?.url && fallback.key && fallback.model && !blockedDomains.some(domain => fallback.url.includes(domain))) {
+            apiConfig._auxiliaryFallbackConfig = { ...fallback, streamEnabled: false };
         }
 
         const prompt = [
@@ -385,11 +388,8 @@
         const mutation = beginChatMutation(chat, 'private', [], ['patPatSettings']);
         chat.patPatSettings = draft;
         try {
-            if (!await saveChatMutation(mutation, '拍一拍设置未保存，已恢复，请重试')) {
-                if (settingsDialog === dialog) {
-                    settingsDraft = normalizeSettings(chat.patPatSettings);
-                    renderSettings(chat);
-                }
+            if (!await saveChatMutation(mutation, '拍一拍设置未保存，已保留草稿，请重试')) {
+                if (settingsDialog === dialog) setDialogStatus('保存失败，草稿已保留。');
                 return;
             }
             if (settingsDialog === dialog) dialog.dismiss();
@@ -423,7 +423,8 @@
         }
         if (target.matches('[data-pat-pat-add]')) { addCustomSuffix(); return; }
         if (target.matches('[data-pat-pat-generate]')) {
-            if (target.disabled) return;
+            if (target.disabled || generationController) return;
+            if (settingsDraft.userSuffixes.length >= 30) { setDialogStatus('候选已满，请先移除后缀。'); return; }
             const requestChat = settingsChat, requestDraft = settingsDraft, requestDialog = settingsDialog;
             target.disabled = true;
             const controller = typeof AbortController === 'function' ? new AbortController() : null;
@@ -434,7 +435,12 @@
                 if (settingsDialog !== requestDialog || settingsChat !== requestChat || settingsDraft !== requestDraft ||
                     controller?.signal.aborted || !settingsScopeIsCurrent()) return;
                 if (!generated.length) throw new Error('AI 没有生成有效候选，请重试');
-                requestDraft.userSuffixes = [...new Set([...requestDraft.userSuffixes, ...generated])].slice(0, 30);
+                const merged = [...new Set([...requestDraft.userSuffixes, ...generated])].slice(0, 30);
+                if (merged.length === requestDraft.userSuffixes.length) {
+                    setDialogStatus('没有新增候选，可移除现有后缀后重试。');
+                    return;
+                }
+                requestDraft.userSuffixes = merged;
                 setDialogStatus('候选已更新');
                 renderSettings(requestChat);
             } catch (error) {

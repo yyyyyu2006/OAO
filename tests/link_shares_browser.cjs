@@ -38,6 +38,7 @@ const { fullApp, stableUI, root } = require('./helpers/full_app_browser.cjs');
             }, linksFirst);
             assert.deepEqual(order, ['share-document-btn', 'character-memos-btn', 'share-link-btn']);
         }
+        console.log('PASS F-19: the Files, Memos and Links order survives both module initialization orders');
         await shareEntry.click();
         const dialog = page.locator('.shared-link-dialog');
         await dialog.waitFor({ state: 'visible' });
@@ -126,6 +127,19 @@ const { fullApp, stableUI, root } = require('./helpers/full_app_browser.cjs');
             assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true, `page fits ${viewport.width}px`);
             await page.screenshot({ path: path.join(root, `outputs/link-shares-${viewport.width}.png`), animations: 'disabled' });
         }
+        const linkId = await page.evaluate(() => db.characters[0].history.find(message => message.type === 'link-share').id);
+        async function searchIds(keyword) {
+            return page.evaluate(async keyword => {
+                SearchSystem.open();
+                SearchSystem.currentResults = [];
+                await SearchSystem.performSearch(keyword);
+                return SearchSystem.currentResults.flatMap(result => result.messages.map(message => message.id));
+            }, keyword);
+        }
+        assert.deepEqual(await searchIds('一段分享内容'), [linkId]);
+        assert.deepEqual(await searchIds('example.com/story'), [linkId]);
+        assert.deepEqual(await searchIds('普通网址保持普通消息'), ['plain-link']);
+        console.log('PASS F-101: chat search matches the displayed link title and URL, plus ordinary message text');
         assert.deepEqual(errors, [], 'no page errors during link share, render, edit or narrow layout');
         console.log('PASS link share browser flow: private chat entry, accessible form, save/edit, bounded character context, ordinary URL compatibility and 320/390px layout.');
     } finally { await app.close(); }

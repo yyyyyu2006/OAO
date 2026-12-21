@@ -315,6 +315,24 @@ test('source states use configured chunk size and malformed provenance is ignore
     await c.getVectorMemoryContext(chat, 'ignored', undefined, { indexOnly: true, fullIndex: true });
     const row = c.getVectorMemorySourceStates(chat)[0]; assert.equal(row.status, 'valid'); assert.ok(row.totalChunks > 1);
 });
+test('F-248 index resume preview counts one embedding for five identical independent journals', async () => {
+    const { c, chat, calls } = fixture({ vectorDeduplicateSources: false });
+    chat.memoryJournals = Array.from({ length: 5 }, (_, i) => ({
+        id: 'journal-' + i, title: '共同标题', content: '相同正文，各自保留独立来源。'
+    }));
+    const preview = c.getVectorMemoryIndexPreview(chat);
+    assert.equal(preview.totalSources, 5);
+    assert.equal(preview.newChunks, 1);
+    assert.equal(preview.minimumBatches, 1);
+    assert.equal(calls.length, 0);
+    await c.getVectorMemoryContext(chat, 'ignored', undefined, { indexOnly: true, fullIndex: true });
+    assert.equal(calls.length, preview.minimumBatches);
+    const input = calls[0].body.input;
+    assert.equal(Array.isArray(input) ? input.length : 1, preview.newChunks);
+    assert.deepEqual(Array.from(c.getVectorMemorySourceStates(chat), row => row.status), Array(5).fill('valid'));
+    assert.equal(c.getVectorMemoryIndexPreview(chat).newChunks, 0);
+});
+
 test('summary provenance covers raw floors and same-source copies while preserving unanchored independent memories', () => {
     const { c, chat } = fixture({ vectorDeduplicateSources: true, vectorStableSources: true });
     chat.maxMemory = 1;
@@ -568,4 +586,20 @@ test('replacement follows three facts even with reversed relation order and keep
         assert.deepEqual(order(relations), ['c', 'b', 'a']);
     }
     assert.deepEqual(order([relation('a', 'b'), relation('b', 'c'), relation('c', 'a')]), ['a', 'b', 'c']);
+});
+
+test('F-121 concurrent retrieval skips saving an unchanged external index', async () => {
+    const { c, chat } = fixture({ vectorExternalIndex: true, vectorIndexBudgetEnabled: true, vectorIndexMaxBatches: 0 });
+    chat.memoryJournals = [{ id: 'one', content: '公园约定' }, { id: 'two', content: '车站碰面' }];
+    await c.getVectorMemoryContext(chat, '建立索引', undefined, { indexOnly: true, fullIndex: true });
+    const scope = vm.runInContext('VectorMemoryTools', c).indexScope(chat, c.vectorMemoryApiFingerprint(c.resolveVectorMemoryApi()));
+    const saved = await c.VectorIndexStore.read(scope);
+    assert.deepEqual(Object.keys(saved.index), ['one', 'two']);
+    await Promise.all([c.getVectorMemoryContext(chat, '公园'), c.getVectorMemoryContext(chat, '车站')]);
+    assert.equal((await c.VectorIndexStore.read(scope)).updatedAt, saved.updatedAt);
+    chat.memoryJournals.pop();
+    await c.getVectorMemoryContext(chat, '现在还有什么约定？');
+    const pruned = await c.VectorIndexStore.read(scope);
+    assert.deepEqual(Object.keys(pruned.index), ['one']);
+    assert.ok(pruned.updatedAt > saved.updatedAt);
 });

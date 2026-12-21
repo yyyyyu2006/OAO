@@ -144,6 +144,9 @@ dialog.gp-panel:not([open]){display:none!important}dialog.gp-panel::backdrop{bac
 .gp-panel .gp-music-accounts .gp-account-card>.gp-icon{color:#6A6A6A}
 .gp-panel .um-gateway-settings form>button{width:100%!important;max-width:none!important;background:var(--gp-accent)!important;margin-top:16px}
 .gp-panel .gp-avatar-deck{height:184px}.gp-panel .gp-avatar-stage{margin-bottom:16px}.gp-panel .gp-avatar-foot{position:sticky;bottom:-20px;background:white;padding-top:12px!important;margin-top:auto;display:flex!important;gap:8px!important;align-items:center;justify-content:flex-end}
+@media (max-width: 360px) {
+    .gp-panel[data-gemini-panel="avatar"] .gp-avatar-deck { overflow: clip; }
+}
 .gp-panel .gp-avatar-foot>[type=submit]{flex:1!important;max-width:none!important;width:auto!important;background:var(--gp-accent)!important}
 .gp-panel .avatar-autonomy-body{display:flex!important;flex-direction:column!important;gap:0!important}.gp-panel .avatar-autonomy-body>*{flex-shrink:0}
 .gp-panel .gp-body{display:block!important;gap:0!important}

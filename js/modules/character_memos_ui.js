@@ -190,7 +190,7 @@ function openCharacterMemos(target) {
     const selected=()=>characterMemoRecords(chat).filter(n=>selection.has(n.id)&&n.owner===owner.persona);
     actions.append(button('导出所选',()=>{const notes=selected();if(!notes.length)throw new Error('请先选择记录');const blob=new Blob([JSON.stringify({version:1,character:chat.remarkName||chat.realName,notes},null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='备忘录.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}),button('加入日记',async()=>{
         const notes=selected().filter(n=>n.status==='approved'&&(!n.expiresAt||n.expiresAt>Date.now())&&characterMemoSourceValid(chat,n));if(!notes.length)throw new Error('请先选择已确认、未到期且来源有效的记录');
-        const previous=chat.memoryJournals||[],journals=notes.filter(n=>!previous.some(j=>j.characterMemoId===n.id&&characterMemoJournalAllowed(chat,j))).map(n=>characterMemoToJournal(chat,n));
+        const previous=chat.memoryJournals||[],journals=notes.filter(n=>!previous.some(j=>characterMemoJournalMatches(j,n))).map(n=>characterMemoToJournal(chat,n));
         const next=[...previous,...journals];chat.memoryJournals=next;try{await saveData();}catch(error){if(chat.activeArchiveId===owner.archive&&(chat.memoryJournals===next||JSON.stringify(chat.memoryJournals)===JSON.stringify(next)))chat.memoryJournals=previous;const archive=chat.archives?.find(a=>a.id===owner.archive);if(archive?.data?.memoryJournals?.some(j=>journals.some(n=>j.id===n.id)))archive.data.memoryJournals=previous;throw error;}feedback.textContent=`已加入 ${journals.length} 条日记，是否用于对话请在记忆面板设置`;
     }));
     const undoButton=button('撤销删除',async()=>{if(!undo)return;await restoreCharacterMemo(chat,undo.note.id);undo=null;});undoButton.hidden=true;actions.append(undoButton);
@@ -268,7 +268,7 @@ function openCharacterMemos(target) {
         allEntries.setAttribute('aria-pressed',String(!favoritesOnly));favoriteEntries.setAttribute('aria-pressed',String(favoritesOnly));
         autonomousList.replaceChildren();autonomousStatus.replaceChildren(node('span','',`${state.entries.length} 页 · 今天 ${state.entries.filter(entry=>new Date(entry.createdAt).toDateString()===new Date().toDateString()).length}/${state.settings.maxPerDay}`));
         const temporary=chat.autonomousMemoContext;
-        const contextActive=temporary&&temporary.archive===owner.archive&&temporary.expiresAt>Date.now()&&temporary.remainingTurns>0;
+        const contextActive=temporary&&temporary.archive===owner.archive&&temporary.expiresAt>Date.now()&&temporary.remainingTurns>0&&state.entries.some(entry=>entry.id===temporary.entryId&&(entry.visibility!=='hidden'||entry.revealed));
         temporaryStatus.hidden=!contextActive;
         temporaryStatus.replaceChildren();
         if(contextActive)temporaryStatus.append(

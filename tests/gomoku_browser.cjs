@@ -12,6 +12,7 @@ fs.mkdirSync(output, { recursive: true });
 let receivedRequest;
 let responseText = '{"row":7,"col":8,"say":"这一步不错。"}';
 let delayApi = false;
+let allowTestWin = false;
 
 async function assertGameNavigation(page, activeId) {
     const ids = ['home-screen', 'uvu-game-hub-screen', 'uvu-minesweeper-screen', 'uvu-gomoku-screen'];
@@ -52,7 +53,14 @@ const server = http.createServer((req, res) => {
             if (url.includes('example.test/v1/chat/completions')) {
                 receivedRequest = route.request().postDataJSON();
                 if (delayApi) await new Promise(resolve => setTimeout(resolve, 350));
-                return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ choices: [{ message: { content: responseText } }] }) });
+                let content = responseText;
+                if (allowTestWin) {
+                    const { legalCandidates } = JSON.parse(receivedRequest.messages[1].content.split('\n')[1]);
+                    const move = legalCandidates.find(({ row }) => row !== 7);
+                    assert.ok(move, 'the simulated opponent needs a legal move off the winning row');
+                    content = JSON.stringify(move);
+                }
+                return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ choices: [{ message: { content } }] }) });
             }
             if (libs.has(url)) return route.fulfill({ path: libs.get(url), contentType: 'application/javascript' });
             if (url.startsWith(base) || url.startsWith('data:') || url.startsWith('blob:')) return route.continue();
@@ -92,6 +100,18 @@ const server = http.createServer((req, res) => {
         await assertGameNavigation(page, 'uvu-gomoku-screen');
         assert.equal(await screen.locator('[data-gm-cell]').count(), 225);
         assert.equal(await screen.evaluate(node => getComputedStyle(node).backgroundColor), 'rgb(255, 255, 255)');
+        const difficulty = screen.locator('[data-gm-difficulty]');
+        await screen.locator('[data-gm-color]').focus();
+        const unfocusedOutline = await difficulty.evaluate(node => getComputedStyle(node.closest('.gm-field')).outlineStyle);
+        await page.keyboard.press('Tab');
+        const focusedOutline = await difficulty.evaluate(node => {
+            const style = getComputedStyle(node.closest('.gm-field'));
+            return { focused: document.activeElement === node && node.matches(':focus-visible'),
+                outline: style.outlineStyle, width: parseFloat(style.outlineWidth) };
+        });
+        assert.notEqual(unfocusedOutline, 'solid');
+        assert.ok(focusedOutline.focused && focusedOutline.outline === 'solid' && focusedOutline.width >= 2, JSON.stringify(focusedOutline));
+        console.log('PASS F-167: tabbing to the difficulty select shows a visible outline');
 
         await screen.locator('[data-gm-start]').click();
         assert.equal(await screen.locator('.gm-setup').evaluate(node => node.hidden), true, 'setup hides once a game starts');
@@ -170,6 +190,26 @@ const server = http.createServer((req, res) => {
         await page.waitForTimeout(450);
         assert.equal(await screen.locator('[data-gm-count]').textContent(), '1 手', 'a cancelled late response cannot alter the board');
         assert.equal(await screen.locator('[data-gm-board] [data-stone="white"]').count(), 0);
+
+        delayApi = false;
+        allowTestWin = true;
+        await page.evaluate(() => UvULifeBus.saveSettings({ internal: true, chatContext: false }));
+        for (let game = 1; game <= 2; game++) {
+            await screen.locator('[data-gm-reset]').click();
+            for (let move = 0; move < 5; move++) {
+                await cells.nth(7 * 15 + 5 + move).click();
+                const expected = move === 4 ? '黑棋获胜' : '黑棋落子';
+                await page.waitForFunction(label => document.querySelector('[data-gm-turn]').textContent === label, expected);
+            }
+            await page.waitForFunction(count => dexieDB.lifeEvents.where('type').equals('game.session.completed').count()
+                .then(actual => actual >= count), game);
+        }
+        const wins = await page.evaluate(async () => (await dexieDB.lifeEvents.where('type').equals('game.session.completed').toArray())
+            .map(event => ({ owner: event.owner, id: event.payload.sessionId, result: event.payload.result })));
+        assert.equal(wins.length, 2);
+        assert.notEqual(wins[0].id, wins[1].id);
+        assert.ok(wins.every(win => win.owner.includes('gomoku-char-1') && win.result === '黑棋获胜'));
+        console.log('PASS F-193: two wins via the board reset create two distinct stored game events');
 
         await page.setViewportSize({ width: 320, height: 640 });
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, 'the board fits a narrow mobile viewport');

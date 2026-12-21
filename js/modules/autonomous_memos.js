@@ -35,16 +35,21 @@
         return db.characters.includes(owner.chat) && owner.chat.activeArchiveId === owner.archive && owner.chat.history === owner.history;
     }
 
-    async function save(owner, next) {
+    async function save(owner, next, removedEntryId = null) {
         if (!current(owner)) throw new Error('角色或存档已切换，请重新打开备忘录');
         const previous = owner.chat.autonomousMemos;
+        const previousContext = owner.chat.autonomousMemoContext;
+        const clearContext = removedEntryId !== null && previousContext?.entryId === removedEntryId &&
+            previousContext.archive === owner.archive;
         owner.chat.autonomousMemos = next;
+        if (clearContext) delete owner.chat.autonomousMemoContext;
         try {
             await saveData();
         } catch (error) {
             if (current(owner) && owner.chat.autonomousMemos === next) {
                 if (previous === undefined) delete owner.chat.autonomousMemos;
                 else owner.chat.autonomousMemos = previous;
+                if (clearContext && !owner.chat.autonomousMemoContext) owner.chat.autonomousMemoContext = previousContext;
             }
             throw error;
         }
@@ -149,7 +154,7 @@
         if (patch.favorite !== undefined) entry.favorite = patch.favorite === true;
         if (patch.revealed === true) entry.revealed = true;
         if (patch.deleted === true) next.entries = next.entries.filter(item => item.id !== id);
-        await save(owner, next);
+        await save(owner, next, patch.deleted === true ? id : null);
         return entry;
     }
 

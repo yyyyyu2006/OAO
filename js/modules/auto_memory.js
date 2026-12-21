@@ -1641,7 +1641,7 @@ function getVectorMemorySourceStates(chat) {
             else if (cached.chunks.length !== chunks.length) status = 'pending';
         }
         return { id: journal.id, title: journal.title, status, chunks: cached?.chunks?.length || 0, totalChunks: chunks.length,
-            reusableChunks: reusable.size, newChunks: hashes.size - reusable.size,
+            reusableChunks: reusable.size, newChunks: hashes.size - reusable.size, embeddingKeys: [...hashes],
             removedChunks: (cached?.chunks || []).filter(chunk => !reusable.has(chunk.key)).length };
     });
     const ids = new Set(candidates.map(item => item.id));
@@ -1649,7 +1649,12 @@ function getVectorMemorySourceStates(chat) {
     return rows;
 }
 function getVectorMemoryIndexPreview(chat, rows = getVectorMemorySourceStates(chat)) {
-    const newChunks = rows.reduce((sum, row) => sum + (row.newChunks || 0), 0);
+    const dimension = getVectorMemoryDiagnostics(chat).dimension;
+    const storedKeys = new Set(Object.values(chat.memoryVectorIndex || {}).flatMap(entry =>
+        entry?.version === 2 ? (entry.chunks || []).filter(chunk => validMemoryVector(chunk.vector) &&
+            (!dimension || chunk.vector.length === dimension)).map(chunk => chunk.key) : []));
+    const requestedKeys = new Set(rows.flatMap(row => row.embeddingKeys || []));
+    const newChunks = [...requestedKeys].filter(key => !storedKeys.has(key)).length;
     const batchSize = Math.max(1, Math.min(16, Math.floor(Number(resolveVectorMemoryApi().batchSize) || 1)));
     const settings = getAutoMemorySettings(chat);
     return { totalSources: rows.filter(row => row.status !== 'missing').length,
@@ -2103,10 +2108,10 @@ async function retrieveVectorMemoryContext(chat, queryText, signal, options = {}
     const external = settings.vectorExternalIndex && typeof VectorIndexStore !== 'undefined' && tools;
     if (candidate && !external) throw new Error('独立向量索引不可用');
     const indexScope = external ? tools.indexScope(chat, apiFingerprint) : '';
-    let indexRevision;
-    if (external) {
-        const stored = await VectorIndexStore.read(indexScope); await assertCurrentAsync(true);
-        indexRevision = stored.updatedAt;
+    const stored = external ? await VectorIndexStore.read(indexScope) : null;
+    const indexRevision = stored?.updatedAt;
+    if (stored) {
+        await assertCurrentAsync(true);
         if (!options.rebuild) oldIndex = candidate || stored.fingerprint === snapshot ? stored.index : { ...stored.index, ...legacyIndex };
     }
     const rewritten = options.indexOnly ? { query: '', queries: [] } : trial ? { query: rawQuery, queries: [rawQuery] } : tools ? await tools.rewrite(chat, rawQuery, config, signal) : { query: rawQuery, queries: [rawQuery] };
@@ -2195,13 +2200,19 @@ async function retrieveVectorMemoryContext(chat, queryText, signal, options = {}
     } finally {
         await assertCurrentAsync(true, true);
         const committedIndex = nextIndex; // Keep only valid completed chunks, never stale sources.
+        const descriptor = external ? vectorMemoryIndexDescriptor(chat, config) : null;
         if (candidate && options.indexOnly && indexCollected && pendingCount === 0 && !signal?.aborted) {
-            await VectorIndexStore.commit(indexScope, committedIndex, snapshot, () => assertCurrent(true), indexRevision, vectorMemoryIndexDescriptor(chat, config));
+            await VectorIndexStore.commit(indexScope, committedIndex, snapshot, () => assertCurrent(true), indexRevision, descriptor);
         }
-        if (!candidate && !trial && indexCollected && (external || !sameMemoryVectorIndex(oldIndex, committedIndex))) {
+        const indexChanged = stored
+            ? options.indexOnly || options.rebuild || stored.fingerprint !== snapshot ||
+                Object.entries(descriptor).some(([key, value]) => stored.descriptor?.[key] !== String(value || '').slice(0, 200)) ||
+                !sameMemoryVectorIndex(stored.index, committedIndex, true)
+            : !sameMemoryVectorIndex(oldIndex, committedIndex);
+        if (!candidate && !trial && indexCollected && indexChanged) {
             chat.memoryVectorIndex = committedIndex;
             try {
-                if (external) await VectorIndexStore.commit(indexScope, committedIndex, snapshot, () => assertCurrent(true, true), indexRevision, vectorMemoryIndexDescriptor(chat, config));
+                if (external) await VectorIndexStore.commit(indexScope, committedIndex, snapshot, () => assertCurrent(true, true), indexRevision, descriptor);
                 else await saveData();
             }
             catch (error) {

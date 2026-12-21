@@ -20,9 +20,11 @@
     function resolveApiConfig(character, appDb, resolveKey = root.resolveDestinationKey) {
         const globalConfig = appDb?.apiSettings || {};
         let config = { ...globalConfig };
+        let hasPreset = false;
         if (character?.exclusiveApiEnabled && character.exclusiveApiPreset) {
             const preset = (appDb.apiPresets || []).find(item => item.name === character.exclusiveApiPreset);
             if (preset?.data) {
+                hasPreset = true;
                 config = {
                     ...globalConfig,
                     url: preset.data.apiUrl || globalConfig.url,
@@ -38,6 +40,18 @@
         }
         config.url ||= config.apiUrl;
         config.key ||= config.apiKey;
+        if (!hasPreset && typeof root.resolveAuxiliaryApiConfig === 'function') {
+            config = root.resolveAuxiliaryApiConfig('gomoku', config);
+        }
+        validateApiConfig(config);
+        if (config._auxiliaryFallbackConfig) {
+            try { validateApiConfig(config._auxiliaryFallbackConfig); }
+            catch (_) { delete config._auxiliaryFallbackConfig; }
+        }
+        return config;
+    }
+
+    function validateApiConfig(config) {
         if (!config.url || !config.key || !config.model) throw new Error('请先完成 API 设置，或关闭角色模式使用本地对手。');
         const blocked = typeof BLOCKED_API_DOMAINS !== 'undefined' ? BLOCKED_API_DOMAINS : [];
         let host;
@@ -46,7 +60,6 @@
         catch (_) { throw new Error('API 地址格式无效，请检查 API 设置。'); }
         if (!['http:', 'https:'].includes(parsedUrl.protocol) || !host) throw new Error('角色对局只支持 HTTP 或 HTTPS API 地址。');
         if (blocked.some(domain => host.includes(String(domain).toLowerCase()))) throw new Error('当前 API 地址不可用于角色对局。');
-        return config;
     }
 
     function characterContext(character) {
@@ -76,7 +89,7 @@
         ];
         if (config.provider === 'gemini') {
             return {
-                endpoint: `${String(config.url).replace(/\/$/, '')}/v1beta/models/${encodeURIComponent(config.model)}:generateContent?key=${encodeURIComponent(config.key)}`,
+                endpoint: geminiMoveEndpoint(config),
                 headers: { 'Content-Type': 'application/json' },
                 body: {
                     systemInstruction: { parts: [{ text: SYSTEM_RULES }] },
@@ -91,6 +104,18 @@
             headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${config.key}` },
             body: { model: config.model, messages, stream: false, temperature: config.temperatureEnabled ? config.temperature : 0.5, max_tokens: 160 }
         };
+    }
+
+    function geminiMoveEndpoint(config) {
+        if (typeof root.resolveApiEndpoint === 'function') {
+            return root.resolveApiEndpoint(config.url, 'gemini', 'chat', { model: config.model, key: config.key });
+        }
+        const url = new URL(config.url);
+        const path = url.pathname.replace(/\/+$/, '');
+        url.pathname = path + (/\/v\d+(?:beta\d*)?$/.test(path) ? '' : '/v1beta') +
+            '/models/' + encodeURIComponent(config.model) + ':generateContent';
+        url.searchParams.set('key', config.key);
+        return url.href;
     }
 
     function extractText(response, provider) {
@@ -115,38 +140,31 @@
     async function requestMove({ character, appDb, state, candidates, signal, fetchImpl = root.fetch }) {
         if (!Array.isArray(candidates) || candidates.length === 0) throw new Error('当前没有可用落点。');
         let config = resolveApiConfig(character, appDb);
-        if ((!character?.exclusiveApiEnabled || !character?.exclusiveApiPreset) && typeof root.resolveAuxiliaryApiConfig === 'function') {
-            config = root.resolveAuxiliaryApiConfig('gomoku', config);
+        async function fetchText(config, correction) {
+            if (signal?.aborted) throw Object.assign(new Error('角色思考已取消。'), { name: 'AbortError' });
+            const request = toRequestPayload(config, character, state, candidates, correction);
+            const response = await fetchImpl(request.endpoint, {
+                method: 'POST', headers: request.headers, body: JSON.stringify(request.body), signal
+            });
+            if (!response.ok) throw new Error('角色请求失败（HTTP ' + response.status + '）。');
+            let payload;
+            try { payload = await response.json(); }
+            catch (_) { throw new Error('角色接口返回了无法读取的数据。'); }
+            if (signal?.aborted) throw Object.assign(new Error('角色思考已取消。'), { name: 'AbortError' });
+            const text = extractText(payload, config.provider);
+            if (payload?.error || !text.trim()) throw new Error('角色接口未返回有效文本。');
+            return text;
         }
         let correction = '';
         for (let attempt = 0; attempt < 2; attempt++) {
-            if (signal?.aborted) throw Object.assign(new Error('角色思考已取消。'), { name: 'AbortError' });
-            const request = toRequestPayload(config, character, state, candidates, correction);
-            let response;
-            try {
-                response = await fetchImpl(request.endpoint, {
-                    method: 'POST', headers: request.headers, body: JSON.stringify(request.body), signal
-                });
-            } catch (error) {
+            let text;
+            try { text = await fetchText(config, correction); }
+            catch (error) {
                 if (!config._auxiliaryFallbackConfig || signal?.aborted || error?.name === 'AbortError') throw error;
-                const fallback = toRequestPayload(config._auxiliaryFallbackConfig, character, state, candidates, correction);
-                response = await fetchImpl(fallback.endpoint, {
-                    method: 'POST', headers: fallback.headers, body: JSON.stringify(fallback.body), signal
-                });
                 config = config._auxiliaryFallbackConfig;
+                text = await fetchText(config, correction);
             }
-            if (!response.ok && config._auxiliaryFallbackConfig && !signal?.aborted) {
-                const fallbackConfig = config._auxiliaryFallbackConfig;
-                const fallback = toRequestPayload(fallbackConfig, character, state, candidates, correction);
-                response = await fetchImpl(fallback.endpoint, {
-                    method: 'POST', headers: fallback.headers, body: JSON.stringify(fallback.body), signal
-                });
-                config = fallbackConfig;
-            }
-            if (!response.ok) throw new Error(`角色请求失败（HTTP ${response.status}）。`);
-            let payload;
-            try { payload = await response.json(); } catch (_) { throw new Error('角色接口返回了无法读取的数据。'); }
-            try { return parseMove(extractText(payload, config.provider), candidates); }
+            try { return parseMove(text, candidates); }
             catch (error) { correction = error.message; }
         }
         throw new Error(`角色连续两次没有给出合法落点：${correction}`);

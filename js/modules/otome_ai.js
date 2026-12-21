@@ -18,22 +18,20 @@
             temperatureEnabled: data.temperatureEnabled ?? settings.temperatureEnabled,
             temperature: data.temperature ?? settings.temperature
         } : settings;
-        if (!config.url || !config.key || !config.model) throw new Error('当前模型配置缺少地址、密钥或模型名');
-        return config;
+        return !data && typeof global.resolveAuxiliaryApiConfig === 'function'
+            ? global.resolveAuxiliaryApiConfig('otome', config) : config;
     }
 
     async function generateText(project, prompt, options = {}) {
         if (!project?.settings?.aiEnabled) throw new Error('请先在本作品中开启 AI 功能');
         if (typeof prompt !== 'string' || prompt.length > 24000) throw new Error('文游模型输入超过 24,000 字符上限，请缩短大纲或分批生成');
         if (typeof global.buildChatApiRequest !== 'function') throw new Error('UvU API 请求适配工具未就绪');
-        const baseConfig = apiConfig(project);
-        const resolvedConfig = !project?.settings?.apiPresetId && typeof global.resolveAuxiliaryApiConfig === 'function'
-            ? global.resolveAuxiliaryApiConfig('otome', baseConfig)
-            : baseConfig;
-        const config = { ...resolvedConfig, streamEnabled: false };
-        if (resolvedConfig._auxiliaryFallbackConfig) {
-            config._auxiliaryFallbackConfig = { ...resolvedConfig._auxiliaryFallbackConfig, streamEnabled: false };
-        }
+        const resolved = apiConfig(project);
+        const { _auxiliaryFallbackConfig: fallback, ...route } = resolved;
+        const complete = config => config?.url && config?.key && config?.model;
+        if (!complete(route)) throw new Error('当前模型配置缺少地址、密钥或模型名');
+        const config = { ...route, streamEnabled: false };
+        if (complete(fallback)) config._auxiliaryFallbackConfig = { ...fallback, streamEnabled: false };
         const request = global.buildChatApiRequest(config, [
             { role: 'system', content: String(options.system || '你是文游编剧，只返回用户要求的 JSON 数据。不要输出 Markdown 或解释文字。') },
             { role: 'user', content: String(prompt) }

@@ -465,11 +465,15 @@ async function renewCharacterMemo(chat, id, expected, expiresAt) {
     if (!Number.isFinite(expiresAt) || expiresAt <= Math.max(Date.now(), note.expiresAt) || note.validTo && expiresAt > note.validTo) throw new Error('新到期时间应晚于当前到期，并且不能超过失效时间');
     await changeCharacterMemo(chat, id, { expiresAt });
 }
+function characterMemoJournalMatches(journal, note) {
+    if (journal.characterMemoId !== note.id) return false;
+    const reference = journal.characterMemoReference;
+    return reference ? reference.version === 1 && reference.owner === note.owner && reference.factHash === characterMemoHash(note.fact) : journal.content === note.fact;
+}
 function characterMemoJournalAllowed(chat, journal) {
     const note=characterMemoRecords(chat).find(n=>n.id===journal.characterMemoId);
     if(!note || !characterMemoApprovedAt(note) || note.useContext===false || note.localOnly || !characterMemoPrivacyAllowed(chat,note.fact+' '+(note.content||'')) || !characterMemoSourceValid(chat,note))return false;
-    const reference=journal.characterMemoReference;
-    return reference ? reference.version===1 && reference.owner===note.owner && reference.factHash===characterMemoHash(note.fact) : journal.content===note.fact;
+    return characterMemoJournalMatches(journal, note);
 }
 function characterMemoToJournal(chat, note) {
     if(!characterMemoRecords(chat).includes(note) || note.status!=='approved' || note.localOnly || !characterMemoAt(note) || !characterMemoSourceValid(chat,note))throw new Error('请先选择已确认、未到期且来源有效的记录');

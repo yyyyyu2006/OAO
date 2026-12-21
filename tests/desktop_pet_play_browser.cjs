@@ -17,6 +17,7 @@ async function main() {
             db.groups = [{ ...fixture('group'), name: '群聊', theme: 'white_pink', me: { nickname: '我', avatar: '', persona: '' }, members: [] }];
             db.desktopPetSettings = { enabled: true, sizePx: 56, anchor: 'br', shape: 'circle' };
             await saveData();
+            await UvULifeBus.saveSettings({ internal: true, chatContext: false });
         });
         await page.reload();
         await page.waitForFunction(() => db.characters.length === 2);
@@ -57,10 +58,16 @@ async function main() {
         assert.equal(await pet.locator('img').getAttribute('src'), saved);
         console.log('PASS mobile throw and keyboard directions, animation cleanup, reduced motion, uploaded expression and reload');
 
+        await page.evaluate(() => openChatRoom('first', 'private'));
         await open('一起专注');
         await click('15 分钟');
         await menu.getByRole('timer').getByText('15:00').waitFor();
+        const focus = await page.evaluate(() => ({
+            id: db.desktopPetPlay.focus.id,
+            owner: UvULifeBus.owner(db.characters.find(chat => chat.id === 'first'))
+        }));
         await page.reload(); await pet.waitFor();
+        await page.evaluate(() => openChatRoom('second', 'private'));
         await open('一起专注');
         await menu.getByRole('timer').getByText('15:00').waitFor();
         const other = await context.newPage();
@@ -75,6 +82,12 @@ async function main() {
         await page.waitForFunction(() => db.desktopPetPlay?.focus?.completed);
         const stats = await page.evaluate(() => db.desktopPetPlay.journal.days['2026-11-12']);
         assert.equal(stats.focus.count, 1);
+        await page.waitForFunction(id => dexieDB.lifeEvents.where('type').equals('pet.interaction.created')
+            .filter(event => event.payload.sessionId === id).count().then(count => count > 0), focus.id);
+        const owners = await page.evaluate(async id => (await dexieDB.lifeEvents.where('type').equals('pet.interaction.created')
+            .filter(event => event.payload.sessionId === id).toArray()).map(event => event.owner), focus.id);
+        assert.deepEqual(owners, [focus.owner]);
+        console.log('PASS F-192: after reload and switching roles, focus completion stays with the original chat and archive');
         await click('25 分钟');
         await click('取消专注');
         await waitText('已取消专注。');

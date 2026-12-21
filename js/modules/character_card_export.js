@@ -51,7 +51,7 @@
         while (parentId && !visited.has(parentId)) {
             visited.add(parentId); const parent = books.find(item => item.id === parentId && item.type === 'folder');
             if (!parent) break;
-            if (!parent.cardImportRoot) path.unshift({ id: parent.id, name: parent.name || '未命名分组' });
+            if (!parent.cardImportRoot) path.unshift({ id: parent.id, portableId: parent.cardImportGroupId || parent.id, name: parent.name || '未命名分组' });
             parentId = parent.parentId;
         }
         return path;
@@ -76,6 +76,7 @@
     }
     const number = (value, fallback, min = 0, max = 9999) => Number.isFinite(Number(value)) && value !== null && value !== '' ? Math.min(max, Math.max(min, Number(value))) : fallback;
     function bookEntry(book, index) {
+        if (book.exportGroupPath.length > 3000) throw new Error('世界书分组超过角色卡支持的层数');
         const rules = book.rules || {};
         const original = { position: book.position || 'before', depth: book.depth ?? 100 };
         if (book.rules) original.rules = safe(book.rules);
@@ -91,7 +92,7 @@
                 selectiveLogic: number(rules.selectiveLogic, 0, 0, 3), depth: number(rules.chatDepth, 4), scanDepth: number(rules.scanDepth, 20),
                 role: ['system', 'user', 'assistant'].includes(rules.role) ? rules.role : 'system',
                 caseSensitive: rules.caseSensitive === true, matchWholeWords: rules.wholeWords === true,
-                uvu: { version: 1, groupPath: book.exportGroupPath.map(group => group.name), original } } };
+                uvu: { version: 1, groupPath: book.exportGroupPath.map(group => group.name), groupPathIds: book.exportGroupPath.map(group => group.portableId), original } } };
     }
     function build(scope, selectedIds, metadata = {}) {
         if (!Array.isArray(selectedIds) || selectedIds.length > 3000) throw new Error('世界书选择无效或超过上限');

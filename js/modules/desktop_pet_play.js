@@ -327,16 +327,16 @@ function setupDesktopPetPlay({ menu, art, icon, place, back, closeMenu, target }
         }, Math.min(delay, focusRender ? 1000 : 2147483647));
     }
     function finishFocus(id) {
-        const scope = target(), lifeOwner = scope?.type === 'private' ? window.UvUCalendar?.owner({ id: scope.chat.id, activeArchiveId: scope.archive }) : '';
-        let claimed = false;
+        let claimed = false, lifeOwner = '';
         updateDesktopPetPlay(data => {
             claimed = false;
             if (data.focus?.id !== id || data.focus.completed || Date.now() < data.focus.endsAt) return null;
             claimed = true;
+            lifeOwner = typeof data.focus.lifeOwner === 'string' ? data.focus.lifeOwner : '';
             return { ...(desktopPetRecordActivity(data, 'focus') || data), focus: { ...data.focus, completed: true } };
         }).then(() => {
             if (claimed) {
-                window.UvULifeBus?.record(lifeOwner, 'pet.interaction.created', { interactionKind: 'focus', sessionId: id }, 'pet', id);
+                if (lifeOwner) window.UvULifeBus?.record(lifeOwner, 'pet.interaction.created', { interactionKind: 'focus', sessionId: id }, 'pet', id);
                 const focusNotice = '专注完成，休息一下吧。';
                 if (!document.hidden && db.desktopPetSettings?.enabled) {
                     showToast(focusNotice);
@@ -551,6 +551,9 @@ function setupDesktopPetPlay({ menu, art, icon, place, back, closeMenu, target }
                 } catch (_) {}
             }
             const usePush = push.checked;
+            const scope = target();
+            const lifeOwner = scope?.type === 'private'
+                ? window.UvUCalendar?.owner({ id: scope.chat.id, activeArchiveId: scope.archive }) : '';
             busy = true;
             notify('');
             update();
@@ -558,7 +561,8 @@ function setupDesktopPetPlay({ menu, art, icon, place, back, closeMenu, target }
                 const subscription = usePush ? await desktopPetFocusPush.enable() : null;
                 if (!activeView()) return;
                 const timer = { id: usePush ? crypto.randomUUID() : _createApiPresetId(),
-                    endsAt: Date.now() + Number(control.dataset.minutes) * 60000 };
+                    endsAt: Date.now() + Number(control.dataset.minutes) * 60000,
+                    ...(lifeOwner && { lifeOwner }) };
                 try {
                     if (subscription) await desktopPetFocusPush.schedule(timer, subscription);
                     await updateDesktopPetPlay(data => activeView() && (!data.focus?.id || data.focus.completed)

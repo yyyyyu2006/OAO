@@ -20,8 +20,8 @@ const gameModules = {
     ],
     'uvu-gomoku-screen': [
         'js/modules/gomoku_logic.js?v=20261124-gomoku-v1',
-        'js/modules/gomoku_character.js?v=20261124-gomoku-v1',
-        'js/modules/gomoku_ui.js?v=20261210-life-link'
+        'js/modules/gomoku_character.js?v=oao-audit-compat',
+        'js/modules/gomoku_ui.js?v=oao-audit-compat'
     ]
 };
 const localScriptLoads = new Map();

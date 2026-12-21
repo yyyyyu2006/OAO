@@ -432,6 +432,7 @@ const SearchSystem = {
     },
 
     parseMessageContent(content, msg) {
+        if (msg?.type === 'link-share' && msg.linkShare) return [msg.linkShare.title, msg.linkShare.url].filter(Boolean).join(' · ');
         if (!content) return '';
         
         // 虽然 filter 阶段已经过滤了大部分特殊消息，
