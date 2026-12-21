@@ -53,20 +53,47 @@
         translation.textContent = settings.translation ? text(line?.translation, 240) : '';
         translation.hidden = !settings.translation || !line?.translation;
     }
+    function resetTrack() {
+        controller?.abort();
+        controller = null;
+        currentTrackKey = '';
+        lines = [];
+    }
     function prepareTrack(state) {
-        if (!state?.track || state.trackKey === currentTrackKey || !settings.enabled) return;
-        currentTrackKey = music().key(state.track); lines = [];
-        controller?.abort(); controller = new AbortController();
-        void music().lyrics(state.track, controller.signal).then(result => {
-            if (controller.signal.aborted || currentTrackKey !== music().key(state.track)) return;
-            lines = root.UvUMusicLyrics.timeline(state.track, result);
+        const song = state.track;
+        const key = music().key(song);
+        const version = JSON.stringify([key, song.resolvedKey || key]);
+        if (version === currentTrackKey) return;
+        resetTrack();
+        currentTrackKey = version;
+        const request = new AbortController();
+        controller = request;
+        void music().lyrics(song, request.signal).then(result => {
+            if (request.signal.aborted) return;
+            lines = root.UvUMusicLyrics.timeline(song, result);
             paint(music().player.snapshot());
-        }).catch(() => { lines = []; });
+        }).catch(() => {
+            if (!request.signal.aborted) lines = [];
+        });
     }
     function listen(state) {
-        if (!state?.track) { lyric && (lyric.textContent = ''); translation && (translation.textContent = ''); currentTrackKey = ''; lines = []; return; }
+        if (!state?.track || !settings.enabled) {
+            resetTrack();
+            if (layer) lyric.textContent = nextLyric.textContent = translation.textContent = '';
+            return;
+        }
+        create();
         prepareTrack(state);
-        if (!paintFrame) paintFrame = requestAnimationFrame(() => { paintFrame = 0; paint(state); });
+        if (!paintFrame) paintFrame = requestAnimationFrame(() => {
+            paintFrame = 0;
+            paint(music().player.snapshot());
+        });
+    }
+    function setEnabled(enabled) {
+        settings.enabled = enabled;
+        apply();
+        save();
+        listen(music().player.snapshot());
     }
     function open() {
         create();
@@ -83,11 +110,18 @@
         const lock = document.createElement('button'); lock.type = 'button'; lock.textContent = settings.locked ? '解锁歌词' : '锁定并穿透'; lock.addEventListener('click', () => { settings.locked = !settings.locked; apply(); save(); lock.textContent = settings.locked ? '解锁歌词' : '锁定并穿透'; });
         const close = document.createElement('button'); close.type = 'button'; close.textContent = '关闭设置'; close.addEventListener('click', () => { box.remove(); });
         actions.append(lock, close); box.append(actions); document.body.append(box);
-        enabled.addEventListener('change', () => { settings.enabled = enabled.checked; apply(); save(); if (settings.enabled) { const state = music().player.snapshot(); prepareTrack(state); paint(state); } });
-        if (settings.enabled) { const state = music().player.snapshot(); prepareTrack(state); paint(state); }
+        enabled.addEventListener('change', () => setEnabled(enabled.checked));
+        if (settings.enabled) listen(music().player.snapshot());
     }
     const coverage = new MutationObserver(() => layer?.classList.toggle('is-covered', !!document.querySelector('.um-lyrics-sheet')));
     coverage.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
     root.addEventListener('music-state', event => listen(event.detail));
-    root.UvUMusicLyricsOverlay = { open, toggle: () => { settings.enabled = !settings.enabled; apply(); save(); if (settings.enabled) { const state = music().player.snapshot(); prepareTrack(state); paint(state); } }, unlock: () => { settings.locked = false; apply(); save(); }, settings: () => ({ ...settings }) };
+    root.addEventListener('uvu-music-lyrics-changed', event => {
+        const state = music().player.snapshot();
+        if (state.track && event.detail?.trackKey === music().key(state.track)) {
+            resetTrack();
+            listen(state);
+        }
+    });
+    root.UvUMusicLyricsOverlay = { open, toggle: () => setEnabled(!settings.enabled), unlock: () => { settings.locked = false; apply(); save(); }, settings: () => ({ ...settings }) };
 })(window);

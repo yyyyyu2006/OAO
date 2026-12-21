@@ -7,7 +7,7 @@
     function open(track){
         close();const M=root.UvUMusic,L=root.UvUMusicLyrics;if(!M||!L)throw Error('歌词工具暂不可用');
         const previous=document.activeElement,controller=new AbortController(),overlay=el('div',undefined,'uvu-music-sheet um-lyrics-tools'),card=el('div',undefined,'um-sheet-card'),head=el('header',undefined,'um-sheet-head'),body=el('div',undefined,'um-sheet-body');
-        let alive=true,result={lyric:'',translation:''},resolvedKey=track.resolvedKey||M.key(track),revision=0,offsetRevision=0,ready;
+        let alive=true,result={lyric:'',translation:''},resolvedKey=track.resolvedKey||M.key(track),revision=0,offsetRevision=0,fileRead=0,ready;
         overlay.setAttribute('role','dialog');overlay.setAttribute('aria-modal','true');overlay.setAttribute('aria-label','歌词校准与来源');overlay.style.zIndex='12000';
         try{if(localStorage.getItem('uvu-music-appearance')==='dark')overlay.classList.add('um-dark');}catch(_){}
         Object.assign(card.style,{width:'min(680px,100%)',maxHeight:'90dvh',display:'flex',flexDirection:'column',overflow:'hidden'});Object.assign(body.style,{overflowY:'auto',minHeight:'0'});card.tabIndex=-1;
@@ -24,12 +24,34 @@
         }
         const offsetRow=el('div');Object.assign(offsetRow.style,{display:'flex',gap:'8px',flexWrap:'wrap',alignItems:'center',margin:'16px 0'});const offsetLabel=el('label','时间校准（毫秒）'),offset=el('input');offset.type='number';offset.min='-60000';offset.max='60000';offset.step='100';offset.value='0';offset.style.width='110px';offset.setAttribute('aria-label','当前播放版本的歌词偏移毫秒');offsetLabel.append(offset);offsetRow.append(offsetLabel);
         offset.oninput=()=>{offsetRevision++;};
-        async function saveOffset(value){await ready;if(!alive)return;await L.setOffset(track,value,resolvedKey);if(alive){offset.value=String(L.preferences().entries[L.versionKey(track,resolvedKey)]?.offsetMs||0);const toggle=prefsBox.querySelector('input');if(toggle)toggle.checked=true;notify();refreshPreview();status.textContent='已保存当前歌曲和播放版本的校准；正数延后，负数提前';}}
+        async function saveOffset(value){
+            const start = offsetRevision;
+            await ready;
+            if(!alive)return;
+            await L.setOffset(track,value,resolvedKey);
+            if(alive){if(start===offsetRevision)offset.value=String(L.preferences().entries[L.versionKey(track,resolvedKey)]?.offsetMs||0);const toggle=prefsBox.querySelector('input');if(toggle)toggle.checked=true;notify();refreshPreview();status.textContent='已保存当前歌曲和播放版本的校准；正数延后，负数提前';}}
         offsetRow.append(button('提前0.2秒',async()=>{await ready;if(alive)await saveOffset((Number(offset.value)||0)-200);}),button('延后0.2秒',async()=>{await ready;if(alive)await saveOffset((Number(offset.value)||0)+200);}),button('保存偏移',()=>saveOffset(offset.value)),button('重置偏移',()=>saveOffset(0)));body.append(offsetRow);
         const editorLabel=el('label','歌词原文'),editor=el('textarea');editor.rows=7;editor.maxLength=100000;editor.setAttribute('aria-label','歌词原文编辑');editorLabel.append(editor);const transLabel=el('label','翻译（带时间标签可自动对齐）'),translation=el('textarea');translation.rows=3;translation.maxLength=100000;translation.setAttribute('aria-label','歌词翻译编辑');transLabel.append(translation);body.append(editorLabel,transLabel);
         editor.oninput=translation.oninput=()=>{revision++;refreshPreview();};
         const imports=el('div');Object.assign(imports.style,{display:'flex',gap:'8px',flexWrap:'wrap',alignItems:'center',margin:'12px 0'});const fileLabel=el('label','读取本地歌词 '),file=el('input');file.type='file';file.accept='.lrc,.txt,.ttml,.yrc,text/plain,application/ttml+xml';file.setAttribute('aria-label','选择本地歌词文件');fileLabel.append(file);const encoding=el('select');encoding.setAttribute('aria-label','本地歌词文字编码');for(const[value,label]of [['','自动识别UTF-8或UTF-16'],['utf-8','UTF-8'],['utf-16le','UTF-16 LE'],['utf-16be','UTF-16 BE'],['gb18030','GB18030']]){const o=el('option',label);o.value=value;encoding.append(o);}imports.append(fileLabel,encoding);body.append(imports);
-        file.onchange=async()=>{const selected=file.files?.[0];if(!selected)return;try{const value=await L.readLocal(selected,{encoding:encoding.value||undefined,signal:controller.signal});if(!alive)return;editor.value=value.lyric;translation.value='';revision++;refreshPreview();status.textContent=value.source+'已读入预览，点击“绑定当前歌词”后保存';}catch(e){if(alive)status.textContent=e.message;}finally{file.value='';}};
+        file.onchange = async () => {
+            const selected = file.files?.[0];
+            if (!selected) return;
+            file.value = '';
+            const request = ++fileRead, start = revision;
+            const isCurrent = () => alive && request === fileRead && start === revision;
+            try {
+                const value = await L.readLocal(selected, { encoding: encoding.value || undefined, signal: controller.signal });
+                if (!isCurrent()) return;
+                editor.value = value.lyric;
+                translation.value = '';
+                revision++;
+                refreshPreview();
+                status.textContent = value.source + '已读入预览，点击“绑定当前歌词”后保存';
+            } catch (error) {
+                if (isCurrent() && error.name !== 'AbortError') status.textContent = error.message;
+            }
+        };
         const actions=el('div');Object.assign(actions.style,{display:'flex',gap:'8px',flexWrap:'wrap',margin:'12px 0'});
         actions.append(button('绑定当前歌词',async()=>{await ready;if(!alive)return;await L.bind(track,{lyric:editor.value,translation:translation.value,source:'本地修订'},resolvedKey);if(alive){notify();status.textContent='当前歌词已绑定到这首歌的当前播放版本';}}),button('解除绑定并删除本地歌词',async()=>{await ready;if(!alive)return;await L.unbind(track,resolvedKey);if(alive){notify();revision=0;await load();status.textContent='已删除这首歌当前版本的本地歌词，恢复原来源';}}),button('导出当前歌词',()=>{const type=/<(?:\w+:)?tt(?:\s|>)/i.test(editor.value)?'ttml':/^\[\d+,\d+\]/m.test(editor.value)?'yrc':'lrc',url=URL.createObjectURL(new Blob([editor.value],{type:'text/plain;charset=utf-8'})),a=el('a');a.href=url;a.download=(track.title||'歌词').replace(/[<>:"/\\|?*]/g,'_')+'.'+type;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);status.textContent='已导出编辑框里的歌词原文';}));body.append(actions);
         const searchTitle=el('h3','手选歌词来源'),queryFields=el('div');Object.assign(queryFields.style,{display:'grid',gap:'8px'});const fields={};for(const[name,label,value]of [['title','查询歌名',track.title],['artist','查询歌手',(track.artists||[]).join(' ')],['album','查询专辑',track.album],['duration','查询时长（秒）',track.duration]]){const row=el('label',label),input=el('input');input.value=String(value||'');input.setAttribute('aria-label',label);input.type=name==='duration'?'number':'text';if(name==='duration'){input.min='0';input.max='86400';}fields[name]=input;row.append(input);queryFields.append(row);}
