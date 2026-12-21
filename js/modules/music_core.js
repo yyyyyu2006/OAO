@@ -131,10 +131,15 @@
         });
         saveTail = pending; return pending;
     }
-    function saveSettings(patch) {
+    function saveSettings(patch, expectedEndpoint) {
         let previous;
-        return persist('musicSettings', current => { previous = current; return normalizeSettings({ ...current, ...patch }); }).then(next => {
+        return persist('musicSettings', current => {
+            if (expectedEndpoint !== undefined && (current.endpoint || defaultEndpoint) !== expectedEndpoint) throw abortError();
+            previous = current;
+            return normalizeSettings({ ...current, ...patch });
+        }).then(next => {
             const host = settings().endpoint, token = tokenGet(host);
+            if ((previous.endpoint || defaultEndpoint) !== host) root.UvUPublicMusic?.clearCache?.();
             if (token) tokenSet(host, token, next.remember);
             if (state.track?.provider === 'gd-netease' && !next.publicSources.includes('gd-netease')) stop();
             if (PROVIDERS.includes(state.track?.provider) && previous.playbackSource !== next.playbackSource) stop();
@@ -186,15 +191,51 @@
         aborted(signal);
         const reference = parsePlaylistReference(input, selected), host = settings().endpoint;
         if (!host) throw new Error('请先在音乐账号与设置中连接音乐网关，再读取平台歌单');
-        const same = resume && resume.provider === reference.provider && resume.id === reference.id && resume.sourceEndpoint === host && resume.partial === true && Number.isInteger(resume.nextPage) && resume.nextPage >= 1 && resume.nextPage <= 100;
-        const songs = same ? tracks(resume.tracks, 1000) : [], seen = new Set(songs.map(key)); let total = same ? resume.total : undefined;
-        const draft = (nextPage, partial, reason = '') => ({ ...reference, sourceEndpoint: host, name: (reference.provider === 'qq' ? 'QQ 音乐' : '网易云') + '歌单 ' + reference.id, tracks: songs.slice(0, 1000), partial, nextPage, ...(Number.isInteger(total) ? { total } : {}), truncated: partial || !!reason, reason });
+        const same = resume && !resume.restartRequired && resume.provider === reference.provider && resume.id === reference.id && resume.sourceEndpoint === host && resume.partial === true && Number.isInteger(resume.nextPage) && resume.nextPage >= 1 && resume.nextPage <= 100;
+        const songs = same ? tracks(resume.tracks, 1000) : [], seen = new Set(songs.map(key));
+        let total = same ? resume.total : undefined, sourceRevision = same ? resume.sourceRevision : undefined;
+        const draft = (nextPage, partial, reason = '', restartRequired = false) => ({
+            ...reference, sourceEndpoint: host,
+            name: (reference.provider === 'qq' ? 'QQ 音乐' : '网易云') + '歌单 ' + reference.id,
+            tracks: songs.slice(0, 1000), partial, nextPage,
+            ...(sourceRevision ? { sourceRevision } : {}),
+            ...(restartRequired ? { restartRequired } : {}),
+            ...(Number.isInteger(total) ? { total } : {}), truncated: partial || !!reason, reason
+        });
+        const sourceChanged = () => {
+            const error = new Error('平台歌单已变化，请从第一页重新预览');
+            if (songs.length) error.preview = draft(1, true, error.message, true);
+            return error;
+        };
+        if (same && !sourceRevision && resume.nextPage > 1) {
+            const prefix = [];
+            try {
+                for (let page = 1; page < resume.nextPage; page++) {
+                    const data = await playlist(reference.provider, reference.id, page, signal);
+                    if (!data.hasMore || Number.isInteger(total) && Number.isInteger(data.total) && total !== data.total) throw sourceChanged();
+                    prefix.push(...data.tracks);
+                    if (data.revision) {
+                        if (sourceRevision && sourceRevision !== data.revision) throw sourceChanged();
+                        sourceRevision = data.revision;
+                    }
+                }
+            } catch (error) {
+                aborted(signal);
+                if (settings().endpoint !== host) throw abortError();
+                if (!error.preview && songs.length) error.preview = draft(resume.nextPage, true, '暂时无法核对已读取歌曲，可重试或仅保存当前部分');
+                throw error;
+            }
+            if (JSON.stringify(tracks(prefix, 1000).map(key)) !== JSON.stringify(songs.map(key))) throw sourceChanged();
+        }
         for (let page = same ? resume.nextPage : 1; page <= 100; page++) {
             aborted(signal); if (settings().endpoint !== host) throw abortError();
             let data;
             try { data = await playlist(reference.provider, reference.id, page, signal); }
             catch (error) { aborted(signal); if (settings().endpoint !== host) throw abortError(); if (songs.length && error.name !== 'AbortError') error.preview = draft(page, true, '第' + page + '页读取失败，保留已读取歌曲，可续读或仅保存当前部分'); throw error; }
             aborted(signal); if (settings().endpoint !== host) throw abortError();
+            if (page > 1 && ((sourceRevision || data.revision) && sourceRevision !== data.revision ||
+                Number.isInteger(total) && Number.isInteger(data.total) && total !== data.total)) throw sourceChanged();
+            sourceRevision ||= data.revision;
             if (Number.isInteger(data.total)) total = data.total;
             const before = songs.length;
             for (const song of data.tracks) {
@@ -202,13 +243,17 @@
                 const identity = key(song);
                 if (!seen.has(identity)) { seen.add(identity); songs.push(song); }
             }
+            if (songs.length === before && (data.hasMore || before)) {
+                const error = new Error('第' + page + '页重复或为空，保留已读取歌曲');
+                if (before) error.preview = draft(page, true, error.message);
+                throw error;
+            }
             progress?.(Math.min(songs.length, 1000));
             aborted(signal);
             if (!data.hasMore || songs.length >= 1000) {
                 if (!songs.length) throw new Error('歌单为空、未公开或当前账号无法读取');
                 return draft(page + 1, false, songs.length > 1000 || data.hasMore ? '最多预览1000首，仅保存已读取范围' : '');
             }
-            if (songs.length === before) throw new Error('歌单分页重复或不完整，请稍后重试');
         }
         throw new Error('歌单分页过多，未能完整读取，请稍后重试');
     }
@@ -369,24 +414,62 @@
         })();
     }
     function provider(value) { if (!PROVIDERS.includes(value)) throw new Error('Invalid music provider'); return value; }
-    async function connect(signal) {
+    function connect(signal) {
         const host = settings().endpoint;
+        return connectTo(host, host, signal);
+    }
+    async function switchGateway(value, remember, signal) {
+        const previous = settings().endpoint;
+        const customEndpoint = endpoint(value);
+        const host = customEndpoint || defaultEndpoint;
+        const health = await connectTo(host, previous, signal);
+        if (!health.ok || health.ready === false) throw new Error('服务已连接，平台引擎尚未安装，请由部署者检查部署日志');
+        let token = tokenGet(host);
+        async function openSession() {
+            const result = await transport(host, '/session', { method: 'POST', body: { remember: remember === true }, signal });
+            if (typeof result.token !== 'string' || !result.token || result.token.length > 4096 || /[\r\n]/.test(result.token)) {
+                throw new Error('Invalid music session');
+            }
+            return result.token;
+        }
+        if (!token) token = await openSession();
+        let data;
+        try {
+            data = await transport(host, '/accounts', { token, signal });
+        } catch (error) {
+            if (error.status !== 401 || (error.code && error.code !== 'unauthorized')) throw error;
+            token = await openSession();
+            data = await transport(host, '/accounts', { token, signal });
+        }
+        aborted(signal);
+        if (settings().endpoint !== previous) throw abortError();
+        const storedToken = tokenGet(host);
+        tokenSet(host, token, remember);
+        try {
+            await saveSettings({ endpoint: customEndpoint, remember }, previous);
+        } catch (error) {
+            if (!storedToken && settings().endpoint !== host && tokenGet(host) === token) tokenClear(host);
+            throw error;
+        }
+        return { health, accounts: accountRows(data) };
+    }
+    async function connectTo(host, expectedEndpoint, signal) {
         if (!host) throw new Error('音乐登录服务尚未配置，请由部署者配置服务地址');
         // A public health check can wake free hosting without creating or sending account credentials.
         const deadline = Date.now() + 90000;
         let attempt = 0;
         while (true) {
             aborted(signal);
-            if (settings().endpoint !== host) throw abortError();
+            if (settings().endpoint !== expectedEndpoint) throw abortError();
             const remaining = deadline - Date.now();
             if (remaining <= 0) throw new Error('音乐服务连接超时；免费服务可能仍在唤醒，请稍后重试');
             try {
                 const result = await transport(host, '/health', { signal, timeoutMs: remaining });
-                if (settings().endpoint !== host) throw abortError();
+                if (settings().endpoint !== expectedEndpoint) throw abortError();
                 return result;
             } catch (error) {
                 aborted(signal);
-                if (settings().endpoint !== host) throw abortError();
+                if (settings().endpoint !== expectedEndpoint) throw abortError();
                 if (error.name === 'AbortError') throw new Error('音乐服务连接超时；免费服务可能仍在唤醒，请稍后重试');
                 // Render can serve a 503/loading HTML page before the gateway and its CORS headers exist.
                 if (![502, 503, 504].includes(error.status) && error.name !== 'TypeError' && error.message !== 'Music gateway returned invalid JSON') throw error;
@@ -418,10 +501,13 @@
     const part = value => { const output = text(String(value ?? ''), 200); if (!output) throw new Error('Missing music ID'); return encodeURIComponent(output); };
     const user = raw => raw && typeof raw === 'object' ? { id: text(String(raw.id ?? ''), 160), name: text(raw.name, 160), avatar: safeURL(raw.avatar, true) } : undefined;
     const resultTracks = raw => ({ tracks: tracks(raw.tracks, 200), hasMore: raw.hasMore === true });
-    async function accounts(signal) {
-        const raw = await request('/accounts', { signal });
-        for (const item of raw.accounts || []) runtime()?.sourceState(item.provider,{connected:true,loggedIn:item.loggedIn===true});
+    function accountRows(raw) {
         return { accounts: (Array.isArray(raw.accounts) ? raw.accounts : []).filter(item => PROVIDERS.includes(item?.provider)).slice(0, 2).map(item => ({ provider: item.provider, loggedIn: item.loggedIn === true, ...(item.user ? { user: user(item.user) } : {}) })) };
+    }
+    async function accounts(signal) {
+        const data = accountRows(await request('/accounts', { signal }));
+        for (const item of data.accounts) runtime()?.sourceState(item.provider,{connected:true,loggedIn:item.loggedIn});
+        return data;
     }
     async function createQR(value, signal) {
         const raw = await request('/accounts/' + provider(value) + '/qr', { method: 'POST', body: {}, signal });
@@ -445,7 +531,12 @@
         const providers = PROVIDERS.filter(value => Array.isArray(selected) && selected.includes(value));
         if (!providers.length) return { tracks: [], errors: [], hasMore: false };
         const raw = await request('/search?providers=' + providers.join(',') + '&q=' + encodeURIComponent(query) + '&page=' + Math.max(1, Math.min(100, Math.floor(Number(page) || 1))), { signal });
-        return { ...resultTracks(raw), errors: (Array.isArray(raw.errors) ? raw.errors : []).slice(0, 2).map(item => ({ provider: PROVIDERS.includes(item?.provider) ? item.provider : '', message: text(item?.message, 300) })) };
+        const errors = (Array.isArray(raw.errors) ? raw.errors : []).slice(0, 2)
+            .map(item => ({ provider: providers.includes(item?.provider) ? item.provider : '', message: text(item?.message, 300) }));
+        const moreByProvider = Object.fromEntries(providers
+            .filter(provider => typeof raw.moreByProvider?.[provider] === 'boolean')
+            .map(provider => [provider, raw.moreByProvider[provider]]));
+        return { ...resultTracks(raw), errors, moreByProvider };
     }
     async function playlists(value, signal) {
         const raw = await request('/accounts/' + provider(value) + '/playlists', { signal });
@@ -455,7 +546,8 @@
         const raw = await request('/playlist/' + provider(value) + '/' + part(id) + '?page=' + Math.max(1, Math.min(100, Math.floor(Number(page) || 1))), { signal });
         if (!Array.isArray(raw.tracks) || raw.tracks.length > 200 || raw.tracks.some(song => !song || song.provider !== value)) throw new Error('音乐服务返回的歌单格式无效');
         raw.tracks.forEach(normalizeTrack);
-        return { ...resultTracks(raw), ...(Number.isInteger(raw.total) && raw.total >= 0 && raw.total <= 100000 ? { total: raw.total } : {}) };
+        return { ...resultTracks(raw), ...(/^[a-f0-9]{64}$/.test(raw.revision || '') ? { revision: raw.revision } : {}),
+            ...(Number.isInteger(raw.total) && raw.total >= 0 && raw.total <= 100000 ? { total: raw.total } : {}) };
     }
     async function lyrics(track, signal) {
         aborted(signal);const value = normalizeTrack(track);
@@ -852,8 +944,8 @@
             try { navigator.mediaSession.setActionHandler(name, action); } catch (_) {}
         }
     }
-        const api = { normalizeTrack, normalizeLibrary, portableLibrary: library, key, settings, gateway, saveSettings, request, resolveSource,
-        connect, accounts, createQR, pollQR, logout: (value, signal) => request('/accounts/' + provider(value), { method: 'DELETE', signal }),
+        const api = { queueLimit: MAX_QUEUE, normalizeTrack, normalizeLibrary, portableLibrary: library, key, settings, gateway, saveSettings, request, resolveSource,
+        connect, switchGateway, accounts, createQR, pollQR, logout: (value, signal) => request('/accounts/' + provider(value), { method: 'DELETE', signal }),
         search, playlists, playlist, parsePlaylistReference, previewPlaylist, importPlaylist, lyrics, clearMetadataCache, importLocal:(...args)=>withLocalFileLock(()=>importLocal(...args)), importURL, deleteLocal:(...args)=>withLocalFileLock(()=>deleteLocal(...args)), updateLocal, library, toggleFavorite, addPlaylist, addToPlaylist, removeFromPlaylist, renamePlaylist, reorderPlaylist, removePlaylistTracks,
         mutateLibrary,importLibrary,refreshLibrary,withLocalFileLock,canLockLocalFiles,localFileReferences,hasDirectSource:track=>directSources.has(key(track)),
         localFiles:{list:()=>localRecord('readonly',s=>s.getAll()),get:id=>localRecord('readonly',s=>s.get(id)),put:record=>localRecord('readwrite',s=>s.put(record)),remove:id=>localRecord('readwrite',s=>s.delete(id))},

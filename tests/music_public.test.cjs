@@ -145,3 +145,16 @@ test('cancelled and oversized responses never return successful search data', as
     h.reply=async()=>({ok:true,headers:{get:()=>String(3*1024*1024)},text:async()=> '[]'});
     await assert.rejects(h.api.search('gd-netease','x',1),/过大/);
 });
+
+test('F-84 a gateway change invalidates old public music choices and session matches', async () => {
+    const h = fixture(), track = { provider: 'qq', id: 'qq-original', title: 'LOFi', artists: ['WhoYouth'], album: '' };
+    let endpoint = 'https://old.test';
+    h.context.UvUMusic = { settings: () => ({ endpoint }), library: () => ({}) };
+    h.body = [row, { ...row, id: '456', album: 'Compilation' }];
+    const choices = await h.api.candidates(track);
+    h.api.chooseMatch(track, choices[1]);
+    assert.equal((await h.api.match(track)).id, '456');
+    endpoint = 'https://new.test';
+    assert.throws(() => h.api.chooseMatch(track, choices[1]), /候选已过期/);
+    await assert.rejects(h.api.match(track), /多个同名版本/);
+});

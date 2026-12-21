@@ -330,9 +330,13 @@ export async function createGateway(options = {}) {
                     const result = await bounded(async () => (await getAdapter(session.accounts[provider], provider)).search(query, page));
                     return { tracks: (result.tracks || []).slice(0, 30).map(v => trackFacts(v, provider)).filter(Boolean), hasMore: result.hasMore === true };
                 }));
-                body = { tracks: [], errors: [], hasMore: false };
+                body = { tracks: [], errors: [], hasMore: false, moreByProvider: {} };
                 results.forEach((result, i) => {
-                    if (result.status === 'fulfilled') { body.tracks.push(...result.value.tracks); body.hasMore ||= result.value.hasMore; }
+                    if (result.status === 'fulfilled') {
+                        body.tracks.push(...result.value.tracks);
+                        body.hasMore ||= result.value.hasMore;
+                        body.moreByProvider[selected[i]] = result.value.hasMore;
+                    }
                     else body.errors.push({ provider: selected[i], code: safeProviderFailure(result.reason).code, message: 'Platform request failed' });
                 });
             } else if (method === 'GET' && /^\/v1\/track\/[^/]+\/[^/]+\/(stream|lyrics)$/.test(route)) {
@@ -356,7 +360,8 @@ export async function createGateway(options = {}) {
                 const [, , , providerValue, encodedId] = route.split('/');
                 const provider = providerName(providerValue), id = resourceId(decodeURIComponent(encodedId), provider), page = boundedInt(url.searchParams.get('page'), 1, 100);
                 const result = await bounded(async () => (await getAdapter(session.accounts[provider], provider)).playlist(id, page));
-                body = { tracks: (result.tracks || []).slice(0, 30).map(v => trackFacts(v, provider)).filter(Boolean), hasMore: result.hasMore === true, ...(Number.isInteger(result.total) && result.total >= 0 && result.total <= 3000 ? { total: result.total } : {}) };
+                body = { tracks: (result.tracks || []).slice(0, 30).map(v => trackFacts(v, provider)).filter(Boolean), hasMore: result.hasMore === true, ...(Number.isInteger(result.total) && result.total >= 0 && result.total <= 3000 ? { total: result.total } : {}),
+                    ...(/^[a-f0-9]{64}$/.test(result.revision || '') ? { revision: result.revision } : {}) };
             } else throw error(404, 'not_found');
             assertOpen();
             return { status: 200, headers, body };

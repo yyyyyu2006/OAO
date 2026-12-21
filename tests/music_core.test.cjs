@@ -31,7 +31,7 @@ test('playlist preview deduplicates pages without saving; confirmation writes on
     const saved=await h.music.importPlaylist({...draft,name:'我的歌单'});assert.equal(saved.name,'我的歌单');assert.equal(saved.tracks.length,3);assert.equal(h.writes.length,1);
     assert.deepEqual(Object.keys(saved).sort(),['id','name','tracks']);assert.ok(!JSON.stringify(h.db.musicLibrary).includes('https://one.test'));
 });
-test('playlist preview retains successful pages for explicit resume after one failed page',async()=>{const h=harness({musicSettings:{endpoint:'https://one.test'}}),pages=[];let fail=true,partial;h.fetch=async url=>{if(url.endsWith('/session'))return{token:'ok'};const page=Number(new URL(url).searchParams.get('page'));pages.push(page);if(page===2&&fail)throw Error('temporary');return{tracks:[track(String(page))],hasMore:page===1,total:2}};try{await h.music.previewPlaylist('123','netease')}catch(error){partial=error.preview}assert.ok(partial);assert.equal(partial.tracks.length,1);assert.equal(partial.nextPage,2);assert.equal(h.writes.length,0);fail=false;const result=await h.music.previewPlaylist('123','netease',undefined,undefined,partial);assert.deepEqual(pages,[1,2,2]);assert.deepEqual(plain(result.tracks.map(t=>t.id)),['1','2']);assert.equal(result.total,2);assert.equal(result.partial,false);assert.equal(h.writes.length,0);});
+test('playlist preview retains successful pages for explicit resume after one failed page',async()=>{const h=harness({musicSettings:{endpoint:'https://one.test'}}),pages=[];let fail=true,partial;h.fetch=async url=>{if(url.endsWith('/session'))return{token:'ok'};const page=Number(new URL(url).searchParams.get('page'));pages.push(page);if(page===2&&fail)throw Error('temporary');return{tracks:[track(String(page))],hasMore:page===1,total:2}};try{await h.music.previewPlaylist('123','netease')}catch(error){partial=error.preview}assert.ok(partial);assert.equal(partial.tracks.length,1);assert.equal(partial.nextPage,2);assert.equal(h.writes.length,0);fail=false;const result=await h.music.previewPlaylist('123','netease',undefined,undefined,partial);assert.deepEqual(pages,[1,2,1,2]);assert.deepEqual(plain(result.tracks.map(t=>t.id)),['1','2']);assert.equal(result.total,2);assert.equal(result.partial,false);assert.equal(h.writes.length,0);});
 test('playlist preview failure, repeated pages, malformed data or changing gateway never create partial playlists',async()=>{
     const h=harness({musicSettings:{endpoint:'https://one.test'}});
     h.fetch=async url=>{if(url.endsWith('/session'))return{token:'ok'};if(new URL(url).searchParams.get('page')==='2')throw Error('page failed');return{tracks:[track('1')],hasMore:true};};
@@ -783,4 +783,50 @@ test('legacy checkpoint with an ambiguous Navidrome song ID is skipped, while a 
     assert.equal(h.music.player.checkpoint(),null,'old checkpoints without serverId cannot guess between accounts');
     h.session.set(key,JSON.stringify({provider:'navidrome',serverId:'studio',id:'same',position:42}));
     assert.equal(h.music.player.checkpoint().track.serverId,'studio');
+});
+
+test('F-86 a changed playlist version with the same total requires a fresh preview', async () => {
+    const h = harness({ musicSettings: { endpoint: 'https://one.test' } });
+    let fail = true, revision = 'a'.repeat(64);
+    h.fetch = async url => {
+        if (url.endsWith('/session')) return { token: 'ok' };
+        const page = Number(new URL(url).searchParams.get('page'));
+        if (page === 2 && fail) throw Error('temporary');
+        return { tracks: [track(String(page))], hasMore: page === 1, total: 2, revision };
+    };
+    let partial;
+    await assert.rejects(h.music.previewPlaylist('123', 'netease'), error => {
+        partial = error.preview;
+        return partial.nextPage === 2 && partial.sourceRevision === revision;
+    });
+    fail = false;
+    revision = 'b'.repeat(64);
+    await assert.rejects(h.music.previewPlaylist('123', 'netease', undefined, undefined, partial), error =>
+        error.preview.restartRequired && error.preview.nextPage === 1 && error.preview.tracks.length === 1);
+    const fresh = await h.music.previewPlaylist('123', 'netease');
+    assert.equal(fresh.tracks.length, 2);
+});
+
+test('F-88 repeat page preserves previously validated songs for a partial save', async () => {
+    const h = harness({ musicSettings: { endpoint: 'https://one.test' } });
+    h.fetch = async url => url.endsWith('/session') ? { token: 'ok' } : { tracks: [track('1')], hasMore: true, total: 2 };
+    await assert.rejects(h.music.previewPlaylist('123', 'netease'), error =>
+        error.preview.tracks.length === 1 && error.preview.nextPage === 2 && error.preview.partial);
+});
+
+test('F-89 failing to read accounts on a candidate gateway leaves the previous setting active', async () => {
+    const h = harness({ musicSettings: { endpoint: 'https://old.test' } });
+    let fail = true;
+    h.fetch = async url => {
+        if (url.endsWith('/health')) return { ok: true, ready: true };
+        if (url.endsWith('/session')) return { token: 'mock' };
+        if (url.endsWith('/accounts') && fail) throw Error('candidate not available');
+        return { accounts: [] };
+    };
+    await assert.rejects(h.music.switchGateway('https://next.test', false), /candidate not available/);
+    assert.equal(h.music.gateway().endpoint, 'https://old.test');
+    assert.equal(h.writes.length, 0);
+    fail = false;
+    await h.music.switchGateway('https://next.test', false);
+    assert.equal(h.music.gateway().endpoint, 'https://next.test');
 });

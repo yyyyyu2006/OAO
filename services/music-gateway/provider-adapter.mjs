@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { Worker } from 'node:worker_threads';
 import { access, readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
@@ -27,10 +28,13 @@ export function createPlaylistPager(load, render, now = Date.now) {
             const epoch = generation; let entry = cache.get(id);
             if (!entry || entry.expires <= now()) {
                 if (cache.size >= 4) cache.delete(cache.keys().next().value);
-                entry = { expires: now() + 30000, rows: load(id), pages: new Map() }; cache.set(id, entry);
+                entry = { expires: now() + 30000, rows: load(id).then(rows => ({
+                    rows,
+                    revision: createHash('sha256').update(JSON.stringify(rows)).digest('hex')
+                })), pages: new Map() }; cache.set(id, entry);
                 entry.rows.catch(() => { if (cache.get(id) === entry) cache.delete(id); });
             }
-            const rows = await entry.rows;
+            const { rows, revision } = await entry.rows;
             if (epoch !== generation) throw Error('Playlist session changed');
             if (!entry.pages.has(page)) {
                 const request = render(rows.slice((page - 1) * 30, page * 30)); entry.pages.set(page, request);
@@ -38,7 +42,7 @@ export function createPlaylistPager(load, render, now = Date.now) {
             }
             const tracks = await entry.pages.get(page);
             if (epoch !== generation) throw Error('Playlist session changed');
-            return { tracks, hasMore: rows.length > page * 30, total: rows.length };
+            return { tracks, hasMore: rows.length > page * 30, total: rows.length, revision };
         }
     };
 }

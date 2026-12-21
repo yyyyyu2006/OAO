@@ -84,22 +84,24 @@
     const identity = track => JSON.stringify([clean(String(track.id),160),clean(track.title),(track.artists || []).slice(0,12).map(value=>clean(value,120)),clean(track.album),Number(track.duration)||0]);
     const version = title => [...String(title||'').matchAll(/\b(live|remix|remaster(?:ed)?|instrumental|acoustic|cover|karaoke|demo)\b|现场|伴奏|翻唱|重制|不插电/gi)].map(m=>m[0].toLowerCase()).sort().join('|');
     const mismatch = message => Object.assign(new Error(message), {code:'public_match'});
+    const gateway = () => root.UvUMusic?.settings().endpoint || '';
     async function match(track, signal) {
         check(signal);
         if (!track || !['netease', 'qq', PROVIDER].includes(track.provider)) throw new Error('不支持匹配此音乐来源');
         const title = clean(track.title), artists = (Array.isArray(track.artists) ? track.artists : []).filter(v => typeof v === 'string').slice(0,12).map(v => clean(v,120));
         if (track.provider !== 'qq') return {provider:PROVIDER,id:id(track.id),title,artists,album:clean(track.album),duration:0,availability:'unknown'};
         if (!canonical(title) || !artists.some(canonical)) throw mismatch('缺少歌名或歌手，无法可靠匹配公共源，请手动搜索');
-        const matchKey = identity(track), saved = matches.get(matchKey);
-        if (saved && saved.until > Date.now()) return JSON.parse(JSON.stringify(saved.track));
-        const persistent=root.UvUMusic?.library().tools?.matches?.find(v=>v.identity===matchKey&&v.endpoint===root.UvUMusic.settings().endpoint);
-        if(persistent?.track){const found=await search(PROVIDER,(title+' '+artists[0]).slice(0,200),1,signal);check(signal);const originalSingers=new Set(artists.map(canonical).filter(Boolean));const confirmed=found.tracks.find(v=>{const singers=new Set(v.artists.map(canonical).filter(Boolean));return v.id===persistent.track.id&&canonical(v.title)===canonical(persistent.track.title)&&version(v.title)===version(title)&&(!track.duration||!v.duration||Math.abs(track.duration-v.duration)<=5)&&singers.size===originalSingers.size&&[...originalSingers].every(artist=>singers.has(artist));});if(confirmed)return confirmed;throw mismatch('保存的公共音源已变化或无法核验，请重新选择');}
+        const matchKey = identity(track), saved = matches.get(matchKey), endpoint = gateway();
+        if (saved?.endpoint === endpoint && saved.until > Date.now()) return JSON.parse(JSON.stringify(saved.track));
+        const persistent=root.UvUMusic?.library().tools?.matches?.find(v=>v.identity===matchKey&&v.endpoint===endpoint);
+        if(persistent?.track){const found=await search(PROVIDER,(title+' '+artists[0]).slice(0,200),1,signal);check(signal);if(gateway()!==endpoint)throw abort();const originalSingers=new Set(artists.map(canonical).filter(Boolean));const confirmed=found.tracks.find(v=>{const singers=new Set(v.artists.map(canonical).filter(Boolean));return v.id===persistent.track.id&&canonical(v.title)===canonical(persistent.track.title)&&version(v.title)===version(title)&&(!track.duration||!v.duration||Math.abs(track.duration-v.duration)<=5)&&singers.size===originalSingers.size&&[...originalSingers].every(artist=>singers.has(artist));});if(confirmed)return confirmed;throw mismatch('保存的公共音源已变化或无法核验，请重新选择');}
         const candidates = await matchingCandidates(track, signal);
+        if (gateway() !== endpoint) throw abort();
         if (!candidates.length) throw mismatch('公共源未匹配到相同歌名和歌手，请在公共源中手动搜索');
         if (candidates.length > 1 && candidates[0].score === candidates[1].score) throw mismatch('公共源存在多个同名版本，请从歌曲菜单选择公共音源');
         const result = candidates[0].song;
         if (matches.size >= 100) matches.delete(matches.keys().next().value);
-        matches.set(matchKey,{track:result,until:Date.now()+86400000});
+        matches.set(matchKey,{track:result,endpoint,until:Date.now()+86400000});
         return JSON.parse(JSON.stringify(result));
     }
     async function matchingCandidates(track, signal) {
@@ -122,16 +124,29 @@
         return candidates;
     }
     async function candidates(track, signal) {
-        const songs = (await matchingCandidates(track, signal)).map(row => row.song); check(signal);
+        const endpoint = gateway();
+        const songs = (await matchingCandidates(track, signal)).map(row => row.song);
+        check(signal);
+        if (gateway() !== endpoint) throw abort();
         if (proposals.size >= 20) proposals.delete(proposals.keys().next().value);
-        proposals.set(identity(track), { songs, until: Date.now() + WINDOW });
+        proposals.set(identity(track), { songs, endpoint, until: Date.now() + WINDOW });
         return JSON.parse(JSON.stringify(songs));
     }
     function chooseMatch(track, selected) {
         const identityKey=identity(track),offered=proposals.get(identityKey),song=offered?.songs.find(item=>item.provider===selected?.provider&&item.id===selected?.id);
-        if(!song||offered.until<Date.now())throw new Error('候选已过期，请重新读取');
-        const install=()=>{if(matches.size>=100)matches.delete(matches.keys().next().value);matches.set(identityKey,{track:JSON.parse(JSON.stringify(song)),until:Date.now()+86400000});};
-        if(root.UvUMusic?.mutateLibrary)return root.UvUMusic.mutateLibrary(l=>{l.tools||={};l.tools.matches=[{identity:identityKey,endpoint:root.UvUMusic.settings().endpoint,track:song,confirmedAt:Date.now()},...(l.tools.matches||[]).filter(v=>v.identity!==identityKey)].slice(0,100);}).then(result=>{install();return result;});
+        if (!song || offered.until < Date.now() || offered.endpoint !== gateway()) throw new Error('候选已过期，请重新读取');
+        const endpoint = offered.endpoint;
+        const install = () => {
+            if (gateway() !== endpoint) return;
+            if (matches.size >= 100) matches.delete(matches.keys().next().value);
+            matches.set(identityKey, { track: JSON.parse(JSON.stringify(song)), endpoint, until: Date.now() + 86400000 });
+        };
+        if (root.UvUMusic?.mutateLibrary) return root.UvUMusic.mutateLibrary(library => {
+            if (gateway() !== endpoint) throw new Error('音乐网关已切换，请重新读取候选');
+            library.tools ||= {};
+            library.tools.matches = [{ identity: identityKey, endpoint, track: song, confirmedAt: Date.now() },
+                ...(library.tools.matches || []).filter(value => value.identity !== identityKey || value.endpoint !== endpoint)].slice(0, 100);
+        }).then(result => { install(); return result; });
         install();
     }
     function clearMatch(track){const identityKey=identity(track);if(root.UvUMusic?.mutateLibrary)return root.UvUMusic.mutateLibrary(l=>{if(l.tools)l.tools.matches=(l.tools.matches||[]).filter(v=>v.identity!==identityKey);}).then(result=>{matches.delete(identityKey);return result;});matches.delete(identityKey);}

@@ -29,6 +29,8 @@
         const partial = raw.partial === true || raw.truncated === true || !!raw.reason;
         return { provider: raw.provider, id: str(String(raw.id),160), name: str(raw.name,160) || '导入歌单', sourceEndpoint: endpoint(raw.sourceEndpoint), tracks,
             partial, truncated: raw.truncated === true, reason: str(raw.reason,500), nextPage: Math.max(1,integer(raw.nextPage,101)),
+            ...(/^[a-f0-9]{64}$/.test(raw.sourceRevision || '') ? { sourceRevision: raw.sourceRevision } : {}),
+            ...(raw.restartRequired === true ? { restartRequired: true } : {}),
             ...(Number.isInteger(raw.total) && raw.total >= 0 ? { total: integer(raw.total,100000) } : {}) };
     }
     function ruleValue(raw = {}) {

@@ -1,7 +1,7 @@
 (function (root) {
     'use strict';
     const M = root.UvUMusic, C = root.UvUMusicCatalog, names = { netease: '网易云', qq: 'QQ 音乐', local: '本地', 'gd-netease': 'GD · 网易云',navidrome:'自建音乐库' };
-    let screen, main, mini, tab = 'home', sheet, sheetClose, searchController, searchSequence = 0, query = '', provider = '', results = [], searchPage = 1, hasMore = false, searchError = '', debounce, shareTarget, renderedLibrary, searchLoading = false, favoriteLimit = 50, playbackSignature = '';
+    let screen, main, mini, tab = 'home', sheet, sheetClose, searchController, searchSequence = 0, query = '', provider = '', results = [], searchPages = new Map(), searchEndpoint = '', hasMore = false, searchError = '', debounce, shareTarget, renderedLibrary, searchLoading = false, favoriteLimit = 50, playbackSignature = '';
     const librarySource = () => typeof db !== 'undefined' ? db.musicLibrary : root.db?.musicLibrary;
     const tabScroll={home:0,discover:0,radio:0,library:0,search:0};
     let libraryPage = '', appearance = 'light';
@@ -72,7 +72,12 @@
         function append(){more.remove();tracks.slice(visible,visible+60).forEach(track => {
             const row = el('div', undefined, 'um-track'), play = el('button', undefined, 'um-track-main'); play.type = 'button'; play.setAttribute('aria-label', '播放 ' + track.title);
             const info = el('span', undefined, 'um-track-info'); info.append(el('strong', track.title), el('small', track.artists.join(' / ') || '未知歌手'));
-            play.append(cover(track), info); play.onclick = () => { void M.player.play(track, tracks, {label:options.label || (options.playlistId?'歌单':tab==='search'?'搜索结果':'喜欢的歌')}).catch(toast); };
+            play.append(cover(track), info); play.onclick = () => {
+                const playback = options.play || (song => M.player.play(song, tracks, {
+                    label: options.label || (options.playlistId ? '歌单' : tab === 'search' ? '搜索结果' : '喜欢的歌')
+                }));
+                void Promise.resolve(playback(track)).catch(toast);
+            };
             row.append(play, button('更多 · ' + track.title, () => trackMenu(track, options, options.target), 'ellipsis')); parent.append(row);
         });visible+=60;if(visible<tracks.length)parent.append(more);}append();
     }
@@ -237,7 +242,7 @@
                     showName(draft); save.disabled = false;
                     status.textContent = '已读取 ' + draft.tracks.length + ' 首' + (Number.isInteger(draft.total) ? ' / 服务返回 ' + draft.total + ' 首' : ' · 平台总数未知') + (draft.reason ? ' · ' + draft.reason : ''); save.textContent = '保存歌单'; save.setAttribute('aria-label', save.textContent); draw();
                 } catch (error) { if (alive) { if (error.preview) { draft = error.preview; showName(draft); save.disabled = false; save.textContent = '仅保存已读取歌曲'; save.setAttribute('aria-label', save.textContent); draw(); } status.textContent = error.preview ? '已读取 ' + draft.tracks.length + ' 首 · ' + draft.reason : error.message; } }
-                finally { reading = false; if (alive) { input.disabled = source.disabled = false; readButton.textContent = draft?.partial ? '继续读取失败页' : '重新预览歌单'; readButton.setAttribute('aria-label', readButton.textContent); } }
+                finally { reading = false; if (alive) { input.disabled = source.disabled = false; readButton.textContent = draft?.partial && !draft.restartRequired ? '继续读取失败页' : '重新预览歌单'; readButton.setAttribute('aria-label', readButton.textContent); } }
             };
             const readButton = button('预览歌单', read); form.append(fields, readButton); form.onsubmit = event => { event.preventDefault(); void read(); };
             const actions = el('div', undefined, 'um-actions'); actions.append(save);
@@ -298,15 +303,38 @@
             const dock=el('div',undefined,'um-bottom um-compact-bottom'),dockMini=el('div',undefined,'um-mini');
             dock.append(button('回到主页',()=>{closeSheet();selectTab('home');},'house'),dockMini,button('前往搜索',()=>{closeSheet();selectTab('search');},'search'));overlay.querySelector('.um-sheet-card').append(dock);
             unsubscribe=M.player.subscribe(state=>paintMini(dockMini,state));
+            const queueLimit = M.queueLimit || 500;
+            const playBatch = track => {
+                const index = tracks.findIndex(item => M.key(item) === M.key(track));
+                if (index < 0) return;
+                const start = Math.floor(index / queueLimit) * queueLimit;
+                const batch = tracks.slice(start, start + queueLimit);
+                const label = tracks.length > queueLimit ? item.name + ' · ' + (start + 1) + '–' + (start + batch.length) : item.name;
+                return M.player.play(track, batch, { label });
+            };
             const draw=()=>{tools.replaceChildren();list.replaceChildren();
                 count.textContent=tracks.length+' 首歌曲';footer.classList.toggle('um-editing',editing);
                 playback.hidden = !tracks.some(t => t.provider === 'netease' || t.provider === 'qq');
-                const play=button('播放全部',()=>tracks.length&&M.player.play(tracks[0],tracks,{label:item.name}),undefined,'um-play-pill');play.replaceChildren(icon('play-solid'),el('span','播放'));
-                const shuffle=button('随机播放',()=>{if(!tracks.length)return;M.player.setMode('shuffle');return M.player.play(tracks[Math.floor(Math.random()*tracks.length)],tracks,{label:item.name});},'shuffle','um-shuffle-pill');shuffle.append(el('span','随机'));play.disabled=shuffle.disabled=!tracks.length;
+                const play=button(tracks.length > queueLimit ? '播放前 ' + queueLimit + ' 首' : '播放全部',
+                    () => tracks.length && playBatch(tracks[0]), undefined, 'um-play-pill');
+                play.replaceChildren(icon('play-solid'), el('span', tracks.length > queueLimit ? '播放前 ' + queueLimit + ' 首' : '播放'));
+                const shuffle=button(tracks.length > queueLimit ? '分段随机播放' : '随机播放',()=>{
+                    if(!tracks.length)return;
+                    M.player.setMode('shuffle');
+                    return playBatch(tracks[Math.floor(Math.random()*tracks.length)]);
+                },'shuffle','um-shuffle-pill');shuffle.append(el('span','随机'));play.disabled=shuffle.disabled=!tracks.length;
                 tools.append(shuffle,play,button(managed?(editing?'完成':'管理'):'播放队列',()=>{if(managed){editing=!editing;draw();}else queuePanel();},managed?'list-filter':'list-music'));
+                if (!editing && tracks.length > queueLimit) {
+                    const ranges = el('div', undefined, 'um-actions');
+                    for (let start = queueLimit; start < tracks.length; start += queueLimit) {
+                        ranges.append(button('播放第 ' + (start + 1) + '–' + Math.min(start + queueLimit, tracks.length) + ' 首',
+                            () => playBatch(tracks[start])));
+                    }
+                    list.append(ranges);
+                }
                 if(managed&&editing){const manage=el('div',undefined,'um-manage-tools');manage.append(button('全选',()=>{tracks.forEach(t=>selected.add(M.key(t)));draw();}),button('移除所选',async()=>{await M.removePlaylistTracks(item.id,[...selected]);selected.clear();tracks=M.library().playlists.find(p=>p.id===item.id)?.tracks||[];draw();render();}));list.append(manage);}
                 if(managed&&editing){tracks.slice(0,visible).forEach((track,index)=>{const row=el('div',undefined,'um-queue-row'),check=el('input');check.type='checkbox';check.checked=selected.has(M.key(track));check.setAttribute('aria-label','选择 '+track.title);check.onchange=()=>check.checked?selected.add(M.key(track)):selected.delete(M.key(track));const title=el('span',track.title,'um-track-info');const up=button('上移 '+track.title,async()=>{await M.reorderPlaylist(item.id,index,index-1);tracks=M.library().playlists.find(p=>p.id===item.id)?.tracks||[];draw();},'chevron-left');up.style.transform='rotate(90deg)';up.disabled=index===0;row.append(check,title,up);list.append(row);});if(visible<tracks.length)list.append(button('显示更多歌曲',()=>{visible+=60;draw();}));}
-                else trackRows(list,tracks,{...(managed?{playlistId:item.id}:{}),label:item.name});if(!tracks.length)empty(list,'还没有歌曲',button('搜索音乐',()=>{closeSheet();selectTab('search');}));
+                else trackRows(list,tracks,{...(managed?{playlistId:item.id}:{}),label:item.name,play:playBatch});if(!tracks.length)empty(list,'还没有歌曲',button('搜索音乐',()=>{closeSheet();selectTab('search');}));
             };
             const load = async () => {
                 if (pending) return; pending = true;
@@ -549,21 +577,62 @@
         const more = main.querySelector('.um-search-more'); more.replaceChildren(); if (hasMore) { const b = button('加载更多', () => runSearch(false), undefined, 'um-load-more'); b.disabled = searchLoading; more.append(b); }
     }
     async function runSearch(reset) {
-        clearTimeout(debounce); if (!reset && searchLoading) return;
-        if (reset) { results = []; searchPage = 1; hasMore = false; }
+        clearTimeout(debounce);
+        const endpoint = M.settings().endpoint;
+        reset ||= searchEndpoint !== endpoint;
+        if (!reset && searchLoading) return;
+        if (reset) {
+            results = [];
+            searchPages = new Map((provider === 'all' ? ['netease', 'qq'] : [provider]).map(source => [source, 1]));
+            searchEndpoint = endpoint;
+            hasMore = false;
+        }
         if (!query) { searchError = ''; renderSearchResults(); return; }
-        searchController?.abort(); const controller = new AbortController(), seq = ++searchSequence; searchController = controller;
-        searchLoading = true; searchError = '正在搜索…'; renderSearchResults();
-        try {
-            const data = await M.search(query, provider === 'all' ? ['netease', 'qq'] : [provider], searchPage, controller.signal);
-            if (seq !== searchSequence) return;
-            const seen = new Set(results.map(M.key)); for (const track of data.tracks) if (!seen.has(M.key(track))) { results.push(track); seen.add(M.key(track)); }
-            results = results.slice(0, 500); hasMore = data.hasMore && results.length < 500; searchPage++; const errors = data.errors || {};
-            searchError = (Array.isArray(errors) ? errors : Object.entries(errors).map(([provider, message]) => ({ provider, message }))).map(e => (names[e.provider] || e.provider) + '：' + String(e.message)).join('；');
-            if(reset&&data.tracks.length)void M.rememberSearch(query).catch(()=>{});
-        } catch (e) { if (seq !== searchSequence || e.name === 'AbortError') return; searchError = e.message; }
-        if (seq !== searchSequence) return; searchLoading = false;
+        searchController?.abort();
+        const controller = new AbortController(), seq = ++searchSequence;
+        searchController = controller;
+        searchLoading = true;
+        searchError = '正在搜索…';
         renderSearchResults();
+        const pages = new Map();
+        for (const [source, page] of searchPages) {
+            if (!pages.has(page)) pages.set(page, []);
+            pages.get(page).push(source);
+        }
+        const seen = new Set(results.map(M.key)), errors = [];
+        let found = false;
+        try {
+            for (const [page, sources] of pages) {
+                try {
+                    const data = await M.search(query, sources, page, controller.signal);
+                    if (seq !== searchSequence || endpoint !== M.settings().endpoint) return;
+                    const failures = Array.isArray(data.errors) ? data.errors : Object.entries(data.errors || {})
+                        .map(([provider, message]) => ({ provider, message }));
+                    errors.push(...failures);
+                    for (const source of sources) {
+                        if (failures.some(error => !error.provider || error.provider === source)) continue;
+                        if ((data.moreByProvider?.[source] ?? data.hasMore) && page < 100) searchPages.set(source, page + 1);
+                        else searchPages.delete(source);
+                    }
+                    for (const track of data.tracks) {
+                        const id = M.key(track);
+                        if (!seen.has(id)) { results.push(track); seen.add(id); found = true; }
+                    }
+                } catch (error) {
+                    if (seq !== searchSequence || controller.signal.aborted || endpoint !== M.settings().endpoint) return;
+                    errors.push(...sources.map(provider => ({ provider, message: error.message })));
+                }
+            }
+            results = results.slice(0, 500);
+            hasMore = searchPages.size > 0 && results.length < 500;
+            searchError = errors.map(error => (names[error.provider] || error.provider) + '：' + String(error.message)).join('；');
+            if (reset && found) void M.rememberSearch(query).catch(() => {});
+        } finally {
+            if (seq === searchSequence) {
+                searchLoading = false;
+                renderSearchResults();
+            }
+        }
     }
     function updateMini(state) { if(mini)paintMini(mini,state); }
     function paintMini(mini,state) {
@@ -886,19 +955,40 @@
                 refreshAccountPresentation();
             }
             async function refresh() {
-                const health = await M.connect(controller.signal); if (!alive) return;
+                const endpoint = M.settings().endpoint;
+                const health = await M.connect(controller.signal);
+                if (!alive || M.settings().endpoint !== endpoint) return;
                 if (!health.ok || health.ready === false) throw new Error('服务已连接，平台引擎尚未安装，请由部署者检查部署日志');
+                const data = await M.accounts(controller.signal);
+                if (alive && M.settings().endpoint === endpoint && !connecting) displayConnection(health, data);
+            }
+            function displayConnection(health, data) {
                 hostingNote.hidden = health.deployment?.ephemeral !== true;
                 hostingNote.textContent = hostingNote.hidden ? '' : '免费服务重启后需重新扫码登录';
-                const data = await M.accounts(controller.signal); if (alive) drawAccounts(data);
+                drawAccounts(data);
             }
             let connecting = false;
             async function connect() {
                 if (connecting) return; connecting = true; output.textContent = '正在连接…';
                 try {
-                    await M.saveSettings({ endpoint: input.value.trim(), remember: checkbox.checked }); if (!alive) return;
-                    drawAccounts();
-                    await refresh(); if (!alive) return; output.textContent = ''; serviceTitle.textContent = '更换音乐服务'; service.open = false;
+                    const oldEndpoint = M.settings().endpoint;
+                    const connection = await M.switchGateway(input.value.trim(), checkbox.checked, controller.signal);
+                    if (oldEndpoint !== M.settings().endpoint) {
+                        if (tab === 'search' && query) void runSearch(true);
+                        else {
+                            searchController?.abort();
+                            ++searchSequence;
+                            searchLoading = false;
+                            results = [];
+                            searchPages.clear();
+                            hasMore = false;
+                        }
+                    }
+                    if (!alive) return;
+                    displayConnection(connection.health, connection.accounts);
+                    output.textContent = '';
+                    serviceTitle.textContent = '更换音乐服务';
+                    service.open = true;
                 }
                 catch (e) { if (alive) output.textContent = e.message; }
                 finally { connecting = false; }
