@@ -244,7 +244,7 @@ async function checkChatConsentAcrossTabs(app) {
         await card.getByRole('button', { name: '设置', exact: true }).click();
         const settings = card.locator('.memory-library-tuning');
         await settings.locator(':scope > summary').click();
-        const option = settings.getByRole('checkbox', { name: '大总结自动通过并引用' });
+        const option = settings.getByRole('switch', { name: '大总结自动通过并引用' });
         assert.equal(await option.isChecked(), true);
         const screenshotDir = process.env.UVU_BROWSER_OUTPUT_DIR || path.join(root, 'outputs', 'memory-audit');
         fs.mkdirSync(screenshotDir, { recursive: true });
@@ -301,7 +301,7 @@ async function checkChatConsentAcrossTabs(app) {
         void pending.catch(() => {});
         await staleTab.waitForFunction(() => typeof window.releaseSummaryRequest === 'function', undefined, { polling: 50 });
         await option.uncheck();
-        await settings.getByRole('button', { name: '保存记忆选项', exact: true }).click();
+        await settings.getByRole('button', { name: '保存设置', exact: true }).click();
         const saveStatus = settings.locator('[aria-live="polite"]').filter({ hasText: /./ });
         await saveStatus.waitFor();
         assert.equal(await saveStatus.textContent(), '记忆选项已保存。');
@@ -356,7 +356,6 @@ async function checkChatConsentAcrossTabs(app) {
         await stableUI(page, '.memory-library');
         await card.getByRole('button', { name: '检索', exact: true }).click();
         const diagnostics = card.locator('.memory-library-diagnostics');
-        await diagnostics.locator(':scope > summary').click();
         const visual = diagnostics.locator('details').filter({ has: page.getByText('图片记忆诊断', { exact: true }) });
         await visual.locator(':scope > summary').click();
         await visual.getByText(/分析失败/).waitFor();
@@ -364,7 +363,7 @@ async function checkChatConsentAcrossTabs(app) {
         await visual.getByText(/已分析/).waitFor();
         await page.evaluate(() => UvUVisualMemoryRetrieval.rebuild(db.characters[0]));
         await visual.getByRole('searchbox', { name: '试查图片记忆' }).fill('蓝色杯子');
-        await visual.getByRole('button', { name: '请求图片向量试查', exact: true }).click();
+        await visual.getByRole('button', { name: '试查图片', exact: true }).click();
         await visual.getByText(/1\.000 · 消息 image-fixture/).waitFor();
         await checkContainment();
         await visual.getByText(/蓝色杯子测试/).scrollIntoViewIfNeeded();

@@ -28,11 +28,10 @@ const { fullApp, root, stableUI } = require('./helpers/full_app_browser.cjs');
         });
         await stableUI(page, '.memory-library');
         await page.locator('.draft-memory-nav [data-view="retrieval"]').click();
-        const diag = page.locator('.memory-library-diagnostics'); await diag.locator(':scope > summary').click();
         const calibration = page.locator('.memory-library-calibration'); await calibration.locator(':scope > summary').click();
         for (const query of ['问题甲', '问题乙']) {
             await calibration.getByRole('searchbox', { name: '阈值试查问题' }).fill(query);
-            await calibration.getByRole('button', { name: '请求阈值采样', exact: true }).click();
+            await calibration.getByRole('button', { name: '开始采样', exact: true }).click();
             await assert.doesNotReject(() => calibration.locator(':scope > pre').getByText(/本轮采样 4/).waitFor());
         }
         const sampleRows = calibration.locator(':scope > div > details'); assert.equal(await sampleRows.count(), 8);
@@ -41,12 +40,12 @@ const { fullApp, root, stableUI } = require('./helpers/full_app_browser.cjs');
             const title = await row.locator(':scope > summary').textContent();
             await row.locator('select').selectOption(title.includes('无关') ? 'no' : 'yes');
         }
-        await calibration.getByRole('button', { name: '计算阈值建议' }).click();
+        await calibration.getByRole('button', { name: '计算建议' }).click();
         assert.match(await calibration.locator(':scope > pre').textContent(), /余弦：当前 0.95 → 建议/);
         assert.match(await calibration.locator(':scope > pre').textContent(), /建议不会自动写入/);
         assert.deepEqual(await page.evaluate(() => maintenanceCalls), ['query', 'query']);
         await page.evaluate(() => { db.vectorMemoryApiSettings.embeddingModel = 'changed-model'; });
-        await calibration.getByRole('button', { name: '计算阈值建议' }).click();
+        await calibration.getByRole('button', { name: '计算建议' }).click();
         assert.match(await calibration.locator(':scope > pre').textContent(), /旧样本已失效/); assert.equal(await sampleRows.count(), 0);
         await page.evaluate(() => { db.vectorMemoryApiSettings.embeddingModel = 'fixed'; });
         await page.locator('.draft-memory-nav [data-view="options"]').click();
@@ -82,7 +81,7 @@ const { fullApp, root, stableUI } = require('./helpers/full_app_browser.cjs');
         await page.locator('.draft-memory-nav [data-view="retrieval"]').click();
         await page.evaluate(() => { requestMemoryEmbedding = (_text, _config, signal) => new Promise((resolve, reject) => signal.addEventListener('abort', () => { const error = Error('cancelled'); error.name = 'AbortError'; reject(error); }, { once: true })); });
         await calibration.getByRole('searchbox', { name: '阈值试查问题' }).fill('取消测试');
-        await calibration.getByRole('button', { name: '请求阈值采样', exact: true }).click();
+        await calibration.getByRole('button', { name: '开始采样', exact: true }).click();
         await page.waitForFunction(() => !document.querySelector('.memory-library-calibration button:nth-of-type(2)')?.disabled);
         await calibration.getByRole('button', { name: '取消采样', exact: true }).click();
         await page.waitForFunction(() => document.querySelector('.memory-library-calibration > pre')?.textContent.includes('采样已取消'));

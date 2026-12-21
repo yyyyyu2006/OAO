@@ -99,11 +99,13 @@ function mountVectorMemoryMaintenance({ chat, diagnostics, caches, refreshCaches
     const calibration = element('details', undefined, 'memory-library-calibration');
     const input = element('input'), native = element('input'), rows = element('div'), output = element('pre');
     input.type = 'search'; input.maxLength = 500; input.setAttribute('aria-label', '阈值试查问题');
-    native.type = 'checkbox'; const nativeLabel = element('label', '本次也请求专用重排评分'); nativeLabel.append(native);
+    native.type = 'checkbox'; native.className = 'panel-switch'; native.setAttribute('role', 'switch');
+    const nativeLabel = element('label', undefined, 'panel-switch-row memory-setting-switch');
+    nativeLabel.append(element('span', '附带重排评分'), native);
     const state = { samples: [], identity: '', reports: [], job: null };
     const reset = () => { state.samples = []; state.reports = []; state.identity = ''; rows.replaceChildren(); output.textContent = '样本已清空；设置未改变。'; };
     const check = () => { assertCurrent(); if (state.identity && state.identity !== vectorThresholdIdentity(chat)) { reset(); throw Error('模型、来源或设置已变化，旧样本已失效，请重新试查。'); } };
-    const suggest = button('计算阈值建议', () => {
+    const suggest = button('计算建议', () => {
         try {
             check(); const settings = getAutoMemorySettings(chat), cosine = suggestVectorMemoryThresholds(state.samples, settings);
             const describe = (name, report) => report.ready ? `${name}：当前 ${report.current.threshold.toFixed(2)} → 建议 ${report.proposed.threshold.toFixed(2)}；已标样本误命中 ${report.current.fp} → ${report.proposed.fp}，漏掉 ${report.current.fn} → ${report.proposed.fn}，F1 ${report.proposed.f1.toFixed(2)}。${report.lexicalBypass ? '关键词通道仍放行部分不相关样本，不能只提高余弦阈值解决。' : ''}` : `${name}：${report.reason}`;
@@ -114,7 +116,7 @@ function mountVectorMemoryMaintenance({ chat, diagnostics, caches, refreshCaches
         } catch (error) { output.textContent = error.message; }
     });
     const cancel = button('取消采样', () => state.job?.controller.abort()); cancel.disabled = true;
-    const sample = button('请求阈值采样', async () => {
+    const sample = button('开始采样', async () => {
         if (state.job || !input.value.trim()) return;
         let job;
         try {
@@ -143,7 +145,13 @@ function mountVectorMemoryMaintenance({ chat, diagnostics, caches, refreshCaches
         } catch (error) { output.textContent = error.name === 'AbortError' ? '采样已取消；设置未改变。' : error.message; }
         finally { if (job) jobs.delete(job); state.job = null; sample.disabled = suggest.disabled = input.disabled = native.disabled = false; cancel.disabled = true; }
     });
-    calibration.append(element('summary', '阈值建议预览'), element('p', '每次只用已有索引，最多20个来源；请求会使用已配置的向量接口，可另选专用重排。标签仅留在本面板，关闭即清空。', 'feature-help'), input, nativeLabel, sample, cancel, button('清空样本', () => { if (!state.job) reset(); }), rows, suggest, output);
+    cancel.className = 'memory-diag-cancel';
+    sample.classList.add('memory-diag-primary'); suggest.classList.add('memory-diag-primary');
+    const sampleActions = element('div', undefined, 'memory-diag-actions');
+    sampleActions.append(sample, button('清空', () => { if (!state.job) reset(); }));
+    calibration.append(element('summary', '阈值建议预览'),
+        element('p', '仅用已有索引采样（最多 20 条），关闭面板即清空。', 'feature-help'), input, nativeLabel,
+        sampleActions, cancel, rows, suggest, output);
     output.setAttribute('aria-live', 'polite'); diagnostics.append(calibration);
     if (!caches || typeof VectorIndexStore === 'undefined') return;
     const cleanup = element('details', undefined, 'memory-library-prune'), summary = element('pre'); let preview;

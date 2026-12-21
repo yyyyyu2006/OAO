@@ -170,7 +170,6 @@
             const apiActions = make('div', 'panel-vector-api-actions');
             const fetchModels = q(root, '#vector-api-fetch-models'), testApi = q(root, '#vector-api-test');
             fetchModels.before(apiActions); apiActions.append(fetchModels, testApi);
-            label(fetchModels, '获取模型'); label(testApi, '测试接口');
             const rerankVisible = () => { if (rerank) rerank.hidden = !form.elements.namedItem('vectorRerankEnabled').checked; };
             form.elements.namedItem('vectorRerankEnabled').addEventListener('change', rerankVisible);
             let wasVisible = false;
@@ -215,9 +214,10 @@
         const category = q(toolbar, 'label'), filters = q(root, '.memory-library-filters');
         if (category && filters) filters.prepend(category);
         if (more) root.append(more);
+        const tools = q(root, '.memory-library-tools'), select = q(toolbar, '[data-action=select]');
+        if (tools && select) tools.append(select);
         if (!toolbar.children.length) toolbar.hidden = true;
         const tuning = q(root, '.memory-library-tuning > summary'); if (tuning) tuning.textContent = '限额与审阅';
-        const diagnostics = q(root, '.memory-library-diagnostics > summary'); if (diagnostics) diagnostics.textContent = '检索诊断';
     }
     function libraryRows(root) {
         root.querySelectorAll('.memory-library-list > .memory-library-card').forEach(card => {
@@ -1067,6 +1067,8 @@
     }
 
     function pageLayout(root) {
+        // Memory decay supplies its own ordered close/help icon controls.
+        if (root.closest('.memory-decay-overlay,.memory-decay-help-dialog')) return;
         // Reroll keeps its original compact textarea/cancel/confirm dialog.
         if (root.classList.contains('regenerate-guidance-card')) return;
         if (root.closest('.pv-panel-sheet') || root.dataset.monoPage || !root.matches('.shared-link-dialog,.shared-document-dialog,.mcp-settings,.derived-settings,.calendar-editor,.ms-dialog,.cc-export-dialog,.memory-library > .feature-dialog-card,.text-editor-card,.model-picker-card,.relationship-dialog,.sticker-description-card,.regenerate-guidance-card,.resource-health,#auto-memory-modal')) return;
@@ -1346,7 +1348,7 @@
                 q(root, '.mono-page-nav .mono-nav-spacer')?.replaceWith(helpBtn);
             }
             const filter = [...root.querySelectorAll('.memory-library-filters select')].find(el => [...el.options].some(o => o.value === 'sillytavern'));
-            if (filter) { filter.setAttribute('aria-label', '记忆来源'); segment(filter, { '': '全部', sillytavern: '酒馆', summary: '总结', manual: '手动', 'character-memo':'备忘录' }); const choices = filter.closest('label').nextElementSibling; const search = q(body, '.panel-library-search'); if (search && choices) search.after(choices); }
+            if (filter) { filter.setAttribute('aria-label', '记忆来源'); segment(filter, { '': '全部', sillytavern: '酒馆', summary: '总结', manual: '手动', 'character-memo':'备忘录' }); const choices = filter.closest('label').nextElementSibling; choices?.classList.add('memory-library-sources'); const search = q(body, '.panel-library-search'); if (search && choices) search.after(choices); }
             if (body && typeof db !== 'undefined') { const chat = (currentChatType === 'private' ? db.characters : db.groups).find(c => c.id === currentChatId); if (chat) body.prepend(identityRow(chat)); }
             if (body && !q(body, '.memory-library-list')) { const footer = q(root, '.mono-page-footer'), actions = q(body, '.memory-library-toolbar'); if (footer && actions) { footer.append(actions); [...actions.querySelectorAll('button')].at(-1)?.classList.add('panel-primary'); } }
             if (q(body, '.memory-library-list')) {
@@ -1356,7 +1358,7 @@
                 const settingsGroup=make('div','fusion-memory-options'); settingsGroup.append(...options);
                 root.monoNavigate = subviews(root, body, [{id:'main',title:'记忆',nodes:main},{id:'retrieval',title:'检索诊断',nodes:[diagnostics]},{id:'options',title:'记忆设置',nodes:[settingsGroup]}]);
                 const footer=q(root,'.mono-page-footer'), tabs=make('nav','draft-bottom-nav draft-memory-nav');tabs.setAttribute('aria-label','记忆导航');
-                for(const [id,text] of [['main','记忆'],['retrieval','检索'],['options','设置']]) {const button=make('button','',text);button.type='button';button.onclick=()=>root.monoNavigate(id);button.dataset.view=id;tabs.append(button);}
+                for(const [id,text] of [['main','记忆'],['retrieval','检索'],['options','设置']]) {const button=make('button','',text);button.type='button';button.classList.add('memory-tab-control');button.onclick=()=>root.monoNavigate(id);button.dataset.view=id;tabs.append(button);}
                 footer?.append(tabs);
                 const addMem = q(root, '[data-action=add]');
                 if (addMem && footer) {

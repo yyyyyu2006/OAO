@@ -297,15 +297,25 @@ function openMemoryLibrary() {
     const assertCurrent = () => { if (closed || !isCurrent()) throw new Error('存档或记忆已变化，请重新打开记忆管理'); };
     const element = (tag, text, className) => { const el = document.createElement(tag); if (text !== undefined) el.textContent = text; if (className) el.className = className; return el; };
     const button = (text, callback) => { const el = element('button', text); el.type = 'button'; el.onclick = callback; return el; };
+    const actions = (className, ...buttons) => {
+        const row = element('div', undefined, className);
+        row.append(...buttons);
+        return row;
+    };
+    const primary = control => { control.classList.add('memory-diag-primary'); return control; };
     const toolbar = overlay.querySelector('.memory-library-toolbar');
     const panel = toolbar.parentElement;
-    const select = button('选择记忆', () => {
+    const selectText = element('span', '多选');
+    const select = button(undefined, () => {
         try { assertCurrent(); } catch (error) { showToast(error.message); return; }
         const selecting = panel.classList.toggle('draft-memory-selecting');
         select.setAttribute('aria-pressed', String(selecting));
+        selectText.textContent = selecting ? '完成' : '多选';
         refresh();
     });
     select.dataset.action = 'select';
+    select.dataset.icon = 'list-checks';
+    select.append(selectText);
     select.setAttribute('aria-pressed', 'false');
     toolbar.prepend(select);
     const indexActions = element('details', undefined, 'memory-library-index-actions');
@@ -323,30 +333,55 @@ function openMemoryLibrary() {
     const stateFilter = addSelect('索引状态', [['', '全部状态'], ...Object.entries(stateLabels)]);
     const decayFilter = addSelect('淡化状态', [['', '全部淡化状态'], ['未启用', '未启用'], ['收藏保护', '收藏保护'], ['永久', '永久'], ['清晰', '清晰'], ['渐淡', '渐淡'], ['较淡', '较淡'], ['待校正', '待校正']]);
     const filterDisclosure = element('details', undefined, 'memory-library-filter-disclosure');
-    filterDisclosure.append(element('summary', '筛选'), filters);
-    toolbar.after(filterDisclosure);
+    const filterSummary = element('summary', undefined, 'memory-filter-trigger');
+    const filterIcon = window.DerivedIcons?.create('sliders-horizontal');
+    if (filterIcon) filterSummary.append(filterIcon);
+    const filterCount = element('span', '', 'memory-filter-count');
+    filterCount.hidden = true;
+    filterSummary.append(element('span', '筛选'), filterCount);
+    filterDisclosure.append(filterSummary, filters);
+    toolbar.after(actions('memory-library-tools', filterDisclosure));
     const tuning = element('details', undefined, 'memory-library-tuning'); tuning.append(element('summary', '本存档记忆限额与总结审阅'));
     const tuningInputs = {};
     const settings = getAutoMemorySettings(chat);
     for (const [key, label, type, min, max] of [
-        ['summaryQualityReviewEnabled', '总结先保存为待审草稿；自动引用的大总结除外', 'checkbox'],
+        ['summaryQualityReviewEnabled', '总结先存为待审草稿', 'checkbox'],
         ['summaryAutoUseMerged', '大总结自动通过并引用', 'checkbox'],
-        ['vectorIndexBudgetEnabled', '启用每轮建库限额，未完成时使用已有有效索引', 'checkbox'],
-        ['vectorIndexMaxBatches', '每轮最多嵌入批次（0 = 只检索已有索引）', 'number', 0, 100],
-        ['vectorIndexTimeBudgetMs', '建库等待预算（毫秒；单请求计时精度 1 秒）', 'number', 100, 120000],
-        ['vectorContextBudgetEnabled', '启用向量命中正文字数限额', 'checkbox'],
-        ['vectorContextMaxChars', '向量命中正文最多字数（不含标题；不是精确 Token）', 'number', 200, 60000]
+        ['vectorIndexBudgetEnabled', '启用每轮建库限额', 'checkbox'],
+        ['vectorIndexMaxBatches', '每轮最多嵌入批次', 'number', 0, 100],
+        ['vectorIndexTimeBudgetMs', '建库等待预算（ms）', 'number', 100, 120000],
+        ['vectorContextBudgetEnabled', '启用命中正文字数限额', 'checkbox'],
+        ['vectorContextMaxChars', '命中正文上限（字）', 'number', 200, 60000]
     ]) {
-        const wrap = element('label', label), input = element('input'); input.type = type;
-        if (type === 'checkbox') input.checked = settings[key]; else { input.value = settings[key]; input.min = min; input.max = max; }
-        tuningInputs[key] = input; wrap.append(input); tuning.append(wrap);
+        const wrap = element('label'), input = element('input'); input.type = type;
+        if (type === 'checkbox') {
+            input.checked = settings[key]; input.className = 'panel-switch'; input.setAttribute('role', 'switch');
+            wrap.className = 'panel-switch-row memory-setting-switch';
+        } else {
+            input.value = settings[key]; input.min = min; input.max = max; wrap.className = 'memory-number-field';
+        }
+        tuningInputs[key] = input; wrap.append(element('span', label), input); tuning.append(wrap);
     }
-    tuning.append(element('p', '限额仅作用于向量派生内容；原收藏与自动总结注入继续使用原规则。手动续建不受每轮批次限额约束，可随时暂停。', 'feature-help'));
-    tuning.append(element('p', '新生成的大总结可直接用于聊天。关闭此开关或取消单篇收藏，会暂停相应大总结的引用和向量召回。旧待审稿保留在待审列表。', 'feature-help'));
-    tuning.append(element('p', '待审总结可编辑确认、重试或放弃。保存报错时先检查存储，不要直接刷新；待审稿可能仅保留在当前页面，原文继续保留。', 'feature-help'));
-    const tuningStatus = element('p', '', 'feature-help');
+    const batches = tuningInputs.vectorIndexMaxBatches.closest('label');
+    const waiting = tuningInputs.vectorIndexTimeBudgetMs.closest('label');
+    const limits = actions('memory-field-pair');
+    batches.before(limits); limits.append(batches, waiting);
+    const dimWhenOff = (toggle, group) => {
+        const sync = () => group.classList.toggle('memory-limit-inactive', !toggle.checked);
+        toggle.addEventListener('change', sync); sync();
+    };
+    dimWhenOff(tuningInputs.vectorIndexBudgetEnabled, limits);
+    dimWhenOff(tuningInputs.vectorContextBudgetEnabled, tuningInputs.vectorContextMaxChars.closest('label'));
+    const tuningHelp = element('details', undefined, 'memory-settings-help');
+    tuningHelp.append(element('summary', '限额与审阅说明'));
+    tuningHelp.append(element('p', '总结先存为草稿的设置不影响自动引用的大总结。每轮嵌入批次为 0 时仅查已有索引。建库等待预算的单请求计时精度为 1 秒。正文上限不含标题，也不是精确 Token 数。', 'feature-help'));
+    tuningHelp.append(element('p', '限额仅作用于向量派生内容；原收藏与自动总结注入继续使用原规则。手动续建不受每轮批次限额约束，可随时暂停。', 'feature-help'));
+    tuningHelp.append(element('p', '新生成的大总结可直接用于聊天。关闭此开关或取消单篇收藏，会暂停相应大总结的引用和向量召回。旧待审稿保留在待审列表。', 'feature-help'));
+    tuningHelp.append(element('p', '待审总结可编辑确认、重试或放弃。保存报错时先检查存储，不要直接刷新；待审稿可能仅保留在当前页面，原文继续保留。', 'feature-help'));
+    tuning.append(tuningHelp);
+    const tuningStatus = element('p', '', 'feature-help memory-settings-status');
     tuningStatus.setAttribute('aria-live', 'polite');
-    tuning.append(button('保存记忆选项', async () => {
+    const saveTuning = button('保存设置', async () => {
         try {
             assertCurrent(); const before = chat.autoMemorySettings;
             const changes = Object.fromEntries(Object.entries(tuningInputs).map(([key, input]) => [key, input.type === 'checkbox' ? input.checked : Number(input.value)]));
@@ -354,23 +389,37 @@ function openMemoryLibrary() {
             try { await saveData(); } catch (error) { if (chat.autoMemorySettings === next) chat.autoMemorySettings = before; throw error; }
             isCurrent = memoryLibrarySnapshot(chat); tuningStatus.textContent = '记忆选项已保存。';
         } catch (error) { tuningStatus.textContent = error.message; }
-    }), tuningStatus);
-    const diagnostics = element('details', undefined, 'memory-library-diagnostics'); diagnostics.append(element('summary', '本轮检索诊断 / 来源索引状态'));
-    const diagnosticText = element('pre'); diagnostics.append(diagnosticText);
-    const diagnosticLinks = element('div'); diagnostics.append(diagnosticLinks);
+    });
+    saveTuning.classList.add('memory-settings-save');
+    tuning.append(saveTuning, tuningStatus);
+    const diagnostics = element('div', undefined, 'memory-library-diagnostics');
+    const diagnosticMetrics = element('dl', undefined, 'memory-diag-metrics');
+    const metricValues = ['本轮查询', '索引分块', '续建预计', '重排状态'].map(label => {
+        const value = element('dd');
+        diagnosticMetrics.append(actions('memory-diag-metric', element('dt', label), value));
+        return value;
+    });
+    const diagnosticText = element('pre');
+    const diagnosticLinks = element('div');
+    const diagnosticDetails = element('details');
+    diagnosticDetails.append(element('summary', '查看完整诊断'), diagnosticText, diagnosticLinks);
+    diagnostics.append(diagnosticMetrics, diagnosticDetails);
+    const diagnosticStatus = element('p', '', 'memory-diag-status');
+    diagnosticStatus.setAttribute('aria-live', 'polite');
     const reportFallback = element('textarea'); reportFallback.readOnly = true; reportFallback.hidden = true; reportFallback.setAttribute('aria-label', '脱敏检索报告');
-    diagnostics.append(button('复制脱敏报告', async () => {
+    diagnostics.append(button('复制报告', async () => {
         try {
             assertCurrent(); const text = JSON.stringify(getRedactedVectorMemoryReport(chat), null, 2);
-            try { await navigator.clipboard.writeText(text); status.textContent = '已复制，不含查询、正文、人名、接口地址或密钥；来源编号已转为校验标记。'; }
-            catch (_) { reportFallback.value = text; reportFallback.hidden = false; reportFallback.focus(); reportFallback.select(); status.textContent = '浏览器不允许自动复制，请复制已选中的脱敏报告。'; }
-        } catch (error) { status.textContent = error.message; }
-    }), reportFallback);
+            try { await navigator.clipboard.writeText(text); diagnosticStatus.textContent = '已复制，不含查询、正文、人名、接口地址或密钥；来源编号已转为校验标记。'; }
+            catch (_) { reportFallback.value = text; reportFallback.hidden = false; reportFallback.focus(); reportFallback.select(); diagnosticStatus.textContent = '浏览器不允许自动复制，请复制已选中的脱敏报告。'; }
+        } catch (error) { diagnosticStatus.textContent = error.message; }
+    }), reportFallback, diagnosticStatus);
     const trial = element('details'), trialInput = element('input'), trialOutput = element('pre');
     trialInput.type = 'search'; trialInput.maxLength = 500; trialInput.setAttribute('aria-label', '试查记忆');
     trialOutput.setAttribute('aria-live', 'polite');
     let trialJob;
-    const cancelTrial = button('取消试查', () => trialJob?.controller.abort()); cancelTrial.disabled = true;
+    const cancelTrial = button('取消试查', () => trialJob?.controller.abort());
+    cancelTrial.className = 'memory-diag-cancel'; cancelTrial.disabled = true;
     const runTrial = async (withVector) => {
         const query = trialInput.value.trim();
         if (!query || trialJob) return;
@@ -393,11 +442,11 @@ function openMemoryLibrary() {
             } finally { jobs.delete(job); trialJob = null; cancelTrial.disabled = true; }
         } catch (error) { if (!closed) trialOutput.textContent = error.name === 'AbortError' ? '试查已取消' : error.message; }
     };
-    trial.append(element('summary', '试查一句'), trialInput, button('本地关键词', () => runTrial(false)),
-        button('请求向量试查', () => runTrial(true)), cancelTrial, trialOutput);
+    trial.append(element('summary', '试查一句'), trialInput, actions('memory-diag-actions',
+        button('关键词试查', () => runTrial(false)), primary(button('向量试查', () => runTrial(true)))), cancelTrial, trialOutput);
     diagnostics.append(trial);
     if (globalThis.UvUVisualMemory && globalThis.UvUVisualMemoryRetrieval) {
-        const panel = element('details'), states = element('div'), output = element('pre'), query = element('input');
+        const panel = element('details'), states = element('div'), overview = element('span', '等待读取'), output = element('pre'), query = element('input');
         query.type = 'search';
         query.maxLength = 500;
         query.setAttribute('aria-label', '试查图片记忆');
@@ -415,7 +464,8 @@ function openMemoryLibrary() {
                 const recent = visible.slice(-12).reverse();
                 const rows = await Promise.all(recent.map(async share => ({ share, media: await UvUVisualMemory.status(share.mediaId) })));
                 assertCurrent();
-                states.replaceChildren(element('p', visible.length ? '最近 ' + recent.length + ' 张分享' : '本存档当前分支暂无图片记忆'));
+                overview.textContent = visible.length ? '最近 ' + recent.length + ' 张分享' : '本存档当前分支暂无图片记忆';
+                states.replaceChildren();
                 const labels = { pending: '待分析', analyzing: '分析中', ready: '已分析', failed: '分析失败' };
                 for (const { share, media } of rows) {
                     if (!media) continue;
@@ -439,7 +489,7 @@ function openMemoryLibrary() {
             } catch (error) { if (!closed) output.textContent = error.message; }
         };
         let job;
-        const search = button('请求图片向量试查', async () => {
+        const search = button('试查图片', async () => {
             const text = query.value.trim();
             if (job || !text) return;
             job = { controller: new AbortController() }; jobs.add(job); search.disabled = true;
@@ -455,18 +505,19 @@ function openMemoryLibrary() {
             } catch (error) { if (!closed && !signal.aborted) output.textContent = error.message; }
             finally { jobs.delete(job); job = null; search.disabled = false; }
         });
-        panel.append(element('summary', '图片记忆诊断'), states, button('刷新分析状态', load), query, search, output);
+        panel.append(element('summary', '图片记忆诊断'), actions('memory-diag-status-row', overview, button('刷新', load)),
+            states, query, primary(search), output);
         panel.addEventListener('toggle', () => { if (panel.open) load(); });
         diagnostics.append(panel);
     }
     if (typeof VectorIndexStore !== 'undefined' && typeof VectorMemoryTools !== 'undefined') {
         const compare = element('details'), model = element('input'), query = element('input'), report = element('pre');
         model.maxLength = 200; model.placeholder = '候选嵌入模型'; model.setAttribute('aria-label', '候选嵌入模型');
-        query.maxLength = 500; query.placeholder = '用同一句话试查'; query.setAttribute('aria-label', '候选索引试查');
+        query.maxLength = 500; query.placeholder = '测试问题'; query.setAttribute('aria-label', '候选索引试查');
         report.setAttribute('aria-live', 'polite');
         let job, comparison;
         const reset = () => { comparison = null; switchModel.disabled = true; };
-        const switchModel = button('采用已对比的模型', async () => {
+        const switchModel = button('采用候选模型', async () => {
             if (job || !comparison) return;
             const { candidate, scope, fingerprint, updatedAt, api } = comparison;
             if (!confirm(`切换嵌入模型为 ${candidate}？这会更新全局向量设置；其他存档可分别续建索引。旧索引保留。`)) return;
@@ -485,7 +536,7 @@ function openMemoryLibrary() {
         });
         reset();
         model.oninput = query.oninput = reset;
-        const compareModels = button('建立候选索引并对比', async () => {
+        const compareModels = button('开始对比', async () => {
             if (job) return;
             const candidate = model.value.trim(), text = query.value.trim();
             if (!candidate || !text) { report.textContent = '请填写候选模型和试查问题'; return; }
@@ -516,10 +567,12 @@ function openMemoryLibrary() {
             finally { jobs.delete(job); job = null; compareModels.disabled = model.disabled = query.disabled = false; cancel.disabled = true; }
         });
         const cancel = button('取消对比', () => job?.controller.abort()); cancel.disabled = true;
-        compare.append(element('summary', '对比候选索引'), model, query, compareModels, cancel, switchModel, report);
+        cancel.className = 'memory-diag-cancel';
+        compare.append(element('summary', '对比候选索引'), model, query,
+            actions('memory-diag-actions', primary(compareModels), cancel), report, switchModel);
         diagnostics.append(compare);
     }
-    const coverage = element('details'), coverageOutput = element('pre');
+    const coverage = element('details'), coverageOutput = element('ul', undefined, 'memory-diag-coverage');
     coverage.append(element('summary', '总结覆盖明细'), coverageOutput);
     coverage.addEventListener('toggle', () => {
         if (!coverage.open) return;
@@ -537,29 +590,36 @@ function openMemoryLibrary() {
                 if (previous?.state === stateName) previous.end = index + 1;
                 else ranges.push({ start: index + 1, end: index + 1, state: stateName });
             }
-            coverageOutput.textContent = ranges.slice(-300).map(({start,end,state}) => `${start === end ? start : `${start}–${end}`} 楼：${state}`).join('\n') || '暂无聊天记录';
-            if (ranges.length > 300) coverageOutput.textContent = '只显示最近 300 段\n' + coverageOutput.textContent;
-        } catch (error) { coverageOutput.textContent = error.message; }
+            const rows = ranges.slice(-300).map(({ start, end, state }) => {
+                const row = element('li');
+                row.append(element('span', `${start === end ? start : `${start}–${end}`} 楼`), element('small', state));
+                return row;
+            });
+            if (!rows.length) rows.push(element('li', '暂无聊天记录'));
+            if (ranges.length > 300) rows.unshift(element('li', '只显示最近 300 段'));
+            coverageOutput.replaceChildren(...rows);
+        } catch (error) { coverageOutput.replaceChildren(element('li', error.message)); }
     });
     diagnostics.append(coverage);
     const rebuildRange = element('details'), rangeResult = element('pre');
     rangeResult.setAttribute('aria-live', 'polite');
+    const floors = actions('memory-field-pair');
     const rangeField = label => {
         const wrap = element('label', label), input = element('input'); input.type = 'number'; input.min = 1;
-        input.max = Math.max(chat.history?.length || 0, 1); input.setAttribute('aria-label', label); wrap.append(input); rebuildRange.append(wrap); return input;
+        input.max = Math.max(chat.history?.length || 0, 1); input.setAttribute('aria-label', label); wrap.append(input); floors.append(wrap); return input;
     };
     rebuildRange.append(element('summary', '指定楼层重算'));
     const firstFloor = rangeField('起始楼层'), lastFloor = rangeField('结束楼层');
     const focus = element('select'); focus.setAttribute('aria-label', '总结侧重点');
     for (const [id, label] of [['','默认总结'],['plot','剧情 · 副 API'],['commitments','约定 · 副 API'],['characters','人物变化 · 副 API']]) focus.append(new Option(label, id));
-    rebuildRange.append(focus);
+    rebuildRange.append(floors, focus);
     let approvedRange, rangeJob;
     const readSpan = () => {
         assertCurrent();
         const start = firstFloor.valueAsNumber, end = lastFloor.valueAsNumber;
         return planAutoMemoryRange(chat, start, end, 1);
     };
-    const recalculate = button('生成待审总结', async () => {
+    const recalculate = button('生成草稿', async () => {
         if (rangeJob) return;
         try {
             const span = readSpan();
@@ -575,9 +635,10 @@ function openMemoryLibrary() {
         finally { jobs.delete(rangeJob); rangeJob = null; recalculate.disabled = cancelRange.disabled = true; }
     });
     const cancelRange = button('取消重算', () => rangeJob?.controller.abort()); cancelRange.disabled = true;
+    cancelRange.className = 'memory-diag-cancel';
     recalculate.disabled = true;
     for (const input of [firstFloor, lastFloor]) input.oninput = () => { approvedRange = null; recalculate.disabled = true; };
-    rebuildRange.append(button('预览影响范围', () => {
+    const previewRange = button('预览范围', () => {
         if (rangeJob) return;
         try {
             const span = readSpan(), affected = memorySummaryDependencies(chat, span.start, span.end);
@@ -587,10 +648,11 @@ function openMemoryLibrary() {
             approvedRange = JSON.stringify([span.start, span.end, span.sources.map(autoMemoryMessageHash)]);
             recalculate.disabled = !span.sources.length;
         } catch (error) { approvedRange = null; recalculate.disabled = true; rangeResult.textContent = error.message; }
-    }), recalculate, cancelRange, rangeResult);
+    });
+    rebuildRange.append(actions('memory-diag-actions', previewRange, primary(recalculate)), cancelRange, rangeResult);
     diagnostics.append(rebuildRange);
     const migration = element('details', undefined, 'memory-library-migration');
-    migration.append(element('summary', '模型 / 分块变更：各存档重建预览'));
+    migration.append(element('summary', '各存档重建预览'));
     const migrationText = element('pre');
     let migrationSequence = 0;
     const loadMigration = async () => {
@@ -750,6 +812,10 @@ function openMemoryLibrary() {
         const visible = result.items;
         pagination.replaceChildren(pagerButton('上一页', 'prev', () => { page--; refresh(); }), element('span', `${page + 1} / ${result.pages}`), pagerButton('下一页', 'next', () => { page++; refresh(); }));
         pagination.firstChild.disabled = page === 0; pagination.lastChild.disabled = page + 1 >= result.pages;
+        const count = [filter, from, to, stateFilter, decayFilter].filter(input => input.value).length;
+        filterCount.hidden = count === 0;
+        filterCount.textContent = count ? String(count) : '';
+        filterSummary.classList.toggle('memory-filter-active', count > 0);
         const diag = getVectorMemoryDiagnostics(chat);
         diagnosticLinks.replaceChildren();
         for (const hit of diag.selected || []) {
@@ -760,6 +826,11 @@ function openMemoryLibrary() {
             } }); diagnosticLinks.append(details);
         }
         const indexPreview = getVectorMemoryIndexPreview(chat, sourceStates);
+        const [currentQuery, chunkCount, estimated, rerank] = metricValues;
+        currentQuery.textContent = diag.query || '暂无';
+        chunkCount.textContent = `${diag.totalChunks || 0} 块`;
+        estimated.textContent = `待嵌入 ${indexPreview.newChunks} 块`;
+        rerank.textContent = diag.rerank?.succeeded ? '已完成' : diag.rerank?.executed ? '失败 · 使用原排序' : diag.rerank?.skipped || '暂无';
         diagnosticText.textContent = [diag.cleaningWarning || '', diag.query ? `查询：${diag.query}` : '尚无本轮查询',
             diag.rankingComparison?`排序对照（不改变本轮结果）：加权 ${(diag.rankingComparison.weighted||[]).join(' → ')}；RRF ${(diag.rankingComparison.rrf||[]).join(' → ')}`:'',
             `续建预览：待嵌入 ${indexPreview.newChunks} 块；复用 ${indexPreview.reusedChunks} 块；更新 ${indexPreview.updatedSources} 个来源；移除 ${indexPreview.deletedChunks} 块。至少 ${indexPreview.minimumBatches} 批嵌入（Token 分批可能增加；不估算费用）。`,
@@ -963,20 +1034,28 @@ function openMemoryDecaySettings() {
     const isCurrent = memoryLibrarySnapshot(chat), initial = getAutoMemorySettings(chat);
     const overlay = document.createElement('dialog'); overlay.className = 'memory-library memory-decay-overlay';
     overlay.setAttribute('aria-labelledby', 'memory-decay-title');
-    overlay.innerHTML = '<div class="feature-dialog-card"><header><h2 id="memory-decay-title">记忆自然淡化</h2><button type="button" class="sheet-aux memory-decay-help-open" data-action="help" aria-label="使用说明" title="使用说明">?</button><button type="button" data-action="close">关闭</button></header><div class="memory-decay-control"><label for="memory-decay-enabled">启用记忆淡化</label><input id="memory-decay-enabled" class="panel-switch" type="checkbox" role="switch"></div><div class="memory-decay-control"><label for="memory-decay-preset">预设</label><select id="memory-decay-preset"><option value="fast">易忘日常</option><option value="standard">标准陪伴</option><option value="slow">长情慢忘</option></select></div><div class="memory-decay-control"><label for="memory-decay-refresh">成功回复后回温</label><input id="memory-decay-refresh" class="panel-switch" type="checkbox" role="switch"></div><details class="memory-decay-advanced"><summary>高级参数</summary><div class="memory-decay-grid"><label>保护天数<input id="memory-decay-grace" type="number" min="0" max="3650"></label><label>半衰期（天）<input id="memory-decay-half-life" type="number" min="1" max="3650"></label><label>最低权重<input id="memory-decay-floor" type="number" min="0" max="0.95" step="0.05"></label></div></details><p class="memory-library-status" data-role="status" aria-live="polite"></p><div class="memory-library-toolbar"><button type="button" class="btn btn-secondary" data-action="cancel">取消</button><button type="button" class="btn btn-primary panel-primary" data-action="save"><span>保存</span></button></div></div>';
+    overlay.innerHTML = '<div class="feature-dialog-card"><header><h2 id="memory-decay-title">记忆自然淡化</h2><div class="memory-decay-header-actions"><button type="button" class="memory-decay-nav-button" data-action="close" aria-label="关闭" title="关闭">关闭</button><button type="button" class="sheet-aux memory-decay-help-open memory-decay-nav-button" data-action="help" aria-label="使用说明" title="使用说明">?</button></div></header><div class="memory-decay-control"><label for="memory-decay-enabled">启用记忆淡化</label><input id="memory-decay-enabled" class="panel-switch" type="checkbox" role="switch"></div><div class="memory-decay-control"><label for="memory-decay-preset">预设</label><select id="memory-decay-preset"><option value="fast">易忘日常</option><option value="standard">标准陪伴</option><option value="slow">长情慢忘</option></select></div><div class="memory-decay-control"><label for="memory-decay-refresh">成功回复后回温</label><input id="memory-decay-refresh" class="panel-switch" type="checkbox" role="switch"></div><details class="memory-decay-advanced"><summary>高级参数</summary><div class="memory-decay-grid"><label>保护天数<input id="memory-decay-grace" type="number" min="0" max="3650"></label><label>半衰期（天）<input id="memory-decay-half-life" type="number" min="1" max="3650"></label><label>最低权重<input id="memory-decay-floor" type="number" min="0" max="0.95" step="0.05"></label></div></details><p class="memory-library-status" data-role="status" aria-live="polite"></p><div class="memory-library-toolbar"><button type="button" class="btn btn-secondary" data-action="cancel">取消</button><button type="button" class="btn btn-primary panel-primary" data-action="save"><span>保存</span></button></div></div>';
     const presetValues = { fast: [3, 14, 0.4], standard: [7, 45, 0.5], slow: [14, 90, 0.65] };
     const enabled = overlay.querySelector('#memory-decay-enabled'), refresh = overlay.querySelector('#memory-decay-refresh');
     const preset = overlay.querySelector('#memory-decay-preset'), grace = overlay.querySelector('#memory-decay-grace');
     const halfLife = overlay.querySelector('#memory-decay-half-life'), floor = overlay.querySelector('#memory-decay-floor');
     enabled.checked = initial.memoryDecayEnabled; refresh.checked = initial.memoryRecallRefreshEnabled; preset.value = initial.memoryDecayPreset;
     grace.value = initial.memoryDecayGraceDays; halfLife.value = initial.memoryDecayHalfLifeDays; floor.value = initial.memoryDecayFloor;
+    const setIcon = (control, name) => {
+        const icon = window.DerivedIcons?.create(name);
+        if (icon) control.replaceChildren(icon);
+    };
+    setIcon(overlay.querySelector('[data-action="close"]'), 'x');
     const helpButton = overlay.querySelector('[data-action="help"]');
+    setIcon(helpButton, 'circle-help');
     helpButton.addEventListener('click', () => {
         const help = document.createElement('dialog');
         help.className = 'memory-decay-help-dialog';
         help.setAttribute('aria-labelledby', 'memory-decay-help-title');
-        help.innerHTML = '<section class="feature-dialog-card"><header><h2 id="memory-decay-help-title">记忆淡化说明</h2><button type="button" data-action="close" aria-label="关闭">关闭</button></header><p>记忆淡化只调整向量记忆的排序权重，不会删除或改写记忆正文。收藏与永久锁记忆不参与淡化。</p><p>开启回温后，只有向量记忆实际进入提示内容且回复成功，才更新召回时间与次数。试查不会更改召回记录。</p></section>';
-        help.querySelector('[data-action="close"]').addEventListener('click', () => help.close());
+        help.innerHTML = '<section class="feature-dialog-card"><header><h2 id="memory-decay-help-title">记忆淡化说明</h2><button type="button" class="memory-decay-nav-button" data-action="close" aria-label="关闭" title="关闭">关闭</button></header><p>记忆淡化只调整向量记忆的排序权重，不会删除或改写记忆正文。收藏与永久锁记忆不参与淡化。</p><p>开启回温后，只有向量记忆实际进入提示内容且回复成功，才更新召回时间与次数。试查不会更改召回记录。</p></section>';
+        const closeHelp = help.querySelector('[data-action="close"]');
+        setIcon(closeHelp, 'x');
+        closeHelp.addEventListener('click', () => help.close());
         help.addEventListener('close', () => help.remove(), { once: true });
         document.body.append(help);
         help.showModal();

@@ -167,7 +167,7 @@ const server = http.createServer((req, res) => {
             await page.screenshot({path:path.join(out,'memory-content-'+width+'.png')});
         }
         await page.setViewportSize({width:390,height:844});
-        await page.getByRole('button',{name:'选择记忆',exact:true}).click();
+        await page.getByRole('button',{name:'多选',exact:true}).click();
         await page.locator('.memory-library-card[data-memory-id=long-layout] input[type=checkbox]').check();
         assert(await page.locator('.memory-library-card[data-memory-id=long-layout] input[type=checkbox]').isChecked());
         const expand=page.locator('.memory-library-card[data-memory-id=long-layout] button[aria-expanded]');

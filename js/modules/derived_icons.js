@@ -35,6 +35,7 @@
         return icon;
     }
     function decorateButton(button) {
+        if (button.closest('.memory-library .draft-memory-nav') || button.matches('.memory-library .memory-settings-save')) return;
         if (!button.closest(scope) || button.querySelector('svg,img') || button.closest('[contenteditable="true"]')) return;
         const name = button.dataset.icon || ids.get(button.id) || labels.get(button.textContent.trim());
         const icon = create(name); if (!icon) return;

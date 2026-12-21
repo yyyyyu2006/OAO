@@ -85,9 +85,9 @@ const server = http.createServer((req, res) => {
         await page.getByRole('button',{name:'完成选择',exact:true}).click(); await page.locator('.cc-export-dialog .sheet-close').click();
         await page.evaluate(()=>{db.characters[0].memoryJournals=[{id:'atlas-memory',title:'旧书店的约定',content:'雨停后，两人约好周末再来旧书店。',source:'manual',category:'日常',range:{start:1,end:2},createdAt:Date.now()}];openMemoryLibrary();});
         await shot('memory','.memory-library > .feature-dialog-card');
-        await page.getByRole('button',{name:'选择记忆',exact:true}).click();
+        await page.getByRole('button',{name:'多选',exact:true}).click();
         await page.locator('.memory-library-pick input').check();
-        await page.getByRole('button',{name:'选择记忆',exact:true}).click();
+        await page.getByRole('button',{name:'完成',exact:true}).click();
         assert.equal(await page.locator('.memory-library-pick input').isChecked(),true,'leaving selection mode retains the original selection');
         await page.getByRole('button',{name:'阅读记忆',exact:true}).click();await shot('memory-detail','#draft-memory-reader .derived-settings');
         await page.getByRole('switch',{name:'用于后续记忆',exact:true}).check();await page.waitForFunction(()=>db.characters[0].memoryJournals[0].isFavorited===true);
