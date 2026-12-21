@@ -96,16 +96,27 @@ const { fullApp, stableUI, root } = require('./helpers/full_app_browser.cjs');
         assert(Math.abs((await rect(`${library} .memory-library-filter-disclosure`)).height - openFilter.height) <= 1,
             'empty results do not stretch the filter disclosure');
         const search = page.locator(`${library} .panel-library-search input`);
-        const searchShell = search.locator('..');
-        const idleSearchColor = await searchShell.evaluate(e => getComputedStyle(e).backgroundColor);
-        await search.focus();
-        assert(await search.evaluate((input, idle) => {
-            const style = getComputedStyle(input);
-            return (style.outlineStyle !== 'none' && parseFloat(style.outlineWidth) >= 2) ||
-                getComputedStyle(input.parentElement).backgroundColor !== idle;
-        }, idleSearchColor), 'keyboard focus remains visible on the search field');
+        const searchShell = page.locator(`${library} .panel-library-search .draft-search`);
+        const searchRect = await searchShell.boundingBox();
+        const searchOutline = () => searchShell.evaluate(element => {
+            const style = getComputedStyle(element);
+            return { type: style.outlineStyle, width: parseFloat(style.outlineWidth) };
+        });
+        const beforeSearch = page.locator(`${library} .panel-composition-more`);
+        await beforeSearch.focus();
+        assert.equal((await searchOutline()).type, 'none', 'idle search has no outline');
+        await page.keyboard.press('Tab');
+        assert(await search.evaluate(input => document.activeElement === input && input.matches(':focus-visible')),
+            'Tab reaches the search input');
+        const focusedOutline = await searchOutline();
+        assert(focusedOutline.type === 'solid' && focusedOutline.width >= 2,
+            'keyboard focus remains visible around the search field');
+        assert.deepEqual(await searchShell.boundingBox(), searchRect, 'the focus ring does not resize or move the search');
         assert.equal(await search.evaluate(e => getComputedStyle(e).borderColor), 'rgba(0, 0, 0, 0)', 'search has no thin border frame');
         await page.screenshot({ path: path.join(output, 'memory-filter-open.png'), animations: 'disabled' });
+        await page.keyboard.press('Shift+Tab');
+        assert(await beforeSearch.evaluate(button => document.activeElement === button), 'Shift+Tab leaves the search input');
+        assert.equal((await searchOutline()).type, 'none', 'the focus ring disappears when leaving the search');
         await page.locator(`${library} .mono-page-nav .sheet-close`).click();
 
         await page.evaluate(() => openArchiveManager());

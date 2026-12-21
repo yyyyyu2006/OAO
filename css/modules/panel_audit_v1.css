@@ -1880,14 +1880,12 @@
 #auto-memory-modal .uvu-am-dialog .vector-refinement-fields :is(input:not([type=checkbox], [type=search]), textarea) {
     border: 1px solid #e4e7ec !important;
 }
-.memory-library > .feature-dialog-card .panel-library-search:focus-within {
-    background: #E5EDED !important;
-}
 .memory-library > .feature-dialog-card .panel-library-search input:focus {
     background: transparent !important;
 }
-.memory-library > .feature-dialog-card .panel-library-search input:focus-visible {
-    outline: none !important;
+.memory-library > .feature-dialog-card .panel-library-search .draft-search:has(> input:focus-visible) {
+    outline: 2px solid #5d7186;
+    outline-offset: 2px;
 }
 #expanded-text-editor .editor-search .editor-find {
     border-color: transparent !important;
