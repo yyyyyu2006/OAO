@@ -30,8 +30,10 @@ function fixture(provider, placeholder, type, injectedRole, sourceRoot = repoRoo
     require('./helpers/api_transport.cjs')(c);
     vm.runInContext(fs.readFileSync(path.join(repoRoot,'js/modules/worldbook_rules.js'),'utf8'),c);
     c.generatePrivateSystemPrompt = c.generateGroupSystemPrompt = chat => 'ORIGINAL_RULES\n' + ['limit_break','before','after','guidelines'].map(position => (chat.worldBookIds || []).map(id => c.db.worldBooks.find(b => b.id === id && b.position === position)).filter(Boolean).sort((a,b)=>(a.depth||100)-(b.depth||100)).map(b=>b.content).join('\n')).join('\n') + (placeholder ? '\n【动态插入: 聊天记录】\nORIGINAL_END' : '');
-    vm.runInContext(fs.readFileSync(path.join(sourceRoot,'js/modules/chat_ai.js'),'utf8'),c);c.handleAiReplyContent=async()=>{};
-    return {c,chat,requests,errors,rolls:()=>rolls};
+    vm.runInContext(fs.readFileSync(path.join(sourceRoot,'js/modules/chat_ai.js'),'utf8'),c);
+    const realDelivery = c.handleAiReplyContent;
+    c.handleAiReplyContent=async()=>{};
+    return {c,chat,requests,errors,realDelivery,rolls:()=>rolls};
 }
 for(const provider of ['newapi','gemini'])for(const placeholder of [false,true])test(`actual diagnostic preserves ${provider}/${placeholder} body and static selection`,async()=>{
  const plain=fixture(provider,placeholder,'private','system'),observed=fixture(provider,placeholder,'private','system');
@@ -255,4 +257,67 @@ test('reply based on edited history is discarded after the real request returns'
     assert.deepEqual(f.errors, []);
     assert.equal(f.requests.length, 1);
     assert.equal(delivered, 0);
+});
+
+for (const stream of [false, true]) test('changing the relationship during reply pacing drops follow-up jobs (' + stream + ')', async () => {
+    for (const blocked of [false, true]) {
+        const f = fixture('newapi', false, 'private', 'system');
+        const { c, chat } = f, effects = [], statuses = [];
+        const raw = '[晴的消息：本轮回复]';
+        let resume, reached;
+        const waiting = new Promise(resolve => { reached = resolve; });
+        Object.assign(c, {
+            window: c, TextDecoder, TextEncoder,
+            handleAiReplyContent: f.realDelivery,
+            fetch: async () => stream
+                ? new Response('data: ' + JSON.stringify({ choices: [{ delta: { content: raw } }] }) + '\n\n')
+                : new Response(JSON.stringify({ choices: [{ message: { content: raw } }] })),
+            showIncomingMessageNotifications() {}, renderChatList() {}, renderMessages() {}, recalculateChatStatus() {},
+            addMessageBubble() {}, escapeMessageRegex: text => text,
+            getMixedContent: text => [{ type: 'text', content: text }],
+            beginChatMutation: value => ({ before: [...value.history], fields: [], clone: structuredClone }),
+            saveChatMutation: async () => true, saveData: async () => {},
+            setTimeout: callback => { resume = callback; reached(); return 1; },
+            scheduleAutoMemory: () => effects.push('memory'),
+            scheduleCharacterMemos: () => effects.push('memo'),
+            checkCharacterAvatar: async () => effects.push('avatar'),
+            UvURequestDiagnostics: { isEnabled: () => true, begin: () => ({}), finish: (_, status) => statuses.push(status) }
+        });
+        vm.runInContext(fs.readFileSync(path.join(repoRoot, 'js/modules/chat_relationship.js'), 'utf8'), c);
+        c.refreshRelationshipUI = () => {};
+        c.checkCharacterBlacklist = async () => effects.push('relationship');
+        c.db.apiSettings.streamEnabled = stream;
+        const pending = c.getAiReply(chat.id, 'private');
+        const paced = await Promise.race([waiting.then(() => true), pending.then(() => false)]);
+        assert.equal(paced, true, f.errors.join(', '));
+        if (blocked) await c.updateChatRelationship(chat, relationship => { relationship.self.blocked = true; });
+        resume();
+        await pending;
+        assert.deepEqual(f.errors, []);
+        assert.deepEqual(statuses, [blocked ? 'stale' : 'completed']);
+        assert.equal(chat.history.some(message => message.content === raw), !blocked);
+        assert.deepEqual(effects, blocked ? [] : ['memory', 'memo', 'avatar', 'relationship']);
+    }
+});
+
+test('F-141 real-reply decisions strip role pat marks before the common delivery path', async () => {
+    const f = fixture('newapi', false, 'private', 'system');
+    const { c, chat } = f;
+    c.window = c;
+    vm.runInContext(fs.readFileSync(path.join(repoRoot, 'js/modules/chat_pat_pat.js'), 'utf8'), c);
+    c.UvURealReply = { isExpectedLastMessage: () => true, isSilentDecision: () => false, isQuietNow: () => false };
+    chat.realReply = { enabled: true };
+    chat.patPatSettings = { characterEnabled: true };
+    const plain = '本轮的文字回复';
+    const raw = plain + '<uvu_pat_pat>{"action":"轻拍","suffix":"一下"}</uvu_pat_pat>';
+    c.fetch = async () => new Response(JSON.stringify({ choices: [{ message: { content: raw } }] }));
+    const delivered = [];
+    c.handleAiReplyContent = async (text, ...args) => {
+        delivered.push(text);
+        return args[8]?.() ?? true;
+    };
+    await c.getAiReply(chat.id, 'private', false, '', { realReply: true, realReplyPrompt: '本轮主动联系' });
+    await c.getAiReply(chat.id, 'private');
+    assert.deepEqual(f.errors, []);
+    assert.deepEqual(delivered, [plain, raw]);
 });

@@ -253,9 +253,11 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
 
     let replyDelivered = false, mcpLease = null, requestDiagnosticTicket = null, patPatNoResponse = false, autonomousMemoContextUsed = false, requestHistory = null, requestHistoryMessageIds = null, requestMemoryRecallTracking = false;
     let vectorMemoryRecallSources = [];
+    const relationshipRevision = chat.friendRelationship?.revision;
+    const relationshipIsCurrent = () => chatType !== 'private' || typeof relationshipCanChat !== 'function' ||
+        (relationshipCanChat(chat, chatType) && chat.friendRelationship?.revision === relationshipRevision);
     try {
         const memoryArchiveId = chat.activeArchiveId;
-        const relationshipRevision = chat.friendRelationship?.revision;
         // Only completed summaries are read here; new summaries are scheduled after delivery.
         if (generationController?.signal.aborted || chat.history !== generationRequest.history || chat.activeArchiveId !== memoryArchiveId || (!isBackground && (currentChatId !== chatId || currentChatType !== chatType))) return;
         requestHistory = chat.history;
@@ -270,7 +272,7 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
         let historySourcesAreCurrent = () => true;
         const requestIsCurrent = () => historySourcesAreCurrent() && (!regeneration || regeneration.isCurrent()) && !generationController?.signal.aborted && chat.activeArchiveId === memoryArchiveId && chat.history === requestHistory && realReplySnapshotIsCurrent() && patPatIsCurrent() &&
             (!sceneToken || globalThis.UvUScene.current(sceneToken)) &&
-            (chatType !== 'private' || typeof relationshipCanChat !== 'function' || (relationshipCanChat(chat, chatType) && chat.friendRelationship?.revision === relationshipRevision)) &&
+            relationshipIsCurrent() &&
             (chatType === 'private' ? db.characters : db.groups).includes(chat);
         let systemPrompt, requestBody;
         const contextHistory = regeneration ? chat.history.filter(message => !regeneration.messages.has(message)) : chat.history;
@@ -957,6 +959,9 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
             }
 
             let fullResponse = extractAiResponseText(result, provider);
+            if (isRealReplyDecision && globalThis.UvUPatPat?.extractRoleAction) {
+                fullResponse = globalThis.UvUPatPat.extractRoleAction(fullResponse, true).content;
+            }
             
             // === 【补丁：把被吃掉的开头补回来】 ===
             // 仅在 CoT 开启且检测到闭合标签时补全
@@ -1030,13 +1035,19 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
         else console.error("Background Auto-Reply Error:", error);
     } finally {
         if (typeof releaseMemoryCommitmentCue === 'function') releaseMemoryCommitmentCue(chat, requestHistory);
-        try { globalThis.UvURequestDiagnostics?.finish(requestDiagnosticTicket, generationController?.signal.aborted ? 'cancelled' : replyDelivered ? 'completed' : chat.activeArchiveId !== generationRequest.archiveId || chat.history !== generationRequest.history ? 'stale' : 'failed'); } catch (_) {}
+        const relationshipChanged = !relationshipIsCurrent();
+        if (relationshipChanged) replyDelivered = false;
+        try {
+            const stale = relationshipChanged || chat.activeArchiveId !== generationRequest.archiveId || chat.history !== generationRequest.history;
+            globalThis.UvURequestDiagnostics?.finish(requestDiagnosticTicket, generationController?.signal.aborted ? 'cancelled' :
+                replyDelivered ? 'completed' : stale ? 'stale' : 'failed');
+        } catch (_) {}
         chatGenerationRequests.delete(generationRequest);
         refreshChatGenerationUI();
         if (!sceneToken && replyDelivered && !patPatNoResponse && !generationController?.signal.aborted && chatType === 'private' && chat.activeArchiveId === generationRequest.archiveId && chat.history === generationRequest.history) {
             globalThis.UvULife?.afterReply(chat, generationRequest.archiveId, generationRequest.history);
         }
-        if (!patPatNoResponse && (!patPatTrigger || replyDelivered) && typeof scheduleAutoMemory === 'function') scheduleAutoMemory(chatId, chatType);
+        if (!relationshipChanged && !patPatNoResponse && (!patPatTrigger || replyDelivered) && typeof scheduleAutoMemory === 'function') scheduleAutoMemory(chatId, chatType);
         if (replyDelivered && !patPatNoResponse && !generationController?.signal.aborted && chatType === 'private' && chat.activeArchiveId === generationRequest.archiveId && chat.history === generationRequest.history && typeof scheduleCharacterMemos === 'function') scheduleCharacterMemos(chat);
         if (replyDelivered && !patPatNoResponse && !generationController?.signal.aborted && chatType === 'private' && chat.activeArchiveId === generationRequest.archiveId && chat.history === generationRequest.history && typeof window !== 'undefined' && window.UvUAutonomousMemos) window.UvUAutonomousMemos.schedule(chat);
         if (autonomousMemoContextUsed && replyDelivered && chatType === 'private' && chat.activeArchiveId === generationRequest.archiveId && chat.history === generationRequest.history && typeof window !== 'undefined' && window.UvUAutonomousMemos) {
