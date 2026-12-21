@@ -1007,6 +1007,21 @@ function handleGossipMessage(group, content) {
     return false;
 }
 
+function createGroupMemberAvatar(src, name) {
+    const avatar = document.createElement('img');
+    if (src) avatar.src = src;
+    avatar.alt = name ?? '';
+    return avatar;
+}
+
+function createGroupMemberCheckbox(prefix, id) {
+    const checkbox = document.createElement('input');
+    checkbox.type = 'checkbox';
+    checkbox.id = prefix + id;
+    checkbox.value = id;
+    return checkbox;
+}
+
 function renderMemberSelectionList() {
     const memberSelectionList = document.getElementById('member-selection-list');
     if (!memberSelectionList) return;
@@ -1018,7 +1033,11 @@ function renderMemberSelectionList() {
     db.characters.forEach(char => {
         const li = document.createElement('li');
         li.className = 'member-selection-item';
-        li.innerHTML = `<input type="checkbox" id="select-${char.id}" value="${char.id}"><img src="${char.avatar}" alt="${char.remarkName}"><label for="select-${char.id}">${char.remarkName}</label>`;
+        const checkbox = createGroupMemberCheckbox('select-', char.id);
+        const label = document.createElement('label');
+        label.htmlFor = checkbox.id;
+        label.textContent = char.remarkName;
+        li.append(checkbox, createGroupMemberAvatar(char.avatar, char.remarkName), label);
         memberSelectionList.appendChild(li);
     });
 }
@@ -1181,7 +1200,9 @@ function renderGroupMembersInSettings(group) {
         const memberDiv = document.createElement('div');
         memberDiv.className = 'group-member';
         memberDiv.dataset.id = member.id;
-        memberDiv.innerHTML = `<img src="${member.avatar}" alt="${member.groupNickname}"><span>${member.groupNickname}</span>`;
+        const name = document.createElement('span');
+        name.textContent = member.groupNickname;
+        memberDiv.append(createGroupMemberAvatar(member.avatar, member.groupNickname), name);
         groupMembersListContainer.appendChild(memberDiv);
     });
     const addBtn = document.createElement('div');
@@ -1201,12 +1222,13 @@ function renderGroupRecipientSelectionList(actionText) {
     group.members.forEach(member => {
         const li = document.createElement('li');
         li.className = 'group-recipient-select-item';
-        li.innerHTML = `
-                <input type="checkbox" id="recipient-select-${member.id}" value="${member.id}">
-                <label for="recipient-select-${member.id}">
-                    <img src="${member.avatar}" alt="${member.groupNickname}">
-                    <span>${member.groupNickname}</span>
-                </label>`;
+        const checkbox = createGroupMemberCheckbox('recipient-select-', member.id);
+        const label = document.createElement('label');
+        label.htmlFor = checkbox.id;
+        const name = document.createElement('span');
+        name.textContent = member.groupNickname;
+        label.append(createGroupMemberAvatar(member.avatar, member.groupNickname), name);
+        li.append(checkbox, label);
         groupRecipientSelectionList.appendChild(li);
     });
 }
@@ -1336,7 +1358,13 @@ function renderInviteSelectionList() {
     availableChars.forEach(char => {
         const li = document.createElement('li');
         li.className = 'invite-member-select-item';
-        li.innerHTML = `<input type="checkbox" id="invite-select-${char.id}" value="${char.id}"><label for="invite-select-${char.id}"><img src="${char.avatar}" alt="${char.remarkName}"><span>${char.remarkName}</span></label>`;
+        const checkbox = createGroupMemberCheckbox('invite-select-', char.id);
+        const label = document.createElement('label');
+        label.htmlFor = checkbox.id;
+        const name = document.createElement('span');
+        name.textContent = char.remarkName;
+        label.append(createGroupMemberAvatar(char.avatar, char.remarkName), name);
+        li.append(checkbox, label);
         inviteMemberSelectionList.appendChild(li);
     });
 }

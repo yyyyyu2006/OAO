@@ -620,8 +620,9 @@ async function applyApiPreset(name) {
         if (apiUrlEl && p.data && typeof p.data.apiUrl !== 'undefined') apiUrlEl.value = p.data.apiUrl;
         if (providerEl && p.data && typeof p.data.provider !== 'undefined') providerEl.value = p.data.provider;
         if (modelEl && p.data && typeof p.data.model !== 'undefined') {
-            modelEl.innerHTML = `<option value="${p.data.model}">${p.data.model}</option>`;
-            modelEl.value = p.data.model;
+            const model = String(p.data.model);
+            modelEl.replaceChildren(new Option(model, model));
+            modelEl.value = model;
         }
         if (tempEnabledSwitch && p.data && typeof p.data.temperatureEnabled !== 'undefined') {
             tempEnabledSwitch.checked = p.data.temperatureEnabled;

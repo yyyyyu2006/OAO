@@ -108,6 +108,7 @@ function setupCustomizeApp() {
                 const presetName = fontUrl.replace('[本地字体] ', '');
                 applyFontPreset(presetName);
             } else {
+                if (fontUrl && !isGlobalFontInput(fontUrl)) return showToast('请输入有效的字体地址');
                 db.fontUrl = fontUrl;
                 await saveData();
                 applyGlobalFont(fontUrl, false);
@@ -471,7 +472,7 @@ function renderCustomizeForm() {
                     <button class="icon-btn-simple" onclick="document.getElementById('font-settings-modal').classList.remove('visible')">✕</button>
                 </div>
                 <div class="form-group" style="margin-top: 15px;">
-                    <input type="text" id="customize-font-url" placeholder="例如：https://example.com/font.woff2" value="${db.fontUrl && db.fontUrl.startsWith('CustomFont_') ? '[本地字体] 已应用' : (db.fontUrl || '')}" style="width:100%; border:1px solid #eee; border-radius:8px; padding:10px; font-size: 14px;">
+                    <input type="text" id="customize-font-url" placeholder="例如：https://example.com/font.woff2" style="width:100%; border:1px solid #eee; border-radius:8px; padding:10px; font-size: 14px;">
                 </div>
                 <div class="form-group" style="margin-top: 10px;">
                     <input type="file" id="local-font-upload" accept=".ttf,.woff,.woff2,.otf" style="display: none;">
@@ -608,6 +609,8 @@ function renderCustomizeForm() {
         }
     }
 
+    const localFont = _getFontPresets().find(preset => preset?.isCustom && preset.fontFamily === db.fontUrl);
+    document.getElementById('customize-font-url').value = localFont ? '[本地字体] ' + localFont.name : (db.fontUrl || '');
     populateGlobalCssPresetSelect();
     populateFontPresetSelect();
     populateSoundPresetSelect();

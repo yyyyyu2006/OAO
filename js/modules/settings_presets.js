@@ -477,6 +477,7 @@ function saveCurrentFontAsPreset() {
     if (!fontUrlInput) return showToast('找不到字体 URL 输入框');
     const url = fontUrlInput.value.trim();
     if (!url) return showToast('字体 URL 为空，无法保存');
+    if (!isGlobalFontInput(url)) return showToast('请输入有效的字体地址');
     
     let name = prompt('请输入预设名称（将覆盖同名预设）：');
     if (!name) return;

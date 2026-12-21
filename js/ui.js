@@ -1713,6 +1713,39 @@ async function loadAllCustomFonts() {
     }
 }
 
+function isGlobalFontUrl(value, allowLegacy = false) {
+    if (typeof value !== 'string' || /[\u0000-\u001f\u007f]/.test(value)) return false;
+    if (/^data:/i.test(value)) {
+        const comma = value.indexOf(',');
+        if (comma < 0 || comma === value.length - 1) return false;
+        const header = value.slice(0, comma);
+        if (allowLegacy && /^data:;base64$/i.test(header)) return true;
+        return /^data:(?:font\/[\w.+-]+|application\/(?:octet-stream|vnd\.ms-fontobject|(?:x-)?(?:font[\w.+-]*|woff2?|truetype|opentype)));base64$/i.test(header);
+    }
+    const legacyRelativePath = allowLegacy && /^[^:?#\\]+\/[^?#]+/.test(value);
+    if (!legacyRelativePath && !/^(?:https?:\/\/|\.{0,2}\/)/i.test(value) && !/^[^:?#]+\.(?:woff2?|ttf|otf|eot)(?:[?#]|$)/i.test(value)) return false;
+    try {
+        const url = new URL(value, document.baseURI);
+        if (url.hostname.includes('%')) return false;
+        return url.protocol === 'https:' || (url.protocol === 'http:' && (allowLegacy || url.origin === location.origin));
+    } catch (_) {
+        return false;
+    }
+}
+
+function isLegacyGlobalFontFamily(value) {
+    return typeof value === 'string' && /^[\p{L}\p{N}_][\p{L}\p{M}\p{N} _.'"\\-]*$/u.test(value);
+}
+
+function isGlobalFontInput(value) {
+    const alreadySaved = value === db.fontUrl;
+    return isGlobalFontUrl(value, alreadySaved) || (alreadySaved && isLegacyGlobalFontFamily(value));
+}
+
+function quoteGlobalFontCss(value) {
+    return '"' + value.replace(/["\\\u0000-\u001f\u007f]/g, char => '\\' + char.charCodeAt(0).toString(16) + ' ') + '"';
+}
+
 function applyGlobalFont(fontValue, isCustom = false) {
     const styleId = 'global-font-style';
     let styleElement = document.getElementById(styleId);
@@ -1721,16 +1754,15 @@ function applyGlobalFont(fontValue, isCustom = false) {
         styleElement.id = styleId;
         document.head.appendChild(styleElement);
     }
-    if (fontValue) {
-        if (isCustom) {
-            styleElement.innerHTML = `:root { --font-family: '${fontValue}', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; }`;
-        } else {
-            const fontName = 'CustomGlobalFont';
-            styleElement.innerHTML = `@font-face { font-family: '${fontName}'; src: url('${fontValue}'); } :root { --font-family: '${fontName}', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; }`;
-        }
-    } else {
-        styleElement.innerHTML = `:root { --font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; }`;
-    }
+    const value = typeof fontValue === 'string' ? fontValue : '';
+    const fallbacks = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif";
+    const localPreset = Array.isArray(db.fontPresets) && db.fontPresets.some(preset => preset?.isCustom && preset.fontFamily === value);
+    const useUrl = !isCustom && !localPreset && isGlobalFontUrl(value, true);
+    const localFamily = !useUrl && (isCustom || localPreset || isLegacyGlobalFontFamily(value)) ? value : '';
+    const selected = useUrl ? 'CustomGlobalFont' : localFamily;
+    const prefix = selected ? quoteGlobalFontCss(selected) + ', ' : '';
+    const face = useUrl ? `@font-face { font-family: "CustomGlobalFont"; src: url(${quoteGlobalFontCss(value)}); } ` : '';
+    styleElement.textContent = face + `:root { --font-family: ${prefix}${fallbacks}; }`;
 }
 
 function applyGlobalCss(css) {
