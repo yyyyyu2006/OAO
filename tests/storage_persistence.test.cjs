@@ -285,6 +285,74 @@ test('loadData reuses stamps for unchanged large tables and refreshes rows chang
     assert.equal(stampCounts.get('setting:apiSettings'), 1, 'unchanged persisted setting reuses its original stamp');
 });
 
+test('legacy localStorage migration preserves conflicting rows and atomically archives the original snapshot', async t => {
+    const f = await fixture(t);
+    const peer = await peerOf(f);
+    const key = 'gemini-chat-app-db';
+    const raw = JSON.stringify({
+        characters: [{ id: 'c', history: [{ content: 'stale' }], persona: 'stale' }, { id: 'old', history: [] }],
+        groups: [{ id: 'g', history: [{ content: 'stale' }] }, { id: 'old-group', history: [] }]
+    });
+    const storage = new Map([[key, raw]]);
+    f.c.localStorage = peer.c.localStorage = { getItem: name => storage.get(name), removeItem: name => storage.delete(name) };
+    const backupKey = 'legacyLocalStorageChatBackups';
+    const fail = name => { if (name === backupKey) throw new Error('backup unavailable'); };
+    f.database.globalSettings.hook('creating', fail);
+    await vm.runInContext('loadData()', f.c);
+    assert.equal(storage.get(key), raw);
+    assert.equal(await f.database.characters.get('old'), undefined);
+    assert.equal(await f.database.groups.get('old-group'), undefined);
+    f.database.globalSettings.hook('creating').unsubscribe(fail);
+
+    await Promise.all([vm.runInContext('loadData()', f.c), vm.runInContext('loadData()', peer.c)]);
+    assert.equal(storage.has(key), false);
+    assert.deepEqual((await f.database.globalSettings.get(backupKey)).value, [raw]);
+    assert.equal((await f.database.characters.get('c')).persona, 'original persona');
+    assert.equal((await f.database.characters.get('c')).history[0].content, 'original');
+    assert.deepEqual((await f.database.groups.get('g')).history, []);
+    assert.ok(f.c.db.characters.some(chat => chat.id === 'old'));
+    assert.ok(peer.c.db.groups.some(chat => chat.id === 'old-group'));
+
+    await f.database.characters.delete('old');
+    storage.set(key, raw);
+    await vm.runInContext('loadData()', f.c);
+    assert.equal(await f.database.characters.get('old'), undefined, 'replayed snapshots cannot resurrect deleted rows');
+});
+
+test('an empty legacy database initializes the default home only after its source has been migrated', async t => {
+    const f = await fixture(t);
+    for (const name of ['characters', 'groups', 'worldBooks', 'myStickers', 'globalSettings']) {
+        await f.database[name].clear();
+    }
+    const key = 'gemini-chat-app-db';
+    const backupKey = 'legacyLocalStorageChatBackups';
+    const raw = JSON.stringify({ characters: [], groups: [] });
+    const storage = new Map([[key, raw]]);
+    f.c.localStorage = { getItem: name => storage.get(name), removeItem: name => storage.delete(name) };
+    f.c.window.UvUDefaultHome = { createSettings: () => ({ homeLayoutPages: [['default']] }) };
+    const fail = name => { if (name === backupKey) throw new Error('backup unavailable'); };
+    f.database.globalSettings.hook('creating', fail);
+    await vm.runInContext('loadData()', f.c);
+    assert.equal(f.c.db.homeLayoutPages, null);
+    assert.equal(storage.get(key), raw);
+    f.database.globalSettings.hook('creating').unsubscribe(fail);
+
+    const nextRaw = JSON.stringify({ characters: [{ id: 'later', history: [] }], groups: [] });
+    const replaceSource = name => { if (name === backupKey) storage.set(key, nextRaw); };
+    f.database.globalSettings.hook('creating', replaceSource);
+    await vm.runInContext('loadData()', f.c);
+    assert.equal(f.c.db.homeLayoutPages, null);
+    assert.equal(storage.get(key), nextRaw);
+    assert.deepEqual((await f.database.globalSettings.get(backupKey)).value, [raw]);
+    f.database.globalSettings.hook('creating').unsubscribe(replaceSource);
+
+    storage.set(key, raw);
+    await vm.runInContext('loadData()', f.c);
+    assert.deepEqual(f.c.db.homeLayoutPages, [['default']]);
+    assert.equal(storage.has(key), false);
+    assert.deepEqual((await f.database.globalSettings.get(backupKey)).value, [raw]);
+});
+
 test('loading legacy data preserves the startup archive migration signal and persists it once', async t => {
     const f = await fixture(t);
     await f.database.characters.put({ id: 'c', history: [{ id: 'legacy', content: 'legacy story' }] });

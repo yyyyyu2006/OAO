@@ -241,33 +241,34 @@ function importStatusBarPreset(e) {
 
     const reader = new FileReader();
     reader.onload = async (event) => {
+        let imported;
         try {
-            const imported = JSON.parse(event.target.result);
-            // 简单校验结构
-            if (imported.name && imported.regexPattern !== undefined) {
-                // 可能是单个对象，也可能是数组（如果是批量导出的话，虽然目前只做了单个导出，但兼容一下数组更好）
-                const presetsToAdd = Array.isArray(imported) ? imported : [imported];
-                
-                if (!db.statusBarPresets) db.statusBarPresets = [];
-
-                let addedCount = 0;
-                presetsToAdd.forEach(p => {
-                    // 生成新ID避免冲突
-                    p.id = Date.now().toString() + Math.random().toString(36).substr(2, 5);
-                    db.statusBarPresets.push(p);
-                    addedCount++;
-                });
-
-                await saveData();
-                renderStatusBarManager();
-                showToast(`成功导入 ${addedCount} 个预设`);
-            } else {
-                showToast('无效的预设文件');
-            }
+            imported = JSON.parse(event.target.result);
         } catch (error) {
             console.error(error);
             showToast('解析失败');
+            return;
         }
+        if (!imported?.name || imported.regexPattern === undefined) {
+            showToast('无效的预设文件');
+            return;
+        }
+        const preset = { ...imported, id: Date.now().toString() + Math.random().toString(36).substr(2, 5) };
+        try {
+            await runDataPersistence(async () => {
+                const table = dexieDB.globalSettings;
+                const key = 'statusBarPresets';
+                const value = [...(db[key] || []), preset];
+                await dexieDB.transaction('rw', table, () => putChangedRecords(table, [{ key, value }], 'key'));
+                db[key] = [...(db[key] || []), preset];
+            });
+        } catch (error) {
+            console.error(error);
+            showToast('预设保存失败，请重试');
+            return;
+        }
+        renderStatusBarManager();
+        showToast('成功导入 1 个预设');
     };
     reader.readAsText(file);
     e.target.value = ''; // 重置 input

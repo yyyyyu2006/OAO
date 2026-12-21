@@ -260,13 +260,79 @@ test("reroll rejects a switched chat and restores removed replies after save fai
 test("hide, restore and range-delete failures restore only selected records", async () => {
     const f = fixture(), chat = f.chats[0];
     chat.history.push({ id: "one", content: "one" }, { id: "two", content: "two" });
-    f.c.setupDeleteHistoryChunk(); f.element("delete-range-start").value = "1"; f.element("delete-range-end").value = "2";
-    f.c.saveData = async () => { f.c.syncChatActiveArchive(chat); throw Error("quota"); };
+    f.c.setupDeleteHistoryChunk();
+    f.element("delete-range-start").valueAsNumber = 1;
+    f.element("delete-range-end").valueAsNumber = 2;
+    let saveAttempts = 0;
+    f.c.saveData = async () => { saveAttempts++; f.c.syncChatActiveArchive(chat); throw Error("quota"); };
     await f.element("btn-block-range").click(); assert.ok(chat.history.every(m => !m.isContextDisabled));
     chat.history.forEach(m => m.isContextDisabled = true);
     await f.element("btn-restore-range").click(); assert.ok(chat.history.every(m => m.isContextDisabled));
     await f.element("btn-delete-range").click(); await f.element("confirm-delete-chunk-btn").click();
+    assert.equal(saveAttempts, 3);
     assert.deepEqual(chat.history.map(m => m.id), ["one", "two"]); assert.equal(chat.archives[0].data.history.length, 2);
+});
+
+test("range deletion rolls back legacy messages by position and can be retried", async () => {
+    for (const id of [undefined, "duplicate"]) {
+        const f = fixture(), chat = f.chats[0];
+        const messages = ["first", "selected", "last"].map(content => id ? { id, content } : { content });
+        const arrival = { content: "new arrival" };
+        chat.history.push(...messages);
+        f.c.setupDeleteHistoryChunk();
+        f.element("delete-range-start").valueAsNumber = 2;
+        f.element("delete-range-end").valueAsNumber = 2;
+        await f.element("btn-delete-range").click();
+        let failSave, saves = 0;
+        f.c.saveData = () => {
+            saves++;
+            f.c.syncChatActiveArchive(chat);
+            return new Promise((_, reject) => { failSave = reject; });
+        };
+        const first = f.element("confirm-delete-chunk-btn").click();
+        await f.element("confirm-delete-chunk-btn").click();
+        assert.equal(saves, 1);
+        assert.deepEqual(Array.from(chat.history), [messages[0], messages[2]]);
+        chat.history.push(arrival);
+        failSave(Error("quota"));
+        await first;
+        assert.deepEqual(Array.from(chat.history), [...messages, arrival]);
+        assert.deepEqual(plain(chat.archives[0].data.history), [...messages, arrival]);
+        f.c.saveData = async () => f.c.syncChatActiveArchive(chat);
+        await f.element("confirm-delete-chunk-btn").click();
+        assert.deepEqual(plain(chat.archives[0].data.history), [messages[0], messages[2], arrival]);
+    }
+});
+
+test("range deletion requires the same messages at confirmation and restores the original archive after a failed save", async () => {
+    const f = fixture(), chat = f.chats[0];
+    chat.history.push({ content: "first" }, { content: "selected" }, { content: "last" });
+    f.c.setupDeleteHistoryChunk();
+    f.element("delete-range-start").valueAsNumber = 2;
+    f.element("delete-range-end").valueAsNumber = 2;
+    await f.element("btn-delete-range").click();
+    chat.history[1].content = "edited while confirming";
+    await f.element("confirm-delete-chunk-btn").click();
+    assert.equal(chat.history.length, 3);
+    assert.match(f.toasts.at(-1), /所选消息已变化/);
+    await f.element("btn-delete-range").click();
+    await f.element("confirm-delete-chunk-btn").click();
+    assert.deepEqual(Array.from(chat.history, message => message.content), ["first", "last"]);
+
+    chat.history.splice(1, 0, { content: "belongs to first archive" });
+    const original = chat.archives[0];
+    const other = { id: "other", data: { history: [{ content: "other archive" }] } };
+    chat.archives.push(other);
+    await f.element("btn-delete-range").click();
+    f.c.saveData = async () => {
+        f.c.syncChatActiveArchive(chat);
+        f.c.applyArchiveData(chat, other);
+        throw Error("quota");
+    };
+    await f.element("confirm-delete-chunk-btn").click();
+    assert.equal(chat.activeArchiveId, other.id);
+    assert.deepEqual(plain(chat.history), other.data.history);
+    assert.deepEqual(plain(original.data.history).map(message => message.content), ["first", "belongs to first archive", "last"]);
 });
 
 test("large failed deletion restores original order and keeps concurrent arrivals", async () => {

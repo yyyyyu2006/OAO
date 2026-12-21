@@ -45,10 +45,14 @@ function beginChatMutation(chat, type, messages = [], fields = []) {
 async function saveChatMutation(state, failureText = '保存失败，已恢复本次操作，请重试') {
     const { chat, clone } = state;
     const appliedHistory = chat.history;
+    const deletedRange = state.deletedRange;
+    const archiveHistoryBeforeSave = deletedRange
+        ? chat.archives?.find(item => item.id === state.archiveId)?.data?.history
+        : null;
     const beforeIds = new Set(state.before.map(message => message.id));
     const appliedIds = new Set(appliedHistory.map(message => message.id));
     const added = new Map(appliedHistory.filter(message => !beforeIds.has(message.id)).map(message => [message.id, clone(message)]));
-    const removed = state.before.filter(message => !appliedIds.has(message.id));
+    const removed = deletedRange ? [] : state.before.filter(message => !appliedIds.has(message.id));
     state.messages.forEach(item => item.applied = clone(item.message));
     state.fields.forEach(item => item.applied = clone(chat[item.key]));
     const equal = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -61,9 +65,38 @@ async function saveChatMutation(state, failureText = '保存失败，已恢复�
         return true;
     }
     catch (error) {
+        const restoreDeletedRange = history => {
+            const { startIndex, messages } = deletedRange;
+            // Live records retain their identity. Use the nearest surviving boundary to keep later arrivals in place.
+            const positions = new Map(history.map((message, index) => [message, index]));
+            let insertAt;
+            for (let i = startIndex + messages.length; i < state.before.length; i++) {
+                if (!positions.has(state.before[i])) continue;
+                insertAt = positions.get(state.before[i]);
+                break;
+            }
+            if (insertAt === undefined) {
+                for (let i = startIndex - 1; i >= 0; i--) {
+                    if (!positions.has(state.before[i])) continue;
+                    insertAt = positions.get(state.before[i]) + 1;
+                    break;
+                }
+            }
+            // Archive mirrors are deep copies, so an inactive mirror uses the original position.
+            const restored = history === appliedHistory ? messages : cloneArchiveValue(messages);
+            const index = insertAt ?? (history === appliedHistory ? 0 : Math.min(startIndex, history.length));
+            const repaired = history.slice(0, index).concat(restored, history.slice(index));
+            history.length = 0;
+            for (const message of repaired) history.push(message);
+        };
         const restore = data => {
             if (!data || !Array.isArray(data.history)) return;
             for (let i = data.history.length - 1; i >= 0; i--) if (added.has(data.history[i].id) && equal(data.history[i], added.get(data.history[i].id))) data.history.splice(i, 1);
+            if (deletedRange) {
+                if (data === chat) restoreDeletedRange(data.history);
+                else if (chat.activeArchiveId === state.archiveId) data.history = cloneArchiveValue(chat.history);
+                else if (data.history !== archiveHistoryBeforeSave) restoreDeletedRange(data.history);
+            }
             if (removed.length) {
                 const present = new Set(data.history.map(message => message.id));
                 const removedIds = new Set(removed.map(message => message.id));
@@ -1398,16 +1431,21 @@ function setupDeleteHistoryChunk() {
     const startInput = document.getElementById('delete-range-start');
     const endInput = document.getElementById('delete-range-end');
     
-    // Real-time Preview Logic
-    const updatePreview = () => {
+    const readRange = () => {
         const chat = (currentChatType === 'private') ? db.characters.find(c => c.id === currentChatId) : db.groups.find(g => g.id === currentChatId);
-        if (!chat) return;
-        
-        const s = parseInt(startInput.value);
-        const e = parseInt(endInput.value);
-        
-        if (!isNaN(s) && !isNaN(e) && s > 0 && e >= s && e <= chat.history.length) {
-            generateRangePreview(chat, s - 1, e);
+        const start = startInput.valueAsNumber;
+        const end = endInput.valueAsNumber;
+        if (!chat || !Number.isSafeInteger(start) || !Number.isSafeInteger(end) ||
+            start < 1 || end < start || end > chat.history.length) return null;
+        return { chat, startIndex: start - 1, endIndex: end };
+    };
+
+    const updatePreview = () => {
+        const range = readRange();
+        if (range) {
+            generateRangePreview(range.chat, range.startIndex, range.endIndex);
+        } else {
+            document.getElementById('delete-chunk-preview-box').textContent = '';
         }
     };
 
@@ -1420,18 +1458,19 @@ function setupDeleteHistoryChunk() {
     const btnDelete = document.getElementById('btn-delete-range');
     
     const getRange = () => {
-        const chat = (currentChatType === 'private') ? db.characters.find(c => c.id === currentChatId) : db.groups.find(g => g.id === currentChatId);
-        const s = parseInt(startInput.value);
-        const e = parseInt(endInput.value);
-        if (!chat || isNaN(s) || isNaN(e) || s <= 0 || e < s || e > chat.history.length) {
+        const range = readRange();
+        if (!range) {
             showToast('请输入有效的起止范围');
             return null;
         }
-        return { chat, target: captureChatSendTarget(), ids: chat.history.slice(s - 1, e).map(message => message.id), startIndex: s - 1, endIndex: e, count: e - s + 1 };
+        return { ...range, target: captureChatSendTarget() };
     };
+
+    let deleting = false;
 
     if (btnBlock) {
         btnBlock.addEventListener('click', async () => {
+            if (deleting) return;
             const range = getRange();
             if (!range) return;
             
@@ -1455,7 +1494,7 @@ function setupDeleteHistoryChunk() {
                     findChatMessageWrappersById(messageArea, id).forEach(el => el.classList.add('context-disabled'));
                 });
                 updateHiddenRangesInfo(range.chat);
-                generateRangePreview(range.chat, range.startIndex, range.endIndex);
+                updatePreview();
             } else {
                 showToast('选中范围内没有需要屏蔽的消息');
             }
@@ -1464,6 +1503,7 @@ function setupDeleteHistoryChunk() {
 
     if (btnRestore) {
         btnRestore.addEventListener('click', async () => {
+            if (deleting) return;
             const range = getRange();
             if (!range) return;
             
@@ -1491,7 +1531,7 @@ function setupDeleteHistoryChunk() {
                     findChatMessageWrappersById(messageArea, id).forEach(el => el.classList.remove('context-disabled'));
                 });
                 updateHiddenRangesInfo(range.chat);
-                generateRangePreview(range.chat, range.startIndex, range.endIndex);
+                updatePreview();
             } else {
                 showToast('选中范围内没有被屏蔽的消息');
             }
@@ -1500,6 +1540,7 @@ function setupDeleteHistoryChunk() {
 
     // Delete Logic (With Confirmation)
     const confirmDeleteModal = document.getElementById('delete-chunk-confirm-modal');
+    const confirmDeleteRange = document.getElementById('delete-chunk-confirm-range');
     const confirmDeleteBtn = document.getElementById('confirm-delete-chunk-btn');
     const cancelDeleteBtn = document.getElementById('cancel-delete-chunk-btn');
     
@@ -1507,9 +1548,14 @@ function setupDeleteHistoryChunk() {
 
     if (btnDelete) {
         btnDelete.addEventListener('click', () => {
+            if (deleting) return;
             const range = getRange();
             if (range) {
-                pendingDeleteRange = range;
+                const messages = range.chat.history.slice(range.startIndex, range.endIndex);
+                pendingDeleteRange = { ...range, messages, snapshot: JSON.stringify(messages) };
+                confirmDeleteRange.textContent = messages.length === 1
+                    ? `第 ${range.endIndex} 条`
+                    : `第 ${range.startIndex + 1} 至 ${range.endIndex} 条`;
                 confirmDeleteModal.classList.add('visible');
             }
         });
@@ -1517,34 +1563,51 @@ function setupDeleteHistoryChunk() {
 
     if (confirmDeleteBtn) {
         confirmDeleteBtn.addEventListener('click', async () => {
-            if (!pendingDeleteRange) return;
-            
-            const { chat, target, ids, count } = pendingDeleteRange;
-            if (!isChatTargetVisible(target)) { showToast('聊天或存档已切换，请重新选择范围'); return; }
-            const mutation = beginChatMutation(chat, target.type);
-            const removedIds = new Set(ids);
-            chat.history = chat.history.filter(message => !removedIds.has(message.id));
+            if (!pendingDeleteRange || deleting) return;
 
-            if (currentChatType === 'private') {
-                recalculateChatStatus(chat);
+            const { chat, target, startIndex, endIndex, messages, snapshot } = pendingDeleteRange;
+            const history = chat.history;
+            const targetVisible = isChatTargetVisible(target);
+            if (!targetVisible || messages.some((message, offset) => history[startIndex + offset] !== message) ||
+                JSON.stringify(messages) !== snapshot) {
+                pendingDeleteRange = null;
+                confirmDeleteModal.classList.remove('visible');
+                updatePreview();
+                showToast(targetVisible ? '所选消息已变化，请重新选择范围' : '聊天或存档已切换，请重新选择范围');
+                return;
             }
 
-            if (!await saveChatMutation(mutation)) return;
-            if (!isChatTargetVisible({ ...target, history: chat.history })) return;
-            confirmDeleteModal.classList.remove('visible');
-            deleteChunkModal.classList.remove('visible');
-            showToast(`已永久删除 ${count} 条消息`);
-            
-            currentPage = 1;
-            renderMessages(false, true);
-            renderChatList();
-            
-            pendingDeleteRange = null;
+            const mutation = beginChatMutation(chat, target.type);
+            mutation.deletedRange = { startIndex, messages };
+            const nextHistory = history.slice(0, startIndex).concat(history.slice(endIndex));
+            const nextTarget = { ...target, history: nextHistory };
+            deleting = true;
+            confirmDeleteBtn.disabled = true;
+            try {
+                chat.history = nextHistory;
+                if (target.type === 'private') recalculateChatStatus(chat);
+                if (!await saveChatMutation(mutation)) {
+                    pendingDeleteRange.target = nextTarget;
+                    return;
+                }
+                pendingDeleteRange = null;
+                confirmDeleteModal.classList.remove('visible');
+                if (!isChatTargetVisible(nextTarget)) return;
+                deleteChunkModal.classList.remove('visible');
+                showToast(`已永久删除 ${messages.length} 条消息`);
+                currentPage = 1;
+                renderMessages(false, true);
+                renderChatList();
+            } finally {
+                deleting = false;
+                confirmDeleteBtn.disabled = false;
+            }
         });
     }
 
     if (cancelDeleteBtn) {
         cancelDeleteBtn.addEventListener('click', () => {
+            if (deleting) return;
             confirmDeleteModal.classList.remove('visible');
             pendingDeleteRange = null;
         });

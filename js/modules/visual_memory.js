@@ -123,6 +123,17 @@
     }
 
     async function onMessagesCommitted(state) {
+        if (state?.deletedRange) {
+            const { chatId, type, archiveId, deletedRange } = state;
+            const scope = { chatId: String(chatId), chatType: type, archiveId: String(archiveId || 'default') };
+            // A surviving duplicate ID cannot identify which legacy message a visual source came from.
+            const removedIds = new Set(deletedRange.messages.filter(message => message.id != null).map(message => String(message.id)));
+            for (const messageId of removedIds) {
+                await invalidateFollowUp(scope, messageId);
+                await withdrawImageShareInScope(scope, messageId);
+            }
+            return;
+        }
         if (!state?.chat || state.chat.activeArchiveId !== state.archiveId) return;
         const previous = new Map(state.before.map(message => [String(message.id), JSON.stringify(message)]));
         const added = state.chat.history.filter(message => !previous.has(String(message.id)) && message.role !== 'system');
@@ -182,7 +193,10 @@
     }
 
     async function withdrawImageShare(chat, type, messageId) {
-        const scope = captureScope(chat, type);
+        return withdrawImageShareInScope(captureScope(chat, type), messageId);
+    }
+
+    async function withdrawImageShareInScope(scope, messageId) {
         const shares = await root.UvUVisualMemoryStorage.sharesFor(scope);
         for (const share of shares) if (share.messageId === String(messageId)) {
             await root.UvUVisualMemoryStorage.updateShare(share.shareId, { withdrawn: true, followUpInvalidated: true, followUpRevision: (share.followUpRevision || 0) + 1 });

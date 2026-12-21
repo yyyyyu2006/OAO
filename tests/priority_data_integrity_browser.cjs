@@ -265,16 +265,219 @@ const { fullApp } = require('./helpers/full_app_browser.cjs');
             assert.equal(stored,'https://fixture.invalid/new.png');
         });
 
+        await check('1900 local repair preserves both current chat and original legacy snapshot on restart', async page => {
+            await page.evaluate(async () => {
+                db.characters = [{ id: 'current', realName: 'Current', persona: 'current persona', history: [] }];
+                await saveData();
+                localStorage.setItem('gemini-chat-app-db', JSON.stringify({
+                    characters: [
+                        { id: 'current', realName: 'Old', persona: 'old persona', history: [] },
+                        { id: 'missing', realName: 'Missing', history: [] }
+                    ]
+                }));
+            });
+            await page.reload({ waitUntil: 'domcontentloaded' });
+            await page.waitForFunction(() => db.characters.some(chat => chat.id === 'missing'));
+            const result = await page.evaluate(async () => ({
+                persona: db.characters.find(chat => chat.id === 'current').persona,
+                source: localStorage.getItem('gemini-chat-app-db'),
+                original: JSON.parse((await dexieDB.globalSettings.get('legacyLocalStorageChatBackups')).value[0]).characters[0].persona
+            }));
+            assert.deepEqual(result, { persona: 'current persona', source: null, original: 'old persona' });
+        });
+
+        await check('1900 local repair initializes the default home after empty legacy migration', async page => {
+            const raw = JSON.stringify({ characters: [], groups: [] });
+            await page.evaluate(async raw => {
+                const tables = ['characters', 'groups', 'worldBooks', 'myStickers', 'globalSettings'].map(name => dexieDB[name]);
+                await dexieDB.transaction('rw', tables, () => Promise.all(tables.map(table => table.clear())));
+                localStorage.setItem('gemini-chat-app-db', raw);
+            }, raw);
+            await page.reload({ waitUntil: 'domcontentloaded' });
+            await page.waitForFunction(() => document.getElementById('message-area')?.dataset.replyGesturesBound === 'true');
+            const result = await page.evaluate(async () => ({
+                source: localStorage.getItem('gemini-chat-app-db'),
+                backup: (await dexieDB.globalSettings.get('legacyLocalStorageChatBackups'))?.value,
+                pages: db.homeLayoutPages
+            }));
+            assert.equal(result.source, null);
+            assert.deepEqual(result.backup, [raw]);
+            assert.equal(result.pages.length, 2);
+        });
+
+        await check('1900 local repair imports a status preset only after commit', async page => {
+            const preset = { name: 'Test preset', promptSuffix: 'literal suffix', regexPattern: '(status)', replacePattern: '$1' };
+            await page.evaluate(async () => {
+                db.statusBarPresets = [{ id: 'existing', name: 'Existing' }];
+                await saveData();
+                window.failPresetUpdate = (_, key) => { if (key === 'statusBarPresets') throw new Error('fixture write failure'); };
+                dexieDB.globalSettings.hook('updating', failPresetUpdate);
+                openStatusBarManager();
+            });
+            const upload = () => page.locator('#status-preset-import-input').setInputFiles({
+                name: 'preset.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(preset))
+            });
+            await upload();
+            await page.getByText('预设保存失败，请重试', { exact: true }).waitFor();
+            const afterFailure = await page.evaluate(async () => {
+                dexieDB.globalSettings.hook('updating').unsubscribe(failPresetUpdate);
+                await saveData();
+                return { inMemory: db.statusBarPresets, stored: (await dexieDB.globalSettings.get('statusBarPresets')).value };
+            });
+            assert.deepEqual(afterFailure, { inMemory: [{ id: 'existing', name: 'Existing' }], stored: [{ id: 'existing', name: 'Existing' }] });
+            await upload();
+            await page.getByText('Test preset', { exact: true }).waitFor();
+            const stored = await page.evaluate(async () => (await dexieDB.globalSettings.get('statusBarPresets')).value);
+            const { id, ...saved } = stored[1];
+            assert.ok(id);
+            assert.deepEqual(saved, preset);
+        });
+
+        await check('1900 local repair uses the displayed history range for preview, block, restore and deletion', async page => {
+            await page.evaluate(async () => {
+                const history = Array.from({ length: 12 }, (_, index) => ({
+                    id: `m${index + 1}`, role: 'user', content: `fixture message ${index + 1}.`, timestamp: index + 1
+                }));
+                db.characters = [{ id: 'range', realName: 'Range', history }];
+                currentChatId = 'range';
+                currentChatType = 'private';
+                await saveData();
+                openDeleteChunkModal();
+            });
+            const start = page.locator('#delete-range-start');
+            const end = page.locator('#delete-range-end');
+            const preview = page.locator('#delete-chunk-preview-box');
+            await start.fill('1e1');
+            await end.fill('1e1');
+            assert.match(await preview.innerText(), /fixture message 10\./);
+            await start.fill('1.5');
+            assert.equal(await preview.innerText(), '');
+            await page.locator('#btn-block-range').click();
+            await page.getByText('请输入有效的起止范围', { exact: true }).waitFor();
+            await start.fill('1e1');
+            await page.locator('#btn-block-range').click();
+            await page.getByText('已屏蔽 1 条消息', { exact: true }).waitFor();
+            assert.deepEqual(await page.evaluate(() => db.characters[0].history.filter(message => message.isContextDisabled).map(message => message.id)), ['m10']);
+            await page.locator('#btn-restore-range').click();
+            await page.getByText('已恢复 1 条消息', { exact: true }).waitFor();
+            await page.locator('#btn-delete-range').click();
+            assert.equal(await page.locator('#delete-chunk-confirm-range').innerText(), '第 10 条');
+            await page.locator('#confirm-delete-chunk-btn').click();
+            await page.getByText('已永久删除 1 条消息', { exact: true }).waitFor();
+            const stored = await page.evaluate(async () => (await dexieDB.characters.get('range')).history);
+            assert.deepEqual(stored.map(message => message.id), ['m1', 'm2', 'm3', 'm4', 'm5', 'm6', 'm7', 'm8', 'm9', 'm11', 'm12']);
+            assert.equal(stored.some(message => message.isContextDisabled), false);
+        });
+
+        await check('1900 local repair deletes only the confirmed legacy range after retry', async page => {
+            await page.evaluate(async () => {
+                const history = ['keep without ID', 'delete without ID', 'delete duplicate', 'keep duplicate'].map((content, i) => ({
+                    ...(i >= 2 ? { id: 'duplicate' } : {}), role: 'user', content, timestamp: i + 1
+                }));
+                db.characters = [{ id: 'legacy-range', realName: 'Range', history }];
+                currentChatId = 'legacy-range';
+                currentChatType = 'private';
+                await saveData();
+                window.failRangeWrite = () => { throw Error('injected failure'); };
+                dexieDB.characters.hook('updating', window.failRangeWrite);
+                openDeleteChunkModal();
+            });
+            await page.locator('#delete-range-start').fill('2');
+            await page.locator('#delete-range-end').fill('3');
+            await page.locator('#btn-delete-range').click();
+            await page.locator('#confirm-delete-chunk-btn').click();
+            await page.getByText('保存失败，已恢复本次操作，请重试', { exact: true }).waitFor();
+            const failed = await page.evaluate(async () => {
+                const chat = db.characters[0];
+                const stored = await dexieDB.characters.get(chat.id);
+                dexieDB.characters.hook('updating').unsubscribe(window.failRangeWrite);
+                return [chat.history, chat.archives[0].data.history, stored.history].map(history => history.map(message => message.content));
+            });
+            const original = ['keep without ID', 'delete without ID', 'delete duplicate', 'keep duplicate'];
+            assert.deepEqual(failed, [original, original, original]);
+            await page.locator('#confirm-delete-chunk-btn').click();
+            await page.getByText('已永久删除 2 条消息', { exact: true }).waitFor();
+            const stored = await page.evaluate(async () => (await dexieDB.characters.get('legacy-range')).history);
+            assert.deepEqual(stored.map(message => [message.id, message.content]), [[undefined, 'keep without ID'], ['duplicate', 'keep duplicate']]);
+        });
+
+        await check('1900 local repair isolates the call type and clears drafts between calls', async page => {
+            const result = await page.evaluate(async () => {
+                const [a, b] = ['a', 'b'].map(id => ({ id, realName: id, history: [] }));
+                db.characters = [a, b];
+                currentChatId = a.id;
+                currentChatType = 'private';
+                await saveData();
+                const calls = [];
+                const module = VideoCallModule;
+                getCallReply = async (chat, type) => { calls.push([chat.id, type]); return ''; };
+                module.runConnectionSequence = async opening => { await opening; };
+                await module.startCall('voice', true, a);
+                const input = document.getElementById('vc-input-text');
+                const overlay = document.getElementById('vc-input-overlay');
+                const voice = document.getElementById('vc-action-voice-btn');
+                voice.click();
+                input.value = 'draft for A';
+                overlay.click();
+                voice.click();
+                const sameCallDraft = input.value;
+                module.receiveCall('video', b.id, 'private');
+                await module.rejectCall();
+                await module.triggerAiReply();
+                await module.endCall(true);
+                const afterHangup = [input.value, overlay.style.display];
+                input.value = 'stale text';
+                overlay.style.display = 'flex';
+                await module.startCall('video', true, b);
+                return { sameCallDraft, afterHangup, afterStart: [input.value, overlay.style.display], calls,
+                    rejection: (await dexieDB.characters.get('b')).history[0].content };
+            });
+            assert.deepEqual(result, {
+                sameCallDraft: 'draft for A', afterHangup: ['', 'none'], afterStart: ['', 'none'],
+                calls: [['a', 'voice'], ['a', 'voice'], ['b', 'video']], rejection: '[我拒绝了b的视频通话]'
+            });
+        });
+
+        await check('1900 local repair dismisses stale invitations after an archive switch', async page => {
+            for (const button of ['vc-incoming-accept-btn', 'vc-incoming-reject-btn']) {
+                const before = await page.evaluate(async () => {
+                    const chat = { id: 'caller', realName: 'Caller', history: [] };
+                    db.characters = [chat];
+                    currentChatId = chat.id;
+                    currentChatType = 'private';
+                    ensureChatArchives(chat);
+                    const next = { id: 'next', name: 'Next', data: { history: [] } };
+                    chat.archives.push(next);
+                    await saveData();
+                    VideoCallModule.receiveCall('voice', chat.id, 'private');
+                    await switchChatArchiveFor(chat, 'private', next.id);
+                    return chat.activeArchiveId;
+                });
+                assert.equal(before, 'next');
+                await page.locator('#' + button).click();
+                await page.locator('#vc-incoming-modal').waitFor({ state: 'hidden' });
+                const result = await page.evaluate(async () => {
+                    const chat = await dexieDB.characters.get('caller');
+                    return {
+                        incoming: VideoCallModule.state.incomingCall,
+                        active: VideoCallModule.state.isCallActive,
+                        histories: chat.archives.map(archive => archive.data.history.length)
+                    };
+                });
+                assert.deepEqual(result, { incoming: null, active: false, histories: [0, 0] });
+            }
+        });
+
         await check('call rejection invitation and deletion recover after storage failure', async page => {
             const result=await page.evaluate(async()=>{
                 const chat={id:'a',realName:'A',remarkName:'A',myName:'U',history:[],callHistory:[{id:'call-a'}]};
                 db.characters=[chat];currentChatId='a';currentChatType='private';
                 await saveData();
                 const fail=()=>{throw Error('injected failure')};dexieDB.characters.hook('updating',fail);
-                VideoCallModule.state.incomingChat=chat;
-                const modal=document.getElementById('vc-incoming-modal');modal.classList.add('visible');
+                VideoCallModule.receiveCall('video', chat.id, 'private');
+                const modal=document.getElementById('vc-incoming-modal');
                 await VideoCallModule.rejectCall();
-                const rejected={history:chat.history.length,retry:VideoCallModule.state.incomingChat===chat,visible:modal.classList.contains('visible')};
+                const rejected={history:chat.history.length,retry:VideoCallModule.state.incomingCall?.chat===chat,visible:modal.classList.contains('visible')};
                 await VideoCallModule.startCall('voice',false,chat);
                 const invited={history:chat.history.length,active:VideoCallModule.state.isCallActive};
                 dexieDB.characters.hook('updating').unsubscribe(fail);

@@ -27,7 +27,7 @@ const VideoCallModule = {
         isAiSpeaking: false, // 防止用户连续输入
         isGenerating: false, // 标记是否正在请求AI生成
         initialAiResponse: null, // 存储开场白
-        incomingChat: null, // 暂存来电对象
+        incomingCall: null,
         isMinimized: false // 是否处于悬浮窗模式
     },
 
@@ -424,9 +424,11 @@ const VideoCallModule = {
         if (!chat) return;
         if (db.characters.includes(chat) && typeof relationshipCanChat === 'function' && !relationshipCanChat(chat)) return;
         
-        this.state.incomingChat = chat;
-        this.state.incomingTarget = captureChatSendTarget(chat.id, db.characters.includes(chat) ? 'private' : 'group');
-        this.state.callType = type;
+        this.state.incomingCall = {
+            chat,
+            type,
+            target: captureChatSendTarget(chat.id, db.characters.includes(chat) ? 'private' : 'group')
+        };
 
         const avatarUrl = chat.avatar || 'https://i.postimg.cc/1zsGZ85M/Camera_1040g3k831o3b7f1bkq105oaltnigkev8gp3kia8.jpg';
         const name = chat.remarkName || chat.name;
@@ -446,62 +448,71 @@ const VideoCallModule = {
         }
     },
 
-    acceptCall: function() {
-        if (this.state.incomingTarget && !isChatSendTargetValid(this.state.incomingTarget)) { showToast('来电所属存档已变化，请重新发起通话'); return; }
+    dismissIncomingCall: function(incoming) {
+        if (this.state.incomingCall !== incoming) return;
+        this.state.incomingCall = null;
         const modal = document.getElementById('vc-incoming-modal');
         modal.classList.remove('visible');
         setTimeout(() => {
-            modal.style.display = 'none';
+            if (!modal.classList.contains('visible')) modal.style.display = 'none';
         }, 300);
+    },
 
-        const chat = this.state.incomingChat || this.state.currentChat;
-        if (!chat) return;
+    acceptCall: function() {
+        const incoming = this.state.incomingCall;
+        if (!incoming || this.state.rejectPending) return;
+        if (!isChatSendTargetValid(incoming.target)) {
+            this.dismissIncomingCall(incoming);
+            showToast('来电所属存档已变化，请重新发起通话');
+            return;
+        }
+        if (this.state.isCallActive) { showToast('当前已有通话正在进行'); return; }
 
-        const chatType = db.characters.includes(chat) ? 'private' : 'group';
+        const { chat, type, target: { type: chatType } } = incoming;
+        this.dismissIncomingCall(incoming);
         if ((currentChatId !== chat.id || currentChatType !== chatType) && typeof openChatRoom === 'function') {
             openChatRoom(chat.id, chatType);
         }
 
-        this.startCall(this.state.callType, true, chat);
+        this.startCall(type, true, chat);
     },
 
     rejectCall: async function() {
-        if (this.state.incomingTarget && !isChatSendTargetValid(this.state.incomingTarget)) { showToast('来电所属存档已变化，请重新发起通话'); return; }
-        if (this.state.rejectPending) return;
+        const incoming = this.state.incomingCall;
+        if (!incoming || this.state.rejectPending) return;
+        const { chat, type, target } = incoming;
+        if (!isChatSendTargetValid(target)) {
+            this.dismissIncomingCall(incoming);
+            showToast('来电所属存档已变化，请重新发起通话');
+            return;
+        }
         this.state.rejectPending = true;
         try {
-            const modal = document.getElementById('vc-incoming-modal');
-            const chat = this.state.incomingChat || this.state.currentChat;
-            const target = chat && captureChatSendTarget(chat.id, db.characters.includes(chat) ? 'private' : 'group');
+            const myName = chat.myName || (chat.me ? chat.me.nickname : '我');
+            const targetName = chat.realName || chat.name;
+            const typeText = type === 'video' ? '视频' : '语音';
+            const msg = {
+                id: `msg_${Date.now()}`,
+                role: 'system',
+                content: `[${myName}拒绝了${targetName}的${typeText}通话]`,
+                timestamp: Date.now()
+            };
+            const mutation = beginChatMutation(chat, target.type);
+            chat.history.push(msg);
+            if (!await saveChatMutation(mutation, '拒接记录未保存，请重试')) return;
 
-            if (chat) {
-                const myName = chat.myName || (chat.me ? chat.me.nickname : '我');
-                const targetName = chat.realName || chat.name;
-                const typeText = this.state.callType === 'video' ? '视频' : '语音';
-
-                const msg = {
-                    id: `msg_${Date.now()}`,
-                    role: 'system',
-                    content: `[${myName}拒绝了${targetName}的${typeText}通话]`,
-                    timestamp: Date.now()
-                };
-                const mutation = beginChatMutation(chat, db.characters.includes(chat) ? 'private' : 'group');
-                chat.history.push(msg);
-                if (!await saveChatMutation(mutation, '拒接记录未保存，请重试')) return;
-            
-                if (isChatTargetVisible(target) && typeof renderMessages === 'function') {
-                    renderMessages(false, true);
-                }
+            if (isChatTargetVisible(target) && typeof renderMessages === 'function') {
+                renderMessages(false, true);
             }
-        
-            if (this.state.incomingChat === chat) {
-                this.state.incomingChat = null;
-                modal.classList.remove('visible');
-                setTimeout(() => {
-                    if (!modal.classList.contains('visible')) modal.style.display = 'none';
-                }, 300);
-            }
+            this.dismissIncomingCall(incoming);
         } finally { this.state.rejectPending = false; }
+    },
+
+    resetCallInput: function() {
+        const input = document.getElementById('vc-input-text');
+        const overlay = document.getElementById('vc-input-overlay');
+        if (input) input.value = '';
+        if (overlay) overlay.style.display = 'none';
     },
 
     startCall: async function(type, isIncoming = false, chatObject = null) {
@@ -538,6 +549,7 @@ const VideoCallModule = {
             this.state.isCallActive = false;
             return;
         }
+        this.resetCallInput();
         this.state.currentChat = chat;
         const scope = this.captureCallScope();
 
@@ -1090,6 +1102,7 @@ const VideoCallModule = {
         this.state.callSession = null;
         this.state.isCallActive = false;
         this.state.isMinimized = false;
+        this.resetCallInput();
         
         if (this.state.timerInterval) {
             clearInterval(this.state.timerInterval);

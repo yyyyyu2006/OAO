@@ -811,7 +811,38 @@ const saveData = async () => {
     }));
 };
 
+const legacyChatStorageKey = 'gemini-chat-app-db';
+const legacyChatBackupKey = 'legacyLocalStorageChatBackups';
+
+async function migrateLegacyLocalChats(raw) {
+    const data = JSON.parse(raw);
+    await dexieDB.transaction('rw', [dexieDB.characters, dexieDB.groups, dexieDB.globalSettings], async () => {
+        const backup = await dexieDB.globalSettings.get(legacyChatBackupKey);
+        const snapshots = backup?.value || [];
+        if (snapshots.includes(raw)) return;
+
+        for (const table of [dexieDB.characters, dexieDB.groups]) {
+            const rows = data[table.name];
+            if (!rows?.length) continue;
+            const existing = await table.bulkGet(rows.map(row => row.id));
+            const missing = rows.filter((_, index) => existing[index] === undefined);
+            if (missing.length) await table.bulkPut(missing);
+        }
+        // Save the original snapshot in the same transaction, including rows skipped due to conflicts.
+        await dexieDB.globalSettings.put({ key: legacyChatBackupKey, value: [...snapshots, raw] });
+    });
+    if (localStorage.getItem(legacyChatStorageKey) === raw) localStorage.removeItem(legacyChatStorageKey);
+}
+
 const loadData = async () => {
+    const oldLocalStorageData = localStorage.getItem(legacyChatStorageKey);
+    if (oldLocalStorageData) {
+        try {
+            await migrateLegacyLocalChats(oldLocalStorageData);
+        } catch (error) {
+            console.warn('旧版聊天数据迁移失败，已保留迁移来源', error);
+        }
+    }
     const readPhase = window.UvUStartupDiagnostics?.start('data.indexeddb-read');
     const [characters, groups, worldBooks, myStickers, settingsArray] = await dexieDB.transaction('r',
         [dexieDB.characters, dexieDB.groups, dexieDB.worldBooks, dexieDB.myStickers, dexieDB.globalSettings], () => Promise.all([
@@ -819,7 +850,7 @@ const loadData = async () => {
         dexieDB.groups.toArray(),
         dexieDB.worldBooks.toArray(),
         dexieDB.myStickers.toArray(),
-        dexieDB.globalSettings.toArray()
+        dexieDB.globalSettings.where('key').notEqual(legacyChatBackupKey).toArray()
     ]));
     window.UvUStartupDiagnostics?.end(readPhase, {
         characters: characters.length,
@@ -967,20 +998,8 @@ const loadData = async () => {
         stickersReused: db.myStickers.length,
         settingsReused: persistedSettingKeys.size
     });
-    // Handle old localStorage data if it exists
-    const oldLocalStorageData = localStorage.getItem('gemini-chat-app-db');
-    if(oldLocalStorageData) {
-        console.log("Found old localStorage data, migrating...");
-        const data = JSON.parse(oldLocalStorageData);
-        await dexieDB.transaction('rw', dexieDB.tables, async () => {
-            if (data.characters) await dexieDB.characters.bulkPut(data.characters);
-            if (data.groups) await dexieDB.groups.bulkPut(data.groups);
-        });
-        localStorage.removeItem('gemini-chat-app-db');
-        await loadData();
-    }
-    // 只初始化确实没有存档的新数据库；已有分页、主题或旧版迁移数据不自动更换。
-    if (!oldLocalStorageData && settingsArray.length === 0 &&
+    // 旧库成功迁移后按当前存储判断，迁移失败或有待处理的新旧库都保留原状。
+    if (!localStorage.getItem(legacyChatStorageKey) && settingsArray.length === 0 &&
         [characters, groups, worldBooks, myStickers].every(items => items.length === 0) &&
         typeof window !== 'undefined' && window.UvUDefaultHome) {
         Object.assign(db, window.UvUDefaultHome.createSettings(db));

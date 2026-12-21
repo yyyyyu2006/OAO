@@ -194,6 +194,30 @@ test('follow-up messages attach within one archive and edits invalidate the link
     assert.deepEqual(Array.from(branchShare.followUpMessageIds), []);
 });
 
+test('deleting a legacy range invalidates duplicate visual sources only in the original archive', async () => {
+    const app = loadMemory();
+    const visual = app.context.UvUVisualMemory;
+    const deleted = { id: 'duplicate', role: 'user', parts: [{ type: 'image' }] };
+    const kept = { id: 'duplicate', role: 'user', content: 'remaining legacy message' };
+    const chat = { id: 'char-1', activeArchiveId: 'archive-1', history: [deleted, kept] };
+    const saveShare = () => visual.saveImageShare({
+        chat, chatType: 'private', message: deleted,
+        originalFile: new Blob(['picture'], { type: 'image/png' }),
+        thumbnailDataUrl: 'data:image/png;base64,cGlj'
+    });
+    const original = await saveShare();
+    chat.activeArchiveId = 'archive-2';
+    chat.history = [deleted];
+    const other = await saveShare();
+    await visual.onMessagesCommitted({
+        chat, chatId: chat.id, type: 'private', archiveId: 'archive-1',
+        before: [deleted, kept], deletedRange: { startIndex: 0, messages: [deleted] }
+    });
+    assert.equal(app.visualShares.rows.get(original.shareId).withdrawn, true);
+    assert.equal(app.visualShares.rows.get(other.shareId).withdrawn, false);
+    assert.deepEqual(chat.history, [deleted]);
+});
+
 test('missing secondary API marks analysis failed and retry remains available', async () => {
     const app = loadMemory({ secondary: { enabled: false } });
     const saved = await app.context.UvUVisualMemory.saveImageShare({
