@@ -677,6 +677,7 @@
         const maxTurns = Number.isInteger(node.maxTurns) ? node.maxTurns : 3;
         const returnNodeId = node.returnNodeId || node.next;
         if (turn < 1 || turn > maxTurns || maxTurns > 20) { showToast('实时 AI 回合设置无效。'); return; }
+        const requestState = state, requestProject = activeProject;
         aiBusy = true;
         render();
         try {
@@ -693,7 +694,8 @@
                 recent
             });
             const output = await window.UvUOtomeAI.generateText(activeProject, prompt, { maxTokens: 1400 });
-            if (view !== 'play' || state?.nodeId !== node.id || !screen.classList.contains('active')) throw new Error('剧情页面已离开，模型结果已丢弃。');
+            if (view !== 'play' || state !== requestState || activeProject !== requestProject ||
+                state.nodeId !== node.id || !screen.classList.contains('active')) return;
             const response = window.UvUOtomeAI.validateRealtimeResult(window.UvUOtomeAI.parseJson(output), activeProject);
             const suffix = Date.now().toString(36);
             const sceneId = `runtime-scene-${suffix}`;
@@ -1045,15 +1047,25 @@
         const type = element('select', 'uvu-otome-field');
         type.setAttribute('aria-label', `${label} 条件类型`);
         type.append(new Option('无条件', 'none'), new Option('数值比较', 'compare'), new Option('剧情标记', 'flag'), new Option('拥有物品', 'item'));
-        const existingKey = condition && Object.keys(condition)[0];
-        type.value = existingKey === 'compare' ? 'compare' : existingKey === 'hasFlag' ? 'flag' : existingKey === 'hasItem' ? 'item' : 'none';
+        const simpleTypes = { compare: 'compare', hasFlag: 'flag', hasItem: 'item' };
+        const keys = Object.keys(condition || {});
+        const existingType = keys.length === 1 && Object.hasOwn(simpleTypes, keys[0]) ? simpleTypes[keys[0]] : '';
+        if (keys.length && !existingType) {
+            type.append(new Option('保留原有条件', 'original'));
+            type.value = 'original';
+        } else type.value = existingType || 'none';
         group.append(type);
         const fields = element('div', 'uvu-otome-editor-condition-fields');
         group.append(fields);
 
-        const renderFields = () => {
+        const renderFields = (initial = false) => {
             fields.replaceChildren();
-            target[key] = null;
+            if (type.value === 'original') {
+                target[key] = condition;
+                fields.append(element('pre', '', JSON.stringify(condition, null, 2)));
+                return;
+            }
+            if (!initial) target[key] = null;
             if (type.value === 'none') return;
             if (type.value === 'compare') {
                 const path = element('select', 'uvu-otome-field');
@@ -1076,7 +1088,7 @@
                 [path, operator, value].forEach(input => input.addEventListener('change', update));
                 group.dataset.conditionReady = path.options.length ? 'true' : 'false';
                 fields.append(path, operator, value);
-                update();
+                if (!initial) update();
                 return;
             }
             const definitions = type.value === 'flag' ? workshopProject.flags || [] : workshopProject.items || [];
@@ -1088,12 +1100,12 @@
             reference.disabled = definitions.length === 0;
             fields.append(reference);
             group.dataset.conditionReady = definitions.length ? 'true' : 'false';
-            if (definitions.length) target[key] = { [field]: reference.value };
+            if (!initial && definitions.length) target[key] = { [field]: reference.value };
             reference.addEventListener('change', () => { target[key] = { [field]: reference.value }; });
         };
 
-        type.addEventListener('change', renderFields);
-        renderFields();
+        type.addEventListener('change', () => renderFields());
+        renderFields(true);
         return group;
     }
 
@@ -1330,7 +1342,9 @@
     }
 
     function addWorkshopVariable() {
-        const id = `variable_${Object.keys(workshopProject.variables).length + 1}`;
+        let number = 1;
+        while (Object.hasOwn(workshopProject.variables, 'variable_' + number)) number++;
+        const id = 'variable_' + number;
         workshopProject.variables[id] = { type: 'number', initial: 0, min: 0, max: 100, label: '新属性' };
         render();
     }

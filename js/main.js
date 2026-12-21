@@ -54,7 +54,7 @@ window.loadOtomeApp = function () {
 
     otomeAppLoadPromise = Promise.all([
         loadAppStyles('uvu-otome-screen'),
-        loadLocalScript('js/modules/otome_app.js?v=20261216-otome-lazy')
+        loadLocalScript('js/modules/otome_app.js?v=oao-audit-otome')
     ]).then(() => {
         window.UvUOtomeAppLoaded = true;
     }).finally(() => {

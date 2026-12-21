@@ -788,16 +788,22 @@
             sleepRule = rule || null;
             state.sleepMode = sleepRule?.mode || '';
             if (state.sleepAt && state.sleepAt <= Date.now()) pauseForSleep();
-            else if (state.sleepAt) { sleepTimer = setTimeout(checkSleep, state.sleepAt - Date.now()); sleepTimer?.unref?.(); }
+            else if (state.sleepAt) scheduleSleepCheck();
         } catch (_) {}
     }
     function stop() { ++intent; unload(); state.track = null; state.index = -1; state.position = state.duration = 0; state.playing = false; state.phase = 'idle'; state.error = ''; clearTimeout(sleepTimer); state.sleepAt = 0;sleepRule=null;state.sleepMode='';saveSleepRule();try{localStorage.removeItem(persistentKey);}catch(_){} emit(); }
     function pauseForSleep(){++intent;unload();state.playing=false;state.phase=state.track?'paused':'idle';state.sleepAt=0;sleepRule=null;state.sleepMode='';clearTimeout(sleepTimer);saveSleepRule();emit();}
     function checkSleep(){if(state.sleepAt&&Date.now()>=state.sleepAt){pauseForSleep();return true;}return false;}
+    function scheduleSleepCheck() {
+        sleepTimer = setTimeout(() => {
+            if (!checkSleep() && state.sleepAt) scheduleSleepCheck();
+        }, Math.max(1, Math.ceil(state.sleepAt - Date.now())));
+        sleepTimer?.unref?.();
+    }
     function setSleep(minutes) {
         clearTimeout(sleepTimer);sleepRule=typeof minutes==='object'&&['track','album'].includes(minutes?.mode)&&state.track?{mode:minutes.mode,track:key(state.track),album:state.track.album}:null;
         const delay = typeof minutes==='object'?0:number(minutes, 1440) * 60000; state.sleepAt = delay ? Date.now() + delay : 0;
-        if (delay) { sleepTimer = setTimeout(checkSleep, delay); sleepTimer?.unref?.(); }
+        if (delay) scheduleSleepCheck();
         state.sleepMode=sleepRule?.mode||'';
         saveSleepRule();
         emit();

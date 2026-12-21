@@ -438,11 +438,12 @@
         if (!sourceActive(record)) { notify(); return false; }
         const invitation = record.message.music.invitation;
         if (!['pending', 'accepted'].includes(invitation.status)) return false;
+        const endedSession = invitation.status === 'accepted' && activeSession?.message === record.message;
         const mutation = beginChatMutation(record.chat, 'private', [record.message]);
         invitation.status = 'ended';
         if (!target || activeSession?.message === record.message) ++listenIntent;
         if (!await saveChatMutation(mutation, '一起听结束状态未保存，请重试')) return false;
-        root.UvULifeBus?.record(root.UvUCalendar?.owner({ id: record.chat.id, activeArchiveId: record.archiveId }), 'music.together.completed', { sessionId: String(record.message.id) }, 'music', String(record.message.id));
+        if (endedSession) root.UvULifeBus?.record(root.UvUCalendar?.owner({ id: record.chat.id, activeArchiveId: record.archiveId }), 'music.together.completed', { sessionId: String(record.message.id) }, 'music', String(record.message.id));
         if (activeSession?.message === record.message) clearSession();
         notify(); return true;
     }
@@ -569,7 +570,7 @@
                     const binding = { chat, message, archiveId: chat.activeArchiveId, history: chat.history };
                     status.append(control('play', '接受一起听邀请', async () => { try { await respondInvitation(binding, true); } finally { renderStatus(); } }), control('x', '婉拒一起听邀请', async () => { await respondInvitation(binding, false); renderStatus(); }));
                 }
-                if ((current.status === 'accepted' || sent && current.status === 'pending') && bindingMatches(chat, current)) status.append(control('x', current.status === 'pending' ? '撤销邀请' : '结束一起听', async () => {
+                if ((current.status === 'accepted' || sent && pending) && bindingMatches(chat, current)) status.append(control('x', pending ? '撤销邀请' : '结束一起听', async () => {
                     await end({ chat, message, archiveId: chat.activeArchiveId, history: chat.history }); renderStatus();
                 }));
             };

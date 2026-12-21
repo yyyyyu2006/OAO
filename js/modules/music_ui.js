@@ -106,8 +106,8 @@
         if (!sheet?.contains(body)) return;
         closeSheet(); render();
     }
-    function share(track, invite = false) {
-        const capturedTarget = shareTarget, controller = new AbortController(); let alive = true;
+    function share(track, invite = false, capturedTarget = shareTarget) {
+        const controller = new AbortController(); let alive = true;
         modal(invite ? '邀请一起听' : '分享音乐', body => {
             const preview = el('div', undefined, 'um-track'), info = el('div', undefined, 'um-track-info'); info.append(el('strong', track.title), el('small', track.artists.join(' / '))); preview.append(cover(track), info); body.append(preview);
             const lyrics = el('textarea'); lyrics.rows = 4; lyrics.maxLength = 2000; lyrics.placeholder = '附上歌词片段（可选）'; lyrics.setAttribute('aria-label', '分享歌词片段');
@@ -139,14 +139,13 @@
             }, undefined, 'um-primary'));
         }, () => { alive = false; controller.abort(); });
     }
-    function trackMenu(track, options = {}, target) {
-        if(target)shareTarget=target;
+    function trackMenu(track, options = {}, target = shareTarget) {
         modal(track.title, body => {
-            body.append(button('播放下一首', () => { M.player.enqueue(track, true); closeSheet(); }, undefined, 'um-wide'),
+            body.append(button('播放下一首', () => { if (!M.player.enqueue(track, true)) { toast('播放队列已满，请移除部分歌曲后重试'); return; } closeSheet(); }, undefined, 'um-wide'),
                 button(M.library().favorites.some(t => M.key(t) === M.key(track)) ? '取消喜欢' : '加入喜欢', async () => { await M.toggleFavorite(track); finishSheet(body); }, undefined, 'um-wide'),
                 button('加入歌单', () => choosePlaylist(track), undefined, 'um-wide'),
-                button('分享给角色', async () => { closeSheet(); await share(track); }, undefined, 'um-wide'),
-                button('邀请一起听', async () => { closeSheet(); await share(track, true); }, undefined, 'um-wide'));
+                button('分享给角色', () => { closeSheet(); share(track, false, target); }, undefined, 'um-wide'),
+                button('邀请一起听', () => { closeSheet(); share(track, true, target); }, undefined, 'um-wide'));
             if (options.playlistId) body.append(button('从歌单移除', async () => { await M.removeFromPlaylist(options.playlistId, M.key(track)); finishSheet(body); }, undefined, 'um-wide'));
             body.append(button('歌词设置', () => openLyricsSettings(track), undefined, 'um-wide'));
             if(track.availability!=='unknown'||track.bitrate||track.codec)body.append(el('p',({full:'完整音源',preview:'试听音源',unavailable:'当前不可用',unknown:'权限未知'}[track.availability]||'权限未知')+(track.bitrate?' · '+track.bitrate+' kbps':'')+(track.codec?' · '+track.codec:''),'um-muted'));
@@ -220,16 +219,24 @@
                 }
                 if (draft.tracks.length > visible) preview.append(button('查看更多', () => { visible += 50; draw(); }));
             };
+            let automaticName = '';
             const reset = () => { draft = undefined; save.disabled = true; name.hidden = true; preview.replaceChildren(); status.textContent = ''; };
             input.oninput = source.onchange = reset;
+            function showName(value) {
+                const isOriginal = reference?.provider === value.provider && String(reference.id) === value.id;
+                const next = (isOriginal && reference.name) || value.name;
+                if (!name.value || name.value === automaticName) name.value = next;
+                automaticName = next;
+                name.hidden = false;
+            }
             const read = async () => {
                 if (reading) return; const resume = draft?.partial ? draft : undefined; if (!resume) reset(); reading = true; save.disabled = true; input.disabled = source.disabled = true; status.textContent = '正在读取歌单…';
                 try {
                     const result = await M.previewPlaylist(input.value, source.value, controller.signal, count => { if (alive) status.textContent = '已读取 ' + count + ' 首…'; }, resume);
                     if (!alive) return; draft = result; visible = 50; source.value = result.provider;
-                    name.value = reference?.name || draft.name; name.hidden = false; save.disabled = false;
+                    showName(draft); save.disabled = false;
                     status.textContent = '已读取 ' + draft.tracks.length + ' 首' + (Number.isInteger(draft.total) ? ' / 服务返回 ' + draft.total + ' 首' : ' · 平台总数未知') + (draft.reason ? ' · ' + draft.reason : ''); save.textContent = '保存歌单'; save.setAttribute('aria-label', save.textContent); draw();
-                } catch (error) { if (alive) { if (error.preview) { draft = error.preview; name.value ||= reference?.name || draft.name; name.hidden = false; save.disabled = false; save.textContent = '仅保存已读取歌曲'; save.setAttribute('aria-label', save.textContent); draw(); } status.textContent = error.preview ? '已读取 ' + draft.tracks.length + ' 首 · ' + draft.reason : error.message; } }
+                } catch (error) { if (alive) { if (error.preview) { draft = error.preview; showName(draft); save.disabled = false; save.textContent = '仅保存已读取歌曲'; save.setAttribute('aria-label', save.textContent); draw(); } status.textContent = error.preview ? '已读取 ' + draft.tracks.length + ' 首 · ' + draft.reason : error.message; } }
                 finally { reading = false; if (alive) { input.disabled = source.disabled = false; readButton.textContent = draft?.partial ? '继续读取失败页' : '重新预览歌单'; readButton.setAttribute('aria-label', readButton.textContent); } }
             };
             const readButton = button('预览歌单', read); form.append(fields, readButton); form.onsubmit = event => { event.preventDefault(); void read(); };
