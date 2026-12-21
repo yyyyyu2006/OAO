@@ -32,6 +32,19 @@ try{
  await main.getByRole('tab',{name:'整理设置',exact:true}).tap();await main.getByText('回收站',{exact:true}).tap();await main.getByRole('button',{name:'恢复',exact:true}).tap();
  assert.equal(await page.evaluate(()=>db.characters[0].characterMemos.notes.some(n=>n.fact==='用户喜欢喝茶')),true);await main.locator('.gp-head > button').first().tap();
  await page.evaluate(()=>openMemoryLibrary());const library=page.locator('.memory-library');await library.waitFor();await library.getByRole('group',{name:'记忆来源',exact:true}).getByRole('button',{name:'备忘录',exact:true}).tap();assert.equal(await library.getByRole('button',{name:'阅读记忆',exact:true}).filter({hasText:'用户喜欢喝茶'}).isVisible(),true);assert.equal(await library.locator('.memo-status').getByText('仅本地查看',{exact:true}).count(),1,'Local-only note is visibly unavailable');assert.equal(await page.evaluate(()=>db.characters[0].memoryJournals.length),0,'Unified browsing never copies records');
- for(const width of [320,390]){await page.setViewportSize({width,height:844});const sources=library.getByRole('group',{name:'记忆来源',exact:true});const geometry=await sources.evaluate(el=>({client:el.clientWidth,scroll:el.scrollWidth,children:[...el.children].map(child=>({label:child.innerText,width:child.getBoundingClientRect().width}))}));assert.ok(geometry.scroll<=geometry.client+1,'All source tabs fit without horizontal overflow at '+width+'px '+JSON.stringify(geometry));assert.equal(await library.locator('.feature-dialog-card').evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);}
+ for(const width of [320,390]){
+  await page.setViewportSize({width,height:844});
+  const sources=library.getByRole('group',{name:'记忆来源',exact:true});
+  const all=sources.getByRole('button',{name:'全部',exact:true});
+  const memos=sources.getByRole('button',{name:'备忘录',exact:true});
+  await all.tap();
+  assert.equal(await all.getAttribute('aria-pressed'),'true');
+  const geometry=await sources.evaluate(el=>({wrap:getComputedStyle(el).flexWrap,overflow:getComputedStyle(el).overflowX,count:el.children.length}));
+  assert.deepEqual(geometry,{wrap:'nowrap',overflow:'auto',count:5},'source controls form a single scrollable row');
+  await memos.tap();
+  assert.equal(await memos.getAttribute('aria-pressed'),'true','last source is reachable at '+width+'px');
+  assert.equal(await memos.evaluate(button=>{const r=button.getBoundingClientRect(),row=button.parentElement.getBoundingClientRect();return r.left>=row.left-1&&r.right<=row.right+1;}),true,'selected source is fully visible');
+  assert.equal(await library.locator('.feature-dialog-card').evaluate(el=>el.scrollWidth<=el.clientWidth+1),true,'source scrolling stays inside the panel');
+ }
  await page.screenshot({path:path.join(out,'unified-memos.png')});await library.getByRole('button',{name:'阅读记忆',exact:true}).filter({hasText:'用户喜欢喝茶'}).tap();const reader=page.locator('#draft-memory-reader');await reader.waitFor();assert.equal(await reader.getByRole('heading',{name:'用户喜欢喝茶',exact:true}).isVisible(),true);assert.equal(await reader.getByText('备忘录',{exact:true}).isVisible(),true);await reader.locator('.sheet-close').tap();assert.deepEqual(errors,[]);console.log('PASS memo batch review, metadata/privacy, settings, narrow/short UI, persistent trash restore, unified browsing and reader');
 }finally{await browser.close();server.closeAllConnections();server.close();}})().catch(e=>{console.error(e);process.exitCode=1;});
