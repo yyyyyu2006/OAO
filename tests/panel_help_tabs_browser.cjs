@@ -46,7 +46,7 @@ const { fullApp, stableUI, root } = require('./helpers/full_app_browser.cjs');
         await page.evaluate(() => openSharedDocumentDialog());
         const files = page.locator('.shared-document-dialog'); await stableUI(page, '.shared-document-dialog');
         const border = await files.locator('[data-action=cancel]').evaluate(el => getComputedStyle(el).borderTopWidth); assert.equal(border, '0px');
-        await inspect('files', '.shared-document-dialog'); await files.locator('.sheet-close').click();
+        await inspect('files', '.shared-document-dialog'); await files.getByRole('button', { name: '返回', exact: true }).click();
         await page.evaluate(() => switchScreen('edit-world-book-screen'));
         await page.locator('#world-book-name').fill('灰色标题测试');await page.locator('#world-book-content').fill('保持世界书内容和触发设置。');
         assert.equal(await page.locator('.worldbook-advanced,#wb-advanced-enabled').count(), 0);
@@ -58,11 +58,30 @@ const { fullApp, stableUI, root } = require('./helpers/full_app_browser.cjs');
         assert.equal(await detector.count(), 1);assert.equal(await detector.evaluate(el => el.parentElement.className), 'storage-group-title');
         for(const width of [320,390,768]){await page.setViewportSize({width,height:844});await detector.scrollIntoViewIfNeeded();const a=await detector.boundingBox(),b=await selectAll.boundingBox();assert(Math.abs(a.y+a.height/2-b.y-b.height/2)<=2);assert(a.x+a.width<=b.x && b.x+b.width<=width);}
         await page.setViewportSize({width:390,height:844});await detector.locator('..').screenshot({path:path.join(out,'backup-header.png')});
-        await detector.click();await page.locator('.resource-health').waitFor();await page.locator('.resource-health .sheet-close').click();
+        await detector.click();await page.locator('.resource-health').waitFor();await page.locator('.resource-health').getByRole('button', { name: '返回', exact: true }).click();
         await page.evaluate(() => switchScreen('customize-screen'));await page.getByRole('button', { name: '管理主页预设', exact: true }).click();
         await inspect('preset', '.draft-preset-workspace');
-        const preset = page.locator('.draft-preset-workspace');assert((await preset.boundingBox()).height < 600);
-        assert.equal(await preset.getByText('导入与分享说明', { exact: true }).count(), 0);await help(preset, /导入|分享/);await preset.locator('.sheet-close').click();
+        const preset = page.locator('.draft-preset-workspace');
+        await page.setViewportSize({ width: 390, height: 420 });
+        await stableUI(page, '.draft-preset-workspace');
+        const scroll = await preset.locator('.draft-scroll').evaluate(body => {
+            body.scrollTop = body.scrollHeight;
+            const position = body.scrollTop;
+            body.scrollTop = 0;
+            return { overflow: getComputedStyle(body).overflowY, position };
+        });
+        assert.equal(scroll.overflow, 'auto');
+        assert.ok(scroll.position > 0, 'preset entries scroll inside the workspace on short screens');
+        for (const name of ['导出主页预设', '导入主页预设']) {
+            const action = preset.getByRole('button', { name, exact: true });
+            const box = await action.boundingBox();
+            assert.ok(box && box.y >= 0 && box.y + box.height <= 421, name);
+            await action.click({ trial: true });
+        }
+        await page.setViewportSize({ width: 390, height: 844 });
+        assert.equal(await preset.getByText('导入与分享说明', { exact: true }).count(), 0);
+        await help(preset, /导入|分享/);
+        await preset.locator('.sheet-close').click();
         await page.evaluate(() => switchScreen('uvu-story-bridge-screen'));
         assert.equal(await page.locator('#uvu-story-bridge-screen .mono-bridge-footer').evaluate(el => getComputedStyle(el).borderTopWidth), '0px');
         const routes=page.locator('#uvu-story-bridge-screen .mono-route-list');
@@ -73,14 +92,29 @@ const { fullApp, stableUI, root } = require('./helpers/full_app_browser.cjs');
         await page.locator('#uvu-story-bridge-screen').screenshot({path:path.join(out,'tavern.png')});
         await page.evaluate(() => { UvUMusicUI.open(); UvUMusicUI.accounts(); });
         const music = page.locator('.um-settings-sheet');await inspect('music-account', '.um-settings-sheet .um-sheet-card');
-        assert.equal(await music.locator('.um-settings-help-button svg').count(), 1);
-        const colors=await music.evaluate(el=>{const selectors=['.um-sheet-head h2','[role=tab]','.um-check','.um-account strong','.um-account small','.um-account .um-button','.um-gateway-settings > summary','.um-appearance-settings > summary'];return selectors.flatMap(selector=>[...el.querySelectorAll(selector)].map(node=>getComputedStyle(node).color));});
-        assert(colors.length>=10);assert(colors.every(color=>color==='rgb(106, 106, 114)'),JSON.stringify(colors));
+        assert.equal(await music.getByRole('button', { name: '使用说明', exact: true }).locator('svg').count(), 1);
+        async function assertMusicPalette() {
+            const card = music.locator('.um-sheet-card');
+            assert.equal(await card.evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(255, 255, 255)');
+            for (const [selector, expected] of [
+                ['.gp-heading', 'rgb(27, 36, 48)'],
+                ['.um-account strong', 'rgb(24, 24, 24)'],
+                ['.um-account small', 'rgb(106, 106, 106)']
+            ]) {
+                const colors = await music.locator(selector).evaluateAll(nodes => nodes.map(el => getComputedStyle(el).color));
+                assert.ok(colors.length && colors.every(color => color === expected), selector + ': ' + colors.join(', '));
+            }
+        }
+        await assertMusicPalette();
         assert(await music.locator('.um-account,.um-gateway-settings,.um-appearance-settings').evaluateAll(nodes=>nodes.every(node=>getComputedStyle(node).borderTopWidth==='0px'&&getComputedStyle(node).borderBottomWidth==='0px')));
         await music.locator('.um-appearance-settings > summary').click();
         await music.getByRole('button',{name:'深色',exact:true}).click();
-        assert.equal(await music.locator('.um-sheet-head h2').evaluate(el=>getComputedStyle(el).color),'rgb(185, 185, 192)');
-        await music.getByRole('button',{name:'白色',exact:true}).click();
+        assert.equal(await music.getByRole('button', { name: '深色', exact: true }).getAttribute('aria-pressed'), 'true');
+        assert.equal(await page.locator('#uvu-music-screen').evaluate(el => el.classList.contains('um-dark')), true);
+        await assertMusicPalette();
+        await music.getByRole('button', { name: '白色', exact: true }).click();
+        assert.equal(await music.getByRole('button', { name: '白色', exact: true }).getAttribute('aria-pressed'), 'true');
+        assert.equal(await page.locator('#uvu-music-screen').evaluate(el => el.classList.contains('um-dark')), false);
         await music.locator('.um-appearance-settings > summary').click();
         assert(await music.locator('img').evaluateAll(images => images.every(img => img.complete && img.naturalWidth > 0)));
         const accountTab = music.getByRole('tab', { name: '账号音乐', exact: true }), publicTab = music.getByRole('tab', { name: '公共音乐', exact: true });
@@ -91,8 +125,8 @@ const { fullApp, stableUI, root } = require('./helpers/full_app_browser.cjs');
         await page.waitForFunction(()=>UvUMusic.settings().publicSources.includes('gd-netease'));
         await accountTab.click();await publicTab.click();assert(await music.getByLabel('启用 GD 音乐台公共源',{exact:true}).isChecked());
         await inspect('music-public', '.um-settings-sheet .um-sheet-card');
-        await music.getByRole('button', { name: '使用说明', exact: true }).click();assert(await music.getByText('连接教程', { exact: true }).isHidden());assert.match(await music.locator('.um-settings-help').innerText(), /每 5 分钟最多 50 次/);
-        await music.getByRole('button', { name: '返回音乐设置', exact: true }).click();assert.equal(await publicTab.getAttribute('aria-selected'), 'true');
+        await music.getByRole('button', { name: '使用说明', exact: true }).click();assert(await music.getByText('连接教程', { exact: true }).isHidden());assert.match(await music.locator('.gp-page .um-settings-help').innerText(), /每 5 分钟最多 50 次/);
+        await music.getByRole('button', { name: '返回', exact: true }).click();assert.equal(await publicTab.getAttribute('aria-selected'), 'true');
         await publicTab.focus();await page.keyboard.press('ArrowLeft');assert.equal(await accountTab.getAttribute('aria-selected'), 'true');
         await page.keyboard.press('End');assert.equal(await publicTab.getAttribute('aria-selected'), 'true');
         await page.keyboard.press('Escape');await music.waitFor({ state: 'detached' });

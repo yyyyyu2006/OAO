@@ -105,7 +105,13 @@ function openSharedDocumentDialog(message, chat) {
     downloads.append(extraction);
     const exportActions = documentNode('div', undefined, 'shared-document-export-actions');
     const original = documentNode('button', '下载原件'), txt = documentNode('button', '导出文本'), docx = documentNode('button', '导出 DOCX');
-    for (const button of [original, txt, docx]) { button.type = 'button'; button.dataset.icon = 'download'; exportActions.append(button); } downloads.append(exportActions);
+    for (const button of [original, txt, docx]) {
+        button.type = 'button';
+        button.dataset.icon = 'download';
+        button.replaceChildren(documentNode('span', button.textContent));
+        exportActions.append(button);
+    }
+    downloads.append(exportActions);
     const tutorial = documentNode('details', undefined, 'shared-document-tutorial'); tutorial.append(documentNode('summary', '使用说明'));
     tutorial.append(documentNode('p', '选择文件，核对正文后发送。在聊天中告诉角色需要阅读或修改的内容，修改版会作为新文件返回。', 'shared-document-help'),
         documentNode('p', '长正文分段预览，查找可定位全文；编辑副本会恢复全文。文字乱码可切换编码重新预览。“文件选项 → 提取范围”列出表格范围；空白或图片页会提示部分提取。导出原件保留原字节，导出文本保存完整正文。', 'shared-document-help'),

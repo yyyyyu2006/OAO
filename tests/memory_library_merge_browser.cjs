@@ -85,7 +85,7 @@ const { fullApp, stableUI } = require('./helpers/full_app_browser.cjs');
         await library.getByRole('button', { name: '设置', exact: true }).click();
         const more = library.locator('.panel-library-more');
         await more.locator('summary').first().click();
-        await more.getByRole('button', { name: '整合', exact: true }).click();
+        await more.getByRole('button', { name: '整合记忆', exact: true }).click();
         await library.getByRole('button', { name: '记忆', exact: true }).click();
         await library.getByRole('button', { name: '确认手动合并' }).click();
         await page.waitForFunction(() => db.characters[0].memoryJournals.length === 3);
