@@ -1413,10 +1413,14 @@
     bottom: max(12px, env(safe-area-inset-bottom));
     left: 12px;
     display: grid;
+    grid-template-rows: minmax(0, 1fr) auto;
+    max-block-size: 72%;
     gap: 8px;
 }
 
 #uvu-otome-screen .uvu-otome-dialogue-wrap {
+    min-block-size: 0;
+    align-self: stretch;
     gap: 7px;
     overflow: auto;
     scrollbar-width: none;

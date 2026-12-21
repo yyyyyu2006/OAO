@@ -355,7 +355,7 @@
                 quickFacts.append(node('div', undefined, 'mcp-service-fact'), node('div', undefined, 'mcp-service-fact'));
                 quickFacts.children[0].append(node('span', '请求超时'), node('strong', Math.round((svc.timeoutMs || 20000) / 1000) + ' 秒'));
                 quickFacts.children[1].append(node('span', '聊天处理'), node('strong', '调用失败时继续普通聊天'));
-                const recentCalls = m().logs().filter(item => item.serviceId === serviceId).slice(-2).reverse();
+                const recentCalls = m().logs().filter(item => item.serviceId === serviceId).slice(0, 2);
                 const recent = node('section', undefined, 'mcp-service-recent'); recent.append(node('strong', '最近调用'));
                 if (recentCalls.length) for (const item of recentCalls) recent.append(node('p', (item.toolName || item.kind || '调用') + ' · ' + (item.status || '未知') + ' · ' + new Date(item.at).toLocaleTimeString()));
                 else recent.append(node('p', '暂无调用记录'));

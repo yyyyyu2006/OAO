@@ -205,13 +205,14 @@ const init = async startup => {
             const game = document.getElementById(gameId);
             if (!game?.classList.contains('screen')) return;
 
+            const gameRequestId = ++screenRequestId;
             if (gameModules[gameId]) {
-                if (gameButton.getAttribute('aria-busy') === 'true') return;
                 gameButton.setAttribute('aria-busy', 'true');
                 try {
                     await Promise.all([loadAppStyles(gameId), loadGameModules(gameId)]);
-                    if (!gameButton.isConnected || !document.getElementById('uvu-game-hub-screen')?.classList.contains('active')) return;
+                    if (gameRequestId !== screenRequestId || !gameButton.isConnected || !document.getElementById('uvu-game-hub-screen')?.classList.contains('active')) return;
                 } catch (error) {
+                    if (gameRequestId !== screenRequestId) return;
                     console.error('游戏模块载入失败:', error);
                     showToast('游戏暂时无法载入，请检查网络后重试');
                     return;

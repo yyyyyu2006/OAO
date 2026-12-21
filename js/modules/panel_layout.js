@@ -977,12 +977,27 @@
             const signature = JSON.stringify([chat?.id,chat?.activeArchiveId,records]); if (signature === previewStamp) return; previewStamp = signature; preview.replaceChildren();
             onlineIdentity.replaceChildren();if(chat)onlineIdentity.append(identityRow(chat,'私聊 · '+(chat.archives?.find(a=>a.id===chat.activeArchiveId)?.name||'当前存档')));
             if (!records.length) preview.append(make('p', 'draft-notice', '当前范围没有可交接正文。'));
-            for (const record of records.slice(-50)) {
-                const row=make('article','draft-online-message'),match=record.text.match(/^\[([^\n]*?) \| ([^\n]*?)\]\n/),head=make('div','draft-columns');
-                const date=record.createdAt?new Date(record.createdAt):null;
-                head.append(make('small','',match?.[2]||''),make('small','',date?date.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}):''));
-                row.append(head,make('p','',match?record.text.slice(match[0].length):record.text));preview.append(row);
-            }
+            const pageSize = 50;
+            const count = make('p', 'draft-notice');
+            const load = make('button', '', '查看更早的交接消息');
+            load.type = 'button';
+            if (records.length > pageSize) preview.append(count, load);
+            let first = records.length;
+            const prependPage = () => {
+                const start = Math.max(0, first - pageSize), rows = document.createDocumentFragment();
+                for (const record of records.slice(start, first)) {
+                    const row=make('article','draft-online-message'),match=record.text.match(/^\[([^\n]*?) \| ([^\n]*?)\]\n/),head=make('div','draft-columns');
+                    const date=record.createdAt?new Date(record.createdAt):null;
+                    head.append(make('small','',match?.[2]||''),make('small','',date?date.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}):''));
+                    row.append(head,make('p','',match?record.text.slice(match[0].length):record.text));rows.append(row);
+                }
+                if (load.isConnected) load.after(rows); else preview.append(rows);
+                first = start;
+                count.textContent = '已预览 ' + (records.length - first) + ' / ' + records.length + ' 条';
+                load.hidden = !first;
+            };
+            load.onclick = prependPage;
+            prependPage();
         }
         const range = q(root, '.panel-bridge-range'); if (range) range.open = false;
         const latest = q(root, '#uvu-bridge-latest'); if (latest && range) { const bar = make('div', 'draft-segment draft-range-mode'); range.before(bar); bar.append(latest); const custom = make('button', '', '自选范围'); custom.type = 'button'; const sync=()=>{latest.setAttribute('aria-pressed',String(!range.open));custom.setAttribute('aria-pressed',String(range.open));};custom.onclick = () => { range.open = !range.open;sync(); };latest.addEventListener('click',()=>{range.open=false;sync();});range.addEventListener('toggle',sync);bar.append(custom);sync(); }
@@ -1697,7 +1712,7 @@
             gallery.replaceChildren(); const query = search.value.trim().toLocaleLowerCase(), shown = records.filter(item => String(item.prompt || '').toLocaleLowerCase().includes(query));
             status.textContent = shown.length ? '工坊记录 · ' + shown.length : query ? '没有匹配的记录' : '暂无工坊记录';
             for (const item of shown) { const button = make('button'), picture = make('img'); button.type = 'button'; button.dataset.recordId = String(item.id); button.setAttribute('aria-label', item.prompt || '查看生图'); button.setAttribute('aria-pressed', String(item.id === selectedId)); picture.src = safeImage(item.image); picture.alt = ''; picture.loading = 'lazy'; button.append(picture); button.onclick = () => select(item); gallery.append(button); }
-            if (selectedId !== undefined && !shown.some(item => item.id === selectedId)) detail.hidden = true;
+            detail.hidden = selectedId === undefined || !shown.some(item => item.id === selectedId);
         };
         search.oninput = render;
         if (focusSearch) requestAnimationFrame(() => {

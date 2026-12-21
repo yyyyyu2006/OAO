@@ -13,7 +13,7 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <meta name="referrer" content="no-referrer" />
-    <link rel="preload" as="script" href="js/main.js?v=oao-audit-controls">
+    <link rel="preload" as="script" href="js/main.js?v=oao-audit-navigation">
 
     <script src="js/modules/resource_health.js?v=oao-audit-controls"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -27,7 +27,7 @@
     <link rel="stylesheet" href="css/modules/home_drag.css?v=20261201-no-drop-frame">
     <link rel="stylesheet" href="css/modules/home_default_layout.css?v=20261119-home-v1">
     <link rel="stylesheet" href="css/modules/game_hub.css?v=20261124-game-hub">
-    <template id="uvu-otome-screen-styles"><link rel="stylesheet" href="css/modules/otome_app.css?v=20261210-p2-final"></template>
+    <template id="uvu-otome-screen-styles"><link rel="stylesheet" href="css/modules/otome_app.css?v=oao-audit-navigation"></template>
     <template id="uvu-gomoku-screen-styles"><link rel="stylesheet" href="css/modules/gomoku.css?v=oao-audit-compat"></template>
     <template id="uvu-minesweeper-screen-styles"><link rel="stylesheet" href="css/modules/minesweeper.css?v=20261123-minesweeper-v2"></template>
 
@@ -43,7 +43,7 @@
     <link rel="stylesheet" href="css/modules/character_card_export.css?v=20261108-id-cover-finish">
     <link rel="stylesheet" href="css/modules/search.css">
     <link rel="stylesheet" href="css/modules/worldbook.css">
-    <link rel="stylesheet" href="css/modules/journal.css?v=20261211-memory-decay-spacing">
+    <link rel="stylesheet" href="css/modules/journal.css?v=oao-audit-navigation">
     <link rel="stylesheet" href="css/modules/location_map.css?v=20261123-map-draft-v4">
     <link rel="stylesheet" href="css/modules/chat_archives.css">
     <link rel="stylesheet" href="css/modules/steps.css">
@@ -3201,7 +3201,7 @@ node setup-server-plugin.js</code></pre>
 <script src="js/modules/life_bus.js?v=20261210-life-link"></script>
 
 <!-- [2. 核心交互层] -->
-<script src="js/ui.js?v=20261217-reader-on-open"></script>       <!-- UI交互：界面切换、主屏幕逻辑、右键菜单 -->
+<script src="js/ui.js?v=oao-audit-navigation"></script>       <!-- UI交互：界面切换、主屏幕逻辑、右键菜单 -->
 <script src="js/modules/home_image_retry.js?v=20261103-images"></script>
 <!-- Chat Modules -->
 <script src="js/modules/chat_list.js?v=20261118-settings-retry"></script>
@@ -3261,7 +3261,7 @@ node setup-server-plugin.js</code></pre>
 <script src="js/modules/mcp_forms.js?v=20261107-refinement"></script>
 <script src="js/modules/mcp_services.js?v=20261216-lazy-mcp-schema"></script>
 <script src="js/modules/mcp_chat.js?v=20261107-refinement"></script>
-<script src="js/modules/mcp_ui.js?v=20261201-panel-fixes-v3"></script>
+<script src="js/modules/mcp_ui.js?v=oao-audit-navigation"></script>
 <script src="js/modules/environment.js?v=oao-audit-controls"></script>
 <script src="js/modules/weather_forecast.js?v=20261206-weather-forecast"></script>
 <script src="js/modules/weather_forecast_ui.js?v=20261210-life-link"></script>
@@ -3405,7 +3405,7 @@ node setup-server-plugin.js</code></pre>
 <script src="js/modules/journal.js?v=20261122-summary-reading"></script>   <!-- 回忆日记生成 -->
 <script src="js/modules/vector_index_store.js?v=20261122-memory-maintenance"></script>
 <script src="js/modules/vector_memory_tools.js?v=20261213-vector-context-p2"></script>
-<script src="js/modules/auto_memory.js?v=oao-audit-controls"></script>
+<script src="js/modules/auto_memory.js?v=oao-legacy-memory-diagnostics"></script>
 <script src="js/modules/visual_memory_retrieval.js?v=20261215-visual-retrieval-p2"></script>
 <script src="js/modules/visual_memory_context.js?v=20261215-visual-context-p3"></script>
 <script src="js/modules/autonomous_memos.js?v=oao-audit-compat"></script>
@@ -3462,7 +3462,7 @@ node setup-server-plugin.js</code></pre>
 <script src="js/modules/feature_dialogs.js?v=20261206-weather-forecast"></script>
 <script src="js/modules/panel_artwork.js?v=20261203-calendar-flow-fix"></script>
 <script src="js/modules/lenso_panels.js?v=20261208-final-draft"></script>
-<script src="js/modules/panel_layout.js?v=20261217-workshop-lazy"></script>
+<script src="js/modules/panel_layout.js?v=oao-audit-navigation"></script>
 <link rel="stylesheet" href="css/modules/music.css?v=20261108-playlist-review-ui" media="print" onload="this.media='all';this.onload=null">
 <link rel="stylesheet" href="css/modules/music_apple.css?v=20261108-playlist-public" media="print" onload="this.media='all';this.onload=null">
 <link rel="stylesheet" href="css/modules/music_v2.css?v=20261210-lyrics-accent" media="print" onload="this.media='all';this.onload=null">
@@ -3511,9 +3511,9 @@ node setup-server-plugin.js</code></pre>
 <link rel="stylesheet" href="css/modules/panel_audit_v1.css?v=oao-audit-controls">
 <link rel="stylesheet" href="css/modules/panel_navigation_controls.css?v=20261208-pat-frequency">
 <link rel="stylesheet" href="css/modules/input_outline_reset.css?v=20261204-text-input-border">
-<link rel="stylesheet" href="css/modules/derived_ui_final_draft.css?v=20261214-panel-tidy-v6">
+<link rel="stylesheet" href="css/modules/derived_ui_final_draft.css?v=oao-audit-navigation">
 <script src="js/modules/gemini_icons.js?v=20261201-approved-v1"></script>
 <script src="js/modules/gemini_panels.js?v=20261208-final-draft"></script>
-<script src="js/main.js?v=oao-audit-controls"></script>     <!-- 主入口：初始化(init)、全局事件监听 -->
+<script src="js/main.js?v=oao-audit-navigation"></script>     <!-- 主入口：初始化(init)、全局事件监听 -->
 </body>
 </html>

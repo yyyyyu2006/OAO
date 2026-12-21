@@ -706,21 +706,42 @@ function setupHomeScreen({ preview = false } = {}) {
         }
     });
     if (db.homeLayoutSlots) {
-        for (let pageIndex = 0; pageIndex < db.homeLayoutPages.length; pageIndex++) {
-            const page = db.homeLayoutPages[pageIndex];
+        const slots = { ...db.homeLayoutSlots };
+        const pages = db.homeLayoutPages.map(page => page.slice());
+        const sizeOf = id => homeGridSizeFromClassName(allItems[id]?.match(/grid-item-\d+x\d+/)?.[0] || '');
+        const occupied = pages.map(page => new Set(page.flatMap(id =>
+            Number.isInteger(slots[id]) ? homeOccupiedCells(slots[id], sizeOf(id)) : [])));
+        const candidates = Array.from({ length: HOME_GRID_COLUMNS * HOME_GRID_ROWS }, (_, index) => index);
+        db.homeLayoutPages.forEach((page, pageIndex) => {
             for (const id of page) {
-                if (Number.isInteger(db.homeLayoutSlots[id])) continue;
-                const match = allItems[id]?.match(/grid-item-(\d+)x(\d+)/), size = homeGridSizeFromClassName(match?.[0] || '');
-                let slot = Array.from({ length: 24 }, (_, index) => index).find(index => {
-                    const cells = homeOccupiedCells(index, size);
-                    return cells.length && page.filter(other => Number.isInteger(db.homeLayoutSlots[other])).every(other => {
-                        const html = allItems[other], dimensions = html?.match(/grid-item-(\d+)x(\d+)/);
-                        return !homeOccupiedCells(db.homeLayoutSlots[other], homeGridSizeFromClassName(dimensions?.[0] || '')).some(cell => cells.includes(cell));
+                if (Number.isInteger(slots[id])) continue;
+                const size = sizeOf(id);
+                let destination = pageIndex, slot;
+                for (; destination < pages.length; destination++) {
+                    slot = candidates.find(index => {
+                        const cells = homeOccupiedCells(index, size);
+                        return cells.length && cells.every(cell => !occupied[destination].has(cell));
                     });
-                });
-                if (slot === undefined) { page.splice(page.indexOf(id), 1); db.homeLayoutPages.push([id]); pageIndex++; slot = 0; }
-                db.homeLayoutSlots[id] = slot; hasNewItems = true;
+                    if (slot !== undefined) break;
+                }
+                if (slot === undefined) {
+                    pages.push([]);
+                    occupied.push(new Set());
+                    slot = 0;
+                }
+                if (destination !== pageIndex) {
+                    pages[pageIndex] = pages[pageIndex].filter(item => item !== id);
+                    pages[destination].push(id);
+                }
+                slots[id] = slot;
+                for (const cell of homeOccupiedCells(slot, size)) occupied[destination].add(cell);
+                hasNewItems = true;
             }
+        });
+        if (hasNewItems) {
+            db.homeLayoutPages = pages;
+            db.homeLayoutSlots = slots;
+            db.homeLayoutOrder = pages.flat();
         }
     }
 
@@ -1048,7 +1069,11 @@ function setupHomeScreen({ preview = false } = {}) {
                 db.addedWidgets = db.addedWidgets.filter(w => w.id !== instanceId);
                 // 从分页数据中删除
                 if (db.homeLayoutPages) {
-                    db.homeLayoutPages = db.homeLayoutPages.map(page => page.filter(id => id !== instanceId));
+                    const pages = db.homeLayoutPages.map(page => page.filter(id => id !== instanceId));
+                    const priorPages = pages.slice(0, currentPageIndex).filter(page => page.length).length;
+                    db.homeLayoutPages = pages.filter(page => page.length);
+                    if (!db.homeLayoutPages.length) db.homeLayoutPages.push([]);
+                    currentPageIndex = Math.min(priorPages, db.homeLayoutPages.length - 1);
                 }
                 if (db.homeLayoutSlots) delete db.homeLayoutSlots[instanceId];
                 db.homeLayoutOrder = db.homeLayoutOrder.filter(id => id !== instanceId);

@@ -1509,7 +1509,7 @@ async function rerankMemoryCandidates(query, candidates, config, signal, executi
 // This derived cleaner never executes arbitrary user expressions on the main thread.
 function getVectorMemoryDiagnostics(chat) {
     const value = vectorMemoryDiagnostics.get(chat);
-    return value?.archiveId === chat.activeArchiveId ? value : {};
+    return value && value.archiveId === chat.activeArchiveId ? value : {};
 }
 function updateVectorMemoryDiagnostics(chat, fields) {
     const next = { ...getVectorMemoryDiagnostics(chat), archiveId: chat.activeArchiveId, ...fields };

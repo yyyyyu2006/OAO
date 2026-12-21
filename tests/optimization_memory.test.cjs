@@ -43,6 +43,17 @@ test('opt-in turn indexing budgets persist completed chunks and resume without r
     assert.equal(Object.keys(chat.memoryVectorIndex).length, 3); assert.equal(inputs.length, 6);
     assert.equal(progress.at(-1).pendingChunks, 0);
 });
+test('source status opens a legacy chat before any diagnostics have been written', () => {
+    const { c, chat } = fixture();
+    delete chat.activeArchiveId;
+    chat.memoryJournals = [{ id: 'legacy', title: 'title', content: 'legacy fact' }];
+    assert.equal(c.getVectorMemoryDiagnostics(chat).dimension, undefined);
+    assert.equal(c.getVectorMemorySourceStates(chat)[0].status, 'pending');
+    c.updateVectorMemoryDiagnostics(chat, { dimension: 2 });
+    assert.equal(c.getVectorMemoryDiagnostics(chat).dimension, 2);
+    chat.activeArchiveId = 'other';
+    assert.equal(c.getVectorMemoryDiagnostics(chat).dimension, undefined);
+});
 test('source status identifies changed, orphaned and wrong-dimension index entries', async () => {
     const { c, chat } = fixture(); chat.memoryJournals = [{ id: 'one', title: 'title', content: 'old fact' }];
     await c.getVectorMemoryContext(chat, 'question');
