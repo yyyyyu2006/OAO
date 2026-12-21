@@ -1,6 +1,6 @@
 // --- API 设置与预设管理逻辑 ---
 
-function updateApiModelOptions(select, data, provider, selectFirst = false) {
+function updateApiModelOptions(select, data, provider, selectFirst = false, retainUnlisted = true) {
     const entries = provider === 'gemini' ? data?.models : data?.data;
     if (!Array.isArray(entries)) return false;
     const models = [...new Set(entries.map(item => {
@@ -9,7 +9,8 @@ function updateApiModelOptions(select, data, provider, selectFirst = false) {
     }).filter(Boolean))];
     if (!models.length) return false;
 
-    const current = select.value;
+    const previous = select.value;
+    const current = retainUnlisted || models.includes(previous) ? previous : '';
     if (current && !models.includes(current)) models.unshift(current);
     const options = models.map(model => new Option(model, model));
     if (!current && !selectFirst) options.unshift(new Option('请选择副 API 模型', ''));
@@ -119,6 +120,8 @@ function setupApiSettingsApp() {
 
     // 提取为全局函数以便复用
     let modelRequestRevision = 0;
+    const modelEndpoint = () => JSON.stringify([n.value, r.value.trim().replace(/\/+$/, '')]);
+    let loadedModelEndpoint = modelEndpoint();
     const invalidateModels = () => { modelRequestRevision++; t.disabled = false; t.classList.remove('loading'); };
     [n, r, s, a].forEach(input => { input.addEventListener('input', invalidateModels); input.addEventListener('change', invalidateModels); });
     window.fetchAndPopulateModels = async (showToastFlag = true) => {
@@ -164,7 +167,9 @@ function setupApiSettingsApp() {
 
             const data = await response.json();
             if (!valid()) return;
-            const updated = updateApiModelOptions(modelSelect, data, provider, true);
+            const endpointIdentity = modelEndpoint();
+            const updated = updateApiModelOptions(modelSelect, data, provider, true, endpointIdentity === loadedModelEndpoint);
+            if (updated) loadedModelEndpoint = endpointIdentity;
             if (showToastFlag) showToast(updated ? '模型列表拉取成功！' : '没有可用的模型列表，可手动输入模型 ID');
         } catch (err) {
             if (!valid()) return;
@@ -186,6 +191,7 @@ function setupApiSettingsApp() {
         const saved = db.apiSettings;
         n.value = saved.provider; r.value = saved.url; s.value = saved.key;
         a.replaceChildren(new Option(saved.model, saved.model));
+        loadedModelEndpoint = modelEndpoint();
         tempEnabledSwitch.checked = saved.temperatureEnabled !== false;
         tempSlider.disabled = !tempEnabledSwitch.checked;
         tempSlider.value = saved.temperature ?? 1;

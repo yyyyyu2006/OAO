@@ -80,6 +80,39 @@ const root = path.resolve(__dirname, '..');
             assert.equal(result.unchanged, true);
             assert.ok(result.rows.some(row => /扫描/.test(row.type) && /500/.test(row.state)));
         });
+        await check('F-135 reports CSS URL parentheses and omits query data across layers', async () => {
+            const rows = await page.evaluate(() => {
+                const home = document.getElementById('home-screen');
+                home.replaceChildren();
+                home.style.backgroundImage = 'url("https://uvu-fixture.test/photo(1).png?secret=1"), url("https://uvu-fixture.test/second.png")';
+                return UvUResourceHealth.inspect(home).filter(row => row.type === 'CSS背景');
+            });
+            assert.deepEqual(rows.map(row => row.resource), [
+                'https://uvu-fixture.test/photo(1).png', 'https://uvu-fixture.test/second.png'
+            ]);
+        });
+        await check('F-145 and F-146 model search has focus and the chooser wraps Tab', async () => {
+            await page.locator('#api-model-picker').click();
+            const overlay = page.locator('.model-picker-overlay');
+            const search = overlay.getByRole('searchbox');
+            assert.ok(await search.evaluate(input => getComputedStyle(input).outlineWidth === '2px'));
+            for (const hasResults of [true, false]) {
+                if (!hasResults) await search.fill('unmatched model');
+                for (const key of ['Tab', 'Shift+Tab']) {
+                    for (let i = 0; i < 6; i++) {
+                        await page.keyboard.press(key);
+                        assert.ok(await overlay.evaluate(element => element.contains(document.activeElement)));
+                    }
+                }
+            }
+            await overlay.getByText('手动输入模型 ID').click();
+            for (let i = 0; i < 6; i++) {
+                await page.keyboard.press('Tab');
+                assert.ok(await overlay.evaluate(element => element.contains(document.activeElement)));
+            }
+            await page.keyboard.press('Escape');
+            await overlay.waitFor({ state: 'detached' });
+        });
         assert.deepEqual(failures, []);
     } finally { await browser.close(); }
 })().catch(e => { console.error(e); process.exitCode = 1; });

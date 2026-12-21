@@ -537,6 +537,7 @@ function renderWidgetGallery(container, templates, isTemplateLibrary = false) {
     nav.className = 'widget-size-nav';
     const knownSizes = ['1x1', '2x2', '4x2', '4x4'];
     const availableSizes = [...new Set([...knownSizes, ...templates.map(template => template.size).filter(size => /^[1-6]x[1-4]$/.test(size || ''))])];
+    if (!availableSizes.includes(currentWidgetSizeFilter)) currentWidgetSizeFilter = 'all';
     const sizes = [{ id: 'all', name: '全部' }, ...availableSizes.map(id => ({ id, name: id }))];
     
     sizes.forEach(size => {
@@ -1092,7 +1093,8 @@ document.addEventListener('DOMContentLoaded', () => {
             e.preventDefault();
             
             const id = document.getElementById('widget-edit-id').value || `custom-${Date.now()}`;
-            const name = document.getElementById('widget-edit-name').value;
+            const name = document.getElementById('widget-edit-name').value.trim();
+            if (!name) { showToast('请输入小组件名称'); return; }
             const size = document.getElementById('widget-edit-size').value;
             if (!/^[1-6]x[1-4]$/.test(size)) {
                 showToast('请选择有效的小组件尺寸');

@@ -28,7 +28,7 @@ const { fullApp } = require('./helpers/full_app_browser.cjs');
                         context: [{ role: 'user', type: 'voice', content: '测试通话' }] }] };
                 db.characters = [chat]; db.groups = [];
                 Object.assign(callChecks, { failures: 0, calls: 0, chat });
-                VideoCallModule.state.pendingCallSave = null;
+                VideoCallModule.state.pendingCallSaves.clear();
                 await saveData();
                 openChatRoom(chat.id, 'private');
                 GuideSystem.cleanup();

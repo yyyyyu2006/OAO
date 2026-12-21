@@ -234,6 +234,46 @@ async function main() {
         await page.locator('#history-list').getByText('散场后，纪念票根会留在这里。').waitFor();
         await page.locator('#companion-select').selectOption('cinema-char');
 
+        if (localPlayed) {
+            const enterLocal = async () => {
+                await page.locator('.movie-row').filter({hasText:'影院短片'}).click();
+                await click('confirm-enter-room-btn');
+                await page.waitForFunction(() => document.querySelector('#uvu-cinema-root').shadowRoot.getElementById('real-video').currentTime > 0);
+                await player.evaluate(video => video.pause());
+            };
+            const setPosition = offset => player.evaluate(async (video, offset) => {
+                await new Promise(resolve => { video.addEventListener('seeked', resolve, {once:true}); video.currentTime = video.duration + offset; });
+            }, offset);
+            await enterLocal();
+            await setPosition(-2.3);
+            rejectImages = true;
+            const beforeLocalFallback = requests.length;
+            await click('capture-look-btn');
+            await page.locator('#room-warning').filter({hasText:'文字陪看'}).waitFor();
+            const fallback = requests.slice(beforeLocalFallback, beforeLocalFallback + 2);
+            assert.equal(fallback.length, 2);
+            assert.ok(Array.isArray(fallback[0].messages[1].content));
+            assert.equal(typeof fallback[1].messages[1].content, 'string');
+            const textOnly = JSON.parse(fallback[1].messages[1].content);
+            assert.match(textOnly.字幕, /本地字幕验证/);
+            assert.doesNotMatch(textOnly.字幕, /未来字幕/);
+            console.log('PASS F-57 a rejected local frame retains elapsed subtitles in the image-free retry');
+            rejectImages = false;
+            await click('exit-room-btn');
+            await enterLocal();
+            assert.ok(await player.evaluate(video => video.currentTime > 2 && video.currentTime < video.duration - .5));
+            await setPosition(-.76);
+            await click('exit-room-btn');
+            await enterLocal();
+            assert.ok(await player.evaluate(video => video.currentTime > video.duration - 1.1));
+            await player.evaluate(video => video.play());
+            await page.waitForFunction(() => document.querySelector('#uvu-cinema-root').shadowRoot.getElementById('real-video').ended);
+            await click('exit-room-btn');
+            await enterLocal();
+            assert.ok(await player.evaluate(video => video.currentTime < 1));
+            await click('exit-room-btn');
+            console.log('PASS F-56 midpoint and near-end departures resume, natural completion restarts');
+        }
         const snapshot = Buffer.from(await page.evaluate(() => {
             const canvas = document.createElement('canvas');
             canvas.width = canvas.height = 32;

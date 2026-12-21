@@ -17,14 +17,20 @@
         const owner = await requireEnabled(chat);
         return (await root.dexieDB.globalSettings.get(key(owner)))?.value || { owner, revision: 0, posts: [], attempts: [], participants: [] };
     }
-    async function mutate(chat, change, expected) {
+    async function mutate(chat, change, signal) {
+        signal?.throwIfAborted();
         const owner = await requireEnabled(chat), table = root.dexieDB.globalSettings;
-        return root.dexieDB.transaction('rw', table, async () => {
+        const guard = () => {
+            signal?.throwIfAborted();
             if (C().resolve(owner) !== chat) throw new Error('角色或存档已变化');
+        };
+        return root.dexieDB.transaction('rw', table, async () => {
+            guard();
             const value = (await table.get(key(owner)))?.value || { owner, revision: 0, posts: [], attempts: [], participants: [] };
-            if (expected !== undefined && value.revision !== expected) throw new Error('社区内容已变化，请重新打开');
+            guard();
             const result = change(value);
             value.revision++; await table.put({ key: key(owner), value });
+            guard();
             return result;
         });
     }
@@ -107,7 +113,8 @@
         B().record(owner, 'social.post.created', { postId: id, visibility: 'private' }, 'community', id);
         return post;
     }
-    async function comment(chat, postId, content, expected, authorRef = { kind: 'user', id: String(chat.id) }, replyToCommentId = '') {
+    async function comment(chat, postId, content, expected, authorRef = { kind: 'user', id: String(chat.id) }, replyToCommentId = '', signal) {
+        signal?.throwIfAborted();
         const text = clean(content, 1000);
         if (!text || !(await resolveActor(chat, authorRef))?.enabled) throw new Error('评论内容或身份无效');
         const id = uid();
@@ -117,7 +124,7 @@
             if (replyToCommentId && !post.comments.some(item => item.id === replyToCommentId)) throw new Error('回复目标已变化');
             if (post.comments.length >= 100) throw new Error('这条帖子已达到100条评论');
             post.comments.push({ id, authorRef, content: text, createdAt: Date.now(), replyToCommentId }); post.revision++;
-        });
+        }, signal);
         B().record(C().owner(chat), 'social.comment.created', { postId, commentId: id, visibility: 'private' }, 'community', id);
         return id;
     }
@@ -137,7 +144,8 @@
                         mode: post.mode, post: post.content, circle: post.circle, comments: post.comments.map(item => ({ id: item.id, content: item.content })) }, signal);
                 if (signal?.aborted) return;
                 if (speaker.owner && !C().resolve(speaker.owner)) throw new Error('参与角色的存档已变化');
-                await comment(chat, postId, content, post.revision, speaker.ref, post.comments.at(-1)?.id || '');
+                if (C().resolve(owner) !== chat) throw new Error('角色或存档已变化');
+                await comment(chat, postId, content, post.revision, speaker.ref, post.comments.at(-1)?.id || '', signal);
                 // One bounded request per explicit click. Further participants can respond on the next click.
                 return;
             }

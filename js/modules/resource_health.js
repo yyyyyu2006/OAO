@@ -41,7 +41,18 @@
         for (const frame of root?.querySelectorAll('iframe') || []) add('组件', frame.src, '跨源组件无法由父页面准确检查内部资源；请打开原链接核对');
         for (const el of [root, ...(root?.querySelectorAll('*') || [])].filter(Boolean).slice(0, 500)) {
             const value = getComputedStyle(el).backgroundImage;
-            for (const match of value.matchAll(/url\(["']?([^"')]+)["']?\)/g)) add('CSS背景', match[1], '已引用；不能仅据跨源响应判断加载成功，未修改或重新下载');
+            const cssUrls = /"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|url\(\s*(?:"((?:\\[\s\S]|[^"\\])*)"|'((?:\\[\s\S]|[^'\\])*)'|((?:\\[\s\S]|[^)\\])*?))\s*\)/gi;
+            for (const match of value.matchAll(cssUrls)) {
+                const rawUrl = match[1] ?? match[2] ?? match[3];
+                if (rawUrl === undefined) continue;
+                const address = rawUrl.replace(/\\(?:([0-9a-f]{1,6})(?:\r\n|[\t\n\f\r ])?|(\r\n|[\n\r\f])|([\s\S]))/gi, (_, hex, newline, char) => {
+                    if (newline) return '';
+                    if (!hex) return char;
+                    const code = parseInt(hex, 16);
+                    return code && code <= 0x10ffff && !(code >= 0xd800 && code <= 0xdfff) ? String.fromCodePoint(code) : '\uFFFD';
+                });
+                add('CSS背景', address, '已引用；不能仅据跨源响应判断加载成功，未修改或重新下载');
+            }
         }
         for (const script of document.querySelectorAll('script[src]')) if (/^https?:/.test(script.src) && (new URL(script.src).origin !== location.origin || failedScripts.has(script.src)))
             add('依赖脚本', script.src, failedScripts.has(script.src) ? `加载失败：${describeScript(script.src)}；可恢复网络后重新加载页面` : '未捕获加载失败；不代表所有功能均通过验证');

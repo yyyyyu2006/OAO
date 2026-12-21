@@ -43,6 +43,23 @@ test('approval rejects changed source floors and failed approval leaves a non-co
     await assert.rejects(c.saveAutoMemoryReview(chat, draft, { action: 'approve' }), /quota/); assert.equal(c.getAutoMemoryState(chat).covered.size, 0);
     assert.equal(chat.memoryJournals[0].qualityReview.status, 'pending');
 });
+test('F-250 an edited source frees the pending draft floors for a new summary', async () => {
+    const { c, chat, run, calls } = fixture();
+    await run();
+    const draft = chat.memoryJournals[0];
+    assert.equal(c.getAutoMemoryRangeDiagnostics(chat, 1, 4, 1).pendingReviewCount, 4);
+    chat.history[0].content = '地点改成了公园。';
+    await assert.rejects(c.saveAutoMemoryReview(chat, draft, { action: 'approve' }), /来源/);
+    const range = c.getAutoMemoryRangeDiagnostics(chat, 1, 4, 1);
+    assert.equal(range.pendingReviewCount, 0);
+    assert.equal(range.invalidCoverage, 4);
+    assert.equal(range.sources.length, 4);
+    await run();
+    assert.equal(calls(), 2);
+    assert.equal(draft.qualityReview.status, 'pending');
+    const replacement = chat.memoryJournals.find(row => row.id !== draft.id);
+    assert.equal(replacement.autoMemory.sources[0].hash, c.autoMemoryMessageHash(chat.history[0]));
+});
 test('range diagnostics expose exact eligible floors, exclusions and projected summary/merge calls', () => {
     const { c, chat } = fixture(false); chat.autoMemorySettings.mergeEnabled = true; chat.autoMemorySettings.mergeThreshold = 2; chat.autoMemorySettings.mergeBatchSize = 2;
     chat.history.push({ id: 'hidden', role: 'assistant', content: 'secret', isHidden: true });

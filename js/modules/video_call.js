@@ -17,6 +17,7 @@ async function waitCallResponse(promise, controller, timeout = 300000) {
 const VideoCallModule = {
     state: {
         isCallActive: false,
+        pendingCallSaves: new Map(),
         callType: 'video', // 'video' or 'voice'
         timerInterval: null,
         seconds: 0,
@@ -1152,7 +1153,7 @@ const VideoCallModule = {
             scope.chat.history.push(summaryMsg);
 
             if (!await saveChatMutation(mutation, '通话记录保存失败，可从通话记录重试')) {
-                this.state.pendingCallSave = { scope, callRecord, summaryMsg };
+                this.state.pendingCallSaves.set(callRecord.id, { scope, callRecord, summaryMsg });
                 return;
             }
             if (!isLoading && db.characters.includes(scope.chat)) globalThis.UvULifeBus?.record(globalThis.UvUCalendar?.owner({ id: scope.chat.id, activeArchiveId: scope.archiveId }), 'call.completed', { callId: callRecord.id, kind: callRecord.type, startedAt: callRecord.startTime, endedAt: Date.now() }, 'call', callRecord.id);
@@ -1199,31 +1200,39 @@ const VideoCallModule = {
         const modal = document.getElementById('vc-history-modal');
         const listContainer = document.getElementById('vc-history-list');
         listContainer.innerHTML = '';
-        const pending = this.state.pendingCallSave;
+        const pendingSaves = this.state.pendingCallSaves;
         const chatType = currentChatType;
         const historyArchiveId = chat.activeArchiveId;
         const historyReference = chat.history;
         const ownsHistory = () => (chatType === 'private' ? db.characters : db.groups).includes(chat) &&
             chat.activeArchiveId === historyArchiveId && chat.history === historyReference;
-        const sameChatScope = () => currentChatId === chat.id && currentChatType === chatType &&
-            (chatType === 'private' ? db.characters : db.groups).includes(chat) &&
-            chat.activeArchiveId === pending.scope.archiveId && chat.history === pending.scope.history;
-        const hasPending = pending?.scope.chat === chat && sameChatScope();
-        if (hasPending) {
-            const retry = document.createElement('button'); retry.className = 'vc-type-btn small'; retry.textContent = '重试保存上次通话记录';
+        const sameChatScope = pending => currentChatId === chat.id && currentChatType === chatType && ownsHistory() &&
+            pending.scope.chat === chat && pending.scope.archiveId === historyArchiveId;
+        const pendingForChat = [...pendingSaves.values()].filter(sameChatScope);
+        for (const pending of pendingForChat) {
+            const retry = document.createElement('button');
+            retry.className = 'vc-type-btn small';
+            retry.textContent = pendingForChat.length === 1 ? '重试保存上次通话记录' :
+                '重试保存通话 · ' + new Date(pending.callRecord.startTime).toLocaleString();
             retry.addEventListener('click', async () => {
                 if (retry.disabled || pending.saving) return;
-                if (this.state.pendingCallSave !== pending || !sameChatScope()) {
+                if (pendingSaves.get(pending.callRecord.id) !== pending || !sameChatScope(pending)) {
                     showToast('角色或存档已变化，请重新打开通话记录');
+                    return;
+                }
+                if ([...pendingSaves.values()].some(entry => entry.saving && sameChatScope(entry))) {
+                    showToast('另一条通话记录正在保存，请稍后重试');
                     return;
                 }
                 retry.disabled = true; pending.saving = true;
                 try {
                     const mutation = beginChatMutation(chat, chatType, [], ['callHistory']);
-                    (chat.callHistory ||= []).push(pending.callRecord); chat.history.push(pending.summaryMsg);
+                    const calls = chat.callHistory ||= [];
+                    if (!calls.some(record => record.id === pending.callRecord.id)) calls.push(pending.callRecord);
+                    if (!historyReference.some(message => message.id === pending.summaryMsg.id)) historyReference.push(pending.summaryMsg);
                     if (await saveChatMutation(mutation, '通话记录保存失败，请重试')) {
-                        if (this.state.pendingCallSave === pending) this.state.pendingCallSave = null;
-                        if (sameChatScope()) this.showHistoryModal();
+                        if (pendingSaves.get(pending.callRecord.id) === pending) pendingSaves.delete(pending.callRecord.id);
+                        if (sameChatScope(pending)) this.showHistoryModal();
                     }
                 } finally {
                     pending.saving = false; retry.disabled = false;
@@ -1234,7 +1243,7 @@ const VideoCallModule = {
         const history = chat.callHistory || [];
 
         if (history.length === 0) {
-            if (!hasPending) listContainer.innerHTML = '<div class="vc-history-empty">暂无通话记录</div>';
+            if (!pendingForChat.length) listContainer.innerHTML = '<div class="vc-history-empty">暂无通话记录</div>';
         } else {
             const sortedHistory = [...history].sort((a, b) => b.startTime - a.startTime);
             

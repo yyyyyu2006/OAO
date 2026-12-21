@@ -97,6 +97,19 @@ test('automatic extraction only accepts adjacent mutual promise exchanges with a
     }
 });
 
+test('F-249 wrapped chat messages create a commitment whose original evidence is revalidated', () => {
+    const { context, chat } = fixture();
+    chat.history[0].content = '[我的消息：我们约好下周一起看电影。]';
+    chat.history[1].content = '[晴的消息：好啊，我也期待。]';
+    const before = JSON.stringify(chat.history);
+    const records = context.extractMutualMemoryCommitments(chat, chat.history, 3000);
+    assert.equal(records.length, 1);
+    assert.equal(context.memoryCommitmentSourcesCurrent(chat, records[0]), true);
+    assert.equal(JSON.stringify(chat.history), before);
+    chat.history[1].content = '[晴的消息：好呀，我也期待。]';
+    assert.equal(context.memoryCommitmentSourcesCurrent(chat, records[0]), false);
+});
+
 test('birthday extraction rejects impossible calendar dates while accepting leap day', () => {
     const { context, chat } = fixture();
     const makeChat = (id, content) => ({

@@ -89,7 +89,7 @@ export async function requestComment(session, input, frame, time, signal) {
         影片: session.movie.title, 简介: session.movie.description || '',
         片中秒数: time === null ? '未知' : Math.round(time*1000)/1000,
         依据: frame ? '图片为本轮单帧' : '仅文字及可用字幕',
-        字幕: frame && session.captions ? currentCues(session.subtitle,time,true) : '',
+        字幕: session.captions ? currentCues(session.subtitle, time, true) : '',
         影院对话: session.messages.slice(-8).map(({role,text,time}) => ({role,text,time})),
         本轮互动: input
     };

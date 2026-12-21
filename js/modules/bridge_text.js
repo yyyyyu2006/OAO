@@ -96,6 +96,7 @@
         return tags.join(' ');
     }
     const RULE_STORAGE_KEY='uvu-body-rules.v1';
+    const RULE_FILE_LIMIT_BYTES = 128 * 1024;
     function normalizeRule(value) {
         if(!value || typeof value!=='object' || typeof value.name!=='string' || !value.name.trim() || value.name.length>48)throw new Error('规则名称须为1–48字');
         const preset=value.preset, bodyTags=ruleTags(value.bodyTags,'正文'),excludeTags=ruleTags(value.excludeTags,'排除');
@@ -135,7 +136,8 @@
     }
     function exportRules(storage) { return JSON.stringify(readRuleLibrary(storage),null,2); }
     function importRules(storage,text) {
-        if(typeof text!=='string'||text.length>65536)throw new Error('正文规则文件过大');
+        if (typeof text !== 'string' || text.length > RULE_FILE_LIMIT_BYTES ||
+            new TextEncoder().encode(text).byteLength > RULE_FILE_LIMIT_BYTES) throw new Error('正文规则文件过大（最多128 KiB）');
         const incoming=validateRuleLibrary(JSON.parse(text)),library=readRuleLibrary(storage);
         for(const rule of incoming.rules){const existing=library.rules.find(r=>r.name===rule.name);if(existing&&JSON.stringify(existing)!==JSON.stringify(rule))throw new Error('存在不同内容的同名规则：'+rule.name+'，请先改名或删除');if(!existing)library.rules.push(rule);}
         library.selectedName=incoming.selectedName||library.selectedName;return writeRuleLibrary(storage,library);
@@ -204,7 +206,7 @@
     function segments(value) {
         return clean(value).split(/\n\s*\n/).map(text => text.trim()).filter(Boolean).map((text, index) => ({ id: String(index + 1), text, selected: false }));
     }
-    const api = { clean, fingerprint, extractStory, inspectStory, previewRules, readRuleLibrary, saveRule, selectRule, removeRule, importRules, exportRules, BODY_TAGS, validateFloor, floorItems, legacyFloorItems, memoryText, segments };
+    const api = { clean, fingerprint, extractStory, inspectStory, previewRules, readRuleLibrary, saveRule, selectRule, removeRule, importRules, exportRules, RULE_FILE_LIMIT_BYTES, BODY_TAGS, validateFloor, floorItems, legacyFloorItems, memoryText, segments };
     root.UvUBridgeText = api;
     if (typeof module !== 'undefined') module.exports = api;
 })(typeof globalThis === 'undefined' ? this : globalThis);

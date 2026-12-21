@@ -101,6 +101,7 @@ const { fullApp, stableUI } = require('./helpers/full_app_browser.cjs');
         await ref.check();
         await chatPanel.getByRole('button', { name: '保存共享设置' }).click();
         await page.waitForFunction(() => mapFixtureChat.environmentProfile?.mapShareInChat === true);
+        assert.equal(await chatPanel.locator('.location-map-expanded-share').textContent(), '位置共享 · 当前角色');
         const saved = await page.evaluate(() => ({ ...mapFixtureChat.environmentProfile }));
         assert.equal(saved.mapShareEnabled, true);
         assert.ok(saved.mapShareUntil > await page.evaluate(() => Date.now()));
@@ -111,7 +112,12 @@ const { fullApp, stableUI } = require('./helpers/full_app_browser.cjs');
 
         await chatPanel.getByRole('button', { name: '立即撤销' }).click();
         await page.waitForFunction(() => mapFixtureChat.environmentProfile?.mapShareEnabled === false);
+        assert.equal(await share.isChecked(), false);
+        assert.equal(await ref.isChecked(), false);
+        assert.equal(await ref.isDisabled(), true);
+        assert.equal(await chatPanel.locator('.location-map-expanded-share').textContent(), '双方城市位置');
         assert.equal(await page.evaluate(async () => getEnvironmentContext(mapFixtureChat)), '');
+        console.log('PASS F-108 shared state, title and controls agree after save and revocation in the same window');
         await page.evaluate(() => document.getElementById('shared-location-map').dismissForward());
         assert.deepEqual(errors, []);
 

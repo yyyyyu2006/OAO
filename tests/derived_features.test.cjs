@@ -185,6 +185,36 @@ test('real MCP handshake, session header, version and tool result are supported'
     assert.equal(requests[2].body.params.arguments.latitude, ny.latitude);
     assert.equal(requests[2].init.credentials, 'omit');
 });
+test('F-16 aborting either MCP waiter leaves initialization available to the other', async () => {
+    for (const cancelling of [0, 1]) {
+        const {c, requests} = fixture();
+        const config = c.getEnvironmentSettings();
+        config.mcp.url = 'https://mcp.test/rpc';
+        const controllers = [new AbortController(), new AbortController()];
+        let continueInit;
+        const initReady = new Promise(resolve => { continueInit = resolve; });
+        c.fetch = async (url, init) => {
+            const body = JSON.parse(init.body);
+            requests.push(body.method);
+            if (body.method === 'initialize') {
+                await initReady;
+                assert.equal(init.signal.aborted, false);
+            }
+            const result = body.method === 'initialize'
+                ? { protocolVersion: '2025-06-18', capabilities: { tools: {} } }
+                : { structuredContent: { temperature: 8 } };
+            return { ok: true, headers: new Headers({ 'Content-Type': 'application/json' }),
+                body: { cancel: async () => {} }, json: async () => ({ id: body.id, result }) };
+        };
+        const waiting = controllers.map(controller => c.callEnvironmentMcp('weather', ny, config, controller.signal));
+        controllers[cancelling].abort();
+        await assert.rejects(waiting[cancelling], { name: 'AbortError' });
+        continueInit();
+        assert.equal((await waiting[1 - cancelling]).temperature, 8);
+        assert.deepEqual(requests, ['initialize', 'notifications/initialized', 'tools/call']);
+    }
+});
+
 test('MCP SSE parses split events, ignores notifications and cancels an open stream after its result', async () => {
     const { c } = fixture(); let cancelled = false;
     c.fetch = async (_, init) => {

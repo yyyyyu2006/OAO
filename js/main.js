@@ -64,14 +64,20 @@ window.loadOtomeApp = function () {
     return otomeAppLoadPromise;
 };
 
-async function loadLocalScript(src) {
+async function loadLocalScript(src, ready) {
     const existingLoad = localScriptLoads.get(src);
     if (existingLoad) return existingLoad;
 
     const script = document.createElement('script');
     script.src = src;
     const load = new Promise((resolve, reject) => {
-        script.addEventListener('load', resolve, { once: true });
+        script.addEventListener('load', () => {
+            if (!ready || ready()) resolve();
+            else {
+                script.remove();
+                reject(new Error('脚本缺少初始化入口：' + src));
+            }
+        }, { once: true });
         script.addEventListener('error', () => {
             script.remove();
             reject(new Error('脚本加载失败：' + src));
@@ -95,17 +101,17 @@ async function loadGameModules(gameId) {
 }
 
 const readerScripts = [
-    'js/modules/reader_parser.js?v=20261115-line-chapters',
-    'js/modules/reader_html.js?v=20261217-reader-on-open',
-    'js/modules/reader_bookshelf.js?v=20261217-reader-on-open',
-    'js/modules/reader_view.js?v=20261217-reader-on-open'
+    ['js/modules/reader_parser.js?v=20261115-line-chapters', () => typeof window.readerParser?.processTxtFile === 'function'],
+    ['js/modules/reader_html.js?v=20261217-reader-on-open', () => typeof injectReaderHtml === 'function'],
+    ['js/modules/reader_bookshelf.js?v=20261217-reader-on-open', () => typeof setupReaderBookshelf === 'function'],
+    ['js/modules/reader_view.js?v=oao-audit-controls', () => typeof setupReaderView === 'function']
 ];
 let readerAppLoad;
 
 function loadReaderApp() {
     if (window.readerView?.loadBook) return Promise.resolve();
     if (readerAppLoad) return readerAppLoad;
-    readerAppLoad = Promise.all([loadAppStyles('reader-bookshelf-screen'), ...readerScripts.map(loadLocalScript)])
+    readerAppLoad = Promise.all([loadAppStyles('reader-bookshelf-screen'), ...readerScripts.map(([src, ready]) => loadLocalScript(src, ready))])
         .then(() => {
             injectReaderHtml();
             setupReaderBookshelf();
@@ -133,7 +139,7 @@ function loadDrawingWorkshop() {
     if (workshopUiLoad) return workshopUiLoad;
     workshopUiLoad = (async () => {
         if (!document.getElementById('drawing-workshop-screen')) {
-            await Promise.all(drawingWorkshopScripts.map(loadLocalScript));
+            await Promise.all(drawingWorkshopScripts.map(src => loadLocalScript(src)));
             injectWorkshopHTML();
         }
         if (!await initDrawingWorkshop()) throw new Error('绘图工坊设置未就绪');

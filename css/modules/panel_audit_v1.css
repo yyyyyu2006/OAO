@@ -1425,7 +1425,9 @@
     font-variant-numeric: tabular-nums !important;
 }
 #sticker-description-settings .sticker-description-card [data-preview] {
-    display: none !important;
+    padding: 8px 0;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
 }
 #sticker-description-settings .sticker-description-card > footer {
     flex: none !important;

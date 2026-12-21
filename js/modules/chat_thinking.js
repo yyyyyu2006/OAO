@@ -172,6 +172,7 @@ function setupMessageThinkingViewer(area) {
     area.addEventListener('click', event => {
         if (!getThinkingAvatar(event)) return;
         cancelPendingAvatarClick();
+        if (event.detail === 0) { open(event); return; }
         // Wait briefly so a second click can take the distinct double-click action.
         avatarClickTimer = setTimeout(() => { avatarClickTimer = null; open(event); }, 500);
     });

@@ -662,19 +662,16 @@ function setupReaderView() {
         const book = currentBook;
         const chapterIndex = currentChapterIndex;
         const panelVersion = commentLoadVersion;
-        const lifeChat = db.characters?.find(item => item.id === currentChatId);
-        const lifeOwner = lifeChat ? window.UvUCalendar?.owner(lifeChat) : null;
         
         try {
             // 保存到数据库
-            const commentId = await dexieDB.reader_comments.add({
+            await dexieDB.reader_comments.add({
                 bookId: book.id,
                 chapterIndex,
                 paragraphIndex: pIndex,
                 content: text,
                 timestamp: Date.now()
             });
-            window.UvULifeBus?.record(lifeOwner, 'reading.highlight.saved', { highlightId: String(commentId), bookId: String(book.id), page: chapterIndex, excerpt: String(paragraph.textContent || '').slice(0, 160) }, 'reader', String(commentId));
             
             if (currentBook !== book || currentChapterIndex !== chapterIndex || !paragraph.isConnected) return;
             const originalPanel = commentOverlay.classList.contains('active') && currentCommentParagraph === paragraph && commentLoadVersion === panelVersion;
@@ -894,25 +891,18 @@ function setupReaderView() {
         reader.readAsDataURL(file);
     }
 
+    let backgroundRequest = 0;
     if (bgUploadInput) {
         bgUploadInput.addEventListener('change', (e) => {
             const file = e.target.files[0];
             if (file) {
+                const request = ++backgroundRequest;
                 // 压缩图片：最大宽高 1920，质量 0.8
                 compressImage(file, 1920, 1920, 0.8, (base64Image) => {
-                    try {
-                        readerPreferences.setItem('reader_bg_image', base64Image);
-                        applyCustomBg(base64Image);
-                    } catch (error) {
-                        console.error("保存背景图片失败:", error);
-                        if (error.name === 'QuotaExceededError' || error.name === 'NS_ERROR_DOM_QUOTA_REACHED') {
-                            if (typeof showToast === 'function') {
-                                showToast("图片仍然过大，请选择更小的图片");
-                            } else {
-                                alert("图片仍然过大，请选择更小的图片");
-                            }
-                        }
-                    }
+                    if (request !== backgroundRequest) return;
+                    try { localStorage.setItem('reader_bg_image', base64Image); }
+                    catch (_) { showToast('阅读背景未保存，已保留原背景'); return; }
+                    applyCustomBg(base64Image);
                 });
             }
             // 清空 input 的值，以便重复上传同一张图片时也能触发 change 事件
@@ -922,10 +912,12 @@ function setupReaderView() {
 
     if (bgClearBtn) {
         bgClearBtn.addEventListener('click', () => {
+            backgroundRequest++;
+            try { localStorage.removeItem('reader_bg_image'); }
+            catch (_) { showToast('阅读背景未移除，已保留原背景'); return; }
             readerScreen.style.removeProperty('--reader-bg-image');
             readerScreen.style.removeProperty('--reader-bg-color');
             bgClearBtn.style.display = 'none';
-            readerPreferences.removeItem('reader_bg_image');
             
             // 恢复当前主题的面板背景色
             const activeTheme = document.querySelector('.reader-theme-circle.active');

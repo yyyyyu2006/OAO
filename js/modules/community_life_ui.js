@@ -1,5 +1,6 @@
 (function (root) {
     'use strict';
+    const mounts = new WeakMap();
     const U = () => root.UvULifeUI;
     const S = () => root.UvUCommunity;
     const M = () => root.UvUMoments;
@@ -44,13 +45,33 @@
         view.body.append(sources);
         const invite = n('details', undefined, 'panel-disclosure'); invite.append(n('summary', '附带邀约'));
         const date = input(invite, '邀约日期', 'date'), time = input(invite, '邀约时间', 'time'); view.body.append(invite);
-        const status = n('p', '', 'panel-operation-status'); status.setAttribute('aria-live', 'polite'); view.body.append(status);
+        const status = n('p', '', 'panel-operation-status'); status.setAttribute('aria-live', 'polite');
+        let generatedContent = '';
+        const adopt = b('采用生成草稿', () => {
+            if (!generatedContent) return;
+            content.value = generatedContent;
+            generatedContent = '';
+            adopt.hidden = true;
+            status.textContent = '已采用生成草稿，请继续审阅后发布';
+        }, 'panel-secondary');
+        adopt.hidden = true;
+        view.body.append(status, adopt);
         view.body.append(b('生成草稿', async () => {
+            const before = content.value;
             status.textContent = '正在生成…';
             try {
                 const draft = await S().draft(chat, { mode: mode.value, circle: circle.value, eventIds: choices.filter(item => item.check.checked).map(item => item.observation.eventId) }, controller.signal);
                 if (!view.panel.isConnected || root.UvUCalendar.resolve(owner) !== chat) return;
-                content.value = draft.content; status.textContent = '草稿已生成，请审阅后发布';
+                if (content.value === before) {
+                    content.value = draft.content;
+                    generatedContent = '';
+                    adopt.hidden = true;
+                    status.textContent = '草稿已生成，请审阅后发布';
+                } else {
+                    generatedContent = draft.content;
+                    adopt.hidden = false;
+                    status.textContent = '已保留你的手写内容，可选择采用生成草稿';
+                }
             } catch (error) { if (view.panel.isConnected) status.textContent = error.message; }
         }), b('确认发布', async () => {
             if (!view.panel.isConnected || root.UvUCalendar.resolve(owner) !== chat) throw new Error('角色或存档已变化');
@@ -89,6 +110,7 @@
         view.body.append(b('保存', async () => { await S().saveParticipants(chat, choices.filter(item => item.check.checked).map(item => item.owner)); view.dismiss(); refresh(); }, 'panel-primary'));
     }
     async function mount(container) {
+        mounts.get(container)?.();
         const main = container.querySelector('main'); if (!main) return;
         main.replaceChildren(); main.removeAttribute('style'); main.classList.add('uvu-panel-layout', 'life-community');
         const selector = n('select'); selector.setAttribute('aria-label', '社区所属角色');
@@ -96,8 +118,10 @@
         for (const chat of chats) selector.append(new Option(chat.remarkName || chat.realName || chat.name || '角色', String(chat.id)));
         if (chats.some(chat => chat.id === currentChatId)) selector.value = String(currentChatId);
         const top = n('div', undefined, 'life-actions'), feed = n('div'), segment = n('div', undefined, 'panel-segment');
-        const chat = () => chats.find(item => String(item.id) === selector.value); let mode = 'anonymous', version = 0;
+        const chat = () => chats.find(item => String(item.id) === selector.value);
+        let mode = 'anonymous', version = 0, disposed = false;
         async function paint() {
+            if (disposed) return;
             const ticket = ++version, selected = chat(); feed.replaceChildren();
             if (!selected) { feed.append(n('p', '先创建一个角色，再来逛社区')); return; }
             try {
@@ -107,14 +131,24 @@
                     card.append(n('strong', alias(post, post.actorRef)), n('p', post.content), b(`评论 ${post.comments.length}`, () => detail(selected, post.id, paint))); feed.append(card);
                 }
                 if (!feed.children.length) feed.append(n('p', '还没有帖子'));
-            } catch (error) { feed.append(n('p', error.message)); }
+            } catch (error) {
+                if (!disposed && ticket === version) feed.append(n('p', error.message));
+            }
         }
         for (const [value, label] of [['anonymous', '匿名树洞'], ['fandom', '同人墙']]) segment.append(b(label, async () => { mode = value; segment.querySelectorAll('button').forEach(node => node.setAttribute('aria-pressed', String(node.textContent === label))); await paint(); }));
         top.append(selector, b('设置', () => U().settings()), b('参与角色', () => chat() && participants(chat(), paint)), b('发帖', () => chat() ? compose(chat(), { mode, refresh: paint }) : null));
         main.append(top, segment, feed); selector.onchange = paint;
         const unsubscribe = root.UvULifeBus.subscribe('settings', () => { if (container.isConnected) paint(); });
-        const observer = new MutationObserver(() => { if (!container.isConnected) { unsubscribe(); observer.disconnect(); } });
-        observer.observe(document.body, { childList: true });
+        const cleanup = () => {
+            disposed = true;
+            version++;
+            unsubscribe();
+            observer.disconnect();
+            mounts.delete(container);
+        };
+        const observer = new MutationObserver(() => { if (!container.isConnected) cleanup(); });
+        mounts.set(container, cleanup);
+        observer.observe(document.body, { childList: true, subtree: true });
         const publish = container.querySelector('header .action-btn'); if (publish) publish.onclick = () => chat() && compose(chat(), { mode, refresh: paint });
         await paint();
     }

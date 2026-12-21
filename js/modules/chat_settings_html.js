@@ -289,12 +289,12 @@ const chatSettingsHtml = `
                                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a9 9 0 1 0 9 9"/><path d="M12 7v5l3 2"/><path d="M16 3h5v5"/><path d="m21 3-6 6"/></svg>
                                         </div>
                                         <label class="kkt-switch">
-                                            <input type="checkbox" id="setting-real-reply-enabled">
+                                            <input type="checkbox" id="setting-real-reply-enabled" aria-labelledby="real-reply-card-title">
                                             <span class="kkt-slider"></span>
                                         </label>
                                     </div>
                                     <div class="feature-card-body">
-                                        <div class="feature-card-title">真人回复</div>
+                                        <div class="feature-card-title" id="real-reply-card-title">真人回复</div>
                                         <div class="feature-card-desc">角色自主决定是否联系</div>
                                     </div>
                                 </div>
@@ -355,7 +355,7 @@ const chatSettingsHtml = `
                                 <div class="kkt-group">
                                     <div class="kkt-item"><div class="kkt-item-label">主动频率</div><div class="kkt-item-control"><input type="range" id="setting-real-reply-frequency" min="1" max="8" step="1" value="3" aria-label="每天主动联系上限"><output id="setting-real-reply-frequency-value">3 次/天</output></div></div>
                                     <div class="kkt-item"><div class="kkt-item-label">主动程度</div><div class="kkt-item-control"><input type="range" id="setting-real-reply-initiative" min="1" max="5" step="1" value="3" aria-label="主动程度"><output id="setting-real-reply-initiative-value">适中</output></div></div>
-                                    <div class="kkt-item"><div class="kkt-item-label">静默时段</div><div class="kkt-item-control"><label class="kkt-switch"><input type="checkbox" id="setting-real-reply-quiet-enabled" checked><span class="kkt-slider"></span></label></div></div>
+                                    <div class="kkt-item"><div class="kkt-item-label" id="real-reply-quiet-label">静默时段</div><div class="kkt-item-control"><label class="kkt-switch"><input type="checkbox" id="setting-real-reply-quiet-enabled" aria-labelledby="real-reply-quiet-label" checked><span class="kkt-slider"></span></label></div></div>
                                     <div class="kkt-item" id="setting-real-reply-quiet-fields"><div class="kkt-item-label">时间</div><div class="kkt-item-control"><input type="time" id="setting-real-reply-quiet-start" value="23:00" aria-label="静默开始时间"><span>至</span><input type="time" id="setting-real-reply-quiet-end" value="08:00" aria-label="静默结束时间"></div></div>
                                     <div class="kkt-item" style="flex-direction:column;align-items:stretch;gap:8px;">
                                         <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;"><div class="kkt-item-label">内容占比</div><output id="setting-real-reply-ratio-value">50 / 50</output></div>

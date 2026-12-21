@@ -170,7 +170,11 @@
             sharingContent.append(shareLabel, expiryRow, referenceLabel, actions, status);
             if (!userLocation) sharingContent.append(element('p', '先在环境设置中保存我的城市，才能开启共享。', 'location-map-note'));
             else if (!characterLocation) sharingContent.append(element('p', '先为角色设置城市，才能允许聊天引用两地距离。', 'location-map-note'));
-            share.onchange = () => { reference.disabled = !share.checked || !userLocation || !characterLocation; if (reference.disabled) reference.checked = false; };
+            const syncReference = () => {
+                reference.disabled = !share.checked || !userLocation || !characterLocation;
+                if (reference.disabled) reference.checked = false;
+            };
+            share.onchange = syncReference;
             const persist = async (enabled, includeInChat) => {
                 if (!valid()) throw new Error('当前角色或存档已切换，请重新打开地图');
                 const until = enabled ? Date.now() + Number(expiry.value) * 86400000 : 0;
@@ -178,12 +182,25 @@
                     mapShareLocationKey: enabled ? currentShareKey : '' };
                 await root.saveDerivedChatFields(target, { environmentProfile: next });
                 if (!valid()) throw new Error('设置已保存到原存档；当前已切换到其他存档');
+                share.checked = enabled;
+                reference.checked = next.mapShareInChat;
+                syncReference();
                 sharingSummary.textContent = enabled ? '位置共享 · 已开启' : '位置共享设置';
+                expandedShareState.textContent = enabled ? '位置共享 · 当前角色' : '双方城市位置';
                 status.textContent = enabled ? `已保存，将在 ${expiry.options[expiry.selectedIndex].text} 后自动失效。` : '已撤销共享。';
                 revoke.disabled = !enabled;
             };
-            save.onclick = () => persist(share.checked, reference.checked).catch(error => { status.textContent = error.message; });
-            revoke.onclick = () => { share.checked = false; reference.checked = false; persist(false, false).catch(error => { status.textContent = error.message; }); };
+            const submit = async (enabled, includeInChat) => {
+                save.disabled = revoke.disabled = true;
+                try { await persist(enabled, includeInChat); }
+                catch (error) { status.textContent = error.message; }
+                finally {
+                    save.disabled = false;
+                    revoke.disabled = !target.environmentProfile?.mapShareEnabled;
+                }
+            };
+            save.onclick = () => submit(share.checked, reference.checked);
+            revoke.onclick = () => submit(false, false);
         }
         sharing.append(sharingContent);
         body.append(sharing);

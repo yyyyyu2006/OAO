@@ -28,7 +28,7 @@
         action('导出规则',()=>{const text=api.exportRules(root.localStorage);const url=URL.createObjectURL(new Blob([text],{type:'application/json'})),a=node('a');a.href=url;a.download='uvu-body-rules.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);result.textContent='规则文件已导出';});
         const file=node('input');file.type='file';file.accept='.json,application/json';file.hidden=true;file.setAttribute('aria-label','导入正文规则文件');
         const importer=action('导入规则',()=>file.click());
-        file.onchange=async()=>{const source=file.files?.[0];if(!source)return;importer.disabled=true;try{if(source.size>65536)throw new Error('正文规则文件过大（最多64 KiB）');const text=await source.text();render(api.importRules(root.localStorage,text),true);result.textContent='规则已导入；仅用于本机预览';}catch(error){fail(error);}finally{file.value='';importer.disabled=false;}};
+        file.onchange=async()=>{const source=file.files?.[0];if(!source)return;importer.disabled=true;try{if(source.size>api.RULE_FILE_LIMIT_BYTES)throw new Error('正文规则文件过大（最多128 KiB）');const text=await source.text();render(api.importRules(root.localStorage,text),true);result.textContent='规则已导入；仅用于本机预览';}catch(error){fail(error);}finally{file.value='';importer.disabled=false;}};
         inspector.append(tools,file);
         const raw=field('检查剧情原文',node('textarea'));raw.rows=5;raw.maxLength=120000;raw.placeholder='粘贴一层楼的原文';
         const run=node('button','检查正文');run.type='button';run.className='btn btn-secondary';

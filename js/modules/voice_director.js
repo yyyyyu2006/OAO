@@ -38,14 +38,17 @@ const VoiceDirector = (() => {
         if (paired && paired[1] === paired[2]) {
             const opening = '<' + paired[1] + '>', closing = '</' + paired[1] + '>';
             return { [Symbol.replace](text) {
-                const lookup = !parts || parts[2].includes('i') ? text.toLowerCase() : text;
-                const startTag = !parts || parts[2].includes('i') ? opening.toLowerCase() : opening;
-                const endTag = !parts || parts[2].includes('i') ? closing.toLowerCase() : closing;
-                const chunks = []; let cursor = 0, start;
-                while ((start = lookup.indexOf(startTag, cursor)) >= 0) {
-                    const end = lookup.indexOf(endTag, start + startTag.length);
-                    if (end < 0) break;
-                    chunks.push(text.slice(cursor, start)); cursor = end + endTag.length;
+                const tags = new RegExp(opening + '|' + closing, !parts || parts[2].includes('i') ? 'gi' : 'g');
+                const chunks = [];
+                let cursor = 0, start = -1;
+                for (const match of text.matchAll(tags)) {
+                    if (match[0][1] !== '/') {
+                        if (start < 0) start = match.index;
+                    } else if (start >= 0) {
+                        chunks.push(text.slice(cursor, start));
+                        cursor = match.index + match[0].length;
+                        start = -1;
+                    }
                 }
                 chunks.push(text.slice(cursor)); return chunks.join('');
             } };

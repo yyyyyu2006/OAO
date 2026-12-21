@@ -119,7 +119,7 @@ export function validateCinemaBackup(input) {
     const playback = list(input.playback, 10000).map(row => {
         if (!ids.has(row.movieId)) throw new Error('播放进度找不到所属影片');
         return { ...owner(row), movieId: row.movieId, positionSec: number(row.positionSec), durationSec: number(row.durationSec),
-            sessionStartedAt: number(row.sessionStartedAt), updatedAt: number(row.updatedAt) };
+            sessionStartedAt: number(row.sessionStartedAt), updatedAt: number(row.updatedAt), ...(row.completed === true ? { completed: true } : {}) };
     });
     const tickets = list(input.tickets, 10000).map(row => ({
         ...owner(row), id: key(row.id), movieId: key(row.movieId), title: string(row.title, 100), character: string(row.character, 80),

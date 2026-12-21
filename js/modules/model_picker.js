@@ -81,6 +81,22 @@ function setupSearchableModelPickers() {
             overlay.addEventListener('keydown', event => {
                 if (event.isComposing) return;
                 if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(); return; }
+                if (event.key === 'Tab') {
+                    const controls = [...overlay.querySelectorAll('button, input, summary')].filter(control => {
+                        const closed = control.closest('details:not([open])');
+                        return !control.disabled && (control.tabIndex >= 0 || control.tagName === 'SUMMARY') &&
+                            control.getClientRects().length > 0 && (!closed || control === closed.querySelector(':scope > summary'));
+                    });
+                    if (controls.length) {
+                        event.preventDefault();
+                        const index = controls.indexOf(document.activeElement);
+                        const next = event.shiftKey
+                            ? (index <= 0 ? controls.length - 1 : index - 1)
+                            : (index + 1) % controls.length;
+                        controls[next].focus();
+                    }
+                    return;
+                }
                 const buttons = [...list.querySelectorAll('[role=option]')];
                 if (!buttons.length || !(event.target === search || list.contains(event.target))) return;
                 if (!['ArrowDown', 'ArrowUp', 'Home', 'End', 'Enter'].includes(event.key)) return;

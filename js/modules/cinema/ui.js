@@ -99,7 +99,7 @@ export async function createCinema(root, options) {
             const progress = current ? await storage.playback.where('[characterId+archiveId+movieId]')
                 .between([current.characterId,current.archiveId,Dexie.minKey],[current.characterId,current.archiveId,Dexie.maxKey],true,true).toArray() : [];
             if (!active() || id !== renderId) return;
-            const recent = progress.sort((a,b) => b.updatedAt-a.updatedAt).find(row => movies.some(movie => movie.id === row.movieId));
+            const recent = progress.sort((a,b) => b.updatedAt-a.updatedAt).find(row => !row.completed && row.positionSec > 0 && movies.some(movie => movie.id === row.movieId));
             const featured = movies.find(movie => movie.id === recent?.movieId) || movies[0];
             const featuredButton = byId('featured-movie-btn');
             featuredButton.hidden = !featured;
@@ -207,7 +207,7 @@ export async function createCinema(root, options) {
         if (!identityCurrent(s.owner) || !s.measured || !Number.isFinite(s.time)) return;
         const {characterId,archiveId} = s.owner;
         saveProgress(storage,{characterId,archiveId,movieId:s.movie.id,positionSec:s.time,durationSec:s.duration,
-            sessionStartedAt:s.startedAt,updatedAt:Date.now()}).catch(() => { if (live(s)) toast('续播进度暂未保存'); });
+            sessionStartedAt:s.startedAt,updatedAt:Date.now(),completed:s.completed === true}).catch(() => { if (live(s)) toast('续播进度暂未保存'); });
     }
     function closeFramePanel() {
         byId('paste-frame-dialog').hidden = true;
@@ -252,7 +252,7 @@ export async function createCinema(root, options) {
         const s = room = makeSession(ticket.movie,ticket.owner,{
             subtitle:ticket.subtitle, service:ticket.service,
             system:cinemaSystem(ticket.owner.chat), auto:!!ticket.service.vision && ticket.movie.source !== 'embed',
-            movieName:nameOf(ticket.owner.chat), resume:ticket.resume?.positionSec || 0, measured:false
+            movieName:nameOf(ticket.owner.chat), resume:ticket.resume?.completed ? 0 : ticket.resume?.positionSec || 0, measured:false
         });
         showRoom(true);
         set('room-movie-title',s.movie.title);
@@ -734,7 +734,8 @@ export async function createCinema(root, options) {
                 byId('playback-only').hidden = s.movie.kind !== 'direct' || !video.crossOrigin;
             }
             if (video.readyState >= 1) s.time = video.currentTime;
-            if (type === 'ended') progress(s);
+            if (type === 'playing' || type === 'seeked') s.completed = false;
+            if (type === 'ended') { s.completed = true; progress(s); }
             update(s);
         },{signal});
     }

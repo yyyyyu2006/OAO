@@ -177,6 +177,13 @@ function memoryCommitmentFeatureEnabled(chat) {
     return getAutoMemorySettings(chat).enabled === true;
 }
 
+function memoryCommitmentMessageBody(message) {
+    const text = String(message.content || '').trim();
+    if (message.type && message.type !== 'text') return text;
+    const wrapped = text.match(/^\[[^\r\n]{1,160}?的消息[：:]\s*([\s\S]*)\]$/u);
+    return wrapped ? wrapped[1].trim() : text;
+}
+
 function extractMutualMemoryCommitments(chat, sources, now = Date.now(), timezone = 'Asia/Shanghai') {
     if (!chat || !Array.isArray(sources) || !sources.length) return [];
     const eligible = message => message && ['user', 'assistant'].includes(message.role) && message.id &&
@@ -191,7 +198,7 @@ function extractMutualMemoryCommitments(chat, sources, now = Date.now(), timezon
         const user = sources[index], assistant = sources[index + 1];
         if (!eligible(user) || !eligible(assistant) || user.role !== 'user' || assistant.role !== 'assistant' || Number(assistant.timestamp) < Number(user.timestamp) ||
             Number(assistant.timestamp) - Number(user.timestamp) > 30 * 60 * 1000) continue;
-        const userText = String(user.content).trim(), assistantText = String(assistant.content).trim();
+        const userText = memoryCommitmentMessageBody(user), assistantText = memoryCommitmentMessageBody(assistant);
         if (!commitment.test(userText) || !acceptance.test(assistantText) || cancelled.test(userText) || cancelled.test(assistantText) || rejected.test(assistantText)) continue;
         const birthday = /生日/.test(userText) && /(?:约好|约定|说好|一起|庆祝|过)/.test(userText);
         const anniversary = /(?:纪念日|周年)/.test(userText) && /(?:约好|约定|说好|一起|庆祝|过)/.test(userText);
@@ -248,8 +255,8 @@ function memoryCommitmentSourcesCurrent(chat, item) {
         typeof message.content === 'string' &&
         memoryCommitmentMessageFingerprint(message) === hashes[index])) return false;
     const [user, assistant] = sources;
-    const userText = user.role === 'user' ? String(user.content).trim() : '';
-    const assistantText = assistant.role === 'assistant' ? String(assistant.content).trim() : '';
+    const userText = user.role === 'user' ? memoryCommitmentMessageBody(user) : '';
+    const assistantText = assistant.role === 'assistant' ? memoryCommitmentMessageBody(assistant) : '';
     const supportedCommitment = /(?:约好|约定|说好|答应|一起(?:去|做|看|庆祝|过)|记得.*(?:日|时候)|生日|纪念日|周年)/.test(userText);
     const supportedAcceptance = /^(?:好|嗯|可以|行|没问题|当然|当然可以|我答应|一定|说好了|约好了|记住了|我会|那就|好呀|好啊|可以呀|可以啊|我也愿意|我也期待|就这么定)[！!。～~\s，,：:]*/.test(assistantText) &&
         !/(?:不行|不能|不可以|不要|不想|不确定|不一定|未必|来不及|没法|无法|不方便|再说|改天再说|可能不|取消|反悔|不算数)/.test(assistantText);
@@ -1281,8 +1288,9 @@ function getAutoMemoryRangeDiagnostics(chat, start, end, parts, eventStarts = ''
         if (!settings.summaryQualityReviewEnabled) counts.set(depth + 1, (counts.get(depth + 1) || 0) + 1);
     }
     const exclusions = stats.exclusions.filter(item => item.floor >= start && item.floor <= end);
-    const invalid = new Set((chat.memoryJournals || []).filter(item => item.autoMemory?.committed && !state.validIds.has(item.id))
-        .flatMap(item => item.autoMemory.sources || []).map(item => item.id));
+    const invalid = new Set((chat.memoryJournals || []).filter(item => item.autoMemory?.committed && !state.validIds.has(item.id) ||
+        item.autoMemory?.kind === 'summary' && item.qualityReview?.status === 'pending')
+        .flatMap(item => item.autoMemory.sources || []).map(item => item.id).filter(id => !pending.has(id)));
     const sourceIds = new Set(plan.sources.map(item => item.id));
     const floors = (chat.history || []).slice(start - 1, end).map((message, index) => ({ floor: start + index, id: message.id,
         reason: exclusions.find(item => item.floor === start + index)?.reason || (pending.has(message.id) ? '待质量审阅，暂不重复调用' :
@@ -2523,8 +2531,21 @@ function refreshAutoMemoryViews(chat, type) {
 
 function getPendingAutoMemoryReviewIds(chat, kind = 'summary') {
     const reviewEnabled = getAutoMemorySettings(chat).summaryQualityReviewEnabled;
-    return new Set((chat.memoryJournals || []).filter(journal => journal.qualityReview?.status === 'pending' && journal.autoMemory?.kind === kind && (reviewEnabled || journal.qualityReview.manualRange))
-        .flatMap(journal => (kind === 'summary' ? journal.autoMemory.sources : journal.autoMemory.children) || []).map(source => source.id));
+    const drafts = (chat.memoryJournals || []).filter(journal => journal.qualityReview?.status === 'pending' && journal.autoMemory?.kind === kind &&
+        (reviewEnabled || journal.qualityReview.manualRange) &&
+        (journal.qualityReview.archiveId === undefined || journal.qualityReview.archiveId === chat.activeArchiveId));
+    if (!drafts.length) return new Set();
+    const state = getAutoMemoryState(chat);
+    const entries = kind === 'summary' ? chat.history || [] : state.active;
+    const byId = new Map(entries.map(source => [source.id, source]));
+    const pending = new Set();
+    for (const draft of drafts) {
+        let sources;
+        try { sources = getAutoMemoryReviewSources(chat, draft, state, byId); }
+        catch (_) { continue; }
+        for (const source of sources) pending.add(source.id);
+    }
+    return pending;
 }
 function inspectAutoMemoryQuality(result, sources, kind, settings) {
     const text = String(result.content || '').trim(), warnings = [];
@@ -2542,12 +2563,12 @@ function inspectAutoMemoryQuality(result, sources, kind, settings) {
     if (kind === 'merged') warnings.push('这是再次压缩的总结，请展开来源核对否定、时间与约定；多代合并可能遗漏细节');
     return warnings;
 }
-function getAutoMemoryReviewSources(chat, draft) {
+function getAutoMemoryReviewSources(chat, draft, state = getAutoMemoryState(chat), byId) {
     const meta = draft.autoMemory || {}, kind = meta.kind;
-    const entries = kind === 'summary' ? chat.history || [] : getAutoMemoryState(chat).active;
-    const byId = new Map(entries.map(source => [source.id, source]));
+    const entries = kind === 'summary' ? chat.history || [] : state.active;
+    byId ||= new Map(entries.map(source => [source.id, source]));
     const refs = (kind === 'summary' ? meta.sources : meta.children) || [];
-    if (kind === 'summary' && refs.some(ref => getAutoMemoryState(chat).covered.has(ref.id))) throw new Error('来源已由其他有效总结覆盖，请保留原文并放弃重复待审稿');
+    if (kind === 'summary' && refs.some(ref => state.covered.has(ref.id))) throw new Error('来源已由其他有效总结覆盖，请保留原文并放弃重复待审稿');
     if (!refs.length || refs.some(ref => !byId.has(ref.id) || (kind === 'summary' ? autoMemoryMessageHash(byId.get(ref.id)) : autoMemoryJournalHash(byId.get(ref.id))) !== ref.hash ||
         kind === 'summary' && !isAutoMemoryFloor(byId.get(ref.id)))) throw new Error('总结来源已变化或移除；请保留原文后重新整理');
     return refs.map(ref => byId.get(ref.id));
@@ -2890,7 +2911,7 @@ function setupAutoMemory() {
     for (const tab of [summaryTab, vectorTab]) tab.addEventListener('keydown', event => {
         if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
         event.preventDefault();
-        const next = event.key === 'Home' || event.key === 'ArrowLeft' && tab === vectorTab ? summaryTab : vectorTab;
+        const next = event.key === 'Home' || (event.key !== 'End' && tab === vectorTab) ? summaryTab : vectorTab;
         selectAutoMemoryTab(next, true);
     });
     const openSettings = vectorOnly => {
@@ -3018,8 +3039,16 @@ function setupAutoMemory() {
         if (!editing || editing.chat !== getCurrentAutoMemoryChat() || editing.archiveId !== editing.chat.activeArchiveId) {
             showToast('当前存档已改变，请重新打开自动记忆设置。'); return false;
         }
-        if (!form.reportValidity()) return false;
         const vectorOnly = vectorTab.getAttribute('aria-selected') === 'true';
+        const view = vectorOnly ? vectorView : summaryView;
+        for (const input of view.querySelectorAll('input, select, textarea')) {
+            if (!input.willValidate || input.validity.valid) continue;
+            for (let parent = input.parentElement; parent && parent !== view; parent = parent.parentElement) {
+                if (parent.tagName === 'DETAILS') parent.open = true;
+            }
+            input.reportValidity();
+            return false;
+        }
         const raw = { ...getAutoMemorySettings(editing.chat) };
         for (const name of vectorOnly ? vectorSettingKeys : summarySettingKeys) {
             const input = form.elements.namedItem(name);

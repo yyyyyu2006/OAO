@@ -14,11 +14,24 @@ test('rule import validates whole batch and rejects conflicting names without pa
  assert.throws(()=>rules.importRules(s,JSON.stringify({format:'uvu-body-rules',version:1,rules:[{name:'B',preset:'content'},{name:'A',preset:'custom',bodyTags:'story'}]})),/同名/);
  assert.equal(rules.exportRules(s),before);
  for(const bad of [{name:'bad',preset:'custom',bodyTags:'<script>'},{name:'bad',preset:'auto',excludeTags:'x'.repeat(501)},{name:'bad',preset:'custom',bodyTags:'content',excludeTags:'content'}])assert.throws(()=>rules.saveRule(s,bad),/标签/);
- assert.throws(()=>rules.importRules(s,'x'.repeat(65537)),/过大/);
+ assert.throws(()=>rules.importRules(s,'中'.repeat(Math.floor(rules.RULE_FILE_LIMIT_BYTES / 3) + 1)),/过大/);
  assert.throws(()=>rules.importRules(s,JSON.stringify({format:'uvu-body-rules',version:2,rules:[]})),/格式/);
  assert.equal(rules.exportRules(s),before);
 });
 test('failed rule storage never reports a successful save and preview validates excluded tags',()=>{
  assert.throws(()=>rules.saveRule({getItem:()=>null,setItem:()=>{throw Error('quota');}},{name:'A',preset:'auto'}),/quota/);
  assert.throws(()=>rules.previewRules('<content>x</content>','auto',{excludeTags:'<extra>'}),/标签/);
+});
+
+test('F-151 a large valid Chinese rule file round-trips within the shared UTF-8 limit', () => {
+ const original = storage(), imported = storage();
+ const tags = char => Array.from({ length: 12 }, (_, i) => char.repeat(38) + i).join(' ');
+ for (let i = 0; i < 30; i++) rules.saveRule(original, {
+  name: '自定义正文规则' + i, preset: 'custom', bodyTags: tags('文'), excludeTags: tags('略')
+ });
+ const file = rules.exportRules(original);
+ assert.ok(Buffer.byteLength(file) > 64 * 1024);
+ assert.ok(Buffer.byteLength(file) <= rules.RULE_FILE_LIMIT_BYTES);
+ rules.importRules(imported, file);
+ assert.equal(rules.exportRules(imported), file);
 });

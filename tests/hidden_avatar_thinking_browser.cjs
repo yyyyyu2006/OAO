@@ -122,7 +122,7 @@ fs.mkdirSync(out, { recursive: true });
             await page.evaluate(mode => { db.characters[0].avatarMode = mode; renderMessages(false, false); }, mode);
             assert.equal(await page.locator('.thinking-avatar-hit-target').count(), mode === 'hidden' ? 1 : 0);
             await action(() => page.locator('[data-id=answer] [data-thinking-avatar]').click());
-            assert.equal(await page.locator('#char-thinking-dialog').count(), 1);
+            await page.locator('#char-thinking-dialog').waitFor({ state: 'visible' });
             await closeThinking();
         }
         await page.evaluate(async () => { await saveData(); });

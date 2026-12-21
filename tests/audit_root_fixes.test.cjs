@@ -51,14 +51,14 @@ function pendingCallFixture() {
         document: { addEventListener() {}, createElement: makeNode,
             getElementById(id) { if (!nodes.has(id)) nodes.set(id, makeNode()); return nodes.get(id); } },
         db: { characters: [chat], groups: [] }, currentChatId: 'c', currentChatType: 'private',
-        showToast() {}, beginChatMutation(chat, type) { mutations.push({ chat, type }); return {}; },
+        showToast() {}, escapeDisplayHtml: value => String(value ?? ''), beginChatMutation(chat, type) { mutations.push({ chat, type }); return {}; },
         saveChatMutation: async () => true });
     c.window = c;
     vm.runInContext(read('js/modules/video_call.js'), c);
     const module = vm.runInContext('VideoCallModule', c);
     const pending = { scope: { chat, archiveId: 'a', history: chat.history },
         callRecord: { id: 'call' }, summaryMsg: { id: 'summary' } };
-    module.state.pendingCallSave = pending;
+    module.state.pendingCallSaves.set(pending.callRecord.id, pending);
     module.showHistoryModal();
     return { c, chat, module, pending, buttons, mutations };
 }
@@ -66,7 +66,7 @@ function pendingCallFixture() {
 test('call retry revalidates the selected character/archive/history and pending operation at click', async () => {
     const changes = [f => { f.chat.activeArchiveId = 'new'; }, f => { f.chat.history = []; },
         f => { f.c.currentChatId = 'other'; }, f => { f.c.currentChatType = 'group'; },
-        f => { f.c.db.characters = []; }, f => { f.module.state.pendingCallSave = { ...f.pending }; }];
+        f => { f.c.db.characters = []; }, f => { f.module.state.pendingCallSaves.set(f.pending.callRecord.id, { ...f.pending }); }];
     for (const change of changes) {
         const f = pendingCallFixture(); change(f);
         await f.buttons[0].click();
@@ -89,9 +89,28 @@ test('call retries share one in-flight save and do not clear a newer pending cal
     assert.equal(f.chat.callHistory.length, 1);
     assert.equal(f.chat.history.length, 1);
     const newer = { ...f.pending };
-    f.module.state.pendingCallSave = newer;
+    f.module.state.pendingCallSaves.set(newer.callRecord.id, newer);
     f.c.currentChatId = 'other';
     resolveSave(true); await first;
-    assert.equal(f.module.state.pendingCallSave, newer);
+    assert.equal(f.module.state.pendingCallSaves.get(newer.callRecord.id), newer);
     assert.equal(reopened, 0);
+});
+
+test('F-231 two failed calls remain independent and can both retry in their original archive', async () => {
+    const f = pendingCallFixture();
+    const second = { scope: { ...f.pending.scope }, callRecord: { id: 'second', startTime: 2 }, summaryMsg: { id: 'summary-2' } };
+    f.module.state.pendingCallSaves.set(second.callRecord.id, second);
+    f.chat.activeArchiveId = 'other';
+    f.buttons.length = 0;
+    f.module.showHistoryModal();
+    assert.equal(f.buttons.length, 0);
+    f.chat.activeArchiveId = 'a';
+    f.chat.history = [];
+    f.module.showHistoryModal();
+    assert.equal(f.buttons.length, 2);
+    await f.buttons[0].click();
+    await f.buttons[1].click();
+    assert.deepEqual(f.chat.callHistory.map(row => row.id), ['call', 'second']);
+    assert.deepEqual(f.chat.history.map(row => row.id), ['summary', 'summary-2']);
+    assert.equal(f.module.state.pendingCallSaves.size, 0);
 });

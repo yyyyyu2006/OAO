@@ -13,9 +13,9 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <meta name="referrer" content="no-referrer" />
-    <link rel="preload" as="script" href="js/main.js?v=oao-audit-compat">
+    <link rel="preload" as="script" href="js/main.js?v=oao-audit-controls">
 
-    <script src="js/modules/resource_health.js?v=20261201-approved-v1"></script>
+    <script src="js/modules/resource_health.js?v=oao-audit-controls"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all';this.onload=null">
@@ -54,7 +54,7 @@
     <link rel="stylesheet" href="css/modules/widget_market.css?v=20261130-widget-preview-scroll">
     <link rel="stylesheet" href="css/modules/home_image_retry.css?v=20261103-images">
     <link rel="stylesheet" href="css/modules/cot_settings.css?v=20261106-model-picker">
-    <link rel="stylesheet" href="css/modules/model_picker.css?v=20261129-api-compat">
+    <link rel="stylesheet" href="css/modules/model_picker.css?v=oao-audit-controls">
     <link rel="stylesheet" href="css/modules/chat_thinking.css?v=20261115-tall-viewer">
     <link rel="stylesheet" href="css/modules/chat_scene.css?v=20261202-narration-controls">
     <link rel="stylesheet" href="css/modules/video_call.css">
@@ -1039,7 +1039,7 @@ node setup-server-plugin.js</code></pre>
                 </div>
                 <div class="form-group">
                     <label>CSS 样式 (使用 #{{id}} 作为作用域)</label>
-                    <textarea id="widget-edit-css" rows="6" style="font-family: monospace; font-size: 12px;" required></textarea>
+                    <textarea id="widget-edit-css" rows="6" style="font-family: monospace; font-size: 12px;"></textarea>
                 </div>
                 <div class="form-group">
                     <label>JS 脚本 (使用 '{{id}}' 获取当前组件ID)</label>
@@ -3235,7 +3235,7 @@ node setup-server-plugin.js</code></pre>
 <script src="js/modules/chat_scene.js?v=20261208-pat-frequency"></script>
 <script src="js/modules/chat_scene_ui.js?v=20261208-final-draft"></script>
 <script src="js/modules/chat_scene_reply.js?v=20261208-pat-frequency"></script>
-<script src="js/modules/chat_thinking.js?v=20261203-avatar-dblclick"></script>
+<script src="js/modules/chat_thinking.js?v=oao-audit-controls"></script>
 <script src="js/modules/chat_render.js?v=20261206-moment-chat-cards"></script>
 <script src="js/modules/chat_archives.js?v=20261206-moment-chat-cards"></script>
     <script src="js/modules/chat_ai_airdrop.js?v=20261210-life-link"></script>
@@ -3249,7 +3249,7 @@ node setup-server-plugin.js</code></pre>
     <script src="js/modules/visual_memory.js?v=20261215-visual-memory-p1"></script>
 <script src="js/modules/visual_reference_album.js?v=20261215-visual-reference-p4"></script>
 <script src="js/modules/minimax_speech.js?v=20261113-security-local-v1"></script>
-<script src="js/modules/voice_director.js?v=20261109-audit-repairs"></script>
+<script src="js/modules/voice_director.js?v=oao-audit-controls"></script>
 <script src="js/modules/chat_image_generation.js?v=20261210-photo-panel"></script>
 <script src="js/modules/chat_features.js?v=voice-action-markers-1"></script>
 <script src="js/modules/chat_ops.js?v=20261215-lazy-html2canvas"></script>
@@ -3262,7 +3262,7 @@ node setup-server-plugin.js</code></pre>
 <script src="js/modules/mcp_services.js?v=20261216-lazy-mcp-schema"></script>
 <script src="js/modules/mcp_chat.js?v=20261107-refinement"></script>
 <script src="js/modules/mcp_ui.js?v=20261201-panel-fixes-v3"></script>
-<script src="js/modules/environment.js?v=20261111-recovery-isolation"></script>
+<script src="js/modules/environment.js?v=oao-audit-controls"></script>
 <script src="js/modules/weather_forecast.js?v=20261206-weather-forecast"></script>
 <script src="js/modules/weather_forecast_ui.js?v=20261210-life-link"></script>
 <script src="js/modules/environment_ui.js?v=20261210-life-link"></script>
@@ -3271,21 +3271,21 @@ node setup-server-plugin.js</code></pre>
 <script src="js/modules/calendar_ai.js?v=20261118-review-validation-v1"></script>
 <script src="js/modules/calendar_chat.js?v=20261114-card-modes"></script>
 <script src="js/modules/calendar_ui.js?v=20261210-life-link"></script>
-<script src="js/modules/location_map.js?v=20261123-map-draft-v3"></script>
+<script src="js/modules/location_map.js?v=oao-audit-controls"></script>
 <link rel="stylesheet" href="css/modules/derived_features.css?v=20261210-photo-panel">
 <script src="js/chat.js?v=20261210-life-link"></script>     <!-- 聊天核心入口 -->
 <script src="js/group_chat.js?v=20261122-worldbook-1900"></script> <!-- 群聊系统：群聊管理、设置、Prompt生成 -->
 <script src="js/contacts.js?v=20261103-notifications-backup"></script> <!-- 联系人：好友列表、名片 -->
 <script src="js/modules/chat_room_html.js?v=20261206-composer-theme"></script> <!-- 聊天室HTML注入 -->
-<script src="js/modules/chat_settings_html.js?v=20261203-real-reply-v1"></script> <!-- 聊天设置HTML注入 -->
+<script src="js/modules/chat_settings_html.js?v=oao-audit-controls"></script> <!-- 聊天设置HTML注入 -->
 <script src="js/modules/group_settings_html.js?v=20261104-worldbook-count"></script> <!-- 群聊设置HTML注入 -->
 <script src="js/modules/my_profile_html.js"></script> <!-- 我的档案HTML注入 -->
 <script src="js/modules/shop_html.js"></script> <!-- 商城HTML注入 -->
 <script src="js/modules/real_reply.js?v=20261203-reply-mode-v1"></script>
 <script src="js/modules/settings_chat.js?v=20261203-reply-mode-v1"></script> <!-- 聊天设置与管理 -->
 <script src="js/modules/keep_alive.js?v=20261113-lifecycle-v2"></script> <!-- 跨平台持续运行增强 -->
-<script src="js/modules/model_picker.js?v=20261129-api-compat"></script>
-<script src="js/modules/settings_api.js?v=20261214-chat-api-source"></script> <!-- API 设置与预设 -->
+<script src="js/modules/model_picker.js?v=oao-audit-controls"></script>
+<script src="js/modules/settings_api.js?v=oao-audit-controls"></script> <!-- API 设置与预设 -->
 <script src="js/modules/settings_presets.js?v=lazy-docx"></script> <!-- 预设管理 (气泡、人设等) -->
 <script src="js/modules/settings_customize.js?v=20261123-minesweeper-v1"></script> <!-- 个性化与外观设置 -->
 <script src="js/modules/home_presets.js?v=20261130-home-slots"></script> <!-- 主页预设导入导出 -->
@@ -3314,7 +3314,7 @@ node setup-server-plugin.js</code></pre>
                 <button type="button" id="auto-memory-vector-tab" role="tab" aria-selected="false" aria-controls="auto-memory-vector-view" tabindex="-1">向量记忆</button>
             </div>
         </header>
-        <form id="auto-memory-form" aria-labelledby="auto-memory-heading">
+        <form id="auto-memory-form" aria-labelledby="auto-memory-heading" novalidate>
             <div class="uvu-am-scroll" id="auto-memory-form-scroll">
                 <section id="auto-memory-summary-view" class="uvu-am-view" role="tabpanel" aria-labelledby="auto-memory-summary-tab">
                     <div class="uvu-am-account"><span class="uvu-am-avatar" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3"/><path d="M5 20c.5-3.8 2.9-5.8 7-5.8s6.5 2 7 5.8"/></svg></span><strong id="auto-memory-account-name">当前角色</strong><span id="auto-memory-archive-name" class="uvu-am-archive">默认存档</span></div>
@@ -3405,7 +3405,7 @@ node setup-server-plugin.js</code></pre>
 <script src="js/modules/journal.js?v=20261122-summary-reading"></script>   <!-- 回忆日记生成 -->
 <script src="js/modules/vector_index_store.js?v=20261122-memory-maintenance"></script>
 <script src="js/modules/vector_memory_tools.js?v=20261213-vector-context-p2"></script>
-<script src="js/modules/auto_memory.js?v=oao-audit-compat"></script>
+<script src="js/modules/auto_memory.js?v=oao-audit-controls"></script>
 <script src="js/modules/visual_memory_retrieval.js?v=20261215-visual-retrieval-p2"></script>
 <script src="js/modules/visual_memory_context.js?v=20261215-visual-context-p3"></script>
 <script src="js/modules/autonomous_memos.js?v=oao-audit-compat"></script>
@@ -3413,8 +3413,8 @@ node setup-server-plugin.js</code></pre>
 <script src="js/modules/character_memos.js?v=oao-audit-compat"></script>
 <script src="js/modules/character_memos_tools_ui.js?v=20261112-memory20-v1"></script>
 <script src="js/modules/character_memos_ui.js?v=oao-audit-compat"></script>
-<script src="js/modules/bridge_text.js?v=20261111-rules-request-v1"></script>
-<script src="js/modules/bridge_rule_ui.js?v=20261111-rules-request-v1"></script>
+<script src="js/modules/bridge_text.js?v=oao-audit-controls"></script>
+<script src="js/modules/bridge_rule_ui.js?v=oao-audit-controls"></script>
 <script src="js/modules/bridge_summary.js?v=20261114-summary-cancel-v2"></script>
 <script src="js/modules/bridge_file.js?v=20261105-tt-summary"></script>
 <script src="js/modules/story_bridge.js?v=20261114-bridge-date-v1"></script>
@@ -3425,7 +3425,7 @@ node setup-server-plugin.js</code></pre>
 <script src="js/modules/storage.js?v=20261217-backup-visual-ids"></script>
 <script src="js/modules/storage_features.js?v=20261120-backup-social"></script>   <!-- 存储空间分析图表 -->
 <script src="js/modules/widgets.js"></script>   <!-- 桌面小组件设置 -->
-<script src="js/modules/widget_market.js?v=20261130-widget-preview-scroll"></script> <!-- 小组件市场 -->
+<script src="js/modules/widget_market.js?v=oao-audit-controls"></script> <!-- 小组件市场 -->
 <script src="js/modules/home_default_layout.js?v=20261130-home-slots-fix"></script>
 <script src="js/modules/otome_engine.js?v=20261210-p2-final"></script>
 <script src="js/modules/otome_storage.js?v=20261210-p2-final"></script>
@@ -3440,7 +3440,7 @@ node setup-server-plugin.js</code></pre>
 <script src="js/modules/gallery.js"></script> <!-- 角色相册管理模块 -->
 <script src="js/modules/shop.js?v=20261210-life-link"></script>    <!-- 商城模块 -->
 <script src="js/modules/cot_settings.js?v=20261115-search-widget-recovery"></script> <!-- 思维链设置模块 -->
-<script src="js/modules/video_call.js?v=20261210-life-link"></script> <!-- 视频通话模块 -->
+<script src="js/modules/video_call.js?v=oao-audit-controls"></script> <!-- 视频通话模块 -->
 <script src="js/modules/image-workshop/settings_data.js?v=20261217-workshop-lazy"></script>
 <script src="js/modules/image-workshop/identity.js?v=20261210-identity-full-frame"></script>
 <script src="js/modules/image-workshop/generation.js?v=20261210-identity-full-frame"></script>
@@ -3503,17 +3503,17 @@ node setup-server-plugin.js</code></pre>
 <script src="js/modules/life_plugins.js?v=20261210-life-link"></script>
 <script src="js/modules/life_ui.js?v=20261210-life-link"></script>
 <script src="js/modules/life_social_ui.js?v=20261210-life-link"></script>
-<script src="js/modules/community_life.js?v=20261210-life-link"></script>
-<script src="js/modules/community_life_ui.js?v=20261210-life-link"></script>
+<script src="js/modules/community_life.js?v=oao-audit-controls"></script>
+<script src="js/modules/community_life_ui.js?v=oao-audit-controls"></script>
 <link rel="stylesheet" href="css/modules/gemini_panels.css?v=oao-audit-compat">
 <link rel="stylesheet" href="css/modules/memo_liquid_glass.css?v=20261207-memo-glass-v5">
 <link rel="stylesheet" href="css/modules/weather_forecast.css?v=20261206-calendar-agenda">
-<link rel="stylesheet" href="css/modules/panel_audit_v1.css?v=20261206-calendar-agenda">
+<link rel="stylesheet" href="css/modules/panel_audit_v1.css?v=oao-audit-controls">
 <link rel="stylesheet" href="css/modules/panel_navigation_controls.css?v=20261208-pat-frequency">
 <link rel="stylesheet" href="css/modules/input_outline_reset.css?v=20261204-text-input-border">
 <link rel="stylesheet" href="css/modules/derived_ui_final_draft.css?v=20261214-panel-tidy-v6">
 <script src="js/modules/gemini_icons.js?v=20261201-approved-v1"></script>
 <script src="js/modules/gemini_panels.js?v=20261208-final-draft"></script>
-<script src="js/main.js?v=oao-audit-compat"></script>     <!-- 主入口：初始化(init)、全局事件监听 -->
+<script src="js/main.js?v=oao-audit-controls"></script>     <!-- 主入口：初始化(init)、全局事件监听 -->
 </body>
 </html>

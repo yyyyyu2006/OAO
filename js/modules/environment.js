@@ -196,6 +196,7 @@ async function environmentMcpRpc(state, method, params, signal, notification = f
 }
 
 async function getEnvironmentMcpSession(settings, signal) {
+    if (signal?.aborted) throw new DOMException('已取消', 'AbortError');
     const key = environmentSettingsKey(settings);
     let state = environmentMcpSessions.get(key);
     if (!state) {
@@ -203,14 +204,26 @@ async function getEnvironmentMcpSession(settings, signal) {
         environmentMcpSessions.set(key, state);
         if (environmentMcpSessions.size > 4) environmentMcpSessions.delete(environmentMcpSessions.keys().next().value);
         state.ready = (async () => {
-            const result = await environmentMcpRpc(state, 'initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'UvU-environment', version: '1.0' } }, signal);
+            const result = await environmentMcpRpc(state, 'initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'UvU-environment', version: '1.0' } });
             if (!result?.capabilities?.tools || typeof result.protocolVersion !== 'string') throw new Error('MCP 服务未声明工具能力');
             state.version = result.protocolVersion;
-            await environmentMcpRpc(state, 'notifications/initialized', {}, signal, true);
-        })();
+            await environmentMcpRpc(state, 'notifications/initialized', {}, undefined, true);
+        })().catch(error => {
+            if (environmentMcpSessions.get(key) === state) environmentMcpSessions.delete(key);
+            throw error;
+        });
     }
-    try { await state.ready; return state; }
-    catch (error) { environmentMcpSessions.delete(key); throw error; }
+    if (signal) {
+        let abort;
+        try {
+            await Promise.race([state.ready, new Promise((_, reject) => {
+                abort = () => reject(new DOMException('已取消', 'AbortError'));
+                signal.addEventListener('abort', abort, { once: true });
+                if (signal.aborted) abort();
+            })]);
+        } finally { signal.removeEventListener('abort', abort); }
+    } else await state.ready;
+    return state;
 }
 
 async function callEnvironmentMcp(operation, values, settings, signal, retry = true) {
@@ -222,15 +235,19 @@ async function callEnvironmentMcp(operation, values, settings, signal, retry = t
         let data; try { data = JSON.parse(result.text); } catch (_) { throw new Error('环境工具需返回 JSON 数据，请检查工具映射'); }
         return data?.data ?? data;
     }
+    let state;
     try {
-        const state = await getEnvironmentMcpSession(settings, signal);
+        state = await getEnvironmentMcpSession(settings, signal);
+        if (signal?.aborted) throw new DOMException('已取消', 'AbortError');
         const result = await environmentMcpRpc(state, 'tools/call', { name: tool.name.trim(), arguments: environmentToolArguments(tool.args, values) }, signal);
         if (result.isError) throw new Error('MCP 工具返回失败，请检查工具参数与服务设置');
         const data = result.structuredContent ?? JSON.parse((result.content || []).filter(part => part.type === 'text').map(part => part.text).join('\n'));
         return data?.data ?? data;
     } catch (error) {
-        environmentMcpSessions.delete(key);
-        if (retry && error.status === 404 && !signal?.aborted) return callEnvironmentMcp(operation, values, settings, signal, false);
+        if (error.status === 404) {
+            if (state && environmentMcpSessions.get(key) === state) environmentMcpSessions.delete(key);
+            if (retry && state && !signal?.aborted) return callEnvironmentMcp(operation, values, settings, signal, false);
+        }
         throw error;
     }
 }

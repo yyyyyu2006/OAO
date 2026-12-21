@@ -103,6 +103,18 @@ test('director removes source chat custom status blocks without changing stored 
     }
 });
 
+test('F-129 Unicode case expansion before a status block does not shift source slicing', () => {
+    const f = fixture();
+    f.chat.statusPanel = { enabled: true, regexPattern: '/<character_status>.*?<\\/character_status>/i' };
+    f.previous.role = 'assistant';
+    f.previous.content = 'İ<CHARACTER_STATUS>隐去</CHARACTER_STATUS>保留。';
+    const original = f.previous.content;
+    const result = JSON.stringify(capture(f).payload);
+    assert.match(result, /İ保留。/);
+    assert.doesNotMatch(result, /隐去|CHARACTER_STATUS/);
+    assert.equal(f.previous.content, original);
+});
+
 test('stale archive, deleted message and edited context invalidate captured direction', () => {
     for (const change of [f => { f.chat.activeArchiveId = 'other'; }, f => { f.chat.history.pop(); }, f => { f.previous.content = 'changed'; }]) {
         const f = fixture(), source = capture(f); change(f);
