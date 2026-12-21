@@ -72,12 +72,21 @@ const { fullApp, stableUI } = require('./helpers/full_app_browser.cjs');
         });
         await check('valid cent-only red packets save exact positive allocations', async page => {
             await group(page, []);
-            const result = await page.evaluate(async () => {
+            await page.evaluate(async () => {
+                document.getElementById('private-chat-overlay').classList.remove('visible');
+                await UvUWalletStorage.commit({ kind: 'receive', id: 'packet-fixture-balance', amount: 100, title: '测试零钱' });
                 document.getElementById('red-packet-amount-input').value = '0.03'; document.getElementById('red-packet-count-input').value = '3';
                 document.getElementById('send-red-packet-form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
-                await saveData(); return (await dexieDB.groups.get('bounds-group')).history[0];
             });
+            const confirmation = page.locator('#wallet-entry-prompt');
+            await confirmation.getByRole('button', { name: '继续', exact: true }).click();
+            for (let entry = 0; entry < 2; entry++) {
+                for (const digit of '123456') await page.locator('#wallet-pin-keypad').getByRole('button', { name: digit, exact: true }).click();
+            }
+            await confirmation.waitFor({ state: 'hidden' });
+            const result = await page.evaluate(async () => (await dexieDB.groups.get('bounds-group')).history[0]);
             assert.deepEqual(result.pool, [0.01, 0.01, 0.01]); assert.equal(result.totalAmount, 0.03); assert.equal(result.count, 3);
+            assert.equal(await page.evaluate(() => UvUWalletStorage.state().balance), 97);
         });
         await check('private replies preserve underscores in both names', async page => {
             await group(page, ['[Private: Alice_A -> User_U: Hello]']);

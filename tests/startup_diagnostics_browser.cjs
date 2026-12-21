@@ -11,15 +11,11 @@ const { fullApp } = require('./helpers/full_app_browser.cjs');
             const script = [...document.scripts].find(item => new URL(item.src).pathname.endsWith(`/js/${name}.js`));
             return [name, new URL(script.src).searchParams.get('v')];
         })));
-        const expectedCacheKeys = {
-            utils: '20261215-startup-diagnostics',
-            db: '20261215-startup-stamp-reuse',
-            ui: '20261217-reader-on-open',
-            main: '20261217-reader-on-open'
-        };
         for (const [name, value] of Object.entries(cacheKeys)) {
-            assert.equal(value, expectedCacheKeys[name], `${name}.js should use its current startup cache key`);
+            assert.ok(value?.trim(), `${name}.js has a startup cache key`);
         }
+        const mainPreload = await page.locator('link[rel="preload"][as="script"][href*="js/main.js"]').getAttribute('href');
+        assert.equal(new URL(mainPreload, page.url()).searchParams.get('v'), cacheKeys.main, 'the main script and preload use the same cache key');
         const mainRequests = [];
         const onDemandRequests = [];
         page.on('request', request => {

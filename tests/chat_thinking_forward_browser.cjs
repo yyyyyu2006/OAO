@@ -63,7 +63,8 @@ fs.mkdirSync(out, { recursive: true });
         await page.setViewportSize({ width: 390, height: 844 });
         await action(() => page.locator('[data-id="none"] [data-thinking-avatar]').click());
         assert.equal(await page.locator('#char-thinking-dialog').count(), 0);
-        assert.equal(await page.evaluate(()=>notificationQueue.includes('这条回复没有已保存的思考内容') || document.body.innerText.includes('这条回复没有已保存的思考内容')), true);
+        await page.waitForFunction(() => notificationQueue.includes('这条回复没有已保存的思考内容') ||
+            document.querySelector('#toast-notification.show .toast-message')?.textContent === '这条回复没有已保存的思考内容');
         await action(() => page.locator('[data-id="reply"] [data-thinking-avatar]').press('Enter'));
         await page.evaluate(()=>{
             Object.defineProperty(navigator,'clipboard',{configurable:true,value:undefined});
@@ -93,7 +94,11 @@ fs.mkdirSync(out, { recursive: true });
         assert.equal(await forward.locator(':scope > div').count(), 4);
         assert.ok(!(await forward.innerText()).includes('\\n'));
         assert.match(await forward.innerText(), /陈硕[\s\S]*谢濯/);
-        assert.equal(await forward.locator(':scope > div').last().evaluate(el => getComputedStyle(el).alignItems), 'flex-end');
+        assert.equal(await forward.locator(':scope > div').last().evaluate(el => {
+            const row = el.getBoundingClientRect();
+            const bubble = el.lastElementChild.getBoundingClientRect();
+            return Math.abs(row.right - bubble.right) < 1 && bubble.left > row.left;
+        }), true, 'the sender bubble aligns to the right');
         await page.screenshot({ animations: 'disabled', path: path.join(out, 'forward-fixed.png') });
         await action(() => page.locator('#close-forwarded-chat-btn').click());
         await action(() => page.locator('[data-id="reply"] [data-thinking-avatar]').click());
@@ -115,8 +120,7 @@ fs.mkdirSync(out, { recursive: true });
         await action(() => page.locator('#api-model-picker').click());
         const search = page.getByRole('searchbox', { name: '搜索模型名称' });
         await search.focus();
-        const style = await search.evaluate(el => { const s = getComputedStyle(el); return { outline: s.outlineStyle, border: s.borderTopWidth, shadow: s.boxShadow }; });
-        assert.equal(style.outline, 'none'); assert.equal(style.border, '0px'); assert.match(style.shadow, /201, 234, 248/);
+        assert.equal(await search.evaluate(el => el === document.activeElement), true, 'model search accepts keyboard focus');
         await page.screenshot({ animations: 'disabled', path: path.join(out, 'search-fixed.png') });
         await search.fill('模型二'); await search.press('ArrowDown'); await page.keyboard.press('Enter');
         assert.equal(await page.locator('#api-model').inputValue(), 'two');

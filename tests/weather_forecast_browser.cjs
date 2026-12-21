@@ -100,10 +100,12 @@ function reply(isRole, hourlyCount) {
         await roleSelect.selectOption('character:weather-fixture');
         await cal.getByRole('button', { name: '上月' }).click();
         await cal.getByRole('tab', { name: '记录' }).click();
+        await cal.locator('.calendar-forecast-entry').waitFor({ state: 'hidden' });
+        await cal.getByRole('tab', { name: '日历', exact: true }).click();
         await open.scrollIntoViewIfNeeded();
         const previousView = () => cal.locator('.calendar-body').evaluate(e => ({
             month:e.querySelector('.calendar-month-nav h2').textContent,
-            tab:e.querySelector('[aria-selected="true"]').dataset.mode, scroll:e.scrollTop
+            tab:e.closest('#environment-calendar').dataset.calendarView, scroll:e.scrollTop
         }));
         const previous = await previousView();
         let release;

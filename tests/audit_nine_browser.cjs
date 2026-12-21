@@ -28,7 +28,7 @@ try{
  });
  await check('theme-following MCP controls preserve readable foreground/background',async page=>{
   await page.evaluate(()=>{document.documentElement.dataset.uvuDerivedColor='theme';for(const[k,v]of Object.entries({'--secondary-bg':'#202124','--primary-bg':'#282a2d','--text-color':'#eeeeee'}))document.documentElement.style.setProperty(k,v);openMcpSettings();});
-  await page.getByRole('button',{name:'添加',exact:true}).click();
+  await page.locator('#mcp-services').getByRole('button',{name:'添加 MCP 服务',exact:true}).click();
   const value=await page.getByLabel('名称',{exact:true}).evaluate(el=>{const s=getComputedStyle(el);return{fg:s.color,bg:s.backgroundColor};});
   const brightness=color=>{const a=color.match(/[\d.]+/g).map(Number);return a.slice(0,3).reduce((x,y)=>x+y,0)/3;};assert.ok(Math.abs(brightness(value.fg)-brightness(value.bg))>100,JSON.stringify(value));
  });

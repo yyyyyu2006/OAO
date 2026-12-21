@@ -189,11 +189,30 @@ const baselineScripts = new Map();
                     const start=()=>prefix==='api'?fetchAndPopulateModels(false):document.getElementById('secondary-fetch-models-btn').click();
                     let requests=[];fetch=()=>new Promise((resolve,reject)=>requests.push({resolve,reject}));
                     const first=start();url.value='https://new.invalid';url.dispatchEvent(new Event('input'));const second=start();
-                    requests[1].resolve(new Response(JSON.stringify({data:[{id:'new-model'}]})));if(second)await second;else await new Promise(r=>setTimeout(r,20));
+                    const completed = second || new Promise((resolve, reject) => {
+                        const button = document.getElementById('secondary-fetch-models-btn');
+                        const observer = new MutationObserver(() => {
+                            if (button.disabled) return;
+                            observer.disconnect();
+                            clearTimeout(timeout);
+                            resolve();
+                        });
+                        const timeout = setTimeout(() => {
+                            observer.disconnect();
+                            reject(new Error('secondary model fetch did not settle'));
+                        }, 5000);
+                        observer.observe(button, { attributes: true, attributeFilter: ['disabled'] });
+                    });
+                    requests[1].resolve(new Response(JSON.stringify({data:[{id:'new-model'}]})));
+                    await completed;
                     requests[0].reject(new Error('stale failure'));if(first)await first;else await new Promise(r=>setTimeout(r,20));
-                    results.push({value:model.value,disabled:document.getElementById(prefix==='api'?'fetch-models-btn':'secondary-fetch-models-btn').disabled});
+                    results.push({value:model.value,options:[...model.options].map(option=>option.value),disabled:document.getElementById(prefix==='api'?'fetch-models-btn':'secondary-fetch-models-btn').disabled});
                 }return results;
-            });assert.deepEqual(results,[{value:'new-model',disabled:false},{value:'new-model',disabled:false}]);
+            });
+            assert.deepEqual(results, [
+                {value:'new-model',options:['new-model'],disabled:false},
+                {value:'old',options:['old','new-model'],disabled:false}
+            ], 'the primary list selects its first result while the secondary list preserves a manually configured ID');
         });
         await check('group settings completion leaves B title and ordinary Enter sends', async page => {
             const result=await page.evaluate(async()=>{
@@ -264,11 +283,45 @@ const baselineScripts = new Map();
             });assert.deepEqual(result,{failed:{memory:false,stored:false},success:true});
         });
         await check('home failed reorder cleans drag state and preserves edit controls', async page => {
-            const result=await page.evaluate(async()=>{
-                setupHomeScreen();switchScreen('home-screen');enterHomeEditMode();await saveData();const old=JSON.stringify(db.homeLayoutPages);const sortable=homeSortables[0];sortable.option('onStart')();const started=edgeFlipInterval!==null;
-                const transaction=dexieDB.transaction.bind(dexieDB);dexieDB.transaction=()=>Promise.reject(new Error('fixture quota'));await sortable.option('onEnd')({});dexieDB.transaction=transaction;
-                return {started,active:edgeFlipInterval!==null,snap:getComputedStyle(document.getElementById('home-screen-swiper')).scrollSnapType,restored:old===JSON.stringify(db.homeLayoutPages),edit:isHomeEditMode,controls:Array.from(document.querySelectorAll('.home-grid-layout')).every(grid=>grid.classList.contains('edit-mode'))};
-            });assert.deepEqual(result,{started:true,active:false,snap:'x mandatory',restored:true,edit:true,controls:true});
+            await page.evaluate(async () => {
+                setupHomeScreen();
+                switchScreen('home-screen');
+                enterHomeEditMode();
+                await saveData();
+            });
+            const result = await page.evaluate(async () => {
+                const grid = document.querySelector('.home-grid-layout');
+                const [item, destination] = grid.querySelectorAll(':scope > .grid-item-1x1[data-id]');
+                const pointer = (element, type) => {
+                    const box = element.getBoundingClientRect();
+                    return { type, clientX: box.left + box.width / 2, clientY: box.top + box.height / 2 };
+                };
+                const layout = () => JSON.stringify([db.homeLayoutPages, db.homeLayoutOrder, db.homeLayoutSlots]);
+                const before = layout();
+                const sortable = homeSortables[0];
+                sortable.option('onStart')({ item, originalEvent: pointer(item, 'mousedown') });
+                const started = edgeFlipInterval !== null;
+                const transaction = dexieDB.transaction;
+                let attemptedReorder = false;
+                dexieDB.transaction = (...args) => {
+                    if (layout() === before) return transaction.apply(dexieDB, args);
+                    attemptedReorder = true;
+                    return Promise.reject(new Error('fixture quota'));
+                };
+                try {
+                    await sortable.option('onEnd')({ item, originalEvent: pointer(destination, 'mouseup') });
+                } finally {
+                    dexieDB.transaction = transaction;
+                }
+                return {
+                    started, attemptedReorder, active: edgeFlipInterval !== null,
+                    snap: getComputedStyle(document.getElementById('home-screen-swiper')).scrollSnapType,
+                    restored: before === layout(),
+                    edit: isHomeEditMode,
+                    controls: [...document.querySelectorAll('.home-grid-layout')].every(grid => grid.classList.contains('edit-mode'))
+                };
+            });
+            assert.deepEqual(result, { started: true, attemptedReorder: true, active: false, snap: 'x mandatory', restored: true, edit: true, controls: true });
         });
         for(const gpt of [true,false]) await check('prompt touchcancel restores row without saving '+(gpt?'GPT':'standard'), async page => {
             await page.evaluate(() => loadDrawingWorkshop());

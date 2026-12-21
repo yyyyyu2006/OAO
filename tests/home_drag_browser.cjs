@@ -153,8 +153,13 @@ const server = http.createServer((req, res) => {
                 const col=homeGridTrackAt(tracks[0],box.left+1),row=homeGridTrackAt(tracks[1],box.top+1);
                 return homeOccupiedCells(row*HOME_GRID_COLUMNS+col,size);
             }));
-            const slot=16;
-            return occupied.has(slot) ? null : {slot,x:(tracks[0][slot%4][0]+tracks[0][slot%4][1])/2,y:(tracks[1][Math.floor(slot/4)][0]+tracks[1][Math.floor(slot/4)][1])/2};
+            const columns = tracks[0].length;
+            const slot = Array.from({length: columns * tracks[1].length}, (_, index) => index)
+                .find(index => index > Math.max(...occupied) && !occupied.has(index));
+            if (slot === undefined) return null;
+            const [left, right] = tracks[0][slot % columns];
+            const [top, bottom] = tracks[1][Math.floor(slot / columns)];
+            return {slot, x:(left + right) / 2, y:(top + bottom) / 2};
         });
         assert.ok(defaultEmpty, 'the default home page has an empty cell below its icons');
         await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [lastDefaultIcon] });

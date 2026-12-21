@@ -50,6 +50,12 @@ const server = http.createServer((req, res) => {
         assert.equal(await memoTabs.getByRole('tab').count(),4,'the main panel has one four-tab navigation row');
         assert.deepEqual(await memoTabs.getByRole('tab').allTextContents(),['事实记录','AI 手记','待审核0','整理设置']);
         assert.equal(await page.locator('#character-memos-dialog .memo-main > .memo-tabs').count(),0,'no second row repeats the main views');
+        const memoHeaderButtons = page.locator('#character-memos-dialog .gp-head > .gp-icon-button:visible');
+        assert.equal(await memoHeaderButtons.count(), 2);
+        assert.deepEqual(await memoHeaderButtons.evaluateAll(buttons => buttons.map(button => {
+            const { width, height } = button.getBoundingClientRect();
+            return [width, height];
+        })), [[32, 32], [32, 32]], 'memo navigation icons stay 32 × 32 px');
         const navGeometry=await memoTabs.evaluate(el=>{const items=[...el.children].map(item=>item.getBoundingClientRect()),r=el.getBoundingClientRect(),head=el.previousElementSibling.getBoundingClientRect(),body=el.parentElement.querySelector(':scope > .gp-body').getBoundingClientRect();return{top:items[0].top,bottom:Math.max(...items.map(item=>item.bottom)),rows:new Set(items.map(item=>Math.round(item.top))).size,afterHeader:r.top>=head.bottom,beforeBody:r.bottom<=body.top,head:{top:head.top,bottom:head.bottom},nav:{top:r.top,bottom:r.bottom},body:{top:body.top,bottom:body.bottom},order:[...el.parentElement.children].map(n=>n.className)};});
         assert.equal(navGeometry.rows,1,'all four views share one line');assert.ok(navGeometry.afterHeader&&navGeometry.beforeBody,'the tab row stays at the top between the header and view content '+JSON.stringify(navGeometry));
         const quickGeometry=await page.locator('#character-memos-dialog .gp-memo-quick').evaluate(el=>{const r=el.getBoundingClientRect(),p=el.closest('.gp-panel').getBoundingClientRect();return{visible:getComputedStyle(el).display!=='none',gap:p.bottom-r.bottom};});

@@ -6,7 +6,9 @@ const out=path.resolve(root,'outputs/nov12-repairs');fs.mkdirSync(out,{recursive
     const check=async(name,fn)=>{try{await fn();results.push({name,passed:true});}catch(error){results.push({name,passed:false,error:error.message});}console.log(JSON.stringify(results.at(-1)));};
     try{
         const {page,errors}=await app.page({timezoneId:'Asia/Shanghai'});
+        page.setDefaultTimeout(9000);
         await page.evaluate(async()=>{
+            document.addEventListener('pointerdown',()=>{globalRescueClickCount=0;globalRescueLastClickTime=0;},true);
             const c={id:'audit',realName:'Audit',myName:'User',myPersona:'',persona:'',activeArchiveId:'main',history:[],memoryJournals:[{id:'j',title:'Travel',content:'Tea travel',category:'Travel',createdAt:Date.parse('2026-11-11T12:00Z'),isFavorited:true}],worldBookIds:[],maxMemory:20};db.characters=[c];
             c.characterMemos={settings:{enabled:true,useContext:true},notes:[]};
             const a=await addManualCharacterMemo(c,{fact:'Tea preference',category:'习惯'}),b=await addManualCharacterMemo(c,{fact:'Tea local',category:'偏好'});
@@ -53,24 +55,37 @@ const out=path.resolve(root,'outputs/nov12-repairs');fs.mkdirSync(out,{recursive
             await page.route('https://api.bigdatacloud.net/**',r=>r.fulfill({json:{city:'上海',countryCode:'CN',timezone:'Asia/Shanghai'}}));
             await page.route('https://api.open-meteo.com/**',r=>r.fulfill({json:{current:{temperature_2m:21,weather_code:2}}}));
             await page.evaluate(()=>{currentChatId='audit';currentChatType='private';openEnvironmentSettings(true)});
-            await page.locator('[data-locate]').tap();await page.waitForFunction(()=>db.environmentSettings?.userLocation?.name==='上海');
-            await page.waitForFunction(()=>document.querySelector('#environment-settings .derived-status').textContent.includes('无需再点保存'));
+            const profileBefore=await page.evaluate(()=>db.characters[0].environmentProfile ?? null);
+            await page.locator('[data-locate]').tap();
+            const confirm=page.locator('#environment-settings [data-location-confirm]');
+            await confirm.waitFor();
+            const candidate=confirm.locator('[data-location-candidate]');
+            await candidate.waitFor({state:'visible'});
+            assert.match(await candidate.textContent(),/上海 · CN · Asia\/Shanghai/);
+            assert.equal(await page.evaluate(()=>Boolean(db.environmentSettings?.userLocation)),false,'location stays unpersisted before confirmation');
+            await confirm.screenshot({path:path.join(out,'environment-location-confirm.png')});
+            await confirm.getByRole('button',{name:'使用此城市',exact:true}).tap();
+            await page.waitForFunction(()=>document.querySelector('#environment-settings .derived-status')?.textContent.includes('已保存城市位置'));
+            assert.equal(await page.evaluate(()=>db.environmentSettings.userLocation.name),'上海');
             assert.match(await page.locator('#environment-settings [data-current=user]').textContent(),/上海/);
-            assert.equal(await page.evaluate(()=>db.characters[0].environmentProfile?.aiEnabled===true),false);
+            assert.equal(await page.evaluate(async()=>(await dexieDB.globalSettings.get('environmentSettings')).value.userLocation.name),'上海');
+            assert.deepEqual(await page.evaluate(()=>db.characters[0].environmentProfile ?? null),profileBefore);
             await page.locator('#environment-settings .sheet-close').click();await page.evaluate(()=>openEnvironmentCalendar());
         });
         await check('B01 existing corrupt memo opens read-only with isolation notice',async()=>{
-            await page.evaluate(()=>{document.getElementById('environment-calendar').dismissForward();db.characters[0].characterMemos.notes.push(null);openCharacterMemos(db.characters[0]);});
+            await page.evaluate(()=>{document.getElementById('environment-calendar')?.dismissForward();document.getElementById('environment-settings')?.dismissForward();db.characters[0].characterMemos.notes.push(null);openCharacterMemos(db.characters[0]);});
             await page.locator('#character-memos-dialog').waitFor();assert.match(await page.locator('#character-memos-dialog').innerText(),/异常|隔离/);
         });
         const ny=await app.page({timezoneId:'America/New_York'});
+        ny.page.setDefaultTimeout(9000);
         await check('B09 memo editor preserves target-season local time on unchanged save',async()=>{
             await ny.page.evaluate(async()=>{
                 const c={id:'ny',realName:'NY',myName:'User',history:[],memoryJournals:[],activeArchiveId:'a'};db.characters=[c];
                 const n=await addManualCharacterMemo(c,{fact:'Tea habit',expiresAt:Date.parse('2027-07-15T12:00:00Z'),validFrom:Date.parse('2026-07-15T12:00:00Z'),validTo:Date.parse('2027-07-15T12:00:00Z')});
                 window.beforeTimes=[n.expiresAt,n.validFrom,n.validTo];openCharacterMemos(c);
             });
-            const card=ny.page.locator('.memo-card').first();await card.locator('summary[aria-label="更多操作"]').click();await card.getByRole('button',{name:'编辑',exact:true}).click();
+            const card=ny.page.locator('.memo-card').first();await card.locator('summary[aria-label="更多操作"]').click();
+            await ny.page.locator('.memo-glass-menu-open').getByRole('menuitem',{name:'编辑',exact:true}).click();
             const editor=ny.page.locator('#character-memo-editor');assert.equal(await editor.getByLabel('到期时间',{exact:true}).inputValue(),'2027-07-15T08:00');
             await editor.getByRole('button',{name:'保存',exact:true}).click();await editor.waitFor({state:'hidden'});
             assert.deepEqual(await ny.page.evaluate(()=>{const n=db.characters[0].characterMemos.notes[0];return[n.expiresAt,n.validFrom,n.validTo]}),await ny.page.evaluate(()=>beforeTimes));

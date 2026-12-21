@@ -1431,7 +1431,8 @@
             if(navigator.permissions?.query){navigator.permissions.query({name:'geolocation'}).then(permission=>{applyPermission(permission.state);permission.addEventListener('change',()=>applyPermission(permission.state));}).catch(()=>applyPermission('unknown'));}
             else applyPermission('unknown');
         }
-        const notes=[...body.querySelectorAll('.derived-help:not([data-current])')];if(notes.length)helpOnly(root,notes);
+        const notes = [...body.querySelectorAll('.derived-help:not([data-current], [data-location-candidate])')];
+        if (notes.length) helpOnly(root, notes);
         const head=q(root,'.mono-page-nav');
         if(root.monoHelp&&head&&!q(head,'.mono-nav-help')){
             const help=make('button','mono-nav-help');help.type='button';help.setAttribute('aria-label','使用说明');navIcon(help,'circle-help');help.onclick=()=>root.monoHelp();
