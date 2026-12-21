@@ -592,7 +592,7 @@ html :is(.gp-panel:not(.um-sheet-card):not([data-gemini-panel="accounts"]):not([
   #environment-settings,#uvu-story-bridge-screen,.chat-archive-panel,
   #sticker-description-settings,.uvu-game-hub-screen,#uvu-game-hub-screen,
   #uvu-minesweeper-screen,#uvu-gomoku-screen,.reader-screen,.shop-screen,
-  .location-map-screen,.peek-screen) :is(.panel-compact-action:not(.panel-primary):not(.btn-secondary):not(.sheet-aux):not(.sheet-guide):not(.sheet-close):not(.sheet-back):not(.panel-composition-photo):not(:has(svg)):not(.memory-tab-control):not(.memory-settings-save),.filter-chip,.panel-filter-chip,.gp-chip,
+  .location-map-screen,.peek-screen) :is(.panel-compact-action:not(.panel-primary):not(.btn-secondary):not(.sheet-aux):not(.sheet-guide):not(.sheet-close):not(.sheet-back):not(.panel-composition-photo):not(:has(svg)):not(.memory-tab-control):not(.memory-settings-save):not(.panel-index-buttons > button),.filter-chip,.panel-filter-chip,.gp-chip,
   .calendar-filter-chip) {
   box-sizing:border-box!important;
   min-height:28px!important;
@@ -675,8 +675,18 @@ html .memory-library > .feature-dialog-card .memory-library-sources > button {
   font-size: 13px !important;
   white-space: nowrap;
 }
-.memory-library .memory-library-tools { position: relative; min-width: 0; min-height: 36px; }
+.memory-library .memory-library-tools {
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 8px;
+  position: relative;
+  min-width: 0;
+  min-height: 36px;
+}
 html .memory-library .memory-library-tools > .memory-library-filter-disclosure {
+  flex: 0 0 auto !important;
+  width: auto !important;
   padding: 0 !important;
   border: 0 !important;
   background: none !important;
@@ -701,7 +711,7 @@ html .memory-library .memory-library-tools :is(.memory-filter-trigger, [data-act
   white-space: nowrap;
   transform: translateY(-2px);
 }
-html .memory-library .memory-library-tools > [data-action=select] { position: absolute; top: 0; right: 0; }
+html .memory-library .memory-library-tools > [data-action=select] { position: static; }
 .memory-library .memory-library-tools :is(.memory-filter-trigger, [data-action=select]) svg { width: 14px; height: 14px; stroke-width: 1.75; }
 .memory-library .memory-filter-trigger::after { display: none !important; }
 html .memory-library .memory-library-tools :is(.memory-filter-active, [data-action=select][aria-pressed=true]) {
@@ -729,6 +739,59 @@ html .memory-library > .feature-dialog-card .draft-memory-nav > button {
   max-height: 36px !important;
   padding: 0 !important;
   line-height: 1 !important;
+  white-space: nowrap;
+}
+
+html .memory-library > .uvu-lenso-panel .panel-index-buttons {
+  display: grid !important;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  align-items: center;
+  gap: 8px !important;
+  width: 100%;
+}
+html .memory-library > .uvu-lenso-panel .panel-index-buttons > button {
+  box-sizing: border-box;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  height: 36px !important;
+  min-height: 36px !important;
+  padding: 0 8px !important;
+  white-space: nowrap !important;
+  writing-mode: horizontal-tb !important;
+}
+html .memory-library > .uvu-lenso-panel .panel-index-buttons > [data-action=pause]:disabled {
+  display: none !important;
+}
+
+html #memory-decay-dialog > .feature-dialog-card.uvu-panel-layout.uvu-mono-panel {
+  box-sizing: border-box;
+  padding: 16px !important;
+}
+html #memory-decay-dialog .feature-dialog-card .memory-decay-control > label {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+}
+html #memory-decay-dialog .feature-dialog-card > .memory-library-toolbar {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  width: 100%;
+  margin: 12px 0 0;
+}
+html #memory-decay-dialog .feature-dialog-card > .memory-library-toolbar > button {
+  box-sizing: border-box;
+  flex: 1 1 0;
+  width: auto !important;
+  min-width: 0;
+  height: 40px !important;
+  min-height: 40px !important;
+  max-height: 40px !important;
   white-space: nowrap;
 }
 html .memory-library > .feature-dialog-card .mono-page-footer > [data-action=add] {

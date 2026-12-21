@@ -44,9 +44,12 @@ const { fullApp, stableUI } = require('./helpers/full_app_browser.cjs');
         const toolSizes = await tools.evaluate(el => [...el.querySelectorAll('.memory-filter-trigger, [data-action=select]')].map(button => {
             const rect = button.getBoundingClientRect();
             const parentRect = el.getBoundingClientRect();
-            return { height: rect.height, offsetTop: Math.round(rect.top - parentRect.top), iconWidth: button.querySelector('svg')?.getBoundingClientRect().width };
+            return { x: Math.round(rect.x), height: rect.height, offsetTop: Math.round(rect.top - parentRect.top), iconWidth: button.querySelector('svg')?.getBoundingClientRect().width };
         }));
-        assert.deepEqual(toolSizes, [{ height: 32, offsetTop: -2, iconWidth: 14 }, { height: 32, offsetTop: -2, iconWidth: 14 }]);
+        assert.equal(toolSizes.length, 2);
+        assert.ok(toolSizes.every(item => item.height === 32 && item.offsetTop === -2 && item.iconWidth === 14));
+        assert.ok(toolSizes[1].x > toolSizes[0].x && toolSizes[1].x - (toolSizes[0].x + 64) < 10,
+            `filter and multi-select sit side by side, left aligned and close together: ${JSON.stringify(toolSizes)}`);
         await tools.locator('summary.memory-filter-trigger').click();
         await library.locator('.memory-library-filters select[aria-label="索引状态"]').selectOption('valid');
         assert.equal(await tools.locator('.memory-filter-count').textContent(), '1');
@@ -58,6 +61,17 @@ const { fullApp, stableUI } = require('./helpers/full_app_browser.cjs');
         await library.getByText('查看完整诊断', { exact: true }).click();
         await library.getByRole('button', { name: '复制报告', exact: true }).click();
         await library.getByRole('button', { name: '设置', exact: true }).click();
+        await library.locator('.panel-library-more > summary').click();
+        const indexActions = await library.locator('.panel-index-buttons > button:visible').evaluateAll(nodes => nodes.map(button => {
+            const rect = button.getBoundingClientRect();
+            return { text: button.textContent.trim(), x: rect.x, y: rect.y, width: rect.width, height: rect.height,
+                writingMode: getComputedStyle(button).writingMode, minHeight: getComputedStyle(button).minHeight };
+        }));
+        assert.deepEqual(indexActions.map(button => button.text), ['整合', '继续', '重建']);
+        assert.ok(indexActions.every(button => button.writingMode === 'horizontal-tb' && button.width > 0));
+        assert.ok(indexActions.every(button => Math.abs(button.y - indexActions[0].y) < 1), JSON.stringify(indexActions));
+        assert.ok(indexActions[0].x < indexActions[1].x && indexActions[1].x < indexActions[2].x, JSON.stringify(indexActions));
+        await library.locator('.panel-library-more > summary').click();
         const settings = library.locator('.memory-library-tuning');
         await settings.locator(':scope > summary').click();
         await settings.getByRole('switch', { name: '启用每轮建库限额' }).uncheck();
@@ -72,6 +86,32 @@ const { fullApp, stableUI } = require('./helpers/full_app_browser.cjs');
         await library.locator('[data-action="close"]').click();
         await page.evaluate(() => openMemoryDecaySettings());
         const decay = page.locator('.memory-decay-overlay');
+        for (const width of [360, 375]) {
+            await page.setViewportSize({ width, height: 844 });
+            const geometry = await decay.locator('> .feature-dialog-card').evaluate(card => {
+                const rect = selector => {
+                    const box = card.querySelector(selector).getBoundingClientRect();
+                    return { x: box.x, y: box.y, width: box.width, height: box.height };
+                };
+                const cardStyle = getComputedStyle(card);
+                const buttons = [...card.querySelectorAll('.memory-library-toolbar > button')].map(button => {
+                    const box = button.getBoundingClientRect();
+                    return { x: box.x, y: box.y, width: box.width, height: box.height,
+                        writingMode: getComputedStyle(button).writingMode };
+                });
+                return { card: rect(':scope > header'), control: rect('.memory-decay-control'),
+                    paddingLeft: parseFloat(cardStyle.paddingLeft), labelDirection: getComputedStyle(card.querySelector('.memory-decay-control > label')).flexDirection,
+                    buttons, overflow: card.scrollWidth > card.clientWidth + 1 };
+            });
+            assert.equal(geometry.paddingLeft, 16, JSON.stringify(geometry));
+            assert.equal(geometry.labelDirection, 'row', JSON.stringify(geometry));
+            assert.equal(geometry.overflow, false, JSON.stringify(geometry));
+            assert.equal(geometry.buttons.length, 2);
+            assert.ok(Math.abs(geometry.buttons[0].y - geometry.buttons[1].y) < 1, JSON.stringify(geometry.buttons));
+            assert.ok(Math.abs(geometry.buttons[0].width - geometry.buttons[1].width) < 1, JSON.stringify(geometry.buttons));
+            assert.ok(geometry.buttons.every(button => button.height === 40 && button.writingMode === 'horizontal-tb'), JSON.stringify(geometry.buttons));
+            await page.screenshot({ path: path.join(output, `decay-layout-${width}.png`) });
+        }
         const buttons = await decay.locator('.memory-decay-header-actions button').evaluateAll(rows => rows.map(el => ({
             label: el.getAttribute('aria-label'), width: el.getBoundingClientRect().width, height: el.getBoundingClientRect().height,
             circle: getComputedStyle(el).borderRadius, icon: el.querySelector('svg')?.getAttribute('viewBox'),

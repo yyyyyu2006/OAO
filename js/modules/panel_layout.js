@@ -208,7 +208,7 @@
         const status=q(root,'.memory-library-status');
         if(status){const compact=()=>status.classList.toggle('draft-memory-count-only',/^共 \d+ 篇记忆；历史剧情索引 \d+ 组。$/.test(status.textContent));new MutationObserver(compact).observe(status,{childList:true,characterData:true,subtree:true});compact();}
         const integrate = q(toolbar, '[data-action=integrate]'), index = q(toolbar, '.memory-library-index-actions');
-        const more = disclose([integrate, index], '索引与管理', 'panel-library-more');
+        const more = disclose([integrate, index], '管理', 'panel-library-more');
         if(index){index.open=true;index.classList.add('panel-index-inline');const summary=q(index,':scope > summary');if(summary)summary.hidden=true;const row=make('div','panel-index-buttons');row.append(...[integrate,...index.querySelectorAll(':scope > button')].filter(Boolean));index.append(row);}
         if(more){const content=make('div','panel-index-content');content.append(...[...more.children].filter(el=>el.tagName!=='SUMMARY'));more.append(content);}
         const category = q(toolbar, 'label'), filters = q(root, '.memory-library-filters');
