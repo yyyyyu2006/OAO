@@ -36,7 +36,7 @@ function openSharedDocumentDialog(message, chat) {
     const contextAvatar = documentNode('img'); contextAvatar.src = target.chat.avatar || ''; contextAvatar.alt = '';
     context.append(contextAvatar, documentNode('strong', target.chat.remarkName || target.chat.realName || '当前角色'), documentNode('small', '当前对话'));
     body.append(context);
-    let file = message?.document, reading = false, previewPage = 0, findOffset = 0, pickedFile = null;
+    let file = message?.document, reading = false, previewPage = 0, findOffset = 0, pickedFile = null, savedEncoding = '';
     const previewSize = 12000;
     const input = documentNode('input'); input.type = 'file'; input.accept = '.txt,.md,.markdown,.docx,.pdf,.csv,.tsv,.xlsx,.xls'; input.setAttribute('aria-label', '选择分享文件'); input.hidden = true;
     const upload = documentNode('button', undefined, 'shared-document-upload'); upload.type = 'button'; upload.dataset.icon = 'upload'; upload.hidden = Boolean(message);
@@ -154,23 +154,36 @@ function openSharedDocumentDialog(message, chat) {
     }
     edit.onclick = () => { if (text.readOnly) text.value = file.text; text.readOnly = false; pages.hidden = true; text.focus({ preventScroll: true }); status.textContent = '正在编辑副本'; };
     text.addEventListener('input', () => { if (!reading) refresh(false); });
-    const readPickedFile = async picked => {
+    const readPickedFile = async (picked, requestedEncoding) => {
         if (!picked || reading) return;
         reading = true; refresh(false); status.textContent = '正在读取…';
         try {
-            const parsed = await parseSharedDocument(picked, { signal: controller.signal, ...(encoding.value ? { encoding: encoding.value } : {}) });
+            const parsed = await parseSharedDocument(picked, { signal: controller.signal, ...(requestedEncoding ? { encoding: requestedEncoding } : {}) });
             const originalData = await sharedDocumentOriginal(picked, controller.signal);
             if (controller.signal.aborted) return;
             if (!isChatSendTargetValid(target)) throw new Error('角色或存档已变化，请重新打开');
             file = validateSharedDocument({ ...parsed, originalData, originalName: parsed.name });
+            pickedFile = picked;
+            encoding.value = savedEncoding = requestedEncoding;
             encoding.hidden = !/\.(txt|md|markdown|csv|tsv)$/i.test(picked.name);
             text.scrollKey = editorKey(globalThis.crypto?.randomUUID?.() || generateUUID());
             refresh();
-        } catch (error) { if (!controller.signal.aborted) { file = null; refresh(); status.textContent = error.message; } }
+        } catch (error) {
+            if (!controller.signal.aborted) {
+                encoding.value = savedEncoding;
+                refresh(false);
+                status.textContent = error.message;
+            }
+        }
         finally { reading = false; if (!controller.signal.aborted) { upload.disabled = input.disabled = encoding.disabled = false; [original, txt, docx, send].forEach(button => button.disabled = !file); refreshPresentation(); } }
     };
-    input.onchange = () => { if (reading) return; pickedFile = input.files?.[0]; encoding.value = ''; return readPickedFile(pickedFile); };
-    encoding.onchange = () => readPickedFile(pickedFile);
+    input.onchange = () => {
+        if (reading) return;
+        const picked = input.files?.[0];
+        input.value = '';
+        return readPickedFile(picked, '');
+    };
+    encoding.onchange = () => readPickedFile(pickedFile, encoding.value);
     const draft = () => {
         const content = completeText();
         const changed = content !== file.text || sharedDocumentName(name.value) !== file.name;
@@ -193,7 +206,7 @@ function openSharedDocumentDialog(message, chat) {
     };
     refresh();
     window.UvUGeminiPanels?.documents({panel:dialog.panel,body,context,upload,uploadText,choose,editor,fileHeader,name,fileMeta,previewHeading,edit,text,pages,encoding,downloads,tutorial,help,actions,send,paintPage,
-        bindRefresh:callback=>{refreshPresentation=callback;},removeFile:()=>{if(reading)return false;file=null;pickedFile=null;input.value='';refresh();return true;}});
+        bindRefresh:callback=>{refreshPresentation=callback;},removeFile:()=>{if(reading)return false;file=null;pickedFile=null;encoding.value=savedEncoding='';input.value='';refresh();return true;}});
 }
 function createSharedDocumentElement(message, chat, type, isContinuous) {
     const sent = message.role === 'user';

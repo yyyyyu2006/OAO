@@ -616,12 +616,12 @@
                         </details>
                         <div class="kkt-item">
                             <div class="kkt-item-content">
-                                <div class="kkt-item-title">系统消息通知</div>
+                                <div class="kkt-item-title" id="system-notification-label">系统消息通知</div>
                                 <div class="kkt-item-subtitle" id="system-notification-status" aria-live="polite">未开启</div>
                                 <button type="button" class="btn btn-secondary system-notification-test-button" id="system-notification-test">测试系统通知</button>
                                 <div class="kkt-item-subtitle" id="system-notification-test-status" aria-live="polite" hidden></div>
                             </div>
-                            <div class="kkt-item-control"><label class="kkt-switch"><input type="checkbox" id="system-notification-switch"><span class="kkt-slider"></span></label></div>
+                            <div class="kkt-item-control"><label class="kkt-switch"><input type="checkbox" id="system-notification-switch" aria-labelledby="system-notification-label"><span class="kkt-slider"></span></label></div>
                         </div>
                         <div class="kkt-item" style="flex-direction: column; align-items: stretch; padding-bottom: 20px;">
                             <div style="display: flex; align-items: center; margin-bottom: 12px;">
@@ -710,17 +710,17 @@
                             </div>
                             <div class="kkt-item">
                                 <div class="kkt-item-content">
-                                    <div class="kkt-item-title">视觉记忆基础层</div>
+                                    <div class="kkt-item-title" id="visual-memory-label">视觉记忆基础层</div>
                                     <div class="kkt-item-subtitle">开启后，之后发送的图片会异步发送到已配置的副 API，生成文字描述与 OCR。原图保存在本机，可在数据管理中单独选择是否备份。</div>
                                 </div>
-                                <div class="kkt-item-control"><label class="kkt-switch"><input type="checkbox" id="visual-memory-enabled"><span class="kkt-slider"></span></label></div>
+                                <div class="kkt-item-control"><label class="kkt-switch"><input type="checkbox" id="visual-memory-enabled" aria-labelledby="visual-memory-label"><span class="kkt-slider"></span></label></div>
                             </div>
                             <div class="kkt-item">
                                 <div class="kkt-item-content">
-                                    <div class="kkt-item-title">低权重视觉上下文</div>
+                                    <div class="kkt-item-title" id="visual-memory-context-label">低权重视觉上下文</div>
                                     <div class="kkt-item-subtitle">仅在当前话题高相关命中时，把文字描述追加到 1900 主提示词末尾。需要核对画面细节时才按需附上缩略图或原图。</div>
                                 </div>
-                                <div class="kkt-item-control"><label class="kkt-switch"><input type="checkbox" id="visual-memory-context-enabled"><span class="kkt-slider"></span></label></div>
+                                <div class="kkt-item-control"><label class="kkt-switch"><input type="checkbox" id="visual-memory-context-enabled" aria-labelledby="visual-memory-context-label"><span class="kkt-slider"></span></label></div>
                             </div>
                         </div>
                     </div>
@@ -787,10 +787,10 @@
                         </div>
                         <div class="minimax-tts-field-row">
                             <label class="minimax-tts-field">语速 <output id="minimax-tts-speed-value">1.0</output>
-                                <input id="minimax-tts-speed" type="range" min="0.5" max="2" step="0.1" value="1">
+                                <input id="minimax-tts-speed" aria-label="语速" type="range" min="0.5" max="2" step="0.1" value="1">
                             </label>
                             <label class="minimax-tts-field">音调 <output id="minimax-tts-pitch-value">0</output>
-                                <input id="minimax-tts-pitch" type="range" min="-12" max="12" step="1" value="0">
+                                <input id="minimax-tts-pitch" aria-label="音调" type="range" min="-12" max="12" step="1" value="0">
                             </label>
                         </div>
                         </section>
@@ -3211,7 +3211,7 @@ node setup-server-plugin.js</code></pre>
 <script src="js/modules/link_shares.js?v=20261124-link-share-v2"></script>
 <script src="js/vendor/lucide/uvu-icons.js?v=20261206-calendar-controls"></script>
 <script src="js/modules/derived_icons.js?v=20261203-pat-pat-icon-only"></script>
-<script src="js/modules/chat_documents_ui.js?v=20261201-approved-v1"></script>
+<script src="js/modules/chat_documents_ui.js?v=oao-audit-document-draft"></script>
 <link rel="stylesheet" href="css/modules/chat_documents.css?v=20261107-panel-system">
 <script src="js/modules/link_shares_ui.js?v=20261202-draft-conformance"></script>
 <link rel="stylesheet" href="css/modules/link_shares.css?v=20261124-link-share-v1">
