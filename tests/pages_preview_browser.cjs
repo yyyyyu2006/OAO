@@ -12,12 +12,15 @@ const testSource = path.resolve(process.env.OAO_PAGES_TEST_SOURCE || root);
     const server = http.createServer((req, res) => {
         const pathname = new URL(req.url, 'http://localhost').pathname;
         if (pathname === '/storage-probe') return res.end('<!doctype html><title>Storage probe</title>');
-        const file = path.resolve(site, '.' + pathname + (pathname.endsWith('/') ? 'index.html' : ''));
+        if (!pathname.startsWith('/OAO/')) return res.writeHead(404).end();
+        const relative = pathname.slice('/OAO/'.length);
+        const file = path.resolve(site, relative + (pathname.endsWith('/') ? 'index.html' : ''));
         if (!file.startsWith(site + path.sep)) return res.writeHead(403).end();
         fs.readFile(file, (error, body) => { if (error) return res.writeHead(404).end(); res.setHeader('Content-Type', ({ '.html': 'text/html', '.js': 'application/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml' }[path.extname(file)] || 'application/octet-stream') + '; charset=utf-8'); res.end(body); });
     });
     await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
     const origin = 'http://127.0.0.1:' + server.address().port;
+    const mainUrl = origin + '/OAO/', previewUrl = mainUrl + 'test/';
     let browser;
     try {
         browser = await runtime.playwright().chromium.launch({ headless: true, executablePath: runtime.browserPath() });
@@ -30,18 +33,18 @@ const testSource = path.resolve(process.env.OAO_PAGES_TEST_SOURCE || root);
         const errors = [], stable = await context.newPage(), preview = await context.newPage(), probe = await context.newPage();
         for (const page of [stable, preview]) { page.on('pageerror', error => errors.push(error.message)); page.on('dialog', dialog => dialog.dismiss()); }
         const ready = page => page.waitForFunction(() => document.getElementById('message-area')?.dataset.replyGesturesBound === 'true');
-        await stable.goto(origin + '/'); await ready(stable);
+        await stable.goto(mainUrl); await ready(stable);
         await stable.evaluate(async () => {
             GuideSystem.cleanup(); db.characters = [{ id: 'stable-only', realName: 'Stable fixture', history: [] }]; await saveData();
             localStorage.setItem('channel-probe', 'stable'); sessionStorage.setItem('channel-probe', 'stable-session');
         });
-        await preview.goto(origin + '/test/'); await ready(preview);
+        await preview.goto(previewUrl); await ready(preview);
         assert.equal(await preview.title(), 'OAO 测试版');
         if (fs.existsSync(path.join(testSource, 'tools/pages/startup-bundles.enabled'))) {
             const assets = await preview.evaluate(() => Array.from(document.querySelectorAll('script[src], link[rel="stylesheet"]'))
                 .map(tag => new URL(tag.src || tag.href).pathname)
                 .filter(asset => asset.includes('/uvu-startup-')));
-            assert.ok(assets.length > 0 && assets.every(asset => asset.startsWith('/test/')));
+            assert.ok(assets.length > 0 && assets.every(asset => asset.startsWith('/OAO/test/')));
         }
         const isolated = await preview.evaluate(() => ({ ids: db.characters.map(c => c.id), local: localStorage.getItem('channel-probe'), session: sessionStorage.getItem('channel-probe'), dbName: dexieDB.name }));
         assert.deepEqual(isolated.ids, []); assert.equal(isolated.local, null); assert.equal(isolated.session, null); assert.equal(isolated.dbName, 'uvu-test:章鱼喷墨机DB_ee');
@@ -50,6 +53,25 @@ const testSource = path.resolve(process.env.OAO_PAGES_TEST_SOURCE || root);
         await preview.reload(); await ready(preview); assert.deepEqual(await preview.evaluate(() => db.characters.map(c => c.id)), ['test-only']);
         assert.deepEqual(await stable.evaluate(async () => (await dexieDB.characters.toArray()).map(c => c.id)), ['stable-only']);
         console.log('PASS full main/test apps start and persist independent IndexedDB, localStorage and sessionStorage');
+        if (fs.existsSync(path.join(site, 'test/js/modules/cinema/storage.js'))) {
+            const seedCinema = (page, id) => page.evaluate(async id => {
+                const { openCinema, saveMovie } = await import('./js/modules/cinema/storage.js');
+                const cinema = await openCinema();
+                await saveMovie(cinema, { id, title: id, kind: 'direct', updatedAt: Date.now() });
+                return cinema.name;
+            }, id);
+            const backupIds = page => page.evaluate(async () => {
+                const { exportCinema } = await import('./js/modules/cinema/storage.js');
+                return (await exportCinema({ existingOnly: true }))?.movies.map(movie => movie.id);
+            });
+            assert.equal(await seedCinema(stable, 'stable-movie'), 'OAO_CINEMA');
+            assert.equal(await backupIds(preview), undefined, 'production database must not count as an existing preview database');
+            assert.equal(await seedCinema(preview, 'preview-movie'), 'uvu-test:OAO_CINEMA');
+            await preview.reload(); await ready(preview);
+            assert.deepEqual(await backupIds(preview), ['preview-movie']);
+            assert.deepEqual(await backupIds(stable), ['stable-movie']);
+            console.log('PASS cinema database creation and existing-only backups are isolated');
+        }
         await probe.goto(origin + '/storage-probe');
         await preview.evaluate(() => { window.storageEvents = []; window.addEventListener('storage', event => storageEvents.push({ key: event.key, value: event.newValue, ownStorage: event.storageArea === localStorage })); });
         await probe.evaluate(() => localStorage.setItem('production-event', 'stable'));
@@ -73,5 +95,63 @@ const testSource = path.resolve(process.env.OAO_PAGES_TEST_SOURCE || root);
         const locks = await probe.evaluate(async () => (await navigator.locks.query()).held.map(lock => lock.name)); assert.ok(locks.includes('uvu-test:fixture-lock')); assert.ok(!locks.includes('fixture-lock'));
         await preview.evaluate(() => releaseFixtureLock()); console.log('PASS test background channels and locks use their own namespace');
         assert.deepEqual(errors, []); await context.close(); console.log('PASS no uncaught errors in either full app');
+
+        const offline = await browser.newContext({ viewport: { width: 390, height: 844 } });
+        await offline.addInitScript(() => {
+            for (const prefix of ['', 'uvu-test:']) {
+                localStorage.setItem(prefix + 'lastSeenVersion', '1.8.9');
+                localStorage.setItem(prefix + 'storage_persist_prompted', 'true');
+            }
+        });
+        await offline.route('**/*', route => route.request().url().startsWith(origin + '/') ? route.continue() : route.abort());
+        const urls = [mainUrl, ...(fs.readFileSync(path.join(site, 'test/sw.js'), 'utf8').includes('const offlineRelease = {') ? [previewUrl] : [])];
+        const pages = [];
+        const failures = [];
+        for (const url of urls) {
+            const page = await offline.newPage();
+            pages.push(page);
+            page.on('pageerror', error => errors.push(error.message));
+            page.on('dialog', dialog => dialog.dismiss());
+            page.on('requestfailed', request => {
+                if (request.url().startsWith(origin + '/')) failures.push(request.url() + ': ' + request.failure()?.errorText);
+            });
+            await page.goto(url); await ready(page);
+            await page.waitForFunction(scope => navigator.serviceWorker.controller?.scriptURL === scope + 'sw.js', url);
+            assert.equal(await page.evaluate(() => window.UvUOtomeAppLoaded), undefined, 'Otome stays lazy before going offline');
+        }
+        const cacheNames = await pages[0].evaluate(() => caches.keys());
+        for (const url of urls) assert.equal(cacheNames.filter(name => name.startsWith('oao-offline:' + url + ':')).length, 1);
+        await offline.setOffline(true);
+        const openOtome = async page => {
+            await page.locator('#home-screen .app-icon[data-target="uvu-otome-screen"]').click();
+            const screen = page.locator('#uvu-otome-screen');
+            await screen.waitFor({ state: 'visible' });
+            await page.waitForFunction(() => Boolean(document.querySelector('link[href*="otome_app.css"]')?.sheet));
+            return screen;
+        };
+        for (const [index, page] of pages.entries()) {
+            const screen = await openOtome(page);
+            await screen.getByRole('button', { name: '打开作品 雨停以后' }).click();
+            await screen.getByRole('button', { name: '开始新故事' }).click();
+            await screen.locator('.uvu-otome-dialogue').waitFor({ state: 'visible' });
+            await screen.locator('.uvu-otome-stage-art').evaluate(image => image.decode());
+            const advance = screen.locator('.uvu-otome-dialogue-top .uvu-otome-continue');
+            await advance.click();
+            await advance.click();
+            await page.waitForFunction(async () => await dexieDB.otomeSaves.count() > 0);
+            await page.reload();
+            try { await ready(page); }
+            catch (error) {
+                throw new Error(`Offline startup failed at ${page.url()}: ${JSON.stringify({ failures, errors })}`, { cause: error });
+            }
+            assert.equal(await page.evaluate(() => dexieDB.name), (index ? 'uvu-test:' : '') + '章鱼喷墨机DB_ee');
+            await openOtome(page);
+            await screen.getByRole('button', { name: '打开作品 雨停以后' }).click();
+            await screen.getByRole('button', { name: '继续游戏' }).click();
+            await screen.locator('.uvu-otome-dialogue').waitFor({ state: 'visible' });
+        }
+        assert.deepEqual(errors, []);
+        await offline.close();
+        console.log('PASS offline first Otome launch, artwork and save recovery after a full reload');
     } finally { if (browser) await browser.close(); server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); fs.rmSync(dir, { recursive: true, force: true }); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

@@ -1,10 +1,31 @@
-// A basic service worker to make the app installable
+// Pages fills this from the final HTML, after startup resources have been bundled.
+const offlineRelease = null;
+const appScope = new URL(self.registration.scope);
+const appIndex = new URL('index.html', appScope).href;
+const offlineCachePrefix = `oao-offline:${appScope.href}:`;
+const offlineCacheName = offlineRelease && offlineCachePrefix + offlineRelease.version;
+const offlineAssets = new Set(offlineRelease?.assets.map(asset => new URL(asset, appScope).href));
+
 self.addEventListener('install', (event) => {
-  console.log('Service worker installing...');
-  event.waitUntil(self.skipWaiting());
+  event.waitUntil((async () => {
+    if (offlineRelease) {
+      const cache = await caches.open(offlineCacheName);
+      await cache.addAll([...offlineAssets].map(url => new Request(url, { cache: 'reload' })));
+    }
+    await self.skipWaiting();
+  })());
 });
 
-self.addEventListener('activate', event => event.waitUntil(self.clients.claim()));
+self.addEventListener('activate', event => {
+  event.waitUntil((async () => {
+    if (offlineRelease) {
+      const names = await caches.keys();
+      await Promise.all(names.filter(name => name.startsWith(offlineCachePrefix) && name !== offlineCacheName)
+        .map(name => caches.delete(name)));
+    }
+    await self.clients.claim();
+  })());
+});
 
 self.addEventListener('push', event => {
   let payload;
@@ -21,9 +42,18 @@ self.addEventListener('push', event => {
 });
 
 self.addEventListener('fetch', (event) => {
-  // This basic service worker doesn't intercept any requests.
-  // It just lets the browser handle them as usual.
-  return;
+  const { request } = event;
+  if (!offlineRelease || request.method !== 'GET') return;
+  const url = new URL(request.url);
+  const isAppNavigation = request.mode === 'navigate' && url.origin === appScope.origin &&
+    (url.pathname === appScope.pathname || url.pathname === appScope.pathname + 'index.html');
+  // Only handle navigation and known static resources. API/proxy fetches stay on the original path.
+  if (!isAppNavigation && (!request.destination || !offlineAssets.has(url.href))) return;
+  event.respondWith(fetch(request).catch(async error => {
+    const saved = await caches.match(isAppNavigation ? appIndex : url.href, { cacheName: offlineCacheName });
+    if (!saved) throw error;
+    return saved;
+  }));
 });
 
 self.addEventListener('notificationclick', event => {

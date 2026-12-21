@@ -1,6 +1,7 @@
 'use strict';
 // Package both branches without copying tests, credentials, backend code or outputs.
 const fs = require('node:fs'), path = require('node:path');
+const { parse } = require('parse5');
 const { bundleStartupAssets, retainStartupAssets } = require('./pages/startup_assets.cjs');
 const { stageStartup } = require('./pages/stage_startup.cjs');
 const args = process.argv.slice(2);
@@ -16,6 +17,33 @@ function copySite(source, destination) {
 function walk(dir, visit) {
     for (const name of fs.readdirSync(dir)) { const file = path.join(dir, name); if (fs.statSync(file).isDirectory()) walk(file, visit); else visit(file); }
 }
+function configureOfflineShell(site, version) {
+    const workerPath = path.join(site, 'sw.js');
+    if (!fs.existsSync(workerPath)) return;
+    const worker = fs.readFileSync(workerPath, 'utf8');
+    const marker = 'const offlineRelease = null;';
+    if (!worker.includes(marker)) return; // A previous branch may still ship the notification-only worker.
+
+    const assets = new Set(['index.html', 'manifest.json', 'assets/home/default-avatar.jpg', 'assets/icons/otome.png']);
+    function collect(node) {
+        const attrs = new Map(node.attrs?.map(({ name, value }) => [name, value]));
+        const url = node.tagName === 'script' ? attrs.get('src') :
+            node.tagName === 'link' && attrs.get('rel') === 'stylesheet' ? attrs.get('href') : null;
+        if (url && /^(?:[\w-][\w.-]*\/)*[\w.-]+\.(?:js|css)(?:\?[^#]*)?$/.test(url)) assets.add(url);
+        for (const child of node.childNodes || []) collect(child);
+        if (node.content) collect(node.content); // Includes staged startup and the lazy Otome stylesheet.
+    }
+    collect(parse(fs.readFileSync(path.join(site, 'index.html'), 'utf8')));
+    const main = fs.readFileSync(path.join(site, 'js/main.js'), 'utf8');
+    const otomeScript = main.match(/loadLocalScript\('(js\/modules\/otome_app\.js(?:\?[^']*)?)'\)/)?.[1];
+    if (!otomeScript) throw Error('Missing offline Otome script entry');
+    assets.add(otomeScript);
+    for (const asset of assets) {
+        if (!fs.existsSync(path.join(site, asset.split('?')[0]))) throw Error('Missing offline asset: ' + asset);
+    }
+    const release = JSON.stringify({ version, assets: [...assets] });
+    fs.writeFileSync(workerPath, worker.replace(marker, () => 'const offlineRelease = ' + release + ';'));
+}
 async function build() {
     const main = path.resolve(option('--main')), test = path.resolve(option('--test')), out = path.resolve(option('--out'));
     const mainSha = option('--main-sha'), testSha = option('--test-sha');
@@ -30,7 +58,7 @@ async function build() {
     html = html.replace(/<title>[\s\S]*?<\/title>/i, '<title>OAO 测试版</title>');
     fs.writeFileSync(htmlPath, html);
     fs.copyFileSync(path.join(__dirname, 'pages/test_storage.js'), path.join(preview, 'js/test_storage.js'));
-    const databases = ['章鱼喷墨机DB_ee', 'uvu-music-local', 'uvu-vector-index-v1', 'uvu-minimax-audio-v1'];
+    const databases = ['章鱼喷墨机DB_ee', 'uvu-music-local', 'uvu-vector-index-v1', 'uvu-minimax-audio-v1', 'OAO_CINEMA'];
     walk(path.join(preview, 'js'), file => {
         if (!file.endsWith('.js')) return;
         const text = fs.readFileSync(file, 'utf8'); let next = text;
@@ -58,6 +86,7 @@ async function build() {
             fs.copyFileSync(path.join(site, 'index.html'), path.join(site, 'startup-recovery.html'));
         }
         const startupAssets = await retainStartupAssets(site, branch, active, previousUrl, now);
+        configureOfflineShell(site, `${mainSha}:${commit}`);
         fs.writeFileSync(path.join(site, 'deployment.json'), JSON.stringify({ branch, commit, builtAt, startupAssets }, null, 2) + '\n');
     }));
     console.log('Pages bundle ready: main at /, test at /test/');
