@@ -899,6 +899,7 @@ window.GitHubMgr = GitHubMgr;
 async function triggerManualBackup() {
     if (loadingBtn) return;
     loadingBtn = true;
+    const backupDb = db;
     try {
         showToast('正在准备导出数据...');
 
@@ -917,18 +918,30 @@ async function triggerManualBackup() {
         a.click();
         document.body.removeChild(a);
         URL.revokeObjectURL(url);
-        loadingBtn = false;
         showToast('聊天记录导出成功');
         
         // 更新提醒时间
-        if (db.backupReminderSettings) {
-            db.backupReminderSettings.lastReminderTime = Date.now();
-            await saveData();
+        try {
+            await runDataPersistence(async () => {
+                const reminder = backupDb.backupReminderSettings;
+                if (db !== backupDb || !reminder) return;
+                const lastReminderTime = now.getTime();
+                const value = { ...reminder, lastReminderTime };
+                await dexieDB.transaction('rw', dexieDB.globalSettings, () =>
+                    putGuardedSettings([{ key: 'backupReminderSettings', value }]));
+                if (db === backupDb && db.backupReminderSettings === reminder) {
+                    reminder.lastReminderTime = lastReminderTime;
+                }
+            });
+        } catch (error) {
+            console.error('备份提醒时间保存失败:', error);
+            showToast('备份已下载，提醒时间未更新');
         }
     } catch (e) {
-        loadingBtn = false;
         showToast(`导出失败, 发生错误: ${e.message}`);
         console.error('导出错误详情:', e);
+    } finally {
+        loadingBtn = false;
     }
 }
 window.triggerManualBackup = triggerManualBackup;

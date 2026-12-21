@@ -207,6 +207,7 @@ function setupMoreCardBgModal() {
     const preview = document.getElementById('more-card-bg-preview');
     const urlInput = document.getElementById('more-card-bg-url-input');
     const fileUpload = document.getElementById('more-card-bg-file-upload');
+    const saveButton = form.querySelector('button[type="submit"]');
     let selectionVersion = 0, pendingImage = Promise.resolve();
     
     // 绑定点击事件到背景层
@@ -261,7 +262,7 @@ function setupMoreCardBgModal() {
         e.preventDefault();
         const version = selectionVersion;
         await pendingImage;
-        if (version !== selectionVersion) return;
+        if (version !== selectionVersion || saveButton.disabled) return;
         if (fileUpload.files.length && !fileUpload.dataset.base64) return;
         let newBg = db.moreProfileCardBg;
 
@@ -272,9 +273,27 @@ function setupMoreCardBgModal() {
         }
 
         if (newBg !== db.moreProfileCardBg) {
-            db.moreProfileCardBg = newBg;
-            await saveData();
+            const settings = db;
+            saveButton.disabled = true;
+            try {
+                const saved = await runDataPersistence(async () => {
+                    if (db !== settings || version !== selectionVersion) return false;
+                    await dexieDB.transaction('rw', dexieDB.globalSettings, () =>
+                        putGuardedSettings([{ key: 'moreProfileCardBg', value: newBg }]));
+                    if (db !== settings) return false;
+                    settings.moreProfileCardBg = newBg;
+                    return true;
+                });
+                if (!saved) return;
+            } catch (error) {
+                console.error('个人卡片背景保存失败:', error);
+                showToast(error.name === 'DataConflictError' ? error.message : '背景未保存，请重试');
+                return;
+            } finally {
+                saveButton.disabled = false;
+            }
             renderMoreScreen(); // 重新渲染以应用更改
+            if (version !== selectionVersion) return;
             showToast('背景已更新');
         }
         
@@ -1065,21 +1084,46 @@ function setupHomeScreen({ preview = false } = {}) {
         btn.addEventListener('click', async (e) => {
             e.stopPropagation();
             const instanceId = btn.getAttribute('data-id');
-            if (confirm('确定要删除这个小组件吗？')) {
-                db.addedWidgets = db.addedWidgets.filter(w => w.id !== instanceId);
-                // 从分页数据中删除
-                if (db.homeLayoutPages) {
-                    const pages = db.homeLayoutPages.map(page => page.filter(id => id !== instanceId));
-                    const priorPages = pages.slice(0, currentPageIndex).filter(page => page.length).length;
-                    db.homeLayoutPages = pages.filter(page => page.length);
-                    if (!db.homeLayoutPages.length) db.homeLayoutPages.push([]);
-                    currentPageIndex = Math.min(priorPages, db.homeLayoutPages.length - 1);
-                }
-                if (db.homeLayoutSlots) delete db.homeLayoutSlots[instanceId];
-                db.homeLayoutOrder = db.homeLayoutOrder.filter(id => id !== instanceId);
-                await saveData();
-                setupHomeScreen();
+            if (btn.disabled || !confirm('确定要删除这个小组件吗？')) return;
+            const settings = db;
+            btn.disabled = true;
+            try {
+                const saved = await runDataPersistence(async () => {
+                    if (db !== settings || !settings.addedWidgets.some(widget => widget.id === instanceId)) return false;
+                    const values = {
+                        addedWidgets: settings.addedWidgets.filter(widget => widget.id !== instanceId),
+                        homeLayoutOrder: settings.homeLayoutOrder.filter(id => id !== instanceId)
+                    };
+                    let pages;
+                    if (settings.homeLayoutPages) {
+                        pages = settings.homeLayoutPages.map(page => page.filter(id => id !== instanceId));
+                        values.homeLayoutPages = pages.filter(page => page.length);
+                        if (!values.homeLayoutPages.length) values.homeLayoutPages.push([]);
+                    }
+                    if (settings.homeLayoutSlots) {
+                        values.homeLayoutSlots = { ...settings.homeLayoutSlots };
+                        delete values.homeLayoutSlots[instanceId];
+                    }
+                    const records = Object.entries(values).map(([key, value]) => ({ key, value }));
+                    await dexieDB.transaction('rw', dexieDB.globalSettings, () => putGuardedSettings(records));
+                    if (db !== settings) return false;
+                    Object.assign(settings, values);
+                    if (pages) {
+                        const priorPages = pages.slice(0, currentPageIndex).filter(page => page.length).length;
+                        currentPageIndex = Math.min(priorPages, values.homeLayoutPages.length - 1);
+                    }
+                    return true;
+                });
+                if (!saved) return;
+            } catch (error) {
+                console.error('小组件删除失败:', error);
+                showToast(error.name === 'DataConflictError' ? error.message : '小组件未删除，请重试');
+                return;
+            } finally {
+                btn.disabled = false;
             }
+            setupHomeScreen();
+            if (isHomeEditMode) enterHomeEditMode();
         });
     });
 

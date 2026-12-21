@@ -1080,6 +1080,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const editorModal = document.getElementById('widget-editor-modal');
     const editorForm = document.getElementById('widget-editor-form');
     const editorCancelBtn = document.getElementById('widget-editor-cancel-btn');
+    let savingWidget = false;
 
     if (editorCancelBtn) {
         editorCancelBtn.addEventListener('click', (e) => {
@@ -1091,6 +1092,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (editorForm) {
         editorForm.addEventListener('submit', async (e) => {
             e.preventDefault();
+            if (savingWidget) return;
             
             const id = document.getElementById('widget-edit-id').value || `custom-${Date.now()}`;
             const name = document.getElementById('widget-edit-name').value.trim();
@@ -1120,17 +1122,33 @@ document.addEventListener('DOMContentLoaded', () => {
             }
 
             const template = { id, name, size, html, css, js, defaultVars: vars };
-
-            if (!db.widgetTemplates) db.widgetTemplates = [];
-            
-            const existingIndex = db.widgetTemplates.findIndex(t => t.id === id);
-            if (existingIndex >= 0) {
-                db.widgetTemplates[existingIndex] = template;
-            } else {
-                db.widgetTemplates.push(template);
+            const settings = db;
+            const controls = [...editorForm.elements].filter(control => !control.disabled);
+            savingWidget = true;
+            controls.forEach(control => { control.disabled = true; });
+            let saved;
+            try {
+                saved = await runDataPersistence(async () => {
+                    if (db !== settings) return false;
+                    const next = [...(settings.widgetTemplates || [])];
+                    const index = next.findIndex(item => item.id === id);
+                    if (index >= 0) next[index] = template;
+                    else next.push(template);
+                    await dexieDB.transaction('rw', dexieDB.globalSettings, () =>
+                        putGuardedSettings([{ key: 'widgetTemplates', value: next }]));
+                    if (db !== settings) return false;
+                    settings.widgetTemplates = next;
+                    return true;
+                });
+            } catch (error) {
+                console.error('小组件保存失败:', error);
+                showToast(error.name === 'DataConflictError' ? error.message : '小组件未保存，请重试');
+                return;
+            } finally {
+                savingWidget = false;
+                controls.forEach(control => { control.disabled = false; });
             }
-
-            await saveData();
+            if (!saved) return;
             showToast('保存成功');
             editorModal.classList.remove('visible');
             renderWidgetMarket();
