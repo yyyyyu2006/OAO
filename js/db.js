@@ -654,9 +654,22 @@ function persistedValuesEqual(left, right, seen = new WeakMap()) {
 const persistedPageBaselines = new WeakMap(), persistedTransactionBaselines = new WeakMap(), persistedCommitActions = new WeakMap();
 function persistedRecordStamp(value) {
     // Merely opening/saving a chat touches archive.updatedAt; content remains the conflict boundary.
-    const archiveMetadata = new Set(Array.isArray(value?.archives) ? value.archives : []);
-    const text = JSON.stringify(value, function (key, item) { return key === 'updatedAt' && archiveMetadata.has(this) ? undefined : item; });
+    const archives = Array.isArray(value?.archives) ? value.archives : [];
+    const archiveMetadata = new Set(archives);
+    const active = archives.find(archive => archive?.id === value.activeArchiveId && archive?.data);
+    const text = JSON.stringify(value, function (key, item) {
+        if (key === 'updatedAt' && archiveMetadata.has(this)) return undefined;
+        if (active && key === 'autoMemorySettings' && (this === value || this === active.data)) return undefined;
+        return item;
+    });
     if (text === undefined) return 'missing';
+    const stamp = persistedTextStamp(text);
+    if (!active) return stamp;
+    return stamp + '|' + persistedTextStamp(JSON.stringify({
+        live: value.autoMemorySettings, archive: active.data.autoMemorySettings
+    }));
+}
+function persistedTextStamp(text) {
     let first = 2166136261, second = 5381;
     for (let i = 0; i < text.length; i++) { const code = text.charCodeAt(i); first = Math.imul(first ^ code, 16777619); second = Math.imul(second, 33) ^ code; }
     return text.length + ':' + (first >>> 0).toString(16) + ':' + (second >>> 0).toString(16);
@@ -766,7 +779,36 @@ function initializePersistedPageBaselines(rows, logical = false, unchangedKeys =
         }
     }
 }
-async function putChangedRecords(table, records, keyName = 'id', batchSize = 16) {
+function mergeSavedAutoMemorySettings(record, saved, local, remote, expected) {
+    const [, localSettings] = local.split('|');
+    const [remoteContent, remoteSettings] = remote.split('|');
+    const [expectedContent] = expected.stored.split('|');
+    const [, expectedSettings] = expected.local.split('|');
+    // Only the active archive's memory options may be taken from the other page.
+    if (!localSettings || !remoteSettings || remoteContent !== expectedContent ||
+        localSettings !== expectedSettings || record.activeArchiveId !== saved.activeArchiveId) return null;
+
+    const id = record.activeArchiveId;
+    const active = record.archives.find(archive => archive.id === id);
+    const savedActive = saved.archives.find(archive => archive.id === id);
+    const before = record.autoMemorySettings;
+    const copySettings = (target, source) => {
+        if (Object.hasOwn(source, 'autoMemorySettings')) target.autoMemorySettings = source.autoMemorySettings;
+        else delete target.autoMemorySettings;
+    };
+    const data = { ...active.data };
+    copySettings(data, savedActive.data);
+    const merged = { ...record, archives: record.archives.map(archive => archive === active ? { ...archive, data } : archive) };
+    copySettings(merged, saved);
+    afterDataPersistenceCommit(() => {
+        if (record.activeArchiveId !== id || record.autoMemorySettings !== before) return;
+        copySettings(record, saved);
+        const current = record.archives.find(archive => archive.id === id);
+        if (current?.data) copySettings(current.data, savedActive.data);
+    });
+    return merged;
+}
+async function putChangedRecords(table, records, keyName = 'id', batchSize = 16, chatMutation = null) {
     // 限制每次读取的历史数据量，不长期复制整份数据库。
     for (let start = 0; start < records.length; start += batchSize) {
         const batch = records.slice(start, start + batchSize);
@@ -775,12 +817,18 @@ async function putChangedRecords(table, records, keyName = 'id', batchSize = 16)
         for (let i = 0; i < batch.length; i++) {
             const record = batch[i], local = persistedRecordStamp(record), remote = persistedRecordStamp(stored[i]);
             const expected = persistedRecordBaseline(table, record[keyName]);
+            let next = record;
             if (expected && remote !== expected.stored) {
                 if (local === expected.local) continue; // An untouched stale page has nothing to write here.
-                if (local !== remote) throw persistedConflict(table);
+                if (local !== remote) {
+                    const sameChat = chatMutation?.chat === record &&
+                        chatMutation.archiveId === record.activeArchiveId && chatMutation.history === record.history;
+                    next = sameChat && mergeSavedAutoMemorySettings(record, stored[i], local, remote, expected);
+                    if (!next) throw persistedConflict(table);
+                }
             }
-            if (!persistedValuesEqual(record, stored[i])) changed.push(record);
-            stagePersistedRecords(table, [record], keyName, [local]);
+            if (!persistedValuesEqual(next, stored[i])) changed.push(next);
+            stagePersistedRecords(table, [next], keyName, [next === record ? local : persistedRecordStamp(next)]);
         }
         if (changed.length) await table.bulkPut(changed);
     }
@@ -796,14 +844,14 @@ function runDataPersistence(task) {
 }
 
 // 数据保存与加载
-const saveData = async () => {
+const saveData = async (chatMutation = null) => {
     if (!dexieDB) return;
     if (typeof syncAllActiveArchives === 'function') {
         syncAllActiveArchives();
     }
     return runDataPersistence(() => dexieDB.transaction('rw', dexieDB.tables, async () => {
-        await putChangedRecords(dexieDB.characters, db.characters, 'id', 1);
-        await putChangedRecords(dexieDB.groups, db.groups, 'id', 1);
+        await putChangedRecords(dexieDB.characters, db.characters, 'id', 1, chatMutation);
+        await putChangedRecords(dexieDB.groups, db.groups, 'id', 1, chatMutation);
         await putChangedRecords(dexieDB.worldBooks, db.worldBooks);
         await putChangedRecords(dexieDB.myStickers, db.myStickers);
         const settings = globalSettingKeys.filter(key => db[key] !== undefined).map(key => ({ key, value: db[key] }));

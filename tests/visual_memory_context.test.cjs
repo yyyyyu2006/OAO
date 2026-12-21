@@ -86,6 +86,10 @@ test('a current text-only instruction overrides the image tier without removing 
     context.UvUVisualMemoryStorage.tables = () => ({ media: { get: async () => assert.fail('不应读取历史图片') } });
     for (const content of [
         '之前那张照片别发原图，只用文字告诉我杯子是什么颜色',
+        '之前那张照片不要再发，告诉我杯子是什么颜色',
+        '上次的照片不用重新传，讲讲原图里的杯子',
+        '之前那张照片不用给我看，告诉我原图里杯子什么颜色',
+        '请不要附上那张旧照片，告诉我原图里杯子什么颜色',
         '上次照片里是什么颜色？不用附图',
         '请用文字描述上次的照片，不要把照片发给我',
         '之前的照片只看文字',
@@ -100,6 +104,7 @@ test('a current text-only instruction overrides the image tier without removing 
         assert.match(applied.block, /蓝色杯子/);
         assert.deepEqual(JSON.parse(JSON.stringify(applied.requestBody.messages[1])), request.messages[1]);
     }
+    assert.equal(api.tierFor('不用放大，发给我之前那张原图', 0.9), 'original');
 });
 
 test('only the current user turn can trigger attachments and the approval is model specific', async () => {

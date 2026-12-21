@@ -57,7 +57,7 @@ async function saveChatMutation(state, failureText = '保存失败，已恢复�
     state.fields.forEach(item => item.applied = clone(chat[item.key]));
     const equal = (a, b) => JSON.stringify(a) === JSON.stringify(b);
     try {
-        await saveData();
+        await saveData(state);
         if (globalThis.UvUVisualMemory) {
             globalThis.UvUVisualMemory.onMessagesCommitted(state, [...added.values()])
                 .catch(error => console.warn('视觉记忆语境关联失败:', error.message));
@@ -154,7 +154,7 @@ async function saveChatMutation(state, failureText = '保存失败，已恢复�
             }
         }
         if (typeof renderChatList === 'function') renderChatList();
-        showToast(failureText);
+        showToast(error?.name === 'DataConflictError' ? error.message : failureText);
         return false;
     }
 }

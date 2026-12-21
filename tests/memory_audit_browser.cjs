@@ -147,10 +147,18 @@ async function checkChatConsentAcrossTabs(app) {
     assert.equal(before.album, true);
     assert.equal(before.images.length, 3);
     assert.ok(before.images.includes(currentImage));
-    const refused = await capture('之前那张照片别发原图，只用文字告诉我杯子是什么颜色');
-    assert.equal(refused.visual, true);
-    assert.match(JSON.parse(refused.body).messages[0].content, /画面上有蓝色杯子/);
-    assert.deepEqual(refused.images, [currentImage]);
+    for (const phrase of [
+        '之前那张照片别发原图，只用文字告诉我杯子是什么颜色',
+        '之前那张照片不要再发，告诉我杯子是什么颜色',
+        '上次的照片不用重新传，讲讲原图里的杯子',
+        '之前那张照片不用给我看，告诉我原图里杯子什么颜色',
+        '请不要附上那张旧照片，告诉我原图里杯子什么颜色'
+    ]) {
+        const refused = await capture(phrase);
+        assert.equal(refused.visual, true, phrase);
+        assert.match(JSON.parse(refused.body).messages[0].content, /画面上有蓝色杯子/, phrase);
+        assert.deepEqual(refused.images, [currentImage], phrase);
+    }
     const disable = async (page, selector, permission) => {
         await page.evaluate(() => switchScreen('api-settings-screen'));
         await page.locator(selector).evaluate(input => {
@@ -220,6 +228,8 @@ async function checkChatConsentAcrossTabs(app) {
             // Persist the same defaults a second tab would apply on first load.
             await loadData();
             await saveData();
+            // The explicit calls above test summary generation. Keep background generation out of the reply fixture.
+            scheduleAutoMemory = () => {};
             openChatRoom(chat.id, 'private');
             openMemoryLibrary();
         });
@@ -247,7 +257,13 @@ async function checkChatConsentAcrossTabs(app) {
         await staleTab.goto(app.origin, { waitUntil: 'domcontentloaded' });
         await staleTab.waitForFunction(() => db.characters.some(char => char.id === 'audit') &&
             document.getElementById('message-area')?.dataset.replyGesturesBound === 'true');
-        const captureSummary = hold => staleTab.evaluate(async hold => {
+        const openReplyFixture = () => staleTab.evaluate(() => {
+            scheduleAutoMemory = () => {};
+            openChatRoom('audit', 'private');
+            GuideSystem.cleanup();
+        });
+        await openReplyFixture();
+        const captureSummary = (hold, reply) => staleTab.evaluate(async ({ hold, reply }) => {
             let body;
             const nativeFetch = window.fetch;
             const originalStickerContext = getStickerSemanticContext;
@@ -257,17 +273,27 @@ async function checkChatConsentAcrossTabs(app) {
             window.fetch = async (url, options) => {
                 if (!String(url).startsWith('https://fixture.invalid/')) return nativeFetch(url, options);
                 body = JSON.parse(options.body);
+                if (reply) return Response.json({ choices: [{ message: { content: '[测试角色的消息：' + reply + ']' } }] });
                 throw new DOMException('Stopped after capturing the request', 'AbortError');
             };
-            try { await getAiReply('audit', 'private', true); }
+            try { await getAiReply('audit', 'private', !reply); }
             finally {
                 window.fetch = nativeFetch;
                 getStickerSemanticContext = originalStickerContext;
             }
             return body?.messages[0].content;
-        }, hold);
+        }, { hold, reply });
+        const savedChatState = text => staleTab.evaluate(async text => {
+            const row = await dexieDB.characters.get('audit');
+            const archive = row.archives.find(item => item.id === row.activeArchiveId);
+            const includesReply = history => history.some(message => message.role === 'assistant' && message.content.includes(text));
+            return { active: includesReply(row.history), archived: includesReply(archive.data.history),
+                autoUse: row.autoMemorySettings.summaryAutoUseMerged, archiveAutoUse: archive.data.autoMemorySettings.summaryAutoUseMerged };
+        }, text);
         assert.match(await captureSummary(false), /确认约定在星期天看电影/);
-        const pending = captureSummary(true);
+        const pendingReply = '旧标签页正在等待的回复';
+        const nextReply = '旧标签页继续对话的回复';
+        const pending = captureSummary(true, pendingReply);
         void pending.catch(() => {});
         await staleTab.waitForFunction(() => typeof window.releaseSummaryRequest === 'function', undefined, { polling: 50 });
         await option.uncheck();
@@ -275,14 +301,39 @@ async function checkChatConsentAcrossTabs(app) {
         const saveStatus = settings.locator('[aria-live="polite"]').filter({ hasText: /./ });
         await saveStatus.waitFor();
         assert.equal(await saveStatus.textContent(), '记忆选项已保存。');
-        await staleTab.evaluate(() => window.releaseSummaryRequest());
         assert.equal(await staleTab.evaluate(() => getAutoMemorySettings(db.characters[0]).summaryAutoUseMerged), true);
-        for (const system of [await pending, await captureSummary(false)]) {
+        await staleTab.evaluate(() => window.releaseSummaryRequest());
+        const expectSaved = { active: true, archived: true, autoUse: false, archiveAutoUse: false };
+        for (const [reply, system] of [[pendingReply, await pending], [nextReply, await captureSummary(false, nextReply)]]) {
             assert.match(system, /手动收藏仍然有效/);
             assert.doesNotMatch(system, /确认约定在星期天看电影/);
+            await staleTab.locator('#message-area').getByText(reply, { exact: true }).waitFor();
+            assert.deepEqual(await savedChatState(reply), expectSaved);
         }
+        assert.equal(await staleTab.evaluate(() => getAutoMemorySettings(db.characters[0]).summaryAutoUseMerged), false);
+        await staleTab.reload({ waitUntil: 'domcontentloaded' });
+        await staleTab.waitForFunction(() => db.characters.some(char => char.id === 'audit') &&
+            document.getElementById('message-area')?.dataset.replyGesturesBound === 'true');
+        await openReplyFixture();
+        for (const reply of [pendingReply, nextReply]) {
+            await staleTab.locator('#message-area').getByText(reply, { exact: true }).waitFor();
+        }
+        const conflictingReply = '与另一页编辑冲突的回复';
+        const conflicting = captureSummary(true, conflictingReply);
+        void conflicting.catch(() => {});
+        await staleTab.waitForFunction(() => typeof window.releaseSummaryRequest === 'function', undefined, { polling: 50 });
+        await page.evaluate(async () => {
+            await loadData();
+            db.characters[0].history[0].content = '在另一页更新的聊天内容';
+            await saveData();
+        });
+        await staleTab.evaluate(() => window.releaseSummaryRequest());
+        await conflicting;
+        assert.deepEqual(await savedChatState(conflictingReply), { ...expectSaved, active: false, archived: false });
+        assert.equal(await staleTab.evaluate(async () => (await dexieDB.characters.get('audit')).history[0].content), '在另一页更新的聊天内容');
+        await staleTab.getByText(/角色／存档已被其他页面或操作更新/).waitFor();
         await staleTab.close();
-        console.log('PASS two Chromium tabs: disabling automatic large-summary references also affects an in-flight prompt and preserves manual favorites.');
+        console.log('PASS two Chromium tabs: summary permissions, two saved replies across reload, and preservation of a concurrent chat edit.');
         await page.reload({ waitUntil: 'domcontentloaded' });
         await page.waitForFunction(() => document.getElementById('message-area')?.dataset.replyGesturesBound === 'true');
         assert.doesNotMatch(await promptExcerpt(), /确认约定在星期天看电影/);
