@@ -71,6 +71,62 @@ test('legacy changed records keep unknown direction and are not inferred from jo
     assert.equal(c.memoryFactSuggestions(chat, a.id)[0].directionConfirmed, false);
     assert.equal(c.memoryFactReplacementState(chat, '现在还喜欢喝茶吗').relations.length, 0);
 });
+async function addThreeFacts(attribute, aliases = [attribute, attribute, attribute]) {
+    const { c, chat, a, b, fields } = fixture();
+    const third = { id: 'c3', title: '第三条', content: '这是一条新事实。' };
+    chat.memoryJournals.push(third);
+    for (const [index, journal] of [a, b, third].entries()) {
+        await c.saveMemoryFactReview(chat, journal, 'add',
+            fields(journal, { attribute: aliases[index], value: ['甲', '乙', '丙'][index], polarity: 'positive' }));
+    }
+    const relation = (old, newer) => {
+        const pair = c.memoryFactSuggestions(chat, old.id).find(item => item.b.journalId === newer.id);
+        return { ...pair, decision: 'changed', supersedingKey: pair.b.key, supersededKey: pair.a.key, effectiveDate: '2032-01-01' };
+    };
+    return { c, chat, a, b, third, relation };
+}
+test('replacement writes reject a new cycle even with future dates and keep existing rows intact', async () => {
+    const { c, chat, a, b, third, relation } = await addThreeFacts('饮品偏好');
+    await c.saveMemoryFactReview(chat, a, 'relation', relation(a, b));
+    await c.saveMemoryFactReview(chat, b, 'relation', relation(b, third));
+    const cycle = relation(third, a);
+    await assert.rejects(c.saveMemoryFactReview(chat, third, 'relation', cycle), /形成循环/);
+    assert.equal(third.memoryFactRelations, undefined);
+    const now = Date.parse('2032-01-02T12:00:00Z');
+    assert.equal(c.memoryFactReplacementState(chat, '', now).relations.length, 2);
+    third.memoryFactRelations = [{ key: cycle.key, stamp: cycle.stamp, owner: c.memoryFactOwner(chat), decision: 'changed',
+        supersedingKey: cycle.supersedingKey, supersededKey: cycle.supersededKey, at: 100 }];
+    assert.equal(c.memoryFactReplacementState(chat, '', now).relations.length, 0, 'legacy cycles cannot suppress any participating fact');
+    await c.saveMemoryFactReview(chat, third, 'relation', { ...cycle, decision: 'unresolved' });
+    assert.equal(c.memoryFactReplacementState(chat, '', now).relations.length, 2);
+});
+test('a single-valued attribute keeps conflicting successors pending and preserves dated history', async () => {
+    const { c, chat, a, b, third, relation } = await addThreeFacts('主居住地', ['主居住地', '现居地', '当前居住地']);
+    const first = relation(a, b), conflicting = relation(a, third);
+    assert.match(first.reason, /主居住地.*两个不同取值/);
+    await c.saveMemoryFactReview(chat, a, 'relation', first);
+    await assert.rejects(c.saveMemoryFactReview(chat, a, 'relation', conflicting), /另一个取值/);
+    assert.equal(c.memoryFactSuggestions(chat, a.id).find(item => item.key === conflicting.key).decision, '');
+    const now = Date.parse('2032-01-02T12:00:00Z');
+    assert.equal(c.memoryFactReplacementState(chat, '', Date.parse('2031-12-30')).relations.length, 0);
+    assert.equal(c.memoryFactReplacementState(chat, '以前住哪儿', now).relations.length, 0);
+    assert.equal(c.memoryFactReplacementState(chat, '', now).relations.length, 1);
+    third.memoryFactRelations = [{ key: conflicting.key, stamp: conflicting.stamp, owner: c.memoryFactOwner(chat),
+        decision: 'changed', supersedingKey: conflicting.supersedingKey, supersededKey: conflicting.supersededKey, at: 100 }];
+    assert.equal(c.memoryFactReplacementState(chat, '', now).relations.length, 0, 'imported conflict stays unresolved');
+    third.denied = true;
+    assert.equal(c.memoryFactReplacementState(chat, '', now).relations.length, 1, 'a denied source cannot create a conflict');
+    third.denied = false;
+    await c.saveMemoryFactReview(chat, third, 'relation', { ...conflicting, decision: 'unresolved' });
+    await c.saveMemoryFactReview(chat, b, 'relation', relation(b, third));
+    assert.equal(c.memoryFactReplacementState(chat, '', now).relations.length, 2);
+});
+test('attributes with multiple possible values retain manual fork support', async () => {
+    const { c, chat, a, b, third, relation } = await addThreeFacts('饮品偏好');
+    await c.saveMemoryFactReview(chat, a, 'relation', relation(a, b));
+    await c.saveMemoryFactReview(chat, a, 'relation', relation(a, third));
+    assert.equal(c.memoryFactReplacementState(chat, '', Date.parse('2032-01-02T12:00:00Z')).relations.length, 2);
+});
 test('date-only and Chinese month/day questions use historical retrieval mode', () => {
     const { c, chat } = fixture();
     assert.equal(c.memoryFactQueryMode('2025/04/03 那天的偏好').mode, 'historical');

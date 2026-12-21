@@ -1098,7 +1098,13 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
             catch (error) { console.warn('UvU Story Bridge sync failed:', error.message); }
         }
         if (requestIsCurrent() && typeof recordChatTokenUsage === 'function') {
-            try { recordChatTokenUsage(chat, chatType, reportedUsage, tokenEstimate, provider); }
+            try {
+                const cachedPromptTokens = typeof readReportedChatCacheTokens === 'function' ? readReportedChatCacheTokens(reportedUsage) : null;
+                if (cachedPromptTokens !== null) {
+                    tokenEstimate = { ...(tokenEstimate || estimateChatTokenUsage(chat, chatType)), cachedPromptTokens };
+                }
+                recordChatTokenUsage(chat, chatType, reportedUsage, tokenEstimate, provider);
+            }
             catch (error) { console.warn('Token 用量记录失败:', error.message); }
         }
 

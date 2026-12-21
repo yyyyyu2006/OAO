@@ -93,7 +93,9 @@ test('a current text-only instruction overrides the image tier without removing 
         '上次照片里是什么颜色？不用附图',
         '请用文字描述上次的照片，不要把照片发给我',
         '之前的照片只看文字',
-        '原图就别发了'
+        '原图就别发了',
+        '不要展示我的照片，我之前那张照片里的杯子是什么颜色？',
+        '我的照片不要显示，告诉我上次的原图里是什么颜色'
     ]) {
         const history = [{ role: 'user', content }];
         const prepared = await api.prepare({ id: 'char-1' }, history, { tier: 'original', query: '请放大上次的照片' });

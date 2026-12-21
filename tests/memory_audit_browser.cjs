@@ -159,6 +159,10 @@ async function checkChatConsentAcrossTabs(app) {
         assert.match(JSON.parse(refused.body).messages[0].content, /画面上有蓝色杯子/, phrase);
         assert.deepEqual(refused.images, [currentImage], phrase);
     }
+    const refusedBoth = await capture('不要展示我的照片。上次照片里的杯子是什么颜色？你觉得我的短发好看吗？');
+    assert.equal(refusedBoth.visual, true);
+    assert.equal(refusedBoth.album, false);
+    assert.deepEqual(refusedBoth.images, [currentImage]);
     const disable = async (page, selector, permission) => {
         await page.evaluate(() => switchScreen('api-settings-screen'));
         await page.locator(selector).evaluate(input => {

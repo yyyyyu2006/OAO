@@ -101,6 +101,16 @@ window.showRedPacketDetails = function(message, chat) {
     modal.classList.add('visible');
 };
 
+function readReportedChatCacheTokens(usage) {
+    const count = value => {
+        if (typeof value === 'string' && value.trim()) value = Number(value);
+        return Number.isSafeInteger(value) && value >= 0 ? value : null;
+    };
+    const cached = count(usage?.prompt_tokens_details?.cached_tokens ?? usage?.input_tokens_details?.cached_tokens ?? usage?.cachedContentTokenCount);
+    const input = count(usage?.prompt_tokens ?? usage?.input_tokens ?? usage?.promptTokenCount);
+    return cached !== null && (input === null || cached <= input) ? cached : null;
+}
+
 function renderTokenUsagePanel(container, chat, chatType = 'private') {
     if (!container || !chat) return;
     const snapshot = typeof getChatTokenUsageSnapshot === 'function'
@@ -143,7 +153,7 @@ function renderTokenUsagePanel(container, chat, chatType = 'private') {
     note.textContent = data.actual
         ? '输入／输出总量优先使用 API usage；下方每项仍为本地文本估算。对账差额不是额外收费项目，可能来自分词器、服务端模板、图片或缓存口径；本站无法据此还原第三方账单。推理 Token 可能已包含在输出中，不再相加。'
         : data.preview ? '尚未发送；分类为本地预估。'
-        : '当前未收到 API usage；下方数字为本地估算，仅供参考。';
+        : '当前未收到 API 输入／输出总量；下方分类为本地估算。';
 
     const list = document.createElement('div');
     list.className = 'status-token-list';
@@ -172,6 +182,10 @@ function renderTokenUsagePanel(container, chat, chatType = 'private') {
     items.forEach(([name, value]) => appendRow(name, value));
     appendRow('推理 Token（接口单列）', data.reasoningTokens,
         data.reasoningActual ? formatTokens(data.reasoningTokens) : '接口未单独返回');
+    if (!data.preview) {
+        appendRow('缓存命中（计入输入）', data.cachedPromptTokens,
+            data.cachedPromptTokens == null ? '未知' : formatTokens(data.cachedPromptTokens));
+    }
     appendRow('本轮输出（API 返回）', data.completionTokens, data.completionActual ? formatTokens(data.completionTokens) : '接口未返回');
 
     if (worldBookDetails.length) {

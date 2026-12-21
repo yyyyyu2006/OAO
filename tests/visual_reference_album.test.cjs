@@ -89,7 +89,7 @@ test('selects one best tag match within the active user persona', async () => {
     const prepared = await context.UvUVisualReferenceAlbum.prepare(chatPersona(), { role: 'user', content: '我剪短发合适吗？' });
     assert.equal(prepared.record.refId, 'hair');
     assert.equal(prepared.ownerKey, 'persona:p1');
-    assert.equal(context.UvUVisualReferenceAlbum.selectBest(rows, 'persona:p2', '短发适合吗').refId, 'other-persona');
+    assert.equal(context.UvUVisualReferenceAlbum.selectBest(rows, 'persona:p2', '短发适合我吗').refId, 'other-persona');
 });
 
 test('evaluating an object, code, or another person does not select or attach a private portrait', async () => {
@@ -102,7 +102,15 @@ test('evaluating an object, code, or another person does not select or attach a 
         '不要把我的照片发给模型，你觉得我的发型好看吗？',
         '不需要看照片，我的发型适合吗？',
         '只聊发型，不要用参考相册，我的发型好看吗？',
-        '我的发型好看吗？照片就别发了'
+        '我的发型好看吗？照片就别发了',
+        '只聊聊，不要展示我的照片。我的短发好看吗？',
+        '不要显示参考照。我的短发好看吗？',
+        '别把我的照片展示给模型。我的短发好看吗？',
+        '参考照片别再展示了。我的短发好看吗？',
+        '只用文字回复。我的短发好看吗？',
+        '她短发合适吗？', '他短发合适吗 ？', '我朋友短发合适吗 ？',
+        '短发合适吗 ？', '这个发型适合吗？', '短发适合我们吗？', '短发适合我妹妹吗？',
+        '她上次那套衣服好看吗？', '上次那套衣服适合她吗？'
     ]) {
         const body = { messages: [{ role: 'system', content: 'base' }, { role: 'user', content }] };
         const prepared = await context.UvUVisualReferenceAlbum.prepare(chat, { role: 'user', content });
@@ -111,11 +119,12 @@ test('evaluating an object, code, or another person does not select or attach a 
         assert.equal(result.attached, false, content);
         assert.equal(result.block, undefined, content);
     }
-    const content = '你觉得我的发型好看吗';
-    const prepared = await context.UvUVisualReferenceAlbum.prepare(chat, { role: 'user', content });
-    const body = { messages: [{ role: 'system', content: 'base' }, { role: 'user', content }] };
-    const result = await context.UvUVisualReferenceAlbum.apply(body, 'newapi', prepared);
-    assert.equal(result.attached, true);
+    for (const content of ['你觉得我的发型好看吗', '你觉得我短发合适吗 ？', '短发适合我吗 ？']) {
+        const prepared = await context.UvUVisualReferenceAlbum.prepare(chat, { role: 'user', content });
+        const body = { messages: [{ role: 'system', content: 'base' }, { role: 'user', content }] };
+        const result = await context.UvUVisualReferenceAlbum.apply(body, 'newapi', prepared);
+        assert.equal(result.attached, true, content);
+    }
 });
 
 test('non-visual model receives only the low-weight text metadata', async () => {

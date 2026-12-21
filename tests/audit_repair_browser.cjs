@@ -20,6 +20,7 @@ const server = http.createServer((req, res) => {
     try {
         const context = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
         await context.addInitScript(() => {
+            if (window !== window.top) return;
             localStorage.setItem('lastSeenVersion', '1.8.9'); localStorage.setItem('storage_persist_prompted', 'true');
             document.addEventListener('click', () => { if (typeof globalRescueClickCount !== 'undefined') globalRescueClickCount = 0; }, true);
         });
@@ -70,6 +71,16 @@ const server = http.createServer((req, res) => {
         assert.equal(await page.evaluate(() => document.getElementById('char-status-overlay').contains(document.activeElement)), true);
         await page.locator('.status-token-toggle[data-token-flip]').click();
         assert.equal(await page.locator('.status-flip-front').getAttribute('aria-hidden'), 'true');
+        const cache = page.locator('.status-token-row').filter({hasText: '缓存命中（计入输入）'});
+        for (const [usage, expected] of [[{prompt_tokens: 900, prompt_tokens_details: {cached_tokens: 256}}, '256'], [{prompt_tokens: 900}, '未知']]) {
+            await page.evaluate(usage => {
+                const cachedPromptTokens = readReportedChatCacheTokens(usage);
+                recordChatTokenUsage(db.characters[0], 'private', usage, {promptTokens: 900, cachedPromptTokens}, 'newapi');
+            }, usage);
+            assert.equal(await cache.locator('b').textContent(), expected);
+        }
+        await page.locator('.status-flip-card').evaluate(el => Promise.all(el.getAnimations().map(animation => animation.finished)));
+        await cache.scrollIntoViewIfNeeded();
         await page.screenshot({ path: path.join(out, 'token-390.png') });
         assert.equal(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight + 1), true);
         await page.keyboard.press('Escape');

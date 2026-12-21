@@ -7,12 +7,21 @@ const { fullApp, stableUI } = require('./helpers/full_app_browser.cjs');
     const app = await fullApp();
     try {
         const { page, errors } = await app.page({ viewport: { width: 360, height: 780 } });
+        await page.evaluate(() => switchScreen('api-settings-screen'));
+        await stableUI(page, '#visual-reference-album-panel');
+        const defaultHint = page.getByText('默认相册只用于', { exact: false });
+        await defaultHint.waitFor();
+        assert.equal(await defaultHint.evaluate(el => el.scrollWidth <= el.clientWidth), true);
         await page.evaluate(() => {
             db.myPersonaPresets = [{ id: 'persona-one' }, { id: 'persona-two' }];
-            db.activePersonaId = 'persona-one';
-            switchScreen('api-settings-screen');
+            currentPersonaIndex = 1;
+            setAsActivePersona();
         });
-        await stableUI(page, '#visual-reference-album-panel');
+        await defaultHint.waitFor({ state: 'hidden' });
+        await page.evaluate(() => {
+            currentPersonaIndex = 0;
+            setAsActivePersona();
+        });
 
         assert.equal(await page.evaluate(() => Boolean(dexieDB.visualReferenceAlbum)), true, 'Dexie v14 exposes the independent reference album table');
         assert.equal(await page.evaluate(() => UvUVisualReferenceAlbum.enabled()), false, 'the reference album starts disabled');
@@ -103,7 +112,9 @@ const { fullApp, stableUI } = require('./helpers/full_app_browser.cjs');
             Object.assign(db.apiSettings, { provider: 'newapi', url: 'https://fixture.invalid/v1', model: 'fixture-vision', visualReferenceImageModelEnabled: true });
             db.apiSettings.visualImageModelApproval = UvUVisualMemoryContext.modelIdentity();
             const applied = await UvUVisualReferenceAlbum.apply(body, 'newapi', value);
+            const notSelf = await UvUVisualReferenceAlbum.prepare(value.chat, '她短发合适吗 ？');
             return {
+                thirdPersonExcluded: notSelf === null,
                 selectedRefId: value?.record?.refId || null,
                 textOnlyAttached: textOnly.attached,
                 attached: applied.attached,
@@ -115,6 +126,7 @@ const { fullApp, stableUI } = require('./helpers/full_app_browser.cjs');
         });
         assert.equal(prepared.textOnlyAttached, false, 'models without the image option receive text metadata only');
         assert.equal(prepared.attached, true);
+        assert.equal(prepared.thirdPersonExcluded, true);
         assert.equal(prepared.imageCount, 1, 'a matching appearance topic attaches at most one image');
         assert.equal(prepared.historyContent, '我的发型适合吗', 'reference data stays out of chat history');
 

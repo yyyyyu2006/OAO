@@ -11,7 +11,7 @@ function fixture() {
             vectorMemoryApiSettings: { provider: 'newapi', url: 'https://test.invalid', key: 'test', embeddingModel: 'embed' } },
         getRandomValue: value => value, saveData: async () => {}, buildWorldBookPlan: () => [],
         generatePrivateSystemPrompt: () => 'BASE', filterHistoryForAI: (_chat, history) => history });
-    for (const file of ['modules/auto_memory.js', 'modules/chat_ai_prompt.js']) vm.runInContext(read(file), c);
+    for (const file of ['modules/auto_memory.js', 'modules/chat_ai_prompt.js', 'chat.js']) vm.runInContext(read(file), c);
     return { c, chat };
 }
 
@@ -37,6 +37,27 @@ test('partial API usage never labels missing input or reasoning as actual zero',
     assert.equal(result.promptActual, false); assert.equal(result.completionActual, false); assert.equal(result.reasoningActual, false);
     assert.equal(c.normalizeChatTokenUsage({ prompt_tokens: null }), null);
     assert.equal(c.normalizeChatTokenUsage({ prompt_tokens: -1 }), null);
+});
+
+test('cache Token diagnostics preserve reported hits, reported zero and unknown separately', () => {
+    const { c, chat } = fixture();
+    const estimate = { promptTokens: 1000, floorCount: 0 };
+    for (const [usage, expected] of [
+        [{ prompt_tokens: 900, prompt_tokens_details: { cached_tokens: 300 } }, 300],
+        [{ input_tokens: 900, input_tokens_details: { cached_tokens: 200 } }, 200],
+        [{ promptTokenCount: 900, cachedContentTokenCount: 400 }, 400],
+        [{ prompt_tokens: 900, prompt_tokens_details: { cached_tokens: 0 } }, 0],
+        [{ prompt_tokens: 900, prompt_tokens_details: { cached_tokens: 901 } }, null],
+        [{ prompt_tokens: 900, prompt_tokens_details: { cached_tokens: -1 } }, null],
+        [{ prompt_tokens: 900 }, null]
+    ]) {
+        const cachedPromptTokens = c.readReportedChatCacheTokens(usage);
+        assert.equal(cachedPromptTokens, expected);
+        const snapshot = c.recordChatTokenUsage(chat, 'private', usage, { ...estimate, cachedPromptTokens }, 'newapi');
+        assert.equal(snapshot.cachedPromptTokens, expected);
+        assert.equal(snapshot.promptTokens, 900);
+        assert.equal(snapshot.totalTokens, 900);
+    }
 });
 
 test('independent vector settings do not borrow summary API credentials; legacy route remains available', () => {

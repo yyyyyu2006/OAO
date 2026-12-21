@@ -11,7 +11,8 @@
         /(?:不要|不用|不必|不需要|无需|别)(?:再)?\s*把[^，。；？！,;?!\n]{0,18}(?:照片|参考图|参考照|相册)[^，。；？！,;?!\n]{0,12}(?:发|传|附|给|交给)/i,
         /(?:照片|参考图|参考照|(?:参考)?相册)(?:就|也|都)?\s*(?:别|不要|不用|无需|不必|不需要)\s*(?:发|传|附|看|参考|调取|使用|用)/i
     ];
-    const OTHER_PERSON = /(?:她|他|别人|角色|那个人)(?:的|这|那|想|适合|剪|穿|长得)/i;
+    const OTHER_PERSON = /(?:她|他|别人|角色|那个人|(?:我|你)(?:的)?(?:朋友|同事|同学|室友|对象|女朋友|男朋友|闺蜜|姐姐|妹妹|哥哥|弟弟|妈妈|爸爸))\s*(?:的|这|那|想|上次|今天|昨天|现在|刚|适合|剪|穿|留|扎|染|烫|换|长得|发型|头发|短发|长发|刘海|发色|穿搭|外貌|衣服|衣着)|(?:适合|合适)\s*(?:她|他|别人|角色|那个人)/i;
+    const OWN_FIT_QUESTION = /(?:适合|合适)我(?=\s*(?:[吗么呢吧不]|$))|(?:^|你觉得)\s*我(?:留|剪|换成|穿)?(?:短发|长发|刘海|这种发型|这套穿搭)\s*(?:适合|合适)吗\s*$/i;
     const EXPLICIT_REFERENCE = /参考(?:一下)?(?:我的)?(?:相册|参考照|本人照片)|上次那[套身]/i;
     const BEFORE_CUSTOM_LABEL = /(?:我的|本人(?:的)?|我穿(?:了|着)?(?:这[套身])?|上次那[套身]|参考(?:相册|照)(?:里的)?)\s*$/i;
     const DEFAULT_AVATAR = 'https://i.postimg.cc/GtbTnxhP/o-o-1.jpg';
@@ -96,13 +97,13 @@
 
     function selectBest(records, identity, message) {
         const text = typeof message === 'string' ? message : [message?.content, ...(Array.isArray(message?.parts) ? message.parts.map(part => part?.text || '') : [])].filter(value => typeof value === 'string').join('\n');
-        if (REFUSES_REFERENCE.some(pattern => pattern.test(text))) return null;
+        if (root.UvUVisualMemoryContext?.refusesImages?.(text) || REFUSES_REFERENCE.some(pattern => pattern.test(text))) return null;
         const clauses = text.toLowerCase().split(/[，。；？！,;?!\n]/u).filter(clause => !OTHER_PERSON.test(clause));
         const intents = new Set();
         for (const clause of clauses) {
             const topics = detectIntent(clause);
-            const implicitFit = /适合我|(?:适合|合适)吗s*$/i.test(clause) && topics.some(topic => topic === 'hair' || topic === 'clothing');
-            if (OWN_FEATURE.test(clause) || OWN_APPEARANCE_ACTION.test(clause) || EXPLICIT_REFERENCE.test(clause) || implicitFit ||
+            const ownFit = OWN_FIT_QUESTION.test(clause) && topics.some(topic => topic === 'hair' || topic === 'clothing');
+            if (OWN_FEATURE.test(clause) || OWN_APPEARANCE_ACTION.test(clause) || EXPLICIT_REFERENCE.test(clause) || ownFit ||
                 (/我(?:想|要|会|今天|准备|刚)?穿(?:了|着)?(?!过)/i.test(clause) && topics.includes('clothing'))) {
                 topics.forEach(topic => intents.add(topic));
             }
@@ -338,6 +339,12 @@
             rowUrls.forEach(url => URL.revokeObjectURL(url));
             rowUrls = [];
             listRoot.replaceChildren();
+            if (identity === DEFAULT_IDENTITY) {
+                const hint = document.createElement('p');
+                hint.className = 'visual-reference-empty';
+                hint.textContent = '默认相册只用于仍使用默认昵称、头像和空人设的聊天。若已修改这些设定，请先建立用户人设并在聊天中选用，再将参考照片加入该人设的相册。';
+                listRoot.append(hint);
+            }
             for (const record of current) {
                 const row = document.createElement('div');
                 row.className = 'visual-reference-row';

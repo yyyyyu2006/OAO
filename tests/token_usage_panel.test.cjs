@@ -29,6 +29,13 @@ for (const [name, environment, mcp] of [['environment', 30, 0], ['MCP', 0, 20], 
     });
 }
 
+test('cache usage is a read-only detail and distinguishes zero from unreported usage', () => {
+    const cacheRow = snapshot => renderUsageRows(snapshot).find(row => row.children[0].textContent.startsWith('缓存命中'));
+    assert.equal(cacheRow({cachedPromptTokens: 0}).children[1].textContent, '0');
+    assert.equal(cacheRow({}).children[1].textContent, '未知');
+    assert.equal(cacheRow({preview: true}), undefined);
+});
+
 test('token reconciliation retains genuine positive and negative differences', () => {
     for (const [promptTokens, label] of [[160, 'API 返回输入高于分类估算'], [140, '分类估算高于 API 返回输入']]) {
         const rows = renderUsageRows({ baseSystem: 100, environment: 30, mcp: 20, promptActual: true, promptTokens });

@@ -11,9 +11,9 @@
     const DETAIL_QUERY_TERMS = /原图|放大|看清|细节|图中.+是什么|区别|对比|前后|两张|哪一张/i;
     const REFUSES_IMAGE = [
         /(?:只|仅)(?:用|要|看|给|发|回复|提供)?\s*(?:纯)?(?:文字|文本)|纯文字(?:回答|回复|描述|说明)/i,
-        /(?:不要|不用|不必|不需要|无需|别|不)\s*(?:再|重新|继续|再次)?\s*(?:发(?:送)?|上传|传|附(?:带|上)?|带(?:上)?|调取|展示|使用|用|看)(?:给我|任何|历史|旧的?|之前的?|那[张些]|这[张些]|上次的?|\s)*(?:图片?|原图|缩略图|照片|截图|旧照)/i,
-        /(?:不要|不用|不必|不需要|无需|别)(?:再)?\s*把[^，。；？！,;?!\n]{0,20}(?:图片|原图|缩略图|照片|截图)[^，。；？！,;?!\n]{0,12}(?:发|传|附|展示)/i,
-        /(?:图片|原图|缩略图|照片|截图|旧照)\s*(?:就|也|都)?\s*(?:别|不要|不用|无需|不必|不需要)\s*(?:再|重新|继续|再次)?\s*(?:发|上传|传|附|带上|给我看|看|展示|调取|使用|用)/i
+        /(?:不要|不用|不必|不需要|无需|别|不)\s*(?:再|重新|继续|再次)?\s*(?:发(?:送)?|上传|传|附(?:带|上)?|带(?:上)?|调取|展示|显示|出示|使用|用|看)(?:给我|任何|我的|本人(?:的)?|历史|旧的?|之前的?|那[张些]|这[张些]|上次的?|\s)*(?:图片?|原图|缩略图|照片|截图|旧照|参考(?:图|照片?))/i,
+        /(?:不要|不用|不必|不需要|无需|别)(?:再)?\s*把[^，。；？！,;?!\n]{0,20}(?:图片|原图|缩略图|照片|截图|参考(?:图|照片?))[^，。；？！,;?!\n]{0,12}(?:发|传|附|展示|显示|出示)/i,
+        /(?:图片|原图|缩略图|照片|截图|旧照|参考(?:图|照片?))\s*(?:就|也|都)?\s*(?:别|不要|不用|无需|不必|不需要)\s*(?:再|重新|继续|再次)?\s*(?:发|上传|传|附|带上|给我看|看|展示|显示|出示|调取|使用|用)/i
     ];
 
     function refusesImages(text) {
@@ -303,5 +303,5 @@
         return { requestBody: next, attached, attachedChars, block, count: results.length };
     }
 
-    root.UvUVisualMemoryContext = Object.freeze({ enabled, readPermissions, prepare, apply, tierFor, chooseTiers, formatBlock, queryFromHistory, modelApproved, modelIdentity, selectRequestImages, MAX_IMAGE_CHARS });
+    root.UvUVisualMemoryContext = Object.freeze({ enabled, readPermissions, refusesImages, prepare, apply, tierFor, chooseTiers, formatBlock, queryFromHistory, modelApproved, modelIdentity, selectRequestImages, MAX_IMAGE_CHARS });
 })(globalThis);
