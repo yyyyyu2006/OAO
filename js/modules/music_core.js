@@ -10,7 +10,7 @@
     const abortError = () => new DOMException('Music request cancelled', 'AbortError');
     const database = () => typeof db !== 'undefined' ? db : (root.db || (root.db = {}));
     const listeners = new Set(), directSources = new Map(), sessions = new Map(), lyricCache=new Map();
-    let saveTail = Promise.resolve(), sequence = 0, queueTimer, sleepTimer, blobDatabase;
+    let saveTail = Promise.resolve(), sequence = 0, sleepTimer, blobDatabase;
 
     function safeURL(value, portable = false) {
         if (typeof value !== 'string' || !value || value.length > 4096) return '';
@@ -86,6 +86,24 @@
     function normalizeTools(raw){const value=root.UvUMusicLibraryTools.normalize(raw);if(raw.playback)value.playback=runtime()?.preferences(raw.playback)||{};if(raw.lyrics&&root.UvUMusicLyrics)value.lyrics=root.UvUMusicLyrics.normalize(raw.lyrics);if(raw.matches){value.matches=[];for(const entry of(Array.isArray(raw.matches)?raw.matches:[]).slice(0,100))try{const host=entry.endpoint?endpoint(entry.endpoint):'';if(typeof entry.identity!=='string'||entry.identity.length>3000)continue;const track=normalizeTrack(entry.track);if(track.provider!=='gd-netease')continue;value.matches.push({identity:entry.identity,endpoint:host,track,confirmedAt:number(entry.confirmedAt,Number.MAX_SAFE_INTEGER)});}catch(_){}}return value;}
     const library = () => normalizeLibrary(database().musicLibrary || {});
     const mutateLibrary = fn => persist('musicLibrary', current => { const next = fn(current); return normalizeLibrary(next || current); });
+    async function importLibrary(fn, newTracks) {
+        const additions = tracks(newTracks, MAX_QUEUE);
+        const before = tracks(state.queue, MAX_QUEUE);
+        const result = await mutateLibrary(current => {
+            const next = fn(current) || current;
+            next.queue = tracks([...next.queue, ...additions], MAX_QUEUE);
+            return next;
+        });
+        if (!playerTouched || !additions.length) return result;
+        const pendingEdits = JSON.stringify(before) !== JSON.stringify(tracks(state.queue, MAX_QUEUE));
+        const imported = new Set(additions.map(key));
+        const incoming = result.queue.filter(track => imported.has(key(track)));
+        state.queue = pendingEdits ? tracks([...state.queue, ...incoming], MAX_QUEUE) : result.queue;
+        state.queueVersion++;
+        resetShuffle();
+        queueChanged();
+        return result;
+    }
     async function refreshLibrary() { if (typeof dexieDB !== 'undefined' && dexieDB?.globalSettings?.get) { const saved = await dexieDB.globalSettings.get('musicLibrary'); if (saved?.value) database().musicLibrary = normalizeLibrary(saved.value); } return library(); }
     const canLockLocalFiles = () => !!root.navigator?.locks?.request;
     const withLocalFileLock = fn => canLockLocalFiles() ? root.navigator.locks.request('uvu-music-local-files', fn) : fn();
@@ -598,10 +616,11 @@
         mediaState();
     }
     function saveQueue() {
-        clearTimeout(queueTimer);
-        queueTimer = setTimeout(() => {
-            persist('musicLibrary', current => ({ ...current, queue: tracks(state.queue, MAX_QUEUE), playerPrefs: { mode: state.mode, skipUnavailable:state.skipUnavailable,queueLabel:state.queueLabel } })).catch(() => { if(typeof root.showToast==='function')root.showToast('播放队列未保存，请检查存储空间'); });
-        }, 250); queueTimer?.unref?.();
+        return persist('musicLibrary', current => ({
+            ...current,
+            queue: tracks(state.queue, MAX_QUEUE),
+            playerPrefs: { mode: state.mode, skipUnavailable: state.skipUnavailable, queueLabel: state.queueLabel }
+        })).catch(() => root.showToast?.('播放队列未保存，请检查存储空间'));
     }
     function unload() {
         clearTimeout(stallTimer);
@@ -836,7 +855,7 @@
         const api = { normalizeTrack, normalizeLibrary, portableLibrary: library, key, settings, gateway, saveSettings, request, resolveSource,
         connect, accounts, createQR, pollQR, logout: (value, signal) => request('/accounts/' + provider(value), { method: 'DELETE', signal }),
         search, playlists, playlist, parsePlaylistReference, previewPlaylist, importPlaylist, lyrics, clearMetadataCache, importLocal:(...args)=>withLocalFileLock(()=>importLocal(...args)), importURL, deleteLocal:(...args)=>withLocalFileLock(()=>deleteLocal(...args)), updateLocal, library, toggleFavorite, addPlaylist, addToPlaylist, removeFromPlaylist, renamePlaylist, reorderPlaylist, removePlaylistTracks,
-        mutateLibrary,refreshLibrary,withLocalFileLock,canLockLocalFiles,localFileReferences,hasDirectSource:track=>directSources.has(key(track)),
+        mutateLibrary,importLibrary,refreshLibrary,withLocalFileLock,canLockLocalFiles,localFileReferences,hasDirectSource:track=>directSources.has(key(track)),
         localFiles:{list:()=>localRecord('readonly',s=>s.getAll()),get:id=>localRecord('readonly',s=>s.get(id)),put:record=>localRecord('readwrite',s=>s.put(record)),remove:id=>localRecord('readwrite',s=>s.delete(id))},
         capabilities:value=>runtime()?.capabilities(value)||{},diagnostics:()=>runtime()?.report()||'{}',sourceState:value=>runtime()?.sourceState(value)||{},
         configurePlayback:async patch=>{const result=await mutateLibrary(l=>{l.tools||={};l.tools.playback=runtime().preferences({...l.tools.playback,...patch});});if(!playbackPrefs().persistentCheckpoint)try{localStorage.removeItem(persistentKey);}catch(_){}if(!playbackPrefs().singlePage)runtime().coordinator.release();else if(audio&&state.playing){const current=audio;try{await runtime().coordinator.acquire(()=>{if(audio===current){++intent;unload();state.playing=false;state.phase='paused';emit();}});}catch(error){if(audio===current){++intent;unload();state.playing=false;state.phase='paused';emit();}throw error;}}return result;},

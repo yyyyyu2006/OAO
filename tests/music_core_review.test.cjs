@@ -30,3 +30,49 @@ test('manual pause during fade still wins over the late fade completion',async()
 test('old offline cache without recording identity does not fetch guessed original lyrics',async()=>{const h=enhanced({musicSettings:{endpoint:'https://gateway.test'}}),original={provider:'qq',id:'old-cache',title:'Song',artists:['Singer'],duration:120};h.context.window.UvUMusicExtensions={offline:{resolve:async()=>({blob:new Blob(['x']),offline:true,resolvedVersionKnown:false})}};try{await h.music.player.play(original);const before=h.calls.length,result=await h.music.lyrics(original);assert.equal(result.resolvedKey,'unknown-offline');assert.equal(result.lyric,'');assert.equal(result.sourceError,true);assert.equal(h.calls.length,before);}finally{h.music.player.stop();}});
 
 test('failed persistent public mapping selection cannot install an unsaved in-memory override',async()=>{const h=enhanced({musicSettings:{endpoint:'https://gateway.test'}});vm.runInContext(fs.readFileSync(path.join(__dirname,'../js/modules/music_public.js'),'utf8'),h.context);const api=h.context.window.UvUPublicMusic,original={provider:'qq',id:'q',title:'Song',artists:['Singer'],album:'',duration:120};h.fetch=async()=>[{id:'123',name:'Song',artist:['Singer'],album:'First',source:'netease'},{id:'456',name:'Song',artist:['Singer'],album:'Second',source:'netease'}];const choices=await api.candidates(original);assert.equal(choices.length,2);h.failSave=true;await assert.rejects(api.chooseMatch(original,choices[1]),/disk full/);assert.equal((h.music.library().tools?.matches||[]).length,0);await assert.rejects(api.match(original),/多个同名版本/);});
+
+function localQueue(h, albums = ['', '', '']) {
+    return albums.map((album, index) => h.music.importURL('https://media.test/' + index, { id: String(index), album }));
+}
+
+test('F-61 a manual queue edit starts durable persistence without waiting for a timer', async () => {
+    const h = enhanced(), queue = localQueue(h), player = h.music.player;
+    try {
+        await player.play(queue[0], queue);
+        await new Promise(resolve => setImmediate(resolve));
+        const before = h.writes.length;
+        player.remove(1);
+        await new Promise(resolve => setImmediate(resolve));
+        assert.ok(h.writes.length > before);
+        const saved = h.writes.filter(row => row.key === 'musicLibrary').at(-1).value;
+        const reopened = enhanced({ musicLibrary: saved });
+        assert.deepEqual(plain(reopened.music.player.snapshot().queue.map(track => track.id)), ['0', '2']);
+    } finally { player.stop(); }
+});
+
+test('F-63 a migration merges into the playing queue while preserving an edit during the write', async () => {
+    const h = enhanced(), queue = localQueue(h), player = h.music.player;
+    try {
+        await player.play(queue[0], queue.slice(0, 2));
+        await new Promise(resolve => setImmediate(resolve));
+        const store = h.context.dexieDB.globalSettings;
+        const put = store.put;
+        let release, started;
+        const writing = new Promise(resolve => { started = resolve; });
+        store.put = async value => {
+            store.put = put;
+            started();
+            await new Promise(resolve => { release = resolve; });
+            await put(value);
+        };
+        const migration = h.music.importLibrary(library => library, [queue[2]]);
+        await writing;
+        player.remove(1);
+        release();
+        await migration;
+        await new Promise(resolve => setImmediate(resolve));
+        assert.deepEqual(plain(player.snapshot().queue.map(track => track.id)), ['0', '2']);
+        assert.deepEqual(plain(h.music.library().queue.map(track => track.id)), ['0', '2']);
+        assert.equal(player.snapshot().track.id, '0');
+    } finally { player.stop(); }
+});

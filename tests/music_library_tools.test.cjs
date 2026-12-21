@@ -19,6 +19,7 @@ function harness(initial={},records=[]){
     vm.runInContext(fs.readFileSync(path.join(__dirname,'../js/modules/music_lyrics.js'),'utf8'),context);
     const M=window.UvUMusic,L=window.UvUMusicLibraryTools,files=new Map(records.map(r=>[r.id,r])),h={M,L,files,context,db,writes:0,failSave:false,refs:[],snapshot:{}};
     let tail=Promise.resolve(),importCount=0;
+    context.saveData = async () => { if (h.failSave) throw Error('disk full'); h.writes++; };
     M.library=()=>({...M.normalizeLibrary(db.musicLibrary),tools:L.normalize(db.musicLibrary.tools)});
     M.mutateLibrary=fn=>{const promise=tail.catch(()=>{}).then(async()=>{const before=M.library(),next=fn(plain(before));if(h.failSave)throw Error('disk full');db.musicLibrary=next;h.writes++;return next;});tail=promise;return promise;};
     M.localFiles={list:async()=>[...files.values()],get:async id=>files.get(id),put:async r=>{if(h.failPut)throw Error('quota');files.set(r.id,r);},remove:async id=>{if(h.failRemove===id)throw Error('remove failed');files.delete(id);}};

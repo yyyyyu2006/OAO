@@ -215,7 +215,30 @@
             const trackMapping=new Map();
             const replace=tracks=>tracks.map(t=>{if(t.provider!=='local')return t;const identity=key(t);if(!trackMapping.has(identity))trackMapping.set(identity,uid('music'));return {...t,id:trackMapping.get(identity),...(t.localId?{localId:mapping.get(t.localId)}:{})};});
             try{for(const file of p.files){abort(signal);const id=mapping.get(file.sourceId)||uid('audio');mapping.set(file.sourceId,id);if(await M().localFiles.get(id))throw new Error('迁移文件ID冲突，请重试');await M().localFiles.put({id,blob:file.blob});written.push(id);}
-                const newIds=[];await M().mutateLibrary(lib=>{abort(signal);if(lib.playlists.length+p.library.playlists.length>100)throw new Error('导入后歌单超过100个');const mergedFavorites=[...lib.favorites,...replace(p.library.favorites)];if(new Set(mergedFavorites.map(key)).size>2000)throw new Error('导入后收藏超过2000首');lib.favorites=normalizedTracks(mergedFavorites);for(const list of p.library.playlists){const id=uid('music');lib.playlists.push({id,name:list.name,tracks:replace(list.tracks)});newIds.push(id);}lib.recent=normalizedTracks([...lib.recent,...replace(p.library.recent)],100);lib.queue=normalizedTracks([...lib.queue,...replace(p.library.queue)],500);return lib;});cancelPreview(token);return{audioCount:written.length,playlistIds:newIds,missing:[...mapping].filter(([id])=>!p.files.some(f=>f.sourceId===id)).map(([oldId,localId])=>({oldId,localId})),mapping:Object.fromEntries(mapping)};
+                const newIds = [];
+                const importedQueue = replace(p.library.queue);
+                await M().importLibrary(lib => {
+                    abort(signal);
+                    if (lib.playlists.length + p.library.playlists.length > 100) throw new Error('导入后歌单超过100个');
+                    const mergedFavorites = [...lib.favorites, ...replace(p.library.favorites)];
+                    if (new Set(mergedFavorites.map(key)).size > 2000) throw new Error('导入后收藏超过2000首');
+                    lib.favorites = normalizedTracks(mergedFavorites);
+                    for (const list of p.library.playlists) {
+                        const id = uid('music');
+                        lib.playlists.push({ id, name: list.name, tracks: replace(list.tracks) });
+                        newIds.push(id);
+                    }
+                    lib.recent = normalizedTracks([...lib.recent, ...replace(p.library.recent)], 100);
+                    return lib;
+                }, importedQueue);
+                cancelPreview(token);
+                return {
+                    audioCount: written.length,
+                    playlistIds: newIds,
+                    missing: [...mapping].filter(([id]) => !p.files.some(file => file.sourceId === id))
+                        .map(([oldId, localId]) => ({ oldId, localId })),
+                    mapping: Object.fromEntries(mapping)
+                };
             }catch(error){const rollback=[];for(const id of written)try{await M().localFiles.remove(id);}catch(_){rollback.push(id);}if(rollback.length){error.rollbackFailed=rollback;error.message+='；部分新文件回滚失败，可在存储维护中预览清理';}throw error;}
         });
     }
