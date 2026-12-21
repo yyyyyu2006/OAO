@@ -1,4 +1,5 @@
 const assert = require('node:assert/strict');
+const path = require('node:path');
 const { fullApp, stableUI } = require('./helpers/full_app_browser.cjs');
 
 (async () => {
@@ -153,6 +154,28 @@ const { fullApp, stableUI } = require('./helpers/full_app_browser.cjs');
         });
         assert(bounds.left >= 0 && bounds.right <= 320, 'avatar settings stay within a narrow viewport');
         assert.ok(bounds.scroll <= bounds.client + 1, 'avatar settings do not create horizontal overflow: ' + JSON.stringify(bounds));
+        await panel.locator('.gp-disclosure > summary').filter({ hasText: '判断设置' }).click();
+        const choices = panel.locator('.avatar-candidate-actions').first();
+        const preferred = choices.getByRole('radio', { name: '仅此图' });
+        for (const width of [320, 390]) {
+            await page.setViewportSize({ width, height: 844 });
+            await preferred.scrollIntoViewIfNeeded();
+            const box = await preferred.evaluate(input => {
+                const range = document.createRange();
+                range.selectNode(input.nextSibling);
+                const text = range.getBoundingClientRect();
+                const radio = input.getBoundingClientRect();
+                return { radioRight: radio.right, textLeft: text.left, delta: Math.abs(radio.y + radio.height / 2 - text.y - text.height / 2) };
+            });
+            assert.ok(box.radioRight < box.textLeft && box.delta < 3, width + 'px: radio and label align ' + JSON.stringify(box));
+            if (process.env.UVU_BROWSER_OUTPUT_DIR) {
+                await choices.screenshot({ path: path.join(process.env.UVU_BROWSER_OUTPUT_DIR, 'avatar-candidate-' + width + '.png') });
+            }
+        }
+        await preferred.check();
+        await choices.getByRole('checkbox', { name: '排除' }).check();
+        assert.equal(await preferred.isChecked(), false);
+        assert.equal(await panel.getByRole('radio', { name: '由角色在全部可用图片中选择' }).isChecked(), true);
         assert.deepEqual(errors, []);
         console.log('PASS user-avatar direct permission defaults off, persists on opt-in, changes only after explicit request, saves through the app, and remains usable at 320px.');
     } finally {

@@ -40,7 +40,13 @@
     }
     function open(chat,kind,target,isCurrent,options={}){
         let revision=0,busy=false,pending={...read(chat)},active=target;
-        const d=createMessageForwardDialog('外观','uvu-panel-artwork',()=>revision++);d.panel.classList.add('derived-settings','panel-artwork-dialog');
+        if(kind==='memos')pending.memos=chat.derivedPanelAppearance?.memos||'';
+        const d=createMessageForwardDialog('外观','uvu-panel-artwork',()=>{
+            revision++;
+            if(options.restoreFocus)requestAnimationFrame(options.restoreFocus);
+        });
+        d.panel.classList.add('derived-settings','panel-artwork-dialog');
+        if(kind==='memos')d.panel.classList.add('memo-cover-artwork');
         const body=node('div','derived-body'),preview=node('section','panel-artwork-preview'),cover=image('panel-artwork-preview-cover','背景预览'),avatar=image('panel-artwork-preview-avatar','头像预览');preview.append(cover,avatar);body.append(preview);
         const file=node('input');file.type='file';file.accept='image/png,image/jpeg,image/webp';file.hidden=true;
         const fields=options.fields||[['avatar','头像'],['background','背景']];
@@ -58,11 +64,14 @@
                 const max=key==='avatar'?600:1280,scale=Math.min(1,max/Math.max(img.width,img.height)),canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(img.width*scale));canvas.height=Math.max(1,Math.round(img.height*scale));canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);pending[key]=canvas.toDataURL('image/webp',.88);paint();
             }catch(e){if(request===revision)error(e.message||'图片读取失败，请重新选择');}finally{if(request===revision)lock(false);}
         };
-        save.onclick=async()=>{if(busy)return;if(!isCurrent()||!(options.valid?options.valid():[...db.characters,...(db.groups||[])].includes(chat))){error('角色已改变，请重新打开外观设置');return}const before=chat.derivedPanelAppearance,next={...read(chat)};for(const [key]of fields){const slot=key==='background'?kind:key;next[slot]=pending[slot];}feedback.hidden=true;lock(true);chat.derivedPanelAppearance=next;
-            try{if(options.save)await options.save(next,isCurrent);else await saveData();document.querySelectorAll('.panel-artwork,.panel-artwork-composition-refresh').forEach(el=>el.refreshPanelArtwork?.());lock(false);d.dismiss();}
+        save.onclick=async()=>{if(busy)return;if(!isCurrent()||!(options.valid?options.valid():[...db.characters,...(db.groups||[])].includes(chat))){error('角色已改变，请重新打开外观设置');return}const before=chat.derivedPanelAppearance,next={...before};for(const [key]of fields){const slot=key==='background'?kind:key;next[slot]=pending[slot];}feedback.hidden=true;lock(true);chat.derivedPanelAppearance=next;
+            try{if(options.save)await options.save(next,isCurrent);else await saveData();document.querySelectorAll('.panel-artwork,.panel-artwork-composition-refresh').forEach(el=>el.refreshPanelArtwork?.());options.onSaved?.();lock(false);d.dismiss();}
             catch(e){if(chat.derivedPanelAppearance===next){if(before===undefined)delete chat.derivedPanelAppearance;else chat.derivedPanelAppearance=before;}error('图片保存失败，请重试');lock(false);}
         };
         requestAnimationFrame(()=>buttons[fields.findIndex(([key])=>key===active)]?.focus());
     }
-    window.UvUPanelArtwork=Object.freeze({attach,composition});
+    function editMemoCover(chat,isCurrent,onSaved,restoreFocus){
+        open(chat,'memos','background',isCurrent,{fields:[['background','封面']],onSaved,restoreFocus});
+    }
+    window.UvUPanelArtwork=Object.freeze({attach,composition,editMemoCover});
 }());

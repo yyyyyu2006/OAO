@@ -43,6 +43,64 @@ const server=http.createServer((req,res)=>{const p=path.resolve(root,'.'+(req.ur
  await cal.getByRole('button',{name:'更换背景',exact:true}).click();await page.evaluate(()=>{const s=document.querySelector('select[aria-label="日历所属位置"]');s.value='character:two';s.dispatchEvent(new Event('change',{bubbles:true}));});await page.locator('#uvu-panel-artwork .panel-primary').click();await page.getByRole('status').filter({hasText:'角色已改变'}).waitFor();await page.keyboard.press('Escape');
  await selected.selectOption('user');await page.reload({waitUntil:'domcontentloaded'});await page.waitForFunction(()=>typeof db!=='undefined'&&db.calendarData?.prefs?.panelAppearance);await page.evaluate(()=>openEnvironmentCalendar());await cal.locator('.panel-composition-calendar').waitFor();assert.equal(await cal.locator('[data-photo-key=calendar] img').getAttribute('src'),mine,'personal calendar image survives reload');
  await cal.getByRole('button',{name:'更换背景',exact:true}).click();await page.getByRole('button',{name:'恢复默认',exact:true}).click();await save();assert.equal(await cal.locator('[data-photo-key=calendar] img').getAttribute('src'),'assets/panels/tavern.webp');
- await cal.locator('.sheet-close').click();await page.evaluate(()=>{openChatRoom('one','private');openCharacterMemos(db.characters[0]);});await page.locator('#character-memos-dialog .panel-artwork-cover').waitFor();assert.equal(await page.locator('#character-memos-dialog .panel-artwork-cover img').getAttribute('src'),'assets/panels/memos.webp','memo layout/background unchanged');assert.equal(await page.locator('#character-memos-dialog .panel-composition').count(),0);
- assert.deepEqual(errors,[]);fs.writeFileSync(path.join(out,'verification.json'),JSON.stringify({errors,geometry},null,2));console.log('PASS mixed memory/calendar artwork, four responsive sizes, all photo slots, save/reload/reset/cancel/failure, owner isolation and memo preservation');
+ await cal.locator('.sheet-close').click();
+ const oldCover='assets/panels/tavern.webp';
+ async function openMemos(id){
+  await page.evaluate(target=>{openChatRoom(target,'private');openCharacterMemos(db.characters.find(c=>c.id===target));},id);
+ }
+ await page.evaluate(async src=>{db.characters[0].derivedPanelAppearance.memos=src;await saveData();},oldCover);
+ await openMemos('one');
+ const memo=page.locator('#character-memos-dialog'),cover=memo.getByRole('button',{name:'更换备忘录封面'}),editor=page.locator('#uvu-panel-artwork');
+ const coverImage=cover.locator('img');
+ assert.equal(await coverImage.getAttribute('src'),oldCover);
+ assert.equal(await memo.locator('.panel-composition').count(),0);
+ assert.deepEqual(await cover.evaluate(b=>[b.offsetWidth,b.offsetHeight]),[84,56]);
+ await cover.focus();
+ await page.keyboard.press('Enter');
+ assert.equal(await editor.locator('.panel-artwork-preview-cover').getAttribute('src'),oldCover);
+ await editor.getByRole('button',{name:'恢复默认'}).click();
+ await page.keyboard.press('Escape');
+ assert.equal(await editor.count(),0);
+ assert.equal(await coverImage.getAttribute('src'),oldCover,'cancel retains legacy cover');
+ await page.waitForFunction(()=>document.activeElement?.matches('#character-memos-dialog .gp-memo-cover'));
+ await cover.click();
+ await upload('background','memos.webp');
+ for(const width of [320,390]){
+  await page.setViewportSize({width,height:844});
+  const fit=await editor.getByRole('button',{name:'保存',exact:true}).evaluate(button=>{
+   const label=document.createRange();label.selectNodeContents(button);
+   return label.getClientRects().length===1&&button.scrollWidth<=button.clientWidth+1;
+  });
+  assert(fit,'memo cover save label fits at '+width+'px');
+ }
+ await editor.screenshot({path:path.join(out,'memo-cover-editor.png')});
+ await save();
+ const savedCover=await coverImage.getAttribute('src');
+ assert.match(savedCover,/^data:image\/webp;/);
+ assert.equal(await page.evaluate(()=>db.characters[0].derivedPanelAppearance.memory1),chosen.memory1);
+ await cover.click();
+ await editor.getByRole('button',{name:'恢复默认'}).click();
+ await page.evaluate(()=>{window.memoArchive=db.characters[0].activeArchiveId;db.characters[0].activeArchiveId='another-archive';});
+ await editor.getByRole('button',{name:'保存',exact:true}).click();
+ await editor.getByRole('status').filter({hasText:'角色已改变'}).waitFor();
+ await page.evaluate(()=>{db.characters[0].activeArchiveId=window.memoArchive;});
+ await page.keyboard.press('Escape');
+ assert.equal(await coverImage.getAttribute('src'),savedCover,'stale archive cannot commit a cover reset');
+ await page.reload({waitUntil:'domcontentloaded'});
+ await page.waitForFunction(()=>db?.characters?.some(c=>c.id==='one'));
+ await openMemos('one');
+ assert.equal(await coverImage.getAttribute('src'),savedCover,'cover is restored from IndexedDB');
+ await memo.screenshot({path:path.join(out,'memo-cover-saved.png')});
+ await memo.getByRole('button',{name:'返回',exact:true}).click();
+ await openMemos('two');
+ assert.equal(await coverImage.getAttribute('src'),'assets/panels/memos.webp','second character has its own cover');
+ await memo.getByRole('button',{name:'返回',exact:true}).click();
+ await openMemos('one');
+ await cover.click();
+ await editor.getByRole('button',{name:'恢复默认'}).click();
+ await save();
+ assert.equal(await coverImage.getAttribute('src'),'assets/panels/memos.webp');
+ assert.equal(await page.evaluate(async()=>(await dexieDB.characters.get('one')).derivedPanelAppearance.memos),'');
+ assert.equal(await page.evaluate(()=>db.characters[0].avatar),'','editing cover preserves chat avatar');
+ assert.deepEqual(errors,[]);fs.writeFileSync(path.join(out,'verification.json'),JSON.stringify({errors,geometry},null,2));console.log('PASS memory, calendar and memo artwork, responsive layout, save/reload/reset/cancel/failure and owner isolation');
 }finally{await browser.close();server.closeAllConnections();await new Promise(r=>server.close(r));}})().catch(e=>{console.error(e);process.exitCode=1;server.closeAllConnections();server.close();});

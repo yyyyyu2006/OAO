@@ -24,12 +24,24 @@
         img.onerror = () => { img.onerror = null; img.src = 'assets/home/default-avatar.jpg'; }; return img;
     }
     const nameOf = chat => chat?.remarkName || chat?.realName || chat?.name || '角色';
-    function banner(chat, cover = false) {
-        const bar = node('div', cover ? 'gp-memo-banner' : 'gp-playlist-banner'), copy = node('div');
+    function banner(chat, memoIsCurrent) {
+        const bar = node('div', memoIsCurrent ? 'gp-memo-banner' : 'gp-playlist-banner'), copy = node('div');
         copy.append(node('strong', '', nameOf(chat)), node('span', 'gp-banner-meta', chat?.archives?.find(a => a.id === chat.activeArchiveId)?.name || '当前存档'));
         bar.append(portrait(chat?.derivedPanelAppearance?.avatar || chat?.avatar), copy);
         bar.dataset.archiveName=copy.lastChild.textContent;
-        if (cover) bar.append(portrait(chat?.derivedPanelAppearance?.memos || 'assets/panels/memos.webp', 'gp-memo-cover'));
+        if (memoIsCurrent) {
+            const cover = node('button', 'gp-memo-cover');
+            cover.type = 'button';
+            cover.setAttribute('aria-label', '更换备忘录封面');
+            cover.title = '更换备忘录封面';
+            const paintCover = () => cover.replaceChildren(portrait(chat.derivedPanelAppearance?.memos || 'assets/panels/memos.webp'));
+            cover.onclick = () => {
+                if (!memoIsCurrent()) return showToast('当前角色、存档或用户已改变，请重新打开备忘录');
+                root.UvUPanelArtwork.editMemoCover(chat, memoIsCurrent, paintCover, () => cover.focus({preventScroll:true}));
+            };
+            paintCover();
+            bar.append(cover);
+        }
         return bar;
     }
     function compact(scope) {
@@ -112,7 +124,7 @@
     function memo(ctx) {
         const { panel, body, chat, main, autonomousPanel, review, settingsPage, tools, search, add, done, setView, setCategory, quickSave } = ctx;
         const s = shell(panel,body,'角色备忘录',{notes:[q(settingsPage,'.memo-guide')],kind:'memo'});
-        q(main,'.memo-identity')?.replaceWith(banner(chat,true));
+        q(main,'.memo-identity')?.replaceWith(banner(chat,ctx.isCurrent));
         const searchRow=node('div','gp-search');
         search.before(searchRow);searchRow.append(icon('Search'),search,add);
         glyph(add,'Add','详细新建');

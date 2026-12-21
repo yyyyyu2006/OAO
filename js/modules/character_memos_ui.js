@@ -339,6 +339,7 @@ function openCharacterMemos(target) {
         return true;
     };
     const syncPending=window.UvUGeminiPanels.memo({panel:d.panel,body,chat,main,autonomousPanel,review,settingsPage,tools,search,add,done,setView,
+        isCurrent:()=>d.panel.isConnected&&characterMemoCurrent(owner),
         setCategory:value=>{category=value;selection.clear();render();},
         quickSave:async fact=>{let saved=false;await execute(async()=>{if(characterMemoSecret(fact))throw new Error('请勿记录密钥、密码或验证码');await addManualCharacterMemo(chat,{fact,content:'',userEdited:true,locked:true});saved=true;});return saved;}});
     function render(){
