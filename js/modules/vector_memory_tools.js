@@ -168,14 +168,31 @@ const VectorMemoryTools = (() => {
     }
     function resolveDateQuery(query, now = new Date()) {
         const text = String(query || '').normalize('NFKC');
-        let match = text.match(/(?<!\d)(\d{4})[-/.年](\d{1,2})[-/.月](\d{1,2})(?:日|号)?(?!\d)/u);
-        if (match) {
-            const date = validCalendarDate(Number(match[1]), Number(match[2]), Number(match[3]));
+        const fullDates = text.matchAll(/(?<![\d.])(?:(\d{4})([-/.])(\d{1,2})\2(\d{1,2})|(\d{4})年(\d{1,2})月(\d{1,2}))(日|号)?(?![\d]|\.\d)/gu);
+        let match;
+        for (const candidate of fullDates) {
+            const before = text.slice(0, candidate.index);
+            const after = text.slice(candidate.index + candidate[0].length);
+            const isVersion = /(?:版本(?:号)?|\bversion|\bv|发布版|构建号)[\s:：=#_-]*$/iu.test(before) ||
+                /^\s*(?:版本(?:号)?|[-+](?:alpha|beta|rc|debug)\b)/iu.test(after);
+            if (isVersion) continue;
+            const date = validCalendarDate(Number(candidate[1] || candidate[5]), Number(candidate[3] || candidate[6]), Number(candidate[4] || candidate[7]));
             return date ? { kind: 'date', start: localDateParts(date), end: localDateParts(date), cacheKey: `date:${localDateParts(date)}` } : null;
         }
-        match = text.match(/(?<!\d)(\d{1,2})月(\d{1,2})(?:日|号)?(?!\d)/u);
+        match = text.match(/(?<![\d.])(\d{1,2})月(\d{1,2})(?:日|号)?(?!\d)/u) ||
+            text.match(/(?<![\d.])(\d{1,2})\.(\d{1,2})(?:日|号)(?!\d)/u) ||
+            text.match(/([一二两三四五六七八九十]{1,3})月([一二两三四五六七八九十]{1,3})(?:日|号)/u);
         if (match) {
-            const month = Number(match[1]), day = Number(match[2]);
+            const calendarNumber = value => {
+                if (/^\d+$/.test(value)) return Number(value);
+                const digits = '一二三四五六七八九';
+                const digit = character => character === '两' ? 2 : digits.indexOf(character) + 1;
+                if (!value.includes('十')) return value.length === 1 ? digit(value) : NaN;
+                const [tens, units] = value.split('十');
+                return /^[一二两三四五六七八九]?$/.test(tens) && /^[一二三四五六七八九]?$/.test(units)
+                    ? (tens ? digit(tens) : 1) * 10 + (units ? digit(units) : 0) : NaN;
+            };
+            const month = calendarNumber(match[1]), day = calendarNumber(match[2]);
             if (!validCalendarDate(2000, month, day)) return null;
             return { kind: 'month-day', month, day, cacheKey: `month-day:${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}` };
         }
@@ -249,11 +266,14 @@ const VectorMemoryTools = (() => {
     }
     function fuseRanks(hits) {
         const scores = new Map(hits.map(hit => [hit, 0]));
-        for (const key of ['vectorScore', 'lexical']) {
+        const rankConstant = 60;
+        const routes = ['vectorScore', 'lexical'];
+        for (const key of routes) {
             const route = hits.filter(hit => hit[key] > 0).sort((a, b) => b[key] - a[key]);
-            route.forEach((hit, index) => scores.set(hit, scores.get(hit) + 1 / (61 + index)));
+            route.forEach((hit, index) => scores.set(hit, scores.get(hit) + 1 / (rankConstant + 1 + index)));
         }
-        return hits.map(hit => ({ ...hit, score: scores.get(hit) }));
+        // Normalize the two-route maximum to 1 before applying relevance hints.
+        return hits.map(hit => ({ ...hit, score: scores.get(hit) * (rankConstant + 1) / routes.length }));
     }
     function diversify(items, chat) {
         const chosen = [], deferred = [], seen = new Set();

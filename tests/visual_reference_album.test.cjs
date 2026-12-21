@@ -37,13 +37,25 @@ function load({ enabled = true, imageSupport = false, persona = 'p1', records = 
         Set,
         Map,
         console,
-        db: { activePersonaId: persona, myPersonaPresets: ['p1', 'p2'].map(id => ({ id, name: id, persona: id + ' profile', avatar: id + '.png' })), apiSettings: { visualReferenceAlbumEnabled: enabled, visualReferenceImageModelEnabled: imageSupport } },
+        db: { activePersonaId: persona, myPersonaPresets: ['p1', 'p2'].map(id => ({ id, name: id, persona: id + ' profile', avatar: id + '.png' })), apiSettings: { visualReferenceAlbumEnabled: enabled, visualReferenceImageModelEnabled: imageSupport, provider: 'newapi', url: 'https://test.invalid', model: 'vision', visualImageModelApproval: JSON.stringify(['newapi', 'https://test.invalid', 'vision']) } },
         dexieDB: { visualReferenceAlbum: createTable(records) },
         UvUVisualMemoryStorage: { async blobToDataUrl(blob) { return `data:${blob.type || 'image/jpeg'};base64,${Buffer.from(await blob.arrayBuffer()).toString('base64')}`; } }
     });
+    vm.runInContext(fs.readFileSync('js/modules/visual_memory_context.js', 'utf8'), context);
     vm.runInContext(source, context);
     return context;
 }
+
+test('default identity works only for the default chat persona and custom tags require a personal reference', async () => {
+    const context = load({ persona: null, records: [{ refId: 'custom', ownerKey: 'identity:default', tags: ['汉服'], enabled: true, note: '本人汉服' }] });
+    context.db.myPersonaPresets = [];
+    const api = context.UvUVisualReferenceAlbum;
+    const own = { id: 'default-chat', myName: 'user', myPersona: '' };
+    assert.equal((await api.prepare(own, '上次那套汉服呢'))?.record.refId, 'custom');
+    assert.equal(await api.prepare({ ...own, myPersona: '另一个聊天人设' }, '上次那套汉服呢'), null);
+    assert.equal(await api.prepare(own, '这个错误看起来跟网络有关'), null);
+    assert.equal(await api.prepare(own, '汉服的历史是什么'), null);
+});
 
 test('owner key follows the first persona when no explicit active persona is saved', () => {
     const context = load({ persona: null, records: [] });
@@ -78,6 +90,32 @@ test('selects one best tag match within the active user persona', async () => {
     assert.equal(prepared.record.refId, 'hair');
     assert.equal(prepared.ownerKey, 'persona:p1');
     assert.equal(context.UvUVisualReferenceAlbum.selectBest(rows, 'persona:p2', '短发适合吗').refId, 'other-persona');
+});
+
+test('evaluating an object, code, or another person does not select or attach a private portrait', async () => {
+    const context = load({ imageSupport: true, records: [reference()] });
+    const chat = chatPersona();
+    for (const content of ['我的手机壳好看吗', '我的代码写得漂亮吗', '她的发型适合吗', '我想看看她的发型', '我的手机壳，配色好看吗', '我穿过桥后觉得风景真漂亮', '我的风景照片好看吗', '不用参考相册，我的发型好看吗']) {
+        assert.equal(await context.UvUVisualReferenceAlbum.prepare(chat, { role: 'user', content }), null, content);
+    }
+    for (const content of [
+        '不要把我的照片发给模型，你觉得我的发型好看吗？',
+        '不需要看照片，我的发型适合吗？',
+        '只聊发型，不要用参考相册，我的发型好看吗？',
+        '我的发型好看吗？照片就别发了'
+    ]) {
+        const body = { messages: [{ role: 'system', content: 'base' }, { role: 'user', content }] };
+        const prepared = await context.UvUVisualReferenceAlbum.prepare(chat, { role: 'user', content });
+        const result = await context.UvUVisualReferenceAlbum.apply(body, 'newapi', prepared);
+        assert.equal(result.requestBody, body, content);
+        assert.equal(result.attached, false, content);
+        assert.equal(result.block, undefined, content);
+    }
+    const content = '你觉得我的发型好看吗';
+    const prepared = await context.UvUVisualReferenceAlbum.prepare(chat, { role: 'user', content });
+    const body = { messages: [{ role: 'system', content: 'base' }, { role: 'user', content }] };
+    const result = await context.UvUVisualReferenceAlbum.apply(body, 'newapi', prepared);
+    assert.equal(result.attached, true);
 });
 
 test('non-visual model receives only the low-weight text metadata', async () => {

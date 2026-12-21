@@ -54,11 +54,17 @@
         return { media: root.dexieDB.visualMedia, shares: root.dexieDB.visualShares, referenceAlbum: root.dexieDB.visualReferenceAlbum || null };
     }
 
+    async function savedSettings() {
+        const settings = root.dexieDB?.globalSettings;
+        return settings ? (await settings.get('apiSettings'))?.value || {} : root.db?.apiSettings || {};
+    }
+
     async function saveShare(media, share, chatId = share.chatId) {
         const db = tables();
         const chatTable = share.chatType === 'group' ? root.dexieDB.groups : root.dexieDB.characters;
-        const transactionTables = [db.media, db.shares, ...(chatTable ? [chatTable] : [])];
+        const transactionTables = [db.media, db.shares, chatTable, root.dexieDB.globalSettings].filter(Boolean);
         return root.dexieDB.transaction('rw', transactionTables, async () => {
+            if ((await savedSettings()).visualMemoryEnabled !== true) return null;
             if (chatTable && !await chatTable.get(chatId)) return null;
             const existing = await db.media.get(media.mediaId);
             if (!existing) await db.media.add(media);
@@ -74,9 +80,27 @@
         });
     }
 
-    async function updateMedia(mediaId, changes) {
+    async function claimAnalysis(mediaId, attemptId, leaseMs) {
         const { media } = tables();
-        await media.update(mediaId, changes);
+        return root.dexieDB.transaction('rw', [media], async () => {
+            const row = await media.get(mediaId);
+            const now = Date.now();
+            if (!row || row.analysisStatus === 'ready' || row.analysisLeaseUntil > now) return null;
+            await media.update(mediaId, {
+                analysisAttemptId: attemptId, analysisLeaseUntil: now + leaseMs,
+                analysisStatus: 'analyzing', errorMessage: ''
+            });
+            return row;
+        });
+    }
+
+    async function finishAnalysis(mediaId, attemptId, changes) {
+        const { media } = tables();
+        return root.dexieDB.transaction('rw', [media], async () => {
+            if ((await media.get(mediaId))?.analysisAttemptId !== attemptId) return false;
+            await media.update(mediaId, { ...changes, analysisAttemptId: null, analysisLeaseUntil: null });
+            return true;
+        });
     }
 
     async function sharesFor(scope) {
@@ -106,7 +130,8 @@
         return {
             version: 1,
             media: await Promise.all(mediaRows.map(async row => {
-                const { originalBlob, thumbnail, ...metadata } = row;
+                const { originalBlob, thumbnail, analysisAttemptId, analysisLeaseUntil, ...metadata } = row;
+                if (metadata.analysisStatus === 'analyzing') metadata.analysisStatus = 'pending';
                 return { ...metadata,
                     ...(includeOriginals && thumbnail ? { thumbnailData: await blobToDataUrl(thumbnail) } : {}),
                     ...(includeOriginals && originalBlob ? { originalData: await blobToDataUrl(originalBlob) } : {}) };
@@ -130,5 +155,5 @@
         return record => !record.ownerKey?.startsWith('persona:') || owners.has(record.ownerKey);
     }
 
-    root.UvUVisualMemoryStorage = { referenceOwnerFilter, sha256, sha256Fallback, tables, saveShare, updateMedia, sharesFor, updateShare, removeSharesFor, blobToDataUrl, makeBackup };
+    root.UvUVisualMemoryStorage = { referenceOwnerFilter, sha256, sha256Fallback, tables, savedSettings, saveShare, claimAnalysis, finishAnalysis, sharesFor, updateShare, removeSharesFor, blobToDataUrl, makeBackup };
 })(globalThis);

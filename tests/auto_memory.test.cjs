@@ -474,8 +474,8 @@ test('small summary commits dedup markers but never replaces history or auto-fav
     assert.equal(f.context.getContextMemoryJournals(f.chat).length, 1);
 });
 
-test('automatic merge preserves favorited children and never auto-favorites the parent', async () => {
-    const f = fixture(); await f.run();
+test('turning off automatic large-summary use preserves manually favorited children', async () => {
+    const f = fixture(12, { summaryAutoUseMerged: false }); await f.run();
     const child = f.chat.memoryJournals[0]; child.isFavorited = true;
     await f.run();
     assert.equal(f.requests.length, 3);
@@ -492,6 +492,151 @@ test('automatic merge preserves favorited children and never auto-favorites the 
     assert.equal(f.context.getAutoMemoryState(f.chat).covered.size, 4);
 });
 
+test('large summary passes automatically even when the smaller summaries require review', async () => {
+    const f = fixture();
+    await f.run();
+    f.chat.autoMemorySettings.mergeEnabled = false;
+    await f.run();
+    f.chat.autoMemorySettings.mergeEnabled = true;
+    f.chat.autoMemorySettings.summaryQualityReviewEnabled = true;
+    const countDuringSave = [];
+    f.context.saveData = async () => countDuringSave.push(f.context.getContextMemoryJournals(f.chat).length);
+    await f.run();
+    const parent = f.chat.memoryJournals.at(-1);
+    assert.equal(parent.autoMemory.kind, 'merged');
+    assert.equal(parent.qualityReview.status, 'approved');
+    assert.equal(parent.qualityReview.automatic, true);
+    assert.deepEqual(countDuringSave, [0, 0]);
+    assert.deepEqual(ids(f.context.getContextMemoryJournals(f.chat)), [parent.id]);
+    f.chat.autoMemorySettings.summaryAutoUseMerged = false;
+    assert.equal(f.context.getContextMemoryJournals(f.chat).length, 0);
+    f.chat.autoMemorySettings.summaryAutoUseMerged = true;
+    parent.isFavorited = false;
+    assert.equal(f.context.getContextMemoryJournals(f.chat).length, 0);
+});
+
+test('pausing automatic use or unfavoriting a large summary also stops vector recall', async () => {
+    const f = fixture(12, { mergeEnabled: false, vectorSearchEnabled: true, vectorThreshold: 0, vectorTopK: 10 });
+    await f.run();
+    await f.run();
+    f.chat.autoMemorySettings.mergeEnabled = true;
+    await f.run();
+    const summary = f.chat.memoryJournals.at(-1);
+    summary.content = '合并后唯一的记忆正文。';
+    f.context.db.vectorMemoryApiSettings = { url: 'https://vectors.test/v1', key: 'test', embeddingModel: 'embed' };
+    f.context.fetch = async (_url, options) => ({ ok: true, json: async () => ({
+        data: [JSON.parse(options.body).input].flat().map(() => ({ embedding: [1, 0] }))
+    }) });
+    const search = () => f.context.getVectorMemoryContext(f.chat, '合并后唯一的记忆正文');
+    assert.match(await search(), /合并后唯一的记忆正文/);
+    f.chat.autoMemorySettings.summaryAutoUseMerged = false;
+    assert.doesNotMatch(await search(), /合并后唯一的记忆正文/);
+    f.chat.autoMemorySettings.summaryAutoUseMerged = true;
+    summary.isFavorited = false;
+    assert.doesNotMatch(await search(), /合并后唯一的记忆正文/);
+    summary.isFavorited = true;
+    assert.match(await search(), /合并后唯一的记忆正文/);
+});
+
+test('a paused large summary cannot enter a later merge or be recalled through an existing parent', async () => {
+    const f = fixture(10, { mergeEnabled: false });
+    await f.run();
+    await f.run();
+    f.chat.autoMemorySettings.mergeEnabled = true;
+    await f.run();
+    const first = f.chat.memoryJournals.at(-1);
+    assert.equal(first.autoMemory.kind, 'merged');
+    first.content = '仅来自暂停总结的正文';
+    first.isFavorited = false;
+
+    f.chat.autoMemorySettings.mergeEnabled = false;
+    for (let i = 10; i < 18; i++) {
+        f.chat.history.push({ id: 'm' + i, role: i % 2 ? 'assistant' : 'user', content: '后续楼层' + i, timestamp: 1700000000000 + i * 1000 });
+    }
+    await f.run();
+    await f.run();
+    f.chat.autoMemorySettings.mergeEnabled = true;
+    await f.run();
+    assert.equal(f.context.getAutoMemoryPlan(f.chat).merge.length, 0);
+    const requestCount = f.requests.length;
+    assert.equal((await f.run()).count, 0);
+    assert.equal(f.requests.length, requestCount);
+
+    first.isFavorited = true;
+    const respond = f.context.fetchAiResponse;
+    f.context.fetchAiResponse = async (...args) => {
+        first.isFavorited = false;
+        return respond(...args);
+    };
+    const interrupted = await f.run();
+    assert.equal(interrupted.count, 0);
+    assert.match(interrupted.error, /已改变/);
+    assert.equal(f.context.getAutoMemoryPlan(f.chat).merge.length, 0);
+
+    f.context.fetchAiResponse = respond;
+    first.isFavorited = true;
+    const resumed = await f.run({ force: true });
+    assert.equal(resumed.count, 1, resumed.error);
+    const parent = f.chat.memoryJournals.at(-1);
+    assert.deepEqual(ids(f.context.getContextMemoryJournals(f.chat)), [parent.id]);
+    assert.ok(ids(f.context.getVectorMemoryCandidates(f.chat)).includes(parent.id));
+    first.isFavorited = false;
+    assert.equal(f.context.getContextMemoryJournals(f.chat).length, 0);
+    assert.ok(!ids(f.context.getVectorMemoryCandidates(f.chat)).includes(parent.id));
+    first.isFavorited = true;
+    assert.deepEqual(ids(f.context.getContextMemoryJournals(f.chat)), [parent.id]);
+});
+
+test('manual merges preserve automatic summary restrictions after the original is deleted', async () => {
+    const f = fixture(12, { mergeEnabled: false });
+    const { chat, context: c } = f;
+    vm.runInContext(fs.readFileSync('js/modules/memory_library.js', 'utf8'), c);
+    await f.run();
+    await f.run();
+    chat.autoMemorySettings.mergeEnabled = true;
+    assert.equal((await f.run()).count, 1);
+    const source = chat.memoryJournals.at(-1);
+    const extra = await c.saveLibraryMemory(chat, { title: '手动记录', content: '独立记录' });
+    const merged = await c.saveLibraryMemory(chat, { title: '整合', content: '整合正文' }, { sources: [source, extra] });
+    const snapshot = merged.manualMergeSources[0];
+    assert.equal(snapshot.qualityReview.automatic, true);
+    const readable = () => [
+        ids(c.getContextMemoryJournals(chat)).includes(merged.id),
+        ids(c.getVectorMemoryCandidates(chat)).includes(merged.id)
+    ];
+    assert.deepEqual(readable(), [true, true]);
+    chat.autoMemorySettings.summaryAutoUseMerged = false;
+    assert.deepEqual(readable(), [false, false]);
+    await c.deleteLibraryMemory(chat, chat.memoryJournals.find(journal => journal.id === source.id));
+    assert.deepEqual(readable(), [false, false]);
+    chat.autoMemorySettings.summaryAutoUseMerged = true;
+    assert.deepEqual(readable(), [false, false]);
+    delete snapshot.qualityReview;
+    assert.deepEqual(readable(), [false, false], 'legacy snapshots with unknown provenance stay out');
+    snapshot.qualityReview = { status: 'approved' };
+    assert.deepEqual(readable(), [true, true], 'explicitly reviewed snapshots keep their existing behavior');
+});
+
+test('a large summary cannot enter context after a failed final save', async () => {
+    const f = fixture(12, { mergeEnabled: false });
+    await f.run(); await f.run();
+    f.chat.autoMemorySettings.mergeEnabled = true;
+    let writes = 0;
+    f.context.saveData = async () => { if (++writes === 2) throw new Error('quota'); };
+    const result = await f.run();
+    assert.match(result.error, /quota/);
+    assert.equal(f.chat.memoryJournals.length, 2);
+    assert.equal(f.context.getContextMemoryJournals(f.chat).length, 0);
+});
+
+test('background response unwraps completed reasoning and rejects incomplete reasoning', () => {
+    const { context } = fixture();
+    const text = '<think><title>草稿</title><content>不可用</content></think>\n```xml\n<title>最终</title><content>有效记忆</content>\n```';
+    assert.equal(context.parseAutoMemoryResponse(text).content, '有效记忆');
+    assert.throws(() => context.parseAutoMemoryResponse('<think>不可用', true), /格式/);
+    assert.throws(() => context.parseAutoMemoryResponse('<think>不可用</think>', true), /为空|格式/);
+});
+
 test('big summaries keep separate levels, persist and recover from source editing', async () => {
     const f = fixture(20);
     await f.run(); await f.run(); await f.run();
@@ -499,7 +644,7 @@ test('big summaries keep separate levels, persist and recover from source editin
     const second = fixture();
     Object.assign(second.chat, snapshot);
     assert.equal(second.context.getAutoMemoryState(second.chat).covered.size, 12);
-    assert.equal(second.context.getContextMemoryJournals(second.chat).length, 0);
+    assert.equal(second.context.getContextMemoryJournals(second.chat).length, 1);
     second.chat.history[0].content = '已修正的事件';
     assert.equal(second.context.getAutoMemoryState(second.chat).covered.has('m0'), false);
     assert.equal(second.context.getAutoMemoryState(second.chat).covered.size, 8);

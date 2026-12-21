@@ -55,6 +55,7 @@ function setup({ media = [], shares = [], vectors, api = { provider: 'newapi', u
         crypto: require('node:crypto').webcrypto
     });
     c.UvUVisualMemoryStorage = {
+        savedSettings: async () => ({ visualMemoryEnabled: true, visualMemoryContextEnabled: true }),
         tables: () => ({ media: c.dexieDB.visualMedia }),
         async sharesFor(scope) {
             return [...shareRows.values()].filter(row => row.chatId === scope.chatId && row.archiveId === scope.archiveId);
@@ -102,6 +103,55 @@ function fixtures() {
     ];
     return { media, shares, history };
 }
+
+test('an edit during query embedding cannot reuse a vector with an older source fingerprint', async () => {
+    const fixture = fixtures();
+    const app = setup(fixture);
+    const chat = { id: 'char-1', activeArchiveId: 'archive-1', history: fixture.history };
+    const retrieval = app.c.UvUVisualMemoryRetrieval;
+    await retrieval.rebuild(chat);
+    const embed = app.c.requestMemoryEmbedding;
+    app.c.requestMemoryEmbedding = async (...args) => {
+        chat.history.find(message => message.id === 'follow-2').content = '今天选第一张';
+        return embed(...args);
+    };
+    const hits = await retrieval.search(chat, '最后选第二张', { threshold: 0.9, readyOnly: true });
+    assert.equal(hits.some(hit => hit.shareId === 's-follow'), false);
+});
+
+test('closing visual memory or deleting the scope stops later embedding batches', async () => {
+    for (const stop of ['disable', 'disable-other-tab', 'delete']) {
+        const fixture = fixtures();
+        const app = setup(fixture);
+        const chat = { id: 'char-1', activeArchiveId: 'archive-1', history: fixture.history };
+        const retrieval = app.c.UvUVisualMemoryRetrieval;
+        const config = { ...app.c.resolveVectorMemoryApi(), batchSize: 1 };
+        const embed = app.c.requestMemoryEmbeddings;
+        app.c.requestMemoryEmbeddings = async (...args) => {
+            const vectors = await embed(...args);
+            if (stop === 'disable') app.c.UvUVisualMemory.enabled = () => false;
+            else if (stop === 'disable-other-tab') app.c.UvUVisualMemoryStorage.savedSettings = async () => ({ visualMemoryEnabled: false });
+            else await retrieval.onSourceChanged({ kind: 'archive-deleted', chatId: chat.id, archiveId: chat.activeArchiveId });
+            return vectors;
+        };
+        await assert.rejects(retrieval.rebuild(chat, { config }), /同步已停止/);
+        assert.equal(app.calls.length, 1);
+        assert.equal((await app.c.VectorIndexStore.listScopes()).length, 0);
+    }
+});
+
+test('a stale tab cannot send a visual search query when saved chat consent is revoked', async () => {
+    const fixture = fixtures();
+    const app = setup(fixture);
+    const chat = { id: 'char-1', activeArchiveId: 'archive-1', history: fixture.history };
+    const retrieval = app.c.UvUVisualMemoryRetrieval;
+    await retrieval.rebuild(chat);
+    app.calls.length = 0;
+    app.c.UvUVisualMemoryStorage.savedSettings = async () => ({ visualMemoryEnabled: true, visualMemoryContextEnabled: false });
+    const hits = await retrieval.search(chat, '最后选第二张', { readyOnly: true, forChat: true });
+    assert.equal(hits.length, 0);
+    assert.equal(app.calls.length, 0);
+});
 
 test('visual retrieval indexes only ready, live shares and embeds valid descriptions, OCR, captions and follow-ups', async () => {
     const fixture = fixtures();

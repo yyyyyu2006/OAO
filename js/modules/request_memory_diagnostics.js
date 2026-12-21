@@ -22,7 +22,12 @@
         }
         const match=(fragment,systemOnly=false)=>{if(typeof fragment!=='string'||!fragment)return {chars:0,matched:false,paths:[]};const paths=texts.filter(f=>(!systemOnly||f.system)&&f.text.includes(fragment)).map(f=>f.path);return {chars:fragment.length,matched:paths.length?true:truncated?null:false,paths:paths.slice(0,8)};};
         const blocks=[];
-        for(const kind of ['memo','vector','environment','mcp','documents','music','calendar','sticker'])blocks.push({kind,...match(options.blocks?.[kind],true)});
+        for(const kind of ['memo','vector','environment','mcp','documents','music','calendar','sticker','stickerKnowledge'])blocks.push({kind,...match(options.blocks?.[kind],true)});
+        for(const kind of ['visualMemory','visualReferenceAlbum']){
+            const block=options.blocks?.[kind];
+            const attached=block?.attached===true?1:Number(block?.attached)||0;
+            blocks.push({kind,...match(block?.fragment,true),attached:Math.min(2,Math.max(0,Math.floor(attached)))});
+        }
         const sources=(values,systemOnly)=>Array.isArray(values)?values.slice(0,100).map(v=>({id:compact(v.id),label:compact(v.title||v.name||v.id,80),...match(v.fragment,systemOnly)})):[];
         const factChange=options.memoryFactReplacement;
         const memoryFactReplacement=factChange&&typeof factChange==='object'?{

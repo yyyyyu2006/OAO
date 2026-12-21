@@ -305,11 +305,20 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
                 return { ...entry, content: `「本次拍一拍」${entry.content}` };
             });
         }
+        const visualContext = globalThis.UvUVisualMemoryContext;
+        const referenceAlbum = globalThis.UvUVisualReferenceAlbum;
+        const latestHistoryMessage = historySlice[historySlice.length - 1];
+        const latestUserMessage = latestHistoryMessage?.role === 'user' ? latestHistoryMessage : null;
+        const referenceCandidate = chatType === 'private' && latestUserMessage && referenceAlbum?.enabled?.();
+        const visualPermissions = visualContext?.enabled?.() || referenceCandidate
+            ? await awaitChatPreparation(visualContext?.readPermissions?.(apiConfig), generationController?.signal)
+            : null;
+        if (visualPermissions && !requestIsCurrent()) return;
         let visualMemoryPrepared = null;
-        if (globalThis.UvUVisualMemoryContext?.enabled?.()) {
+        if (visualPermissions?.visualEnabled) {
             try {
                 visualMemoryPrepared = await awaitChatPreparation(
-                    globalThis.UvUVisualMemoryContext.prepare(chat, historySlice, { signal: generationController?.signal }),
+                    visualContext.prepare(chat, historySlice, { signal: generationController?.signal, apiConfig, allowImages: visualPermissions.imagesApproved }),
                     generationController?.signal
                 );
                 if (!requestIsCurrent()) return;
@@ -319,12 +328,10 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
             }
         }
         let visualReferencePrepared = null;
-        const latestHistoryMessage = historySlice[historySlice.length - 1];
-        const latestUserMessage = latestHistoryMessage?.role === 'user' ? latestHistoryMessage : null;
-        if (chatType === 'private' && latestUserMessage && globalThis.UvUVisualReferenceAlbum?.enabled?.()) {
+        if (referenceCandidate && visualPermissions?.albumEnabled) {
             try {
                 visualReferencePrepared = await awaitChatPreparation(
-                    globalThis.UvUVisualReferenceAlbum.prepare(chat, latestUserMessage),
+                    referenceAlbum.prepare(chat, latestUserMessage, { apiConfig }),
                     generationController?.signal
                 );
                 if (!requestIsCurrent()) return;
@@ -870,16 +877,21 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
         }
         if (mcpContext) primarySystem()[systemField] += mcpContext;
         let visualMemoryText = '', referenceAlbumText = '';
+        let visualAttachments = 0, visualAttachmentChars = 0;
+        let referenceImageAttached = false;
+        const beforeVisualImages = requestBody;
         if (visualMemoryPrepared?.results?.length && globalThis.UvUVisualMemoryContext?.apply) {
             try {
                 const visualApplied = await globalThis.UvUVisualMemoryContext.apply(requestBody, provider, visualMemoryPrepared,
-                    { userIndex: referenceUserIndex, appendText: false });
+                    { userIndex: referenceUserIndex, appendText: false, apiConfig, allowImages: visualPermissions.imagesApproved, history: historySlice });
                 requestBody = visualApplied.requestBody;
+                visualAttachments = visualApplied.attached || 0;
+                visualAttachmentChars = visualApplied.attachedChars || 0;
                 if (visualApplied.block) visualMemoryText = '\n\n' + visualApplied.block;
                 if (requestDiagnostic) requestDiagnostic.blocks.visualMemory = {
                     count: visualApplied.count || 0,
                     attached: visualApplied.attached,
-                    threshold: visualMemoryPrepared.threshold
+                    threshold: visualMemoryPrepared.threshold, fragment: visualApplied.block
                 };
             } catch (error) {
                 if (error.name === 'AbortError') throw error;
@@ -890,18 +902,39 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
         if (visualReferencePrepared && globalThis.UvUVisualReferenceAlbum?.apply) {
             try {
                 const referenceApplied = await globalThis.UvUVisualReferenceAlbum.apply(requestBody, provider, visualReferencePrepared,
-                    { userIndex: referenceUserIndex, appendSystemText: false });
+                    { userIndex: referenceUserIndex, appendSystemText: false, apiConfig, allowImages: visualPermissions.imagesApproved, visualAttachments, visualAttachmentChars });
                 requestBody = referenceApplied.requestBody;
+                referenceImageAttached = referenceApplied.attached === true;
                 if (referenceApplied.block) referenceAlbumText = '\n\n' + referenceApplied.block;
                 if (requestDiagnostic) requestDiagnostic.blocks.visualReferenceAlbum = {
                     selected: Boolean(referenceApplied.block),
-                    attached: referenceApplied.attached
+                    attached: referenceApplied.attached, fragment: referenceApplied.block
                 };
             } catch (error) {
                 if (error.name === 'AbortError') throw error;
                 console.warn('用户参考照片附加失败，本次回退为原有请求:', error.message);
             }
             if (!requestIsCurrent()) return;
+        }
+        // Recheck consent after async index, photo and other context reads.
+        const finalVisualPermissions = visualMemoryText || referenceAlbumText || visualAttachments || referenceImageAttached
+            ? await awaitChatPreparation(visualContext?.readPermissions?.(apiConfig), generationController?.signal)
+            : null;
+        const visualStillEnabled = finalVisualPermissions?.visualEnabled;
+        const albumStillEnabled = finalVisualPermissions?.albumEnabled;
+        if (!visualStillEnabled) {
+            visualMemoryText = '';
+            if (requestDiagnostic) delete requestDiagnostic.blocks.visualMemory;
+        }
+        if (!albumStillEnabled) {
+            referenceAlbumText = '';
+            if (requestDiagnostic) delete requestDiagnostic.blocks.visualReferenceAlbum;
+        }
+        if ((visualAttachments || referenceImageAttached) && (!finalVisualPermissions?.imagesApproved ||
+            (visualAttachments && !visualStillEnabled) || (referenceImageAttached && !albumStillEnabled))) {
+            requestBody = beforeVisualImages;
+            if (requestDiagnostic?.blocks.visualMemory) requestDiagnostic.blocks.visualMemory.attached = 0;
+            if (requestDiagnostic?.blocks.visualReferenceAlbum) requestDiagnostic.blocks.visualReferenceAlbum.attached = false;
         }
         const extensions = primarySystem()[systemField].slice(legacySystem.length) + referenceAlbumText + memoContext + visualMemoryText + replyContext;
         const extensionPriority = extensions ? '\n\n【附加资料使用规则】\n沿用以上角色设定、世界书、聊天规范与输出格式。下列附加资料仅按本轮需要参考。如有冲突，以原有角色设定、世界书和聊天规则为准。' : '';

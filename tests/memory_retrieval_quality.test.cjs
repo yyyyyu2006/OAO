@@ -153,6 +153,19 @@ test('opt-in exact date and title hints can rescue and rank the intended memory 
     assert.equal(c.getVectorMemoryDiagnostics(chat).selected[0].dateMatch, true);
     assert.equal(c.getVectorMemoryDiagnostics(chat).selected[0].titleMatch, true);
 });
+test('Chinese month/day and date-marked dotted shorthand use the same calendar key', () => {
+    const { tools } = fixture();
+    assert.equal(tools.resolveDateQuery('三月十二号').cacheKey, 'month-day:03-12');
+    assert.equal(tools.resolveDateQuery('3.12日').cacheKey, 'month-day:03-12');
+    assert.equal(tools.resolveDateQuery('版本 3.12'), null);
+    for (const query of ['版本 2026.3.12 还能装吗', 'v2026.3.12 需要更新吗', '2026.3.12-beta 有问题吗', 'Windows 版本 2026.3.12.4 是什么']) {
+        assert.equal(tools.resolveDateQuery(query), null, query);
+    }
+    assert.equal(tools.resolveDateQuery('2026.3.12 的照片').cacheKey, 'date:2026-03-12');
+    assert.equal(tools.resolveDateQuery('版本 2026.3.12，3月13日安装的').cacheKey, 'month-day:03-13');
+    assert.equal(tools.resolveDateQuery('二月三十日'), null);
+});
+
 test('date hints retain their bounded boost after RRF replaces the base relevance score', async () => {
     const { c, chat } = fixture({ vectorSearchEnabled: true, smartVectorQueryEnabled: true, vectorHybridEnabled: true,
         vectorRRFEnabled: true, vectorTopK: 1, vectorThreshold: 0.75 });

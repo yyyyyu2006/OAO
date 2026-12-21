@@ -209,6 +209,7 @@ for (const provider of ['newapi', 'gemini']) {
         c.UvULifeBus = {chatContextEnabled: () => true, appendContext: append('life')};
         c.prepareMcpChatContext = async () => block('mcp');
         c.UvUVisualMemoryContext = {enabled: () => true, prepare: async () => ({results: [{}]}),
+            readPermissions: async () => ({visualEnabled: true, albumEnabled: true, imagesApproved: true}),
             apply: async (body, _provider, _prepared, {appendText}) => ({
                 requestBody: appendText === false ? body : append('visual')(body), block: '<visual>'
             })};
@@ -236,6 +237,36 @@ for (const provider of ['newapi', 'gemini']) {
         assert.deepEqual(history(f.requests[0]), history(base.requests[0]));
     });
 }
+
+test('a saved permission revoked during preparation drops both optional visuals without changing the base request', async () => {
+    for (const provider of ['newapi', 'gemini']) {
+        const base = fixture(provider, false, 'private', 'system');
+        const f = fixture(provider, false, 'private', 'system');
+        const c = f.c;
+        let reads = 0;
+        const apply = async body => {
+            body = JSON.parse(JSON.stringify(body));
+            if (provider === 'gemini') body.contents.at(-1).parts.push({ inline_data: { data: 'fixture', mime_type: 'image/png' } });
+            else body.messages.at(-1).content = [{ type: 'image_url', image_url: { url: 'data:image/png;base64,YQ==' } }];
+            return { requestBody: body, block: '<private-fixture>', attached: 1 };
+        };
+        c.UvUVisualMemoryContext = {
+            enabled: () => true,
+            readPermissions: async () => {
+                const allowed = ++reads === 1;
+                return { visualEnabled: allowed, albumEnabled: allowed, imagesApproved: allowed };
+            },
+            prepare: async () => ({ results: [{}] }),
+            apply
+        };
+        c.UvUVisualReferenceAlbum = { enabled: () => true, prepare: async () => ({}), apply: async body => ({ ...await apply(body), attached: true }) };
+        await base.c.getAiReply(base.chat.id, 'private');
+        await c.getAiReply(f.chat.id, 'private');
+        assert.equal(reads, 2);
+        assert.deepEqual(f.errors, []);
+        assert.equal(JSON.stringify(f.requests[0]), JSON.stringify(base.requests[0]));
+    }
+});
 
 test('reply based on edited history is discarded after the real request returns', async () => {
     const f = fixture('newapi', false, 'private', 'system');

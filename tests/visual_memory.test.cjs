@@ -175,9 +175,11 @@ test('follow-up messages attach within one archive and edits invalidate the link
     assert.equal(share.followUpRevision, 3);
     assert.ok(app.retrievalChanges.some(change => change.kind === 'share-changed' && change.archiveId === 'archive-1'));
 
-    const edited = { ...followUps[1], content: 'edited follow up' };
-    chat.history = [imageMessage, followUps[0], edited, followUps[2]];
-    await app.context.UvUVisualMemory.onMessagesCommitted({ chat, type: 'private', archiveId: 'archive-1', before: [imageMessage, ...followUps] });
+    const before = chat.history.slice();
+    const previous = { ...followUps[1] };
+    followUps[1].content = 'edited follow up';
+    await app.context.UvUVisualMemory.onMessagesCommitted({ chat, type: 'private', archiveId: 'archive-1', before,
+        messages: [{ message: followUps[1], before: previous }] });
     share = [...app.visualShares.rows.values()][0];
     assert.equal(share.followUpInvalidated, true);
 
@@ -192,6 +194,75 @@ test('follow-up messages attach within one archive and edits invalidate the link
     const branchShare = [...app.visualShares.rows.values()].find(item => item.messageId === 'image-2');
     assert.equal(branchShare.followUpInvalidated, true);
     assert.deepEqual(Array.from(branchShare.followUpMessageIds), []);
+});
+
+test('follow-ups attach to the closest preceding image and concurrent commits preserve both links', async () => {
+    const app = loadMemory();
+    const visual = app.context.UvUVisualMemory;
+    const images = [1, 2].map(id => ({ id: 'image-' + id, role: 'user', parts: [{ type: 'image' }] }));
+    const chat = { id: 'char-1', activeArchiveId: 'archive-1', history: [...images] };
+    for (const image of images) {
+        await visual.saveImageShare({ chat, chatType: 'private', message: image,
+            originalFile: new Blob([image.id], { type: 'image/png' }) });
+    }
+    const [first, second] = [1, 2].map(id => ({ id: 'text-' + id, role: 'user', content: 'follow ' + id }));
+    chat.history.push(first, second);
+    // The real Dexie write transaction serializes updates to the same table.
+    let pending = Promise.resolve();
+    app.context.dexieDB.transaction = (_mode, _tables, callback) => pending = pending.then(callback);
+    const state = { chat, type: 'private', archiveId: 'archive-1', before: images };
+    await Promise.all([visual.onMessagesCommitted(state, [first]), visual.onMessagesCommitted(state, [second])]);
+    const [older, recent] = [...app.visualShares.rows.values()];
+    assert.deepEqual(Array.from(older.followUpMessageIds), []);
+    assert.deepEqual(Array.from(recent.followUpMessageIds), ['text-1', 'text-2']);
+    assert.equal(recent.followUpRevision, 2);
+});
+
+test('a committed follow-up is retained when picture persistence is waiting for the original bytes', async () => {
+    const app = loadMemory();
+    const visual = app.context.UvUVisualMemory;
+    const image = { id: 'image', role: 'user', parts: [{ type: 'image' }] };
+    const follow = { id: 'follow', role: 'user', content: '选这张' };
+    const chat = { id: 'char-1', activeArchiveId: 'archive-1', history: [image] };
+    let release;
+    const paused = new Promise(resolve => { release = resolve; });
+    const storage = app.context.UvUVisualMemoryStorage;
+    const digestOriginal = storage.sha256;
+    storage.sha256 = async bytes => { await paused; return digestOriginal(bytes); };
+    const sending = visual.saveImageShare({ chat, chatType: 'private', message: image,
+        originalFile: new Blob(['fixture'], { type: 'image/png' }) });
+    chat.history.push(follow);
+    const linking = visual.onMessagesCommitted({ chat, type: 'private', archiveId: 'archive-1', before: [image] }, [{ ...follow }]);
+    assert.equal(app.visualShares.rows.size, 0);
+    release();
+    await Promise.all([sending, linking]);
+    assert.deepEqual(Array.from([...app.visualShares.rows.values()][0].followUpMessageIds), ['follow']);
+});
+
+test('imported visual metadata is kept when an old pending analysis returns', async () => {
+    let release, received;
+    const waiting = new Promise(resolve => { received = resolve; });
+    const app = loadMemory({ fetchResponse: () => {
+        received();
+        return new Promise(resolve => { release = resolve; });
+    } });
+    const visual = app.context.UvUVisualMemory;
+    const { mediaId, shareId } = await visual.saveImageShare({
+        chat: { id: 'char-1', activeArchiveId: 'archive-1' }, chatType: 'private', message: { id: 'image-1' },
+        originalFile: new Blob(['picture'], { type: 'image/png' })
+    });
+    await waiting;
+    const pending = visual.retry(mediaId);
+    await new Promise(resolve => setImmediate(resolve));
+    const backup = await visual.exportBackup();
+    Object.assign(backup.media[0], { description: '备份中已审核的描述', analysisStatus: 'ready' });
+    assert.equal(backup.shares[0].shareId, shareId);
+    await visual.importBackup(backup);
+    release('{"description":"旧请求返回的文本","ocrText":""}');
+    await pending;
+    const media = await visual.status(mediaId);
+    assert.equal(media.description, '备份中已审核的描述');
+    assert.equal(media.analysisStatus, 'ready');
 });
 
 test('deleting a legacy range invalidates duplicate visual sources only in the original archive', async () => {
@@ -224,6 +295,7 @@ test('missing secondary API marks analysis failed and retry remains available', 
         chat: { id: 'char-1', activeArchiveId: 'archive-1' }, chatType: 'private', message: { id: 'image-1' },
         originalFile: new Blob(['picture'], { type: 'image/png' }), thumbnailDataUrl: 'data:image/png;base64,cGlj'
     });
+    await app.context.UvUVisualMemory.retry(saved.mediaId);
     assert.equal(app.requestCount(), 0);
     assert.equal((await app.context.UvUVisualMemory.status(saved.mediaId)).analysisStatus, 'failed');
     await app.context.UvUVisualMemory.retry(saved.mediaId);
@@ -249,6 +321,50 @@ test('analysis failures and timeouts are recorded and can be retried', async () 
     assert.equal(media.analysisStatus, 'ready');
     assert.equal(media.ocrText, '晚安');
     assert.equal(app.requestCount(), 2);
+});
+
+test('disabling analysis before dispatch prevents the pending original upload', async () => {
+    const app = loadMemory();
+    const visual = app.context.UvUVisualMemory;
+    const storage = app.context.UvUVisualMemoryStorage;
+    const originalClaim = storage.claimAnalysis;
+    let started, release;
+    const waitForStarting = new Promise(resolve => { started = resolve; });
+    const deferred = new Promise(resolve => { release = resolve; });
+    storage.claimAnalysis = async (...args) => {
+        const claimed = await originalClaim(...args);
+        started();
+        await deferred;
+        return claimed;
+    };
+    const result = await visual.saveImageShare({ chat: { id: 'char' }, chatType: 'private', message: { id: 'photo' },
+        originalFile: new Blob(['picture'], { type: 'image/png' }) });
+    await waitForStarting;
+    app.context.db.apiSettings.visualMemoryEnabled = false;
+    visual.cancelAnalysis();
+    release();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    assert.equal(app.requestCount(), 0);
+    assert.equal((await visual.status(result.mediaId)).analysisStatus, 'pending');
+});
+
+test('an expired analysis can be reclaimed without letting the previous job overwrite the result', async () => {
+    const app = loadMemory();
+    const storage = app.context.UvUVisualMemoryStorage;
+    await app.visualMedia.put({ mediaId: 'image', analysisStatus: 'pending' });
+    assert.ok(await storage.claimAnalysis('image', 'first', 120000));
+    assert.equal(await storage.claimAnalysis('image', 'duplicate', 120000), null);
+    const backup = await storage.makeBackup(await app.visualMedia.toArray(), [], false);
+    assert.equal(backup.media[0].analysisStatus, 'pending');
+    assert.equal(backup.media[0].analysisAttemptId, undefined);
+    assert.equal(backup.media[0].analysisLeaseUntil, undefined);
+
+    await app.visualMedia.update('image', { analysisLeaseUntil: Date.now() - 1 });
+    assert.ok(await storage.claimAnalysis('image', 'second', 120000));
+    assert.equal(await storage.finishAnalysis('image', 'first', { analysisStatus: 'failed' }), false);
+    assert.equal(await storage.finishAnalysis('image', 'second', { analysisStatus: 'ready', description: '新结果' }), true);
+    assert.equal(await storage.claimAnalysis('image', 'third', 120000), null);
+    assert.equal((await app.visualMedia.get('image')).description, '新结果');
 });
 
 test('archive cleanup and backup import preserve metadata-only and full-image states', async () => {
@@ -287,7 +403,7 @@ test('archive cleanup and backup import preserve metadata-only and full-image st
     assert.equal(app.visualShares.rows.size, 1);
     await app.context.UvUVisualMemory.deleteArchive('char-1', 'archive-1');
     assert.equal(app.visualShares.rows.size, 0);
-    assert.equal(app.visualMedia.rows.size, 1);
+    assert.equal(app.visualMedia.rows.size, 0);
     assert.ok(app.retrievalChanges.some(change => change.kind === 'archive-deleted' && change.archiveId === 'archive-1'));
 });
 

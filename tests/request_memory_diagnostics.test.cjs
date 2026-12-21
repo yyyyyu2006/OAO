@@ -8,6 +8,19 @@ test('actual request diagnostics default off, retain no payload, isolate archive
  assert.doesNotMatch(JSON.stringify(report),/PRIVATE_FACT|MEMOS|VECTOR|SECRET/);assert.equal(JSON.stringify(body),before);
  chat.activeArchiveId='b';assert.equal(d.get(chat,'private'),null);chat.activeArchiveId='a';chat.myPersona='different';assert.equal(d.get(chat,'private'),null);
 });
+test('visual and sticker diagnostic blocks record attachment counts without retaining private data', () => {
+    const d = fixture(), chat = { id: 'char' };
+    d.setEnabled(true);
+    d.begin(chat, 'private', { messages: [{ role: 'system', content: 'PIC_TEXT ALBUM_TEXT STICKER_TEXT' }] }, { blocks: {
+        visualMemory: { fragment: 'PIC_TEXT', attached: 2 }, visualReferenceAlbum: { fragment: 'ALBUM_TEXT', attached: false }, stickerKnowledge: 'STICKER_TEXT'
+    } });
+    const report = d.get(chat);
+    assert.equal(report.blocks.find(item => item.kind === 'visualMemory').attached, 2);
+    assert.equal(report.blocks.find(item => item.kind === 'visualReferenceAlbum').matched, true);
+    assert.equal(report.blocks.find(item => item.kind === 'stickerKnowledge').matched, true);
+    assert.doesNotMatch(JSON.stringify(report), /PIC_TEXT|ALBUM_TEXT|STICKER_TEXT/);
+});
+
 test('fact replacement diagnostic retains direction outcome and query time without fact text',()=>{
  const d=fixture(),chat={id:'c',activeArchiveId:'a'};d.setEnabled(true);
  const ticket=d.begin(chat,'private',{messages:[]},{memoryFactReplacement:{queryMode:'current',triggered:true,relations:[

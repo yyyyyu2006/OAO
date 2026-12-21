@@ -7,16 +7,18 @@ const vm = require('node:vm');
 
 const source = fs.readFileSync('js/modules/visual_memory_context.js', 'utf8');
 
-function setup({ enabled = true, contextEnabled = true, results = [] } = {}) {
+function setup({ enabled = true, contextEnabled = true, imageSupport = true, results = [] } = {}) {
     const media = new Map(results.map(result => [result.mediaId, {
         mediaId: result.mediaId,
-        thumbnail: new Blob(['thumb'], { type: 'image/jpeg' }),
-        originalBlob: new Blob(['original'], { type: 'image/jpeg' })
+        thumbnail: new Blob(['thumb-' + result.mediaId], { type: 'image/jpeg' }),
+        originalBlob: new Blob(['original-' + result.mediaId], { type: 'image/jpeg' })
     }]));
     const context = vm.createContext({
-        console, Blob, Uint8Array, Array, Map, Set, Promise, String, Number, Math, RegExp, JSON,
+        console, Blob, Uint8Array, Array, Map, Set, Promise, String, Number, Math, RegExp, JSON, AbortController, setTimeout, clearTimeout,
         btoa: value => Buffer.from(value, 'binary').toString('base64'),
-        db: { apiSettings: { visualMemoryEnabled: enabled, visualMemoryContextEnabled: contextEnabled, visualMemoryContextThreshold: 0.7 } },
+        db: { apiSettings: { visualMemoryEnabled: enabled, visualMemoryContextEnabled: contextEnabled, visualMemoryContextThreshold: 0.7,
+            provider: 'newapi', url: 'https://test.invalid', model: 'vision', visualReferenceImageModelEnabled: imageSupport,
+            visualImageModelApproval: JSON.stringify(['newapi', 'https://test.invalid', 'vision']) } },
         UvUVisualMemoryRetrieval: { async search() { return results.map(result => ({ ...result })); } },
         UvUVisualMemoryStorage: { tables: () => ({ media: { get: async id => media.get(id) } }), async blobToDataUrl(blob) {
             return `data:${blob.type};base64,${Buffer.from(await blob.arrayBuffer()).toString('base64')}`;
@@ -71,6 +73,41 @@ test('request adapters append context at the end and attach images only to the l
     const appliedGemini = await context.UvUVisualMemoryContext.apply(gemini, 'gemini', prepared);
     assert.match(appliedGemini.requestBody.system_instruction.parts[0].text, /<visual_memory_context priority="low">/);
     assert.equal(appliedGemini.requestBody.contents[0].parts.at(-1).inline_data.mime_type, 'image/jpeg');
+});
+
+test('only the current user turn can trigger attachments and the approval is model specific', async () => {
+    const context = setup({ results: [result()] });
+    const api = context.UvUVisualMemoryContext;
+    assert.equal(await api.prepare({ id: 'char' }, [{ role: 'assistant', content: '对比两张原图' }, { role: 'user', content: '晚安' }]), null);
+    const prepared = await api.prepare({ id: 'char' }, [{ role: 'user', content: '请放大原图' }]);
+    const request = { messages: [{ role: 'system', content: 'base' }, { role: 'user', content: [{ type: 'image_url', image_url: { url: prepared.results[0].imageDataUrl } }] }] };
+    assert.equal((await api.apply(request, 'newapi', prepared)).attached, 0);
+    const foreign = { ...context.db.apiSettings, model: 'other-model' };
+    const noImages = await api.prepare({ id: 'char' }, [{ role: 'user', content: '请放大原图' }], { apiConfig: foreign });
+    assert.equal(noImages.results[0].tier, 'text');
+    assert.equal((await api.apply(request, 'newapi', prepared, { apiConfig: foreign })).attached, 0);
+});
+
+test('a recalled original is not attached when its chat preview is already in either provider body', async () => {
+    const context = setup({ results: [result({ messageId: 'old-image', attachmentIndex: 1 })] });
+    const api = context.UvUVisualMemoryContext;
+    const current = { role: 'user', content: '请放大原图' };
+    const prepared = await api.prepare({ id: 'char' }, [current]);
+    const preview = 'data:image/jpeg;base64,' + Buffer.from('chat-preview').toString('base64');
+    const unrelated = 'data:image/jpeg;base64,' + Buffer.from('unrelated').toString('base64');
+    const history = [{ id: 'old-image', parts: [{ type: 'text', text: 'two pictures' }, { type: 'image', data: unrelated },
+        { type: 'image', data: preview }] }, current];
+    const openai = url => ({ messages: [{ role: 'system', content: 'base' },
+        { role: 'user', content: [{ type: 'image_url', image_url: { url } }] }, current] });
+    const gemini = url => ({ system_instruction: { parts: [{ text: 'base' }] },
+        contents: [{ role: 'user', parts: [{ inline_data: { mime_type: 'image/jpeg', data: url.split(',')[1] } }] },
+            { role: 'user', parts: [{ text: current.content }] }] });
+    for (const [provider, makeBody] of [['newapi', openai], ['gemini', gemini]]) {
+        const result = await api.apply(makeBody(preview), provider, prepared, { history });
+        assert.equal(result.attached, 0);
+        assert.match(result.block, /窗边有一只蓝色杯子/);
+        assert.equal((await api.apply(makeBody(unrelated), provider, prepared, { history })).attached, 1);
+    }
 });
 
 test('missing original assets safely fall back to text without blocking the request', async () => {

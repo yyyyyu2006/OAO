@@ -3,9 +3,16 @@
 
     const NAMESPACE = 'visual-memory-v1';
     const scheduledScopes = new Map();
+    const rebuildingScopes = new Map();
 
     function visualMemoryEnabled() {
         return root.UvUVisualMemory?.enabled?.() === true;
+    }
+
+    async function hasSavedPermission(forChat = false) {
+        const saved = await root.UvUVisualMemoryStorage.savedSettings();
+        return visualMemoryEnabled() && saved.visualMemoryEnabled === true &&
+            (!forChat || saved.visualMemoryContextEnabled === true);
     }
 
     function resolveChatType(chat) {
@@ -120,18 +127,33 @@
     }
 
     async function rebuild(chat, options = {}) {
-        if (!visualMemoryEnabled()) throw new Error('请先开启视觉记忆');
+        if (!visualMemoryEnabled() || !await hasSavedPermission()) throw new Error('请先开启视觉记忆');
         if (!chat?.id) throw new Error('缺少当前聊天角色');
+        const config = resolveConfig(options.config);
+        const scope = indexScope(chat, config);
+        if (rebuildingScopes.has(scope)) return rebuildingScopes.get(scope).promise;
+        const job = { cancelled: false };
+        job.promise = writeIndex(chat, { ...options, config }, scope, job);
+        rebuildingScopes.set(scope, job);
+        try { return await job.promise; }
+        finally { rebuildingScopes.delete(scope); }
+    }
+
+    async function writeIndex(chat, options, scope, job) {
         if (typeof root.VectorIndexStore === 'undefined' || typeof root.requestMemoryEmbeddings !== 'function') {
             throw new Error('视觉向量检索依赖尚未加载');
         }
-        const config = resolveConfig(options.config);
+        const config = options.config;
         const expectedHistory = chat.history;
         const expectedArchive = archiveId(chat);
+        const assertActive = () => {
+            if (!visualMemoryEnabled() || options.signal?.aborted || job.cancelled) throw new Error('视觉索引同步已停止');
+            if (archiveId(chat) !== expectedArchive || chat.history !== expectedHistory) throw new Error('聊天分支或存档已切换');
+        };
         const rows = await collectSources(chat);
+        assertActive();
         for (const row of rows) row.textFingerprint = textFingerprint(row.text);
         const signature = sourceSignature(rows);
-        const scope = indexScope(chat, config);
         const existing = await root.VectorIndexStore.read(scope);
         const expectedUpdatedAt = existing.updatedAt;
         const nextIndex = Object.create(null);
@@ -148,7 +170,8 @@
         }
         const batchSize = Math.max(1, Math.min(16, Math.floor(Number(config.batchSize) || 4)));
         for (let start = 0; start < pending.length; start += batchSize) {
-            await ensureCurrent(chat, expectedHistory, expectedArchive);
+            if (!await hasSavedPermission()) throw new Error('视觉索引同步已停止');
+            assertActive();
             const batch = pending.slice(start, start + batchSize);
             const vectors = await root.requestMemoryEmbeddings(batch.map(item => item.row.text), config, options.signal, 'document');
             batch.forEach((item, offset) => {
@@ -159,13 +182,12 @@
                 nextIndex[item.row.share.shareId] = { version: 2, chunks: [{ key: item.key, start: 0, end: item.row.text.length, vector }] };
             });
         }
-        await ensureCurrent(chat, expectedHistory, expectedArchive);
+        assertActive();
         const latestRows = await collectSources(chat);
         for (const row of latestRows) row.textFingerprint = textFingerprint(row.text);
         if (sourceSignature(latestRows) !== signature) throw new Error('视觉记忆内容在索引期间发生变化，请重新同步');
         const saved = await root.VectorIndexStore.commit(scope, nextIndex, signature,
-            () => { if (archiveId(chat) !== expectedArchive || chat.history !== expectedHistory) throw new Error('聊天分支或存档已切换'); },
-            expectedUpdatedAt, modelDescriptor(config));
+            assertActive, expectedUpdatedAt, modelDescriptor(config));
         return { indexed: rows.length, embedded: pending.length, written: saved.written, removed: saved.removed, model: modelDescriptor(config).model };
     }
 
@@ -183,29 +205,40 @@
         if (!visualMemoryEnabled()) return [];
         const cleanQuery = cleanText(query);
         if (!cleanQuery) return [];
-        const sync = await rebuild(chat, { config: options.config, signal: options.signal });
-        if (!sync.indexed) return [];
         const expectedHistory = chat.history, expectedArchive = archiveId(chat);
         const config = resolveConfig(options.config);
-        const queryVector = await root.requestMemoryEmbedding(cleanQuery, config, options.signal, 'query');
+        if (!options.readyOnly) {
+            const sync = await rebuild(chat, { config, signal: options.signal });
+            if (!sync.indexed) return [];
+        }
         const scope = indexScope(chat, config);
         const stored = await root.VectorIndexStore.read(scope);
+        const before = await collectSources(chat);
+        await ensureCurrent(chat, expectedHistory, expectedArchive);
+        const currentChunk = row => stored.index[row.share.shareId]?.chunks?.find(chunk =>
+            chunk.key === `${row.share.shareId}:${textFingerprint(row.text)}`);
+        if (!await hasSavedPermission(options.forChat) || options.signal?.aborted) return [];
+        if (options.readyOnly && (before.some(row => !currentChunk(row)) ||
+            Object.keys(stored.index).length !== before.length)) scheduleScope(chat.id, expectedArchive);
+        if (!before.some(currentChunk)) return [];
+        const queryVector = await root.requestMemoryEmbedding(cleanQuery, config, options.signal, 'query');
         const rows = await collectSources(chat);
         await ensureCurrent(chat, expectedHistory, expectedArchive);
+        if (!await hasSavedPermission(options.forChat) || options.signal?.aborted) return [];
         const current = new Map(rows.map(row => [row.share.shareId, row]));
         const threshold = Number.isFinite(Number(options.threshold)) ? Number(options.threshold) : 0.2;
         const limit = Math.max(1, Math.min(50, Math.floor(Number(options.topK) || 5)));
         const results = [];
-        for (const [shareId, entry] of Object.entries(stored.index)) {
+        for (const shareId of Object.keys(stored.index)) {
             const row = current.get(shareId);
             if (!row) continue;
-            const chunk = entry.chunks?.[0];
+            const chunk = currentChunk(row);
             if (!chunk) continue;
             const score = cosineSimilarity(queryVector, chunk.vector);
             if (score < threshold) continue;
             results.push({ shareId, mediaId: row.media.mediaId, description: row.description, ocrText: row.ocrText,
                 nearbyContext: row.nearbyContext, followUpContext: row.followUpContext, createdAt: row.createdAt,
-                messageId: row.messageId, score, contextStamp: sourceSignature([{ ...row, textFingerprint: row.text }]), ...(options.diagnostic ? { sources: {
+                messageId: row.messageId, attachmentIndex: row.share.attachmentIndex || 0, score, contextStamp: sourceSignature([{ ...row, textFingerprint: row.text }]), ...(options.diagnostic ? { sources: {
                     description: Boolean(row.description), ocrText: Boolean(row.ocrText), nearbyContext: Boolean(row.nearbyContext),
                     followUpContext: Boolean(row.followUpContext), model: modelDescriptor(config).model
                 } } : {}) });
@@ -222,13 +255,17 @@
 
     async function removeScope(chatId, targetArchiveId) {
         if (!root.VectorIndexStore) return 0;
-        const scopes = await root.VectorIndexStore.listScopes();
-        const matches = scopes.filter(scope => {
+        const matchesScope = id => {
             try {
-                const value = JSON.parse(scope.id);
+                const value = JSON.parse(id);
                 return value[0] === NAMESPACE && value[2] === String(chatId) && (targetArchiveId === '*' || value[3] === String(targetArchiveId));
             } catch { return false; }
-        });
+        };
+        for (const [id, job] of rebuildingScopes) {
+            if (matchesScope(id)) job.cancelled = true;
+        }
+        const scopes = await root.VectorIndexStore.listScopes();
+        const matches = scopes.filter(scope => matchesScope(scope.id));
         for (const scope of matches) await root.VectorIndexStore.removeScope(scope.id, scope.updatedAt);
         return matches.length;
     }
@@ -242,11 +279,12 @@
     }
 
     async function onSourceChanged(change) {
-        if (!change || !visualMemoryEnabled()) return;
+        if (!change) return;
         if (change.kind === 'archive-deleted' || change.kind === 'chat-deleted') {
             await removeScope(change.chatId, change.archiveId);
             return;
         }
+        if (!visualMemoryEnabled()) return;
         if (change.kind === 'media-ready') {
             const { shares } = root.UvUVisualMemoryStorage.tables();
             const rows = await shares.where('mediaId').equals(change.mediaId).toArray();
@@ -258,19 +296,30 @@
 
     function scheduleScope(chatId, targetArchiveId) {
         const key = `${chatId}:${targetArchiveId}`;
-        if (scheduledScopes.has(key)) return;
-        const timer = setTimeout(async () => {
-            scheduledScopes.delete(key);
-            const target = findChat(chatId, targetArchiveId);
-            if (!target) return;
-            try { await rebuild(target.chat); }
-            catch (error) { console.warn('视觉向量增量同步失败:', error.message); }
+        const pending = scheduledScopes.get(key);
+        if (pending) {
+            if (pending.running) pending.dirty = true;
+            return;
+        }
+        const task = { running: false, dirty: false };
+        scheduledScopes.set(key, task);
+        setTimeout(async () => {
+            try {
+                const target = findChat(chatId, targetArchiveId);
+                if (!target || !visualMemoryEnabled()) return;
+                task.running = true;
+                await rebuild(target.chat);
+            } catch (error) {
+                console.warn('视觉向量增量同步失败:', error.message);
+            } finally {
+                scheduledScopes.delete(key);
+                if (task.dirty) scheduleScope(chatId, targetArchiveId);
+            }
         }, 0);
-        scheduledScopes.set(key, timer);
     }
 
     async function revalidate(chat, results) {
-        if (!visualMemoryEnabled()) return [];
+        if (!visualMemoryEnabled() || !await hasSavedPermission(true)) return [];
         const history = chat.history, archive = archiveId(chat);
         const rows = await collectSources(chat);
         if (chat.history !== history || archiveId(chat) !== archive) return [];

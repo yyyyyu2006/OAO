@@ -22,7 +22,8 @@
             entries: Array.isArray(saved.entries) ? saved.entries.filter(validEntry).slice(-MAX_ENTRIES).map(entry => ({ ...entry })) : [],
             triggers: Array.isArray(saved.triggers) ? saved.triggers.slice(-100) : [],
             lastRun: Number(saved.lastRun) || 0,
-            lastRunCount: Math.max(0, Number(saved.lastRunCount) || 0)
+            lastRunCount: Math.max(0, Number(saved.lastRunCount) || 0),
+            lastRunMessageId: typeof saved.lastRunMessageId === 'string' ? saved.lastRunMessageId : ''
         };
     }
 
@@ -69,7 +70,7 @@
     }
 
     function parseResponse(raw) {
-        const text = String(raw || '').trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
+        const text = unwrapMemoryModelResponse(raw);
         if (text.length > 12000) throw new Error('手记响应过大，未保存');
         const result = JSON.parse(text);
         if (!result || !['skip', 'write'].includes(result.decision)) throw new Error('手记响应格式无效，未保存');
@@ -92,13 +93,17 @@
         if (running.has(key)) return { skipped: true, reason: 'busy' };
         if (dayCount(configState.entries, now) >= configState.settings.maxPerDay) return { skipped: true, reason: 'daily-limit' };
 
-        const messages = (chat.history || []).filter(message => message && ['user', 'assistant'].includes(message.role) &&
+        const eligible = (chat.history || []).filter(message => message && ['user', 'assistant'].includes(message.role) &&
             typeof message.content === 'string' && message.content.trim() && !message.isWithdrawn && !message.isHidden &&
             !message.isThinking && !message.isContextDisabled && !message.relationshipDelivery && !message.storyBridge &&
-            !message.document && !message.worldBookInjection && !message.isStatusUpdate).slice(-12);
+            !message.document && !message.worldBookInjection && !message.isStatusUpdate);
+        const messages = eligible.slice(-12);
         if (messages.length < 2) return { skipped: true, reason: 'not-enough-context' };
-        const eligibleCount = (chat.history || []).filter(message => message && ['user', 'assistant'].includes(message.role) && typeof message.content === 'string' && message.content.trim() && !message.isWithdrawn && !message.isHidden && !message.isThinking && !message.isContextDisabled && !message.relationshipDelivery && !message.storyBridge && !message.document && !message.worldBookInjection && !message.isStatusUpdate).length;
-        if (!force && eligibleCount - configState.lastRunCount < configState.settings.cadence) return { skipped: true, reason: 'cadence' };
+        const lastRunIndex = configState.lastRunMessageId ? eligible.findIndex(message => message.id === configState.lastRunMessageId) : -1;
+        const newCount = lastRunIndex >= 0 ? eligible.length - lastRunIndex - 1
+            : configState.lastRun ? eligible.filter(message => Number(message.timestamp) > configState.lastRun).length
+            : eligible.length - configState.lastRunCount;
+        if (!force && newCount < configState.settings.cadence) return { skipped: true, reason: 'cadence' };
         const id = triggerId(owner, messages, now);
         if (configState.triggers.includes(id)) return { skipped: true, reason: 'duplicate-trigger' };
         const api = resolveAutoMemoryApi({ apiSource: configState.settings.apiSource });
@@ -128,7 +133,8 @@
             const decision = parseResponse(raw);
             next.triggers = [...next.triggers, id].slice(-100);
             next.lastRun = now;
-            next.lastRunCount = eligibleCount;
+            next.lastRunCount = eligible.length;
+            next.lastRunMessageId = String(eligible.at(-1)?.id || '');
             if (decision.decision === 'write') {
                 const normalized = value => value.toLocaleLowerCase().replace(/[\s\p{P}]/gu, '');
                 const duplicate = next.entries.slice(-30).some(entry => normalized(entry.title) === normalized(decision.title) || normalized(entry.content) === normalized(decision.content));

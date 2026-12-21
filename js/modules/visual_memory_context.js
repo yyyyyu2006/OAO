@@ -5,6 +5,8 @@
     const DEFAULT_THRESHOLD = 0.72;
     const MAX_RESULTS = 3;
     const MAX_TEXT_CHARS = 4200;
+    const MAX_IMAGE_CHARS = 8 * 1024 * 1024;
+    const PHOTO_REFERENCE = /图片|照片|截图|画面|图中|哪张|第[一二三四五六七八九十0-9]+张|原图|缩略图|这两张|那两张/i;
     const VISUAL_QUERY_TERMS = /图片|照片|截图|画面|图中|看起来|颜色|穿着|发型|细节|哪张|第[一二三四五六七八九十0-9]+张|对比|区别|原图|放大|看清|看一下/i;
     const DETAIL_QUERY_TERMS = /原图|放大|看清|细节|图中.+是什么|区别|对比|前后|两张|哪一张/i;
 
@@ -12,8 +14,31 @@
         return root.db?.apiSettings || {};
     }
 
-    function enabled() {
-        return settings().visualMemoryEnabled === true && settings().visualMemoryContextEnabled === true;
+    function modelIdentity(config = settings()) {
+        return config.model && config.url ? JSON.stringify([config.provider || 'newapi', config.url, config.model]) : '';
+    }
+
+    function modelApproved(config = settings(), permissions = settings()) {
+        const identity = modelIdentity(config);
+        return Boolean(identity && permissions.visualReferenceImageModelEnabled === true && permissions.visualImageModelApproval === identity);
+    }
+
+    function enabled(permissions = settings()) {
+        return permissions.visualMemoryEnabled === true && permissions.visualMemoryContextEnabled === true;
+    }
+
+    async function readPermissions(config) {
+        try {
+            const saved = await root.UvUVisualMemoryStorage?.savedSettings?.() || {};
+            return {
+                visualEnabled: enabled() && enabled(saved),
+                albumEnabled: settings().visualReferenceAlbumEnabled === true && saved.visualReferenceAlbumEnabled === true,
+                imagesApproved: modelApproved(config) && modelApproved(config, saved)
+            };
+        } catch {
+            console.warn('无法核对视觉记忆权限，本轮继续普通聊天。');
+            return {};
+        }
     }
 
     function textOf(message) {
@@ -57,7 +82,9 @@
         const comparison = isComparisonQuery(query);
         let attachedCount = 0;
         let thumbnailCount = 0;
+        const attachedMedia = new Set();
         return selected.map(result => {
+            if (attachedMedia.has(result.mediaId)) result.tier = 'text';
             if (result.tier === 'original') {
                 const limit = comparison ? 2 : 1;
                 if (attachedCount >= limit) result.tier = 'text';
@@ -65,6 +92,7 @@
             if (result.tier === 'thumbnail' && (thumbnailCount >= 1 || attachedCount >= (comparison ? 2 : 1))) result.tier = 'text';
             if (result.tier === 'original') attachedCount++;
             if (result.tier === 'thumbnail') { thumbnailCount++; attachedCount++; }
+            if (result.tier !== 'text') attachedMedia.add(result.mediaId);
             return result;
         });
     }
@@ -102,16 +130,21 @@
         return `data:${blob.type || 'application/octet-stream'};base64,${btoa(binary)}`;
     }
 
-    async function loadAssets(results) {
+    async function loadAssets(results, allowImages) {
         const tables = root.UvUVisualMemoryStorage?.tables?.();
         if (!tables) return results;
         for (const result of results) {
-            if (result.tier === 'text') continue;
+            if (result.tier === 'text' || !allowImages) continue;
             const media = await tables.media.get(result.mediaId);
-            const blob = result.tier === 'original' ? media?.originalBlob : media?.thumbnail;
+            const original = result.tier === 'original' ? media?.originalBlob : null;
+            const thumbnail = media?.thumbnail;
+            const fits = blob => blob instanceof Blob && blob.size <= Math.floor(MAX_IMAGE_CHARS * 0.75);
+            const blob = fits(original) ? original : fits(thumbnail) ? thumbnail : null;
             const dataUrl = await blobDataUrl(blob);
-            if (dataUrl) result.imageDataUrl = dataUrl;
-            else result.tier = 'text';
+            if (dataUrl) {
+                result.imageDataUrl = dataUrl;
+                if (blob !== original) result.tier = 'thumbnail';
+            } else result.tier = 'text';
         }
         return results;
     }
@@ -119,15 +152,35 @@
     async function prepare(chat, history, options = {}) {
         if (!enabled() || !chat || !root.UvUVisualMemoryRetrieval?.search) return null;
         const archiveId = chat.activeArchiveId, sourceHistory = chat.history;
+        const latest = Array.isArray(history) ? history.at(-1) : null;
+        const intent = String(options.query || (latest?.role === 'user' ? textOf(latest) : '')).trim();
         const query = String(options.query || queryFromHistory(history)).trim();
-        if (!query) return null;
-        const results = await root.UvUVisualMemoryRetrieval.search(chat, query, {
-            threshold: threshold(options), topK: Number(options.topK) || MAX_RESULTS, signal: options.signal
-        });
-        const high = results.filter(result => Number(result.score) >= threshold(options));
-        if (!high.length) return null;
-        const selected = await loadAssets(chooseTiers(high, query, options));
-        return { chat, archiveId, sourceHistory, query, results: selected, block: formatBlock(selected), threshold: threshold(options) };
+        if (!intent || !query || (!PHOTO_REFERENCE.test(intent) && !/记得|上次|以前|当时|之前|那次|哪次|曾经/.test(intent))) return null;
+        const controller = new AbortController();
+        const stop = () => controller.abort();
+        if (options.signal?.aborted) return null;
+        options.signal?.addEventListener('abort', stop, { once: true });
+        let timer;
+        try {
+            const deadline = new Promise(resolve => {
+                timer = setTimeout(() => { stop(); resolve([]); }, 1400);
+            });
+            const results = await Promise.race([deadline, root.UvUVisualMemoryRetrieval.search(chat, query, {
+                threshold: threshold(options), topK: Number(options.topK) || MAX_RESULTS, signal: controller.signal, readyOnly: true, forChat: true
+            })]);
+            if (options.signal?.aborted || controller.signal.aborted) return null;
+            const high = results.filter(result => Number(result.score) >= threshold(options));
+            if (!high.length) return null;
+            const allowImages = options.allowImages !== false && PHOTO_REFERENCE.test(intent) && modelApproved(options.apiConfig);
+            const selected = await loadAssets(chooseTiers(high, intent, allowImages ? options : { ...options, tier: 'text' }), allowImages);
+            return { chat, archiveId, sourceHistory, query, results: selected, block: formatBlock(selected), threshold: threshold(options) };
+        } catch (error) {
+            if (controller.signal.aborted && !options.signal?.aborted) return null;
+            throw error;
+        } finally {
+            clearTimeout(timer);
+            options.signal?.removeEventListener('abort', stop);
+        }
     }
 
     function appendTextToSystem(requestBody, provider, block) {
@@ -144,22 +197,58 @@
         return true;
     }
 
-    function appendImages(requestBody, provider, results, userIndex) {
-        const assets = results.filter(result => result.imageDataUrl);
+    function imageDataKey(value) {
+        return value.startsWith('data:') ? value.slice(value.indexOf(',') + 1) : value;
+    }
+
+    function requestImageKeys(requestBody, provider) {
+        const existing = new Set();
+        if (provider === 'gemini') {
+            for (const message of requestBody.contents || []) {
+                for (const part of message.parts || []) {
+                    if (part.inline_data?.data) existing.add(part.inline_data.data);
+                    if (part.inlineData?.data) existing.add(part.inlineData.data);
+                }
+            }
+        } else {
+            for (const message of requestBody.messages || []) {
+                if (!Array.isArray(message.content)) continue;
+                for (const part of message.content) {
+                    const url = part.image_url?.url || part.image_url;
+                    if (typeof url === 'string') existing.add(imageDataKey(url));
+                }
+            }
+        }
+        return existing;
+    }
+
+    function selectRequestImages(requestBody, provider, urls, maxImages, maxChars = MAX_IMAGE_CHARS, existing = requestImageKeys(requestBody, provider)) {
+        const selected = [];
+        let usedChars = 0;
+        for (const url of urls) {
+            if (!url || selected.length >= maxImages || usedChars + url.length > maxChars || existing.has(imageDataKey(url))) continue;
+            existing.add(imageDataKey(url));
+            selected.push(url);
+            usedChars += url.length;
+        }
+        return selected;
+    }
+
+    function appendImages(requestBody, provider, assets, userIndex) {
         if (!assets.length) return 0;
         if (provider === 'gemini') {
             const target = userIndex === undefined ? requestBody.contents?.findLast(message => message.role === 'user') : requestBody.contents?.[userIndex];
             if (target?.role !== 'user') return 0;
             target.parts ||= [];
             target.parts.push({ text: '[按需附上的视觉记忆参考图，请仅用于核对已有文字描述]' });
-            assets.forEach(result => target.parts.push({ inline_data: { mime_type: result.imageDataUrl.match(/^data:([^;]+);/)?.[1] || 'image/jpeg', data: result.imageDataUrl.split(',')[1] || '' } }));
+            assets.forEach(url => target.parts.push({ inline_data: { mime_type: url.match(/^data:([^;]+);/)?.[1] || 'image/jpeg', data: url.split(',')[1] || '' } }));
             return assets.length;
         }
         const target = userIndex === undefined ? requestBody.messages?.findLast(message => message.role === 'user') : requestBody.messages?.[userIndex];
         if (target?.role !== 'user') return 0;
         const content = Array.isArray(target.content) ? target.content : [{ type: 'text', text: String(target.content ?? '') }];
         content.push({ type: 'text', text: '[按需附上的视觉记忆参考图，请仅用于核对已有文字描述]' });
-        assets.forEach(result => content.push({ type: 'image_url', image_url: { url: result.imageDataUrl } }));
+        assets.forEach(url => content.push({ type: 'image_url', image_url: { url } }));
         target.content = content;
         return assets.length;
     }
@@ -169,7 +258,7 @@
         return JSON.parse(JSON.stringify(requestBody));
     }
 
-    async function apply(requestBody, provider, prepared, { userIndex, appendText = true } = {}) {
+    async function apply(requestBody, provider, prepared, { userIndex, appendText = true, apiConfig, allowImages = true, history = [] } = {}) {
         if (!enabled() || !prepared?.results?.length) return { requestBody, attached: 0 };
         const { chat, archiveId, sourceHistory } = prepared;
         const isCurrent = () => !chat || (chat.activeArchiveId === archiveId && chat.history === sourceHistory);
@@ -180,9 +269,22 @@
         const next = cloneRequestBody(requestBody);
         const block = formatBlock(results);
         if (appendText && !appendTextToSystem(next, provider, block)) return { requestBody, attached: 0 };
-        const attached = appendImages(next, provider, results, userIndex);
-        return { requestBody: next, attached, block, count: results.length };
+        let assets = [];
+        if (allowImages && modelApproved(apiConfig)) {
+            const includedImages = requestImageKeys(next, provider);
+            const sourceMessages = new Map(history.map(message => [String(message.id), message]));
+            const candidates = results.filter(result => {
+                if (!result.imageDataUrl) return false;
+                const source = sourceMessages.get(String(result.messageId));
+                const attachment = source?.parts?.filter(part => part.type === 'image')[result.attachmentIndex || 0];
+                return typeof attachment?.data !== 'string' || !includedImages.has(imageDataKey(attachment.data));
+            });
+            assets = selectRequestImages(next, provider, candidates.map(result => result.imageDataUrl), 2, MAX_IMAGE_CHARS, includedImages);
+        }
+        const attached = appendImages(next, provider, assets, userIndex);
+        const attachedChars = attached ? assets.reduce((sum, url) => sum + url.length, 0) : 0;
+        return { requestBody: next, attached, attachedChars, block, count: results.length };
     }
 
-    root.UvUVisualMemoryContext = Object.freeze({ enabled, prepare, apply, tierFor, chooseTiers, formatBlock, queryFromHistory });
+    root.UvUVisualMemoryContext = Object.freeze({ enabled, readPermissions, prepare, apply, tierFor, chooseTiers, formatBlock, queryFromHistory, modelApproved, modelIdentity, selectRequestImages, MAX_IMAGE_CHARS });
 })(globalThis);

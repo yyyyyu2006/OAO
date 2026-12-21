@@ -59,7 +59,7 @@ async function saveChatMutation(state, failureText = '保存失败，已恢复�
     try {
         await saveData();
         if (globalThis.UvUVisualMemory) {
-            globalThis.UvUVisualMemory.onMessagesCommitted(state)
+            globalThis.UvUVisualMemory.onMessagesCommitted(state, [...added.values()])
                 .catch(error => console.warn('视觉记忆语境关联失败:', error.message));
         }
         return true;

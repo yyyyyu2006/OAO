@@ -100,7 +100,8 @@ const { fullApp, stableUI } = require('./helpers/full_app_browser.cjs');
                 { role: 'user', content: '我的发型适合吗' }
             ] };
             const textOnly = await UvUVisualReferenceAlbum.apply(body, 'newapi', value);
-            db.apiSettings.visualReferenceImageModelEnabled = true;
+            Object.assign(db.apiSettings, { provider: 'newapi', url: 'https://fixture.invalid/v1', model: 'fixture-vision', visualReferenceImageModelEnabled: true });
+            db.apiSettings.visualImageModelApproval = UvUVisualMemoryContext.modelIdentity();
             const applied = await UvUVisualReferenceAlbum.apply(body, 'newapi', value);
             return {
                 selectedRefId: value?.record?.refId || null,

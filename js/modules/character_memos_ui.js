@@ -199,13 +199,13 @@ function openCharacterMemos(target) {
     const requestToggle=node('input','panel-switch');requestToggle.type='checkbox';requestToggle.setAttribute('role','switch');requestToggle.setAttribute('aria-label','记录实际请求诊断');requestToggle.checked=globalThis.UvURequestDiagnostics?.isEnabled()===true;
     const requestRow=node('label','memo-switch-row');requestRow.append(node('span','','记录实际请求诊断'),requestToggle);actualDiagnostic.append(requestRow);
     const requestReport=node('div');requestReport.setAttribute('aria-live','polite');
-    const requestLabels={memo:'备忘录',vector:'向量记忆',environment:'环境',mcp:'MCP',documents:'文件',music:'音乐',calendar:'日历',sticker:'表情描述'};
+    const requestLabels={memo:'备忘录',vector:'向量记忆',environment:'环境',mcp:'MCP',documents:'文件',music:'音乐',calendar:'日历',sticker:'表情描述',stickerKnowledge:'表情知识',visualMemory:'历史图片记忆',visualReferenceAlbum:'参考相册'};
     const refreshRequestReport=()=>{
         requestReport.replaceChildren();const report=globalThis.UvURequestDiagnostics?.get(chat,'private');
         if(!report){requestReport.append(node('p','',requestToggle.checked?'暂无记录，开启后发送一轮聊天再刷新':'记录已关闭'));return;}
         const statuses={dispatched:'请求已发出',completed:'回复已完成',failed:'请求失败',cancelled:'已取消',stale:'会话已变化'};
         requestReport.append(node('p','',new Date(report.timestamp).toLocaleTimeString()+' · '+(statuses[report.status]||report.status)),node('p','',`${report.fieldCount}个文字字段 · ${report.textChars}字符 · ${report.opaqueParts}个非文字片段`));
-        const describe=(item,label)=>node('p','',label+' · '+(item.matched===true?'已匹配':item.matched===null?'扫描上限内未匹配':item.chars?'未匹配':'未附加')+(item.paths.length?' · '+item.paths.join('、'):''));
+        const describe=(item,label)=>node('p','',label+' · '+(item.matched===true?'已匹配':item.matched===null?'扫描上限内未匹配':item.chars?'未匹配':'未附加')+(item.paths.length?' · '+item.paths.join('、'):'')+(item.attached?' · 附图 '+item.attached+' 张':''));
         for(const item of report.blocks)requestReport.append(describe(item,requestLabels[item.kind]));
         for(const [title,items]of [['日记来源',report.journals],['世界书来源',report.worldBooks]])if(items.length){const section=node('details');section.append(node('summary','',title+' '+items.length));for(const item of items)section.append(describe(item,item.label||item.id));requestReport.append(section);}
         const fields=node('details');fields.append(node('summary','','请求字段'));for(const item of report.fields)fields.append(node('p','',item.path+' · '+item.role+' · '+item.chars+'字符'));requestReport.append(fields);

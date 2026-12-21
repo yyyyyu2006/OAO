@@ -19,6 +19,29 @@ function updateApiModelOptions(select, data, provider, selectFirst = false, reta
     return true;
 }
 
+async function saveVisualMemoryEnabled(enabled) {
+    try {
+        await runDataPersistence(async () => {
+            const table = dexieDB.globalSettings;
+            const previous = db.apiSettings;
+            const value = await dexieDB.transaction('rw', table, async () => {
+                // Apply the privacy switch to the saved settings without saving unrelated chat edits.
+                const saved = (await table.get('apiSettings'))?.value || {};
+                const row = { key: 'apiSettings', value: { ...saved, visualMemoryEnabled: enabled } };
+                await table.put(row);
+                stagePersistedRecords(table, [row], 'key');
+                return row.value;
+            });
+            db.apiSettings = db.apiSettings === previous ? value : { ...db.apiSettings, visualMemoryEnabled: enabled };
+        });
+        return true;
+    } catch (error) {
+        console.warn('保存视觉记忆开关失败:', error);
+        showToast('视觉记忆开关未保存，请重试');
+        return false;
+    }
+}
+
 function setupApiSettingsApp() {
     setupMiniMaxTtsSettings();
     const e = document.getElementById('api-form'), t = document.getElementById('fetch-models-btn'),
@@ -50,11 +73,11 @@ function setupApiSettingsApp() {
                     return;
                 }
                 const previous = db.apiSettings?.visualMemoryEnabled === true;
-                const apiSettings = { ...(db.apiSettings || {}), visualMemoryEnabled: next };
-                if (!await saveLocalSettingsFields([{ target: db, values: { apiSettings } }])) {
+                if (!await saveVisualMemoryEnabled(next)) {
                     visualMemorySwitch.checked = previous;
                     return;
                 }
+                if (!next) globalThis.UvUVisualMemory?.cancelAnalysis?.();
                 showToast(next ? '视觉记忆已开启' : '视觉记忆已关闭');
             });
         }
@@ -228,10 +251,18 @@ function setupApiSettingsApp() {
             visualMemoryEnabled: visualMemorySwitch?.checked === true,
             visualMemoryContextEnabled: visualMemoryContextSwitch?.checked === true,
             visualReferenceAlbumEnabled: document.getElementById('visual-reference-album-enabled')?.checked === true,
-            visualReferenceImageModelEnabled: document.getElementById('visual-reference-image-model-enabled')?.checked === true
+            visualReferenceImageModelEnabled: db.apiSettings?.visualReferenceImageModelEnabled === true,
+            visualImageModelApproval: db.apiSettings?.visualImageModelApproval || ''
         };
+        if (!globalThis.UvUVisualMemoryContext?.modelApproved(apiSettings)) {
+            apiSettings.visualReferenceImageModelEnabled = false;
+            apiSettings.visualImageModelApproval = '';
+        }
         const submittedDraft = primaryDraft();
         if (!await saveLocalSettingsFields([{ target: db, values: { apiSettings } }])) return;
+        if (!apiSettings.visualMemoryEnabled) globalThis.UvUVisualMemory?.cancelAnalysis?.();
+        const imageSwitch = document.getElementById('visual-reference-image-model-enabled');
+        if (imageSwitch) imageSwitch.checked = apiSettings.visualReferenceImageModelEnabled;
         loadedPrimaryDraft = submittedDraft; primaryDraftConflict = false;
         showToast('API设置已保存！')
     })

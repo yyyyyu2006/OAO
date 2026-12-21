@@ -415,6 +415,17 @@ test('yearly milestones respect leap-day policies and expose at most one prelude
     assert.equal(context.getMemoryCommitmentPhase(template, Date.UTC(2024, 1, 29, 12)).phase, 'day');
 });
 
+test('New Year prelude and birthday share the target year cycle in the event timezone', () => {
+    const { context } = fixture();
+    const item = { category: 'A', kind: 'milestone', time: { type: 'recurring', timezone: 'Asia/Shanghai', recurrence: 'yearly:01-01' } };
+    const prelude = context.getMemoryCommitmentPhase(item, Date.UTC(2026, 11, 30, 12));
+    const day = context.getMemoryCommitmentPhase(item, Date.UTC(2026, 11, 31, 16));
+    assert.equal(prelude.phase, 'prelude');
+    assert.equal(day.phase, 'day');
+    assert.equal(prelude.cycle, '2027-01-01');
+    assert.equal(prelude.cycle, day.cycle);
+});
+
 test('global cooldown spans characters while an A birthday can take its one daily slot', () => {
     const { context, chat } = fixture();
     const now = Date.now();

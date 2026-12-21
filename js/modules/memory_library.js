@@ -109,7 +109,7 @@ async function saveLibraryMemory(chat, fields, { existing = null, sources = [], 
         category: source.category || '', timeline: source.timeline || '', createdAt: source.createdAt, range: source.range,
         source: source.source, bridgeReview: source.bridgeReview, externalSceneId: source.externalSceneId, isFavorited: source.isFavorited,
         characterMemoId: source.characterMemoId, characterMemoReference: source.characterMemoReference,
-        autoMemory: source.autoMemory, manualMergeSources: source.manualMergeSources,
+        autoMemory: source.autoMemory, qualityReview: source.qualityReview ?? null, manualMergeSources: source.manualMergeSources,
         isPermanent: source.isPermanent === true, lastRecalledAt: source.lastRecalledAt, recallCount: source.recallCount,
         memorySourceTarget: { chatId: chat.id, archiveId: String(archiveId || 'default') } })));
     const next = before.filter(item => item.id !== id).map(item => sources.includes(item) ? { ...item, vectorSupersededBy: id } : item);
@@ -325,11 +325,12 @@ function openMemoryLibrary() {
     const filterDisclosure = element('details', undefined, 'memory-library-filter-disclosure');
     filterDisclosure.append(element('summary', '筛选'), filters);
     toolbar.after(filterDisclosure);
-    const tuning = element('details', undefined, 'memory-library-tuning'); tuning.append(element('summary', '本存档记忆限额与总结审阅（默认关闭）'));
+    const tuning = element('details', undefined, 'memory-library-tuning'); tuning.append(element('summary', '本存档记忆限额与总结审阅'));
     const tuningInputs = {};
     const settings = getAutoMemorySettings(chat);
     for (const [key, label, type, min, max] of [
-        ['summaryQualityReviewEnabled', '自动总结先保存为待审草稿；人工确认后才可收藏或参与检索', 'checkbox'],
+        ['summaryQualityReviewEnabled', '总结先保存为待审草稿；自动引用的大总结除外', 'checkbox'],
+        ['summaryAutoUseMerged', '大总结自动通过并引用', 'checkbox'],
         ['vectorIndexBudgetEnabled', '启用每轮建库限额，未完成时使用已有有效索引', 'checkbox'],
         ['vectorIndexMaxBatches', '每轮最多嵌入批次（0 = 只检索已有索引）', 'number', 0, 100],
         ['vectorIndexTimeBudgetMs', '建库等待预算（毫秒；单请求计时精度 1 秒）', 'number', 100, 120000],
@@ -341,16 +342,19 @@ function openMemoryLibrary() {
         tuningInputs[key] = input; wrap.append(input); tuning.append(wrap);
     }
     tuning.append(element('p', '限额仅作用于向量派生内容；原收藏与自动总结注入继续使用原规则。手动续建不受每轮批次限额约束，可随时暂停。', 'feature-help'));
+    tuning.append(element('p', '新生成的大总结可直接用于聊天。关闭此开关或取消单篇收藏，会暂停相应大总结的引用和向量召回。旧待审稿保留在待审列表。', 'feature-help'));
     tuning.append(element('p', '待审总结可编辑确认、重试或放弃。保存报错时先检查存储，不要直接刷新；待审稿可能仅保留在当前页面，原文继续保留。', 'feature-help'));
+    const tuningStatus = element('p', '', 'feature-help');
+    tuningStatus.setAttribute('aria-live', 'polite');
     tuning.append(button('保存记忆选项', async () => {
         try {
             assertCurrent(); const before = chat.autoMemorySettings;
             const changes = Object.fromEntries(Object.entries(tuningInputs).map(([key, input]) => [key, input.type === 'checkbox' ? input.checked : Number(input.value)]));
             const next = mergeAutoMemorySettings(before, changes); chat.autoMemorySettings = next;
             try { await saveData(); } catch (error) { if (chat.autoMemorySettings === next) chat.autoMemorySettings = before; throw error; }
-            isCurrent = memoryLibrarySnapshot(chat); status.textContent = '记忆选项已保存。';
-        } catch (error) { status.textContent = error.message; }
-    }));
+            isCurrent = memoryLibrarySnapshot(chat); tuningStatus.textContent = '记忆选项已保存。';
+        } catch (error) { tuningStatus.textContent = error.message; }
+    }), tuningStatus);
     const diagnostics = element('details', undefined, 'memory-library-diagnostics'); diagnostics.append(element('summary', '本轮检索诊断 / 来源索引状态'));
     const diagnosticText = element('pre'); diagnostics.append(diagnosticText);
     const diagnosticLinks = element('div'); diagnostics.append(diagnosticLinks);
@@ -392,6 +396,69 @@ function openMemoryLibrary() {
     trial.append(element('summary', '试查一句'), trialInput, button('本地关键词', () => runTrial(false)),
         button('请求向量试查', () => runTrial(true)), cancelTrial, trialOutput);
     diagnostics.append(trial);
+    if (globalThis.UvUVisualMemory && globalThis.UvUVisualMemoryRetrieval) {
+        const panel = element('details'), states = element('div'), output = element('pre'), query = element('input');
+        query.type = 'search';
+        query.maxLength = 500;
+        query.setAttribute('aria-label', '试查图片记忆');
+        output.setAttribute('aria-live', 'polite');
+        const load = async () => {
+            try {
+                assertCurrent();
+                const shares = await UvUVisualMemoryStorage.sharesFor({ chatId: String(chat.id), archiveId: String(chat.activeArchiveId || 'default') });
+                const positions = new Map(chat.history.map((message, index) => [String(message.id), { message, index }]));
+                const visible = shares.filter(share => {
+                    const message = positions.get(String(share.messageId))?.message;
+                    return !share.withdrawn && (!share.chatType || share.chatType === type) && message &&
+                        !message.isWithdrawn && !message.isHidden && !message.isContextDisabled;
+                });
+                const recent = visible.slice(-12).reverse();
+                const rows = await Promise.all(recent.map(async share => ({ share, media: await UvUVisualMemory.status(share.mediaId) })));
+                assertCurrent();
+                states.replaceChildren(element('p', visible.length ? '最近 ' + recent.length + ' 张分享' : '本存档当前分支暂无图片记忆'));
+                const labels = { pending: '待分析', analyzing: '分析中', ready: '已分析', failed: '分析失败' };
+                for (const { share, media } of rows) {
+                    if (!media) continue;
+                    const row = element('div');
+                    row.append(element('p', '第 ' + (positions.get(String(share.messageId)).index + 1) + ' 楼 · ' +
+                        (labels[media.analysisStatus] || '未知状态') + (media.errorMessage ? ' · ' + media.errorMessage : '')));
+                    if (media.originalBlob && media.analysisStatus !== 'ready') {
+                        const retry = button('重试分析', async () => {
+                            retry.disabled = true;
+                            try {
+                                assertCurrent();
+                                await UvUVisualMemory.retry(share.mediaId, share.shareId);
+                                await load();
+                            } catch (error) { if (!closed) output.textContent = error.message; }
+                            finally { retry.disabled = false; }
+                        });
+                        row.append(retry);
+                    }
+                    states.append(row);
+                }
+            } catch (error) { if (!closed) output.textContent = error.message; }
+        };
+        let job;
+        const search = button('请求图片向量试查', async () => {
+            const text = query.value.trim();
+            if (job || !text) return;
+            job = { controller: new AbortController() }; jobs.add(job); search.disabled = true;
+            const signal = job.controller.signal;
+            try {
+                assertCurrent();
+                if (!UvUVisualMemory.enabled()) throw new Error('请先开启视觉记忆');
+                output.textContent = '正在查询已有图片索引…';
+                const result = await UvUVisualMemoryRetrieval.diagnose(chat, text, { readyOnly: true, topK: 5, signal });
+                assertCurrent();
+                if (!signal.aborted) output.textContent = result.results.map(hit => hit.score.toFixed(3) +
+                    ' · 消息 ' + hit.messageId + '\n' + (hit.description || hit.ocrText || hit.nearbyContext)).join('\n\n') || '已有图片索引未命中';
+            } catch (error) { if (!closed && !signal.aborted) output.textContent = error.message; }
+            finally { jobs.delete(job); job = null; search.disabled = false; }
+        });
+        panel.append(element('summary', '图片记忆诊断'), states, button('刷新分析状态', load), query, search, output);
+        panel.addEventListener('toggle', () => { if (panel.open) load(); });
+        diagnostics.append(panel);
+    }
     if (typeof VectorIndexStore !== 'undefined' && typeof VectorMemoryTools !== 'undefined') {
         const compare = element('details'), model = element('input'), query = element('input'), report = element('pre');
         model.maxLength = 200; model.placeholder = '候选嵌入模型'; model.setAttribute('aria-label', '候选嵌入模型');

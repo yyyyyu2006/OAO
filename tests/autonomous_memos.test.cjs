@@ -22,6 +22,9 @@ function fixture(response = '{"decision":"skip"}') {
         fetchAiResponse: async () => { calls++; return response; }
     });
     context.window = context;
+    const resolveApi = context.resolveAutoMemoryApi;
+    vm.runInContext(fs.readFileSync('js/modules/auto_memory.js', 'utf8'), context);
+    context.resolveAutoMemoryApi = resolveApi;
     vm.runInContext(fs.readFileSync('js/modules/autonomous_memos.js', 'utf8'), context);
     chat.autonomousMemos = { settings: { enabled: true, automatic: false, apiSource: 'journal', cadence: 10, maxPerDay: 2 }, entries: [], triggers: [] };
     return { chat, context, api: context.UvUAutonomousMemos, get calls() { return calls; }, get saves() { return saves; } };
@@ -95,7 +98,9 @@ test('temporary context settings control budget, expiry and explicit cancellatio
         resolveAutoMemoryApi: () => ({ url: 'https://fixture.invalid', key: 'fake', model: 'mock' }),
         buildChatApiRequest: (_api, messages) => { sentMessages = messages; return { requestBody: messages, headers: {}, endpoint: 'https://fixture.invalid' }; },
         fetchAiResponse: async () => '{"decision":"skip"}' });
-    context.window = context; vm.runInContext(fs.readFileSync('js/modules/autonomous_memos.js', 'utf8'), context);
+    context.window = context;
+    context.unwrapMemoryModelResponse = f.context.unwrapMemoryModelResponse;
+    vm.runInContext(fs.readFileSync('js/modules/autonomous_memos.js', 'utf8'), context);
     f.chat.autonomousMemos.settings.enabled = true;
     await context.UvUAutonomousMemos.run(f.chat, { force: true });
     const input = JSON.parse(sentMessages[1].content);
@@ -160,6 +165,17 @@ test('failed entry edits roll back without mutating the previously saved object'
     context.window = context;vm.runInContext(fs.readFileSync('js/modules/autonomous_memos.js','utf8'),context);
     await assert.rejects(context.UvUAutonomousMemos.patchEntry(f.chat,'saved',{favorite:true}),/disk/);
     assert.equal(JSON.stringify(f.chat.autonomousMemos),before);
+});
+
+test('deleting older floors does not delay the next memo cadence', async () => {
+    const f = fixture('<thinking>草稿</thinking>\n```json\n{"decision":"skip"}\n```');
+    f.chat.autonomousMemos.settings.automatic = true;
+    f.chat.autonomousMemos.settings.cadence = 2;
+    await f.api.run(f.chat, { force: true });
+    f.chat.history.shift();
+    f.chat.history.push({ id: 'u2', role: 'user', content: '新的观察' }, { id: 'a2', role: 'assistant', content: '追加细节' });
+    assert.equal((await f.api.run(f.chat)).decision, 'skip');
+    assert.equal(f.calls, 2);
 });
 
 test('F-120 late autonomous notes respect the current enable switches', async () => {

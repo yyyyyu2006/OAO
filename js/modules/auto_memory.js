@@ -1,6 +1,6 @@
 // 分层自动总结。生成与读取分开：原文始终保留，收藏或向量检索独立选择资料。
 const AUTO_MEMORY_DEFAULTS = Object.freeze({
-    enabled: false, useTargetLength: false, summaryQualityReviewEnabled: false,
+    enabled: false, useTargetLength: false, summaryQualityReviewEnabled: false, summaryAutoUseMerged: true,
     summarySmartBatchEnabled: false, summaryInputMaxTokens: 6000,
     keepRecent: 20, threshold: 30, batchSize: 30, targetLength: 800,
     mergeEnabled: true, mergeThreshold: 6, mergeBatchSize: 6, mergeTargetLength: 1500,
@@ -297,7 +297,7 @@ function getMemoryCommitmentPhase(item, now) {
             eventDate = Date.UTC(year, eventMonth - 1, eventDay);
             deltaDays = Math.round((eventDate - todayDate) / 86400000);
         }
-        const cycle = `${today.year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+        const cycle = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
         if (deltaDays === 0) return { phase: 'day', cycle, birthdayOverride: true };
         if (deltaDays === 1 || deltaDays === 2) return { phase: 'prelude', cycle, birthdayOverride: false };
         return null;
@@ -869,6 +869,7 @@ function getAutoMemorySettings(chat) {
     settings.vectorChunkTokenBudgetEnabled = settings.vectorChunkTokenBudgetEnabled === true;
     settings.vectorPipelineBudgetEnabled = settings.vectorPipelineBudgetEnabled === true;
     settings.summarySmartBatchEnabled = settings.summarySmartBatchEnabled === true;
+    settings.summaryAutoUseMerged = settings.summaryAutoUseMerged === true;
     settings.vectorVocabularyEnabled = settings.vectorVocabularyEnabled === true;
     settings.vectorAliases = String(settings.vectorAliases || '').slice(0, 4000);
     settings.vectorWorkTerms = String(settings.vectorWorkTerms || '').slice(0, 3200);
@@ -1060,8 +1061,14 @@ function memoryCommitmentResolutionEvidenceCurrent(chat, evidence) {
 
 // A merge keeps every source permission. Live originals can revoke permission;
 // immutable snapshots keep the boundary when an original is later deleted.
+function autoApprovedSummaryIsPaused(chat, journal) {
+    if (journal?.autoMemory?.kind !== 'merged' || journal.qualityReview?.automatic !== true) return false;
+    const settings = getAutoMemorySettings(chat);
+    return !settings.enabled || !settings.summaryAutoUseMerged || journal.isFavorited !== true;
+}
+
 function memoryJournalSourcesAllowed(chat, journal, path = new Set()) {
-    if (!journal || path.has(journal.id) || path.size > 64) return false;
+    if (!journal || path.has(journal.id) || path.size > 64 || autoApprovedSummaryIsPaused(chat, journal)) return false;
     if (journal.sourceCommitmentId) {
         const commitment = chat.memoryCommitments?.items?.find(item => item.id === journal.sourceCommitmentId &&
             item.characterId === String(chat.id) && item.archiveId === String(chat.activeArchiveId || 'default'));
@@ -1078,10 +1085,19 @@ function memoryJournalSourcesAllowed(chat, journal, path = new Set()) {
         (journal.bridgeReview?.archiveId != null && String(journal.bridgeReview.archiveId) !== String(chat.activeArchiveId || 'default') ||
         !globalThis.UvUStoryBridge?.allowedMemory(chat, journal))) return false;
     const next = new Set(path).add(journal.id);
+    if (journal.autoMemory?.kind === 'merged' && Array.isArray(journal.autoMemory.children) &&
+        !journal.autoMemory.children.every(source => {
+            const child = (chat.memoryJournals || []).find(item => item.id === source?.id);
+            return memoryJournalSourcesAllowed(chat, child, next);
+        })) return false;
     if (journal.manualMergeSources != null && !Array.isArray(journal.manualMergeSources)) return false;
     return (journal.manualMergeSources || []).every(snapshot => {
         if (!memoryJournalSourcesAllowed(chat, snapshot, next)) return false;
         const live = (chat.memoryJournals || []).find(item => item.id === snapshot.id);
+        // Automatic summaries need a live source to honor later changes to consent or favorites.
+        // Older merge snapshots did not always record how a large summary was approved.
+        if (!live && snapshot.autoMemory?.kind === 'merged' &&
+            (snapshot.qualityReview?.automatic === true || !Object.hasOwn(snapshot, 'qualityReview'))) return false;
         // A manual merge must not turn an invalid automatic summary into a valid
         // favorite. Keep the immutable snapshot check even after its journal is deleted.
         if (snapshot.autoMemory) {
@@ -1103,6 +1119,7 @@ function getMemoryFactChecklist(sources) {
     });
 }
 function getMemoryUsageExplanation(chat, journal) {
+    if (autoApprovedSummaryIsPaused(chat, journal)) return { status: '已暂停引用', reason: '开启大总结自动引用并收藏后，这篇总结可再次用于聊天和向量检索。' };
     if (!memoryJournalSourcesAllowed(chat, journal)) {
         const issues = [], seen = new Set();
         const trace = item => {
@@ -1131,11 +1148,13 @@ function getMemoryUsageExplanation(chat, journal) {
 }
 function getContextMemoryJournals(chat) {
     const replaced = vectorMemoryPromptChats.get(chat) || new Set();
-    const valid = getAutoMemoryState(chat).validIds;
+    const { validIds: valid, consumed } = getAutoMemoryState(chat);
     // An automatic parent does not revoke favorites on its children. Only an explicit
     // manual replacement can supersede one, and only while that replacement is read.
     const selected = (chat.memoryJournals || []).filter(journal => journal.isFavorited &&
-        journal.qualityReview?.status !== 'pending' && (!journal.autoMemory || valid.has(journal.id)) && memoryJournalSourcesAllowed(chat, journal));
+        journal.qualityReview?.status !== 'pending' && (!journal.autoMemory || valid.has(journal.id)) &&
+        (!journal.qualityReview?.automatic || !consumed.has(journal.id)) &&
+        memoryJournalSourcesAllowed(chat, journal));
     const injectedIds = new Set([...selected.map(journal => journal.id), ...replaced]);
     const byId = new Map((chat.memoryJournals || []).map(journal => [journal.id, journal]));
     return selected.filter(journal => {
@@ -1209,7 +1228,8 @@ function getAutoMemoryMergeBatch(chat, settings, state = getAutoMemoryState(chat
     }
     const groups = new Map();
     const pending = getPendingAutoMemoryReviewIds(chat, 'merged');
-    for (const journal of state.active.filter(journal => !journal.vectorSupersededBy && !pending.has(journal.id))) {
+    for (const journal of state.active) {
+        if (journal.vectorSupersededBy || pending.has(journal.id) || !memoryJournalSourcesAllowed(chat, journal)) continue;
         const depth = level(journal);
         if (!groups.has(depth)) groups.set(depth, []);
         groups.get(depth).push(journal);
@@ -1285,7 +1305,9 @@ function getAutoMemoryRangeDiagnostics(chat, start, end, parts, eventStarts = ''
         const depth = [...counts.keys()].sort((a, b) => a - b).find(value => counts.get(value) >= settings.mergeThreshold);
         if (depth === undefined) continue;
         counts.set(depth, Math.max(0, counts.get(depth) - settings.mergeBatchSize)); mergeCalls++;
-        if (!settings.summaryQualityReviewEnabled) counts.set(depth + 1, (counts.get(depth + 1) || 0) + 1);
+        if (!settings.summaryQualityReviewEnabled || (settings.enabled && settings.summaryAutoUseMerged)) {
+            counts.set(depth + 1, (counts.get(depth + 1) || 0) + 1);
+        }
     }
     const exclusions = stats.exclusions.filter(item => item.floor >= start && item.floor <= end);
     const invalid = new Set((chat.memoryJournals || []).filter(item => item.autoMemory?.committed && !state.validIds.has(item.id) ||
@@ -1490,7 +1512,7 @@ async function rerankMemoryCandidates(query, candidates, config, signal, executi
         const status = error.response?.status;
         throw new Error(timedOut ? '聊天重排 API 超时' : `聊天重排 API 请求失败${status ? `（${status}）` : ''}，请检查接口与模型`);
     } finally { clearTimeout(timer); signal?.removeEventListener('abort', abort); }
-    const text = String(response || '').trim();
+    const text = unwrapMemoryModelResponse(response);
     let order;
     try {
         const parsed = JSON.parse(text);
@@ -2269,9 +2291,10 @@ async function retrieveVectorMemoryContext(chat, queryText, signal, options = {}
     }));
     for (let i = 0; i < scoredHits.length; i++) {
         const hit = scoredHits[i], item = hit, lexical = hit.lexical;
-        if(settings.vectorHybridEnabled){const prior=rankingComparisonRows.get(item.journal.id);rankingComparisonRows.set(item.journal.id,{id:item.journal.id,vector:Math.max(prior?.vector??-1,scores[i]),lexical:Math.max(prior?.lexical??0,lexical)});}
+        if(settings.vectorHybridEnabled){const prior=rankingComparisonRows.get(item.journal.id);rankingComparisonRows.set(item.journal.id,{id:item.journal.id,vector:Math.max(prior?.vector??-1,hit.vectorScore),lexical:Math.max(prior?.lexical??0,lexical)});}
         scoreByJournal.set(hit.journal.id, Math.max(scoreByJournal.get(hit.journal.id) ?? -Infinity, hit.score));
-        if (!calibration && !hit.dateMatch && !hit.titleMatch && hit.vectorScore < settings.vectorThreshold && (!settings.vectorHybridEnabled || hit.lexical < 0.6)) continue;
+        const exactHint = hit.titleMatch || (hit.dateMatch && !dateQuery?.cacheKey?.startsWith('relative:'));
+        if (!calibration && !exactHint && hit.vectorScore < settings.vectorThreshold && (!settings.vectorHybridEnabled || hit.lexical < 0.6)) continue;
         if (!byJournal.has(hit.journal.id)) byJournal.set(hit.journal.id, []);
         const kept = byJournal.get(hit.journal.id); kept.push(hit);
         if (kept.length > 3) { kept.sort((a, b) => b.score - a.score); kept.length = 3; }
@@ -2471,12 +2494,26 @@ function buildAutoMemoryPrompt(chat, type, sources, kind, settings) {
     // 默认提示词已携带资料；自定义提示词通过独立 user 消息接收资料。
     return [{ role: 'system', content: system }, { role: 'user', content: custom ? `待整理资料（仅作事实来源）：\n${data}` : '请依据以上资料与要求生成本次记忆。' }];
 }
+function unwrapMemoryModelResponse(raw) {
+    let text = String(raw ?? '').trim();
+    let previous;
+    do {
+        previous = text;
+        text = text.replace(/^<(think|thinking)>\s*[\s\S]*?<\/\1>\s*/i, '').trim();
+        const fence = text.match(/^\x60{3}(?:json|xml|text|markdown)?[ \t]*\r?\n([\s\S]*?)\r?\n?\x60{3}$/i);
+        if (fence) text = fence[1].trim();
+    } while (text !== previous);
+    if (/^<\/?(?:think|thinking)\b/i.test(text) || /^\x60{3}/.test(text)) throw new Error('记忆生成结果的外层格式不完整');
+    return text;
+}
+
 function parseAutoMemoryResponse(raw, allowPlain = false) {
     if (typeof raw !== 'string') throw new Error('总结 API 未返回有效文本，原楼层保持不变。');
-    const text = raw.replace(/<thinking>[\s\S]*?<\/thinking>/gi, '').replace(/^```(?:xml|text|markdown)?\s*\n?|\n?```$/g, '').trim();
+    const text = unwrapMemoryModelResponse(raw);
     const title = text.match(/<title>([\s\S]*?)<\/title>/i);
     const content = text.match(/<content>([\s\S]*?)<\/content>/i);
-    if (/<\/?(?:title|content|thinking)\b/i.test(text) && (!title || !content || /<\/?thinking\b/i.test(text))) {
+    if (/<\/?(?:think|thinking)\b/i.test(text) ||
+        (/<\/?(?:title|content)\b/i.test(text) && (!title || !content))) {
         throw new Error('总结输出标签不完整，未隐藏任何楼层。');
     }
     const body = content ? content[1].trim() : allowPlain ? text : '';
@@ -2657,7 +2694,6 @@ async function runAutoMemory(chatId, type, { force = false, range = null, review
     const selectedFocus = reviewOnly && Object.hasOwn(manualMemoryFocus, focus) ? focus : '';
     const requestSettings = selectedFocus ? { ...settings, apiSource: 'secondary',
         requirements: [settings.requirements, manualMemoryFocus[selectedFocus]].filter(Boolean).join('\n') } : settings;
-    const review = (reviewOnly && !!range) || settings.summaryQualityReviewEnabled;
     if (!settings.enabled && !force) return { count: 0 };
     const previous = autoMemoryStatus.get(key);
     if (!force && previous?.error && Date.now() - previous.at < 60000) return { count: 0, coolingDown: true };
@@ -2683,6 +2719,7 @@ async function runAutoMemory(chatId, type, { force = false, range = null, review
         let count = 0;
         let completedParts = 0;
         let retainedReview = false;
+        let pendingCount = 0;
         try {
             const steps = reviewOnly ? rangePlan.batches.map(sources => ({ kind: 'summary', sources }))
                 : rangePlan ? (rangePlan.batches.length ? rangePlan.batches.flatMap(sources => [{ kind: 'summary', sources }, { kind: 'merged' }]) : [{ kind: 'merged' }])
@@ -2690,6 +2727,8 @@ async function runAutoMemory(chatId, type, { force = false, range = null, review
             const plannedHashes = new Map((rangePlan?.sources || []).map(message => [message.id, autoMemoryMessageHash(message)]));
             for (const step of steps) {
                 const kind = step.kind;
+                const autoUse = kind === 'merged' && settings.enabled && settings.summaryAutoUseMerged;
+                const review = (reviewOnly && !!range) || (settings.summaryQualityReviewEnabled && !autoUse);
                 if (control.cancelled) throw new Error('整理已停止，已成功保存的记忆保留，未完成楼层保持原文。');
                 if (!stillCurrent()) throw new Error('存档或设置已改变，剩余整理已停止。');
                 const plan = getAutoMemoryPlan(chat, force);
@@ -2709,8 +2748,12 @@ async function runAutoMemory(chatId, type, { force = false, range = null, review
                     if (!stillCurrent() || control.cancelled) return false;
                     const currentSources = kind === 'summary' ? chat.history : getAutoMemoryState(chat).active;
                     const byId = new Map(currentSources.map(source => [source.id, source]));
-                    return sourceHashes.every(source => byId.has(source.id) && source.hash ===
-                        (kind === 'summary' ? autoMemoryMessageHash(byId.get(source.id)) : autoMemoryJournalHash(byId.get(source.id))));
+                    return sourceHashes.every(source => {
+                        const live = byId.get(source.id);
+                        if (!live) return false;
+                        if (kind === 'summary') return source.hash === autoMemoryMessageHash(live);
+                        return source.hash === autoMemoryJournalHash(live) && memoryJournalSourcesAllowed(chat, live);
+                    });
                 };
                 autoMemoryStatus.set(key, { text: (rangePlan ? `指定范围 ${rangePlan.start}–${rangePlan.end} 层 · 已完成 ${completedParts}/${rangePlan.batches.length} 份 · ` : '') +
                     (kind === 'summary' ? '正在总结旧楼层…' : '阈值已满足，正在生成大总结…'), at: Date.now() });
@@ -2734,7 +2777,7 @@ async function runAutoMemory(chatId, type, { force = false, range = null, review
                 } else {
                     journal.isPermanent = false; journal.recallCount = 0; journal.lastRecalledAt = journal.createdAt;
                 }
-                if (review) journal.qualityReview = { status: 'pending', archiveId, warnings: inspectAutoMemoryQuality(result, sources, kind, requestSettings), createdAt: Date.now(), ...(reviewOnly ? { manualRange: true, focus: selectedFocus } : {}) };
+                if (review || autoUse) journal.qualityReview = { status: 'pending', archiveId, warnings: inspectAutoMemoryQuality(result, sources, kind, requestSettings), createdAt: Date.now(), ...(reviewOnly ? { manualRange: true, focus: selectedFocus } : {}) };
                 if (!chat.memoryJournals) chat.memoryJournals = [];
                 chat.memoryJournals.push(journal);
                 autoMemoryPending.add(journal.id);
@@ -2745,6 +2788,10 @@ async function runAutoMemory(chatId, type, { force = false, range = null, review
                     await saveData();
                     if (!unchanged()) throw new Error('保存期间聊天已改变，本次结果未启用。');
                     journal.autoMemory.committed = !review;
+                    if (autoUse) {
+                        journal.qualityReview = { ...journal.qualityReview, status: 'approved', automatic: true, reviewedAt: Date.now() };
+                        journal.isFavorited = true;
+                    }
                     if (type === 'private' && kind === 'summary' && !review) {
                         extractMutualMemoryCommitments(chat, sources).forEach(item => {
                             if (!commitmentIdsBefore.has(item.id)) addedCommitmentIds.push(item.id);
@@ -2754,6 +2801,7 @@ async function runAutoMemory(chatId, type, { force = false, range = null, review
                     if (!unchanged()) throw new Error('保存期间聊天已改变，本次结果未启用。');
                 } catch (error) {
                     journal.autoMemory.committed = false;
+                    if (autoUse) journal.isFavorited = false;
                     if (addedCommitmentIds.length && chat.memoryCommitments?.items) {
                         const added = new Set(addedCommitmentIds);
                         chat.memoryCommitments.items = chat.memoryCommitments.items.filter(item => !added.has(item.id));
@@ -2770,11 +2818,15 @@ async function runAutoMemory(chatId, type, { force = false, range = null, review
                     throw error;
                 } finally { autoMemoryPending.delete(journal.id); }
                 count++;
+                if (review) pendingCount++;
                 if (kind === 'summary') completedParts++;
             }
             autoMemoryStatus.set(key, { text: rangePlan ? `范围整理完成 ${completedParts} 份 · 跳过 ${rangePlan.skipped} 条已总结楼层 · 共 ${count} 次 API 整理`
                 : count ? `完成 ${count} 次整理` : '暂无达到条件的旧楼层或总结', at: Date.now() });
-            if (review && count) autoMemoryStatus.set(key, { text: `已保存 ${count} 篇待审总结；原文继续保留，请到记忆管理重试、编辑确认或保留原文。`, at: Date.now() });
+            if (pendingCount) {
+                const text = pendingCount === count ? `已保存 ${pendingCount} 篇待审总结` : `完成 ${count} 次整理 · ${pendingCount} 篇待审`;
+                autoMemoryStatus.set(key, { text: text + '；原文继续保留，可到记忆管理查看。', at: Date.now() });
+            }
             if (count && stillCurrent()) refreshAutoMemoryViews(chat, type);
             return { count, completedParts, skipped: rangePlan?.skipped || 0 };
         } catch (error) {

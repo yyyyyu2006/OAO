@@ -2,10 +2,23 @@
     'use strict';
 
     const PRESET_TAGS = ['正面照', '侧面照', '日常穿搭', '发型', '特定时期照片'];
-    const APPEARANCE_TERMS = /外貌|外形|长相|长什么样|脸型|脸|五官|颜值|漂亮|好看|长得|看起来|我.{0,6}适合|适合.{0,6}(我|自己)|像不像/i;
+    const APPEARANCE_TERMS = /外貌|外形|长相|长什么样|脸型|五官|颜值|漂亮|好看|长得|我.{0,6}适合|适合.{0,6}(我|自己)|像不像/i;
+    const PERSONAL_REFERENCE = /我的|本人|我(?:这|那|想|剪|穿|适合|看起来|长得)|适合我|参考(?:相册|照)|上次那[套身]|我.{0,6}(?:发型|穿搭|外貌)/i;
+    const OWN_FEATURE = /(?:我的|我(?:这|那)(?:个|种|身|套)?|本人(?:的)?)(?:这|那|新|旧|现在的|以前的|个|身|套|一|次|发过的){0,4}(?:外貌|外形|长相|脸(?:型)?|五官|颜值|正面照|侧面照|发型|头发|短发|长发|刘海|发色|穿搭|衣服|衣着|裙子|裤子|上衣|外套|鞋子|服装)/i;
+    const OWN_APPEARANCE_ACTION = /我(?:想|要|刚|准备|现在|今天|打算)?(?:剪[个成短长发]|染发|烫发|扎头发|穿什么|怎么穿|该穿|长得|长什么样|(?:看起来)?(?:漂亮|好看|帅|美)(?:不|吗|么|吧|[？?。]|$))/i;
+    const REFUSES_REFERENCE = [
+        /(?:不要|不用|不必|不需要|无需|别)(?:再)?\s*(?:看|使用|用|发送|发|上传|传|附带|附|参考|调取|带上)\s*(?:一下|任何|我的|本人(?:的)?)?\s*(?:照片|参考图|参考照|(?:参考)?相册)/i,
+        /(?:不要|不用|不必|不需要|无需|别)(?:再)?\s*把[^，。；？！,;?!\n]{0,18}(?:照片|参考图|参考照|相册)[^，。；？！,;?!\n]{0,12}(?:发|传|附|给|交给)/i,
+        /(?:照片|参考图|参考照|(?:参考)?相册)(?:就|也|都)?\s*(?:别|不要|不用|无需|不必|不需要)\s*(?:发|传|附|看|参考|调取|使用|用)/i
+    ];
+    const OTHER_PERSON = /(?:她|他|别人|角色|那个人)(?:的|这|那|想|适合|剪|穿|长得)/i;
+    const EXPLICIT_REFERENCE = /参考(?:一下)?(?:我的)?(?:相册|参考照|本人照片)|上次那[套身]/i;
+    const BEFORE_CUSTOM_LABEL = /(?:我的|本人(?:的)?|我穿(?:了|着)?(?:这[套身])?|上次那[套身]|参考(?:相册|照)(?:里的)?)\s*$/i;
+    const DEFAULT_AVATAR = 'https://i.postimg.cc/GtbTnxhP/o-o-1.jpg';
     const HAIR_TERMS = /发型|头发|短发|长发|剪发|剪短|刘海|染发|烫发|卷发|扎发|发色/i;
     const CLOTHING_TERMS = /穿搭|穿衣|衣服|衣着|裙子|裤子|上衣|外套|鞋子|服装|配色|搭配|穿什么/i;
     const DEFAULT_IDENTITY = 'identity:default';
+    const mainImagesApproved = () => root.UvUVisualMemoryContext?.modelApproved() === true;
 
     function settings() {
         return root.db?.apiSettings || {};
@@ -21,8 +34,12 @@
     }
 
     function chatOwnerKey(chat) {
-        if (!chat?.myName || !chat.myAvatar) return null;
-        const matches = (root.db?.myPersonaPresets || []).filter(preset => {
+        if (!chat?.myName) return null;
+        const presets = root.db?.myPersonaPresets || [];
+        if (!presets.length && !root.db?.activePersonaId && /^user$/i.test(chat.myName.trim()) &&
+            !String(chat.myPersona || '').trim() && (!chat.myAvatar || chat.myAvatar === DEFAULT_AVATAR)) return DEFAULT_IDENTITY;
+        if (!chat.myAvatar) return null;
+        const matches = presets.filter(preset => {
             if (!preset.id || preset.avatar !== chat.myAvatar) return false;
             const binding = preset.bindings && Object.hasOwn(preset.bindings, chat.id) ? preset.bindings[chat.id] : null;
             const base = preset.persona || '', extra = binding?.extraPersona || '';
@@ -49,7 +66,7 @@
         return intent;
     }
 
-    function tagScore(record, intents, query) {
+    function tagScore(record, intents, clauses) {
         const tags = Array.isArray(record.tags) ? record.tags : [];
         let score = 0;
         if (intents.includes('hair')) {
@@ -67,18 +84,32 @@
             if (tags.includes('发型')) score = Math.max(score, 2);
         }
         for (const tag of tags) {
-            if (!PRESET_TAGS.includes(tag) && tag.length >= 2 && query.includes(tag.toLowerCase())) score = Math.max(score, 6);
+            if (PRESET_TAGS.includes(tag) || tag.length < 2) continue;
+            const label = tag.toLowerCase();
+            if (clauses.some(clause => {
+                const index = clause.indexOf(label);
+                return index >= 0 && BEFORE_CUSTOM_LABEL.test(clause.slice(0, index));
+            })) score = Math.max(score, 6);
         }
         return score;
     }
 
     function selectBest(records, identity, message) {
         const text = typeof message === 'string' ? message : [message?.content, ...(Array.isArray(message?.parts) ? message.parts.map(part => part?.text || '') : [])].filter(value => typeof value === 'string').join('\n');
-        const intents = detectIntent(text);
-        if (!intents.length) return null;
+        if (REFUSES_REFERENCE.some(pattern => pattern.test(text))) return null;
+        const clauses = text.toLowerCase().split(/[，。；？！,;?!\n]/u).filter(clause => !OTHER_PERSON.test(clause));
+        const intents = new Set();
+        for (const clause of clauses) {
+            const topics = detectIntent(clause);
+            const implicitFit = /适合我|(?:适合|合适)吗s*$/i.test(clause) && topics.some(topic => topic === 'hair' || topic === 'clothing');
+            if (OWN_FEATURE.test(clause) || OWN_APPEARANCE_ACTION.test(clause) || EXPLICIT_REFERENCE.test(clause) || implicitFit ||
+                (/我(?:想|要|会|今天|准备|刚)?穿(?:了|着)?(?!过)/i.test(clause) && topics.includes('clothing'))) {
+                topics.forEach(topic => intents.add(topic));
+            }
+        }
         return (Array.isArray(records) ? records : [])
             .filter(record => record?.ownerKey === identity && record.enabled === true)
-            .map(record => ({ record, score: tagScore(record, intents, text.toLowerCase()) }))
+            .map(record => ({ record, score: tagScore(record, [...intents], clauses) }))
             .filter(entry => entry.score > 0)
             .sort((left, right) => right.score - left.score || (right.record.createdAt || 0) - (left.record.createdAt || 0))[0]?.record || null;
     }
@@ -95,19 +126,21 @@
         ].join('\n');
     }
 
-    async function prepare(chat, latestUserMessage) {
-        if (!enabled() || !chat || !detectIntent(latestUserMessage).length) return null;
-        const table = getTable();
+    async function prepare(chat, latestUserMessage, { apiConfig } = {}) {
+        if (!enabled() || !chat) return null;
+        const queryText = typeof latestUserMessage === 'string' ? latestUserMessage :
+            [latestUserMessage?.content, ...(Array.isArray(latestUserMessage?.parts)
+                ? latestUserMessage.parts.map(part => part?.text || '') : [])].filter(value => typeof value === 'string').join('\n');
+        if (!detectIntent(queryText).length && !PERSONAL_REFERENCE.test(queryText)) return null;
         const identity = chatOwnerKey(chat), archiveId = chat.activeArchiveId, history = chat.history;
         if (!identity) return null;
-        const records = await table.where('[ownerKey+enabled]').equals([identity, true]).toArray()
-            .catch(async () => (await table.where('ownerKey').equals(identity).toArray()).filter(item => item.enabled === true));
-        const selected = selectBest(records, identity, latestUserMessage);
+        const records = await getTable().where('ownerKey').equals(identity).toArray();
+        const selected = selectBest(records, identity, queryText);
         if (!selected || chatOwnerKey(chat) !== identity || chat.activeArchiveId !== archiveId || chat.history !== history) return null;
-        const supportsImages = settings().visualReferenceImageModelEnabled === true;
+        const supportsImages = root.UvUVisualMemoryContext?.modelApproved(apiConfig);
         return {
             record: selected,
-            queryText: detectIntent(latestUserMessage).length ? (typeof latestUserMessage === 'string' ? latestUserMessage : [latestUserMessage?.content, ...(Array.isArray(latestUserMessage?.parts) ? latestUserMessage.parts.map(part => part?.text || '') : [])].filter(value => typeof value === 'string').join('\n')) : '',
+            queryText,
             block: formatReference(selected),
             imageBlob: supportsImages ? (selected.thumbnail || selected.originalBlob || null) : null,
             ownerKey: identity, chat, archiveId, history
@@ -138,9 +171,10 @@
         return root.UvUVisualMemoryStorage.blobToDataUrl(blob);
     }
 
-    async function appendImage(requestBody, provider, blob, userIndex) {
+    async function appendImage(requestBody, provider, blob, userIndex, availableChars) {
+        if (!(blob instanceof Blob) || blob.size > Math.floor(availableChars * 0.75)) return false;
         const dataUrl = await blobDataUrl(blob);
-        if (!dataUrl) return false;
+        if (!root.UvUVisualMemoryContext?.selectRequestImages(requestBody, provider, [dataUrl], 1, availableChars).length) return false;
         if (provider === 'gemini') {
             const target = userIndex === undefined ? requestBody.contents?.findLast(message => message.role === 'user') : requestBody.contents?.[userIndex];
             if (target?.role !== 'user') return false;
@@ -158,7 +192,7 @@
         return true;
     }
 
-    async function apply(requestBody, provider, prepared, { userIndex, appendSystemText = true } = {}) {
+    async function apply(requestBody, provider, prepared, { userIndex, appendSystemText = true, apiConfig, allowImages = true, visualAttachments = 0, visualAttachmentChars = 0 } = {}) {
         if (!prepared?.block) return { requestBody, attached: false };
         const { chat, archiveId, history } = prepared;
         const isCurrent = () => enabled() && chatOwnerKey(chat) === prepared.ownerKey &&
@@ -169,13 +203,14 @@
         if (!current || !isCurrent()) return { requestBody, attached: false };
         const next = cloneRequestBody(requestBody), block = formatReference(current);
         if (appendSystemText && !appendText(next, provider, block)) return { requestBody, attached: false };
-        const imageBlob = settings().visualReferenceImageModelEnabled === true ? (current.thumbnail || current.originalBlob || null) : null;
-        const imageAttached = imageBlob ? await appendImage(next, provider, imageBlob, userIndex) : false;
-        if (!isCurrent() || (imageAttached && settings().visualReferenceImageModelEnabled !== true)) return { requestBody, attached: false };
+        const vision = root.UvUVisualMemoryContext;
+        const imageBlob = allowImages && visualAttachments < 2 && vision?.modelApproved(apiConfig) ? (current.thumbnail || current.originalBlob || null) : null;
+        const imageAttached = imageBlob ? await appendImage(next, provider, imageBlob, userIndex, vision.MAX_IMAGE_CHARS - visualAttachmentChars) : false;
+        if (!isCurrent() || (imageAttached && !vision.modelApproved(apiConfig))) return { requestBody, attached: false };
         if (imageAttached) {
             const latest = await getTable().get(current.refId);
             if (!isCurrent() || !latest?.enabled || latest.ownerKey !== prepared.ownerKey ||
-                settings().visualReferenceImageModelEnabled !== true || formatReference(latest) !== block) return { requestBody, attached: false };
+                !vision.modelApproved(apiConfig) || formatReference(latest) !== block) return { requestBody, attached: false };
         }
         return { requestBody: next, attached: imageAttached, block };
     }
@@ -259,7 +294,7 @@
         let previewUrl = '';
         let rowUrls = [], renderVersion = 0;
         enabledSwitch.checked = enabled();
-        imageSwitch.checked = settings().visualReferenceImageModelEnabled === true;
+        imageSwitch.checked = mainImagesApproved();
 
         const persist = async values => {
             const apiSettings = { ...(root.db.apiSettings || {}), ...values };
@@ -278,9 +313,17 @@
             catch (error) { enabledSwitch.checked = previous; root.showToast?.(error.message); }
         });
         imageSwitch.addEventListener('change', async () => {
-            const previous = settings().visualReferenceImageModelEnabled === true;
-            try { await persist({ visualReferenceImageModelEnabled: imageSwitch.checked }); }
-            catch (error) { imageSwitch.checked = previous; root.showToast?.(error.message); }
+            const previous = mainImagesApproved();
+            const identity = root.UvUVisualMemoryContext?.modelIdentity();
+            if (imageSwitch.checked && !identity) {
+                imageSwitch.checked = false;
+                root.showToast?.('请先保存主 API 和模型，再允许附图。');
+                return;
+            }
+            try {
+                await persist({ visualReferenceImageModelEnabled: imageSwitch.checked,
+                    visualImageModelApproval: imageSwitch.checked ? identity : '' });
+            } catch (error) { imageSwitch.checked = previous; root.showToast?.(error.message); }
         });
 
         async function render() {
@@ -407,7 +450,7 @@
 
         root.addEventListener?.('uvu:active-persona-changed', () => {
             enabledSwitch.checked = enabled();
-            imageSwitch.checked = settings().visualReferenceImageModelEnabled === true;
+            imageSwitch.checked = mainImagesApproved();
             render().catch(error => root.showToast?.(`参考相册读取失败：${error.message}`));
         });
 
