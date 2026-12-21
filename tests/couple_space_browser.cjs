@@ -257,6 +257,10 @@ async function main() {
         await page.evaluate(() => {
             window.__missApiCalls = 0;
             window.resolveAutoMemoryApi = () => ({ url: 'https://example.test/v1', key: 'test-key', model: 'test-model', provider: 'newapi' });
+            window.resolveAuxiliaryApiConfig = feature => {
+                if (feature !== 'coupleSpace') throw Error('Unexpected auxiliary API feature: ' + feature);
+                return window.resolveAutoMemoryApi();
+            };
             window.buildChatApiRequest = (_config, messages) => { window.__missMessages = messages; return { requestBody: {}, headers: {}, endpoint: 'https://example.test/v1/chat/completions' }; };
             window.fetchAiResponse = async () => { window.__missApiCalls++; return JSON.stringify({ action: 'no_action', title: '', content: '' }); };
         });
@@ -264,7 +268,7 @@ async function main() {
             const space = await window.UvUCoupleSpaceStorage.getSpace('char-1', 'archive-1');
             window.__missBatchId = (await window.UvUCoupleSpaceStorage.list('requests', space.id)).find(item => item.batchKind === 'miss' && item.batchLeaderId === item.id && item.sourceEventIds?.length === 2)?.id;
         });
-        await page.waitForFunction(() => window.__missApiCalls === 1, { timeout: 11000 });
+        await page.waitForFunction(() => window.__missApiCalls === 1, null, { timeout: 11000 });
         await page.waitForFunction(async () => {
             const space = await window.UvUCoupleSpaceStorage.getSpace('char-1', 'archive-1');
             return (await window.UvUCoupleSpaceStorage.list('requests', space.id)).find(item => item.id === window.__missBatchId)?.status === 'done';

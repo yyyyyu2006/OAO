@@ -27,7 +27,7 @@ test('offline public recording lyrics follow the cached recording despite accoun
 
 test('manual pause during fade still wins over the late fade completion',async()=>{const f=fadeHarness(),{h,a,b}=f;try{await h.music.player.play(a);const next=h.music.player.play(b);await h.music.player.toggle();f.finish();await next;assert.equal(h.music.player.snapshot().playing,false);assert.equal(h.sounds.length,1);}finally{h.music.player.stop();}});
 
-test('old offline cache without recording identity does not fetch guessed original lyrics',async()=>{const h=enhanced({musicSettings:{endpoint:'https://gateway.test'}}),original={provider:'qq',id:'old-cache',title:'Song',artists:['Singer'],duration:120};h.context.window.UvUMusicExtensions={offline:{resolve:async()=>({blob:new Blob(['x']),offline:true,resolvedVersionKnown:false})}};try{await h.music.player.play(original);const before=h.calls.length,result=await h.music.lyrics(original);assert.equal(result.resolvedKey,'unknown-offline');assert.equal(result.lyric,'');assert.equal(result.sourceError,true);assert.equal(h.calls.length,before);}finally{h.music.player.stop();}});
+test('old offline cache without recording identity does not fetch guessed original lyrics',async()=>{const h=enhanced({musicSettings:{endpoint:'https://gateway.test'}}),original={provider:'qq',id:'old-cache',title:'Song',artists:['Singer'],duration:120};h.context.window.UvUMusicExtensions={offline:{resolve:async()=>({blob:new Blob(['x']),offline:true,resolvedVersionKnown:false})}};h.fetch=async()=>{throw new Error('gateway offline');};try{await h.music.player.play(original);const before=h.calls.length,result=await h.music.lyrics(original);assert.equal(result.resolvedKey,'unknown-offline');assert.equal(result.lyric,'');assert.equal(result.sourceError,true);assert.equal(h.calls.length,before);}finally{h.music.player.stop();}});
 
 test('failed persistent public mapping selection cannot install an unsaved in-memory override',async()=>{const h=enhanced({musicSettings:{endpoint:'https://gateway.test'}});vm.runInContext(fs.readFileSync(path.join(__dirname,'../js/modules/music_public.js'),'utf8'),h.context);const api=h.context.window.UvUPublicMusic,original={provider:'qq',id:'q',title:'Song',artists:['Singer'],album:'',duration:120};h.fetch=async()=>[{id:'123',name:'Song',artist:['Singer'],album:'First',source:'netease'},{id:'456',name:'Song',artist:['Singer'],album:'Second',source:'netease'}];const choices=await api.candidates(original);assert.equal(choices.length,2);h.failSave=true;await assert.rejects(api.chooseMatch(original,choices[1]),/disk full/);assert.equal((h.music.library().tools?.matches||[]).length,0);await assert.rejects(api.match(original),/多个同名版本/);});
 
@@ -75,4 +75,50 @@ test('F-63 a migration merges into the playing queue while preserving an edit du
         assert.deepEqual(plain(h.music.library().queue.map(track => track.id)), ['0', '2']);
         assert.equal(player.snapshot().track.id, '0');
     } finally { player.stop(); }
+});
+
+test('F-73 known direct recording keeps its bound lyrics after caching and replay', async () => {
+    const h = enhanced();
+    const track = h.music.importURL('https://media.test/direct', { id: 'direct' });
+    const source = await h.music.resolveSource(track);
+    assert.equal(source.resolvedKey, h.music.key(track));
+    await h.context.window.UvUMusicLyrics.bind(track, { lyric: 'Bound line' }, source.resolvedKey);
+    h.context.window.UvUMusicExtensions = {
+        offline: { resolve: async () => ({ ...source, offline: true, blob: new Blob(['audio']) }) }
+    };
+    try {
+        await h.music.player.play(track);
+        const lyrics = await h.music.lyrics(track);
+        assert.equal(lyrics.resolvedKey, h.music.key(track));
+        assert.equal(lyrics.lyric, 'Bound line');
+    } finally { h.music.player.stop(); }
+});
+
+test('F-75 cached preview yields to full playback and survives temporary gateway failure', async () => {
+    const h = enhanced({ musicSettings: { endpoint: 'https://gateway.test' } });
+    const track = { provider: 'netease', id: '1', title: 'Preview' };
+    const preview = { blob: new Blob(['preview']), availability: 'preview', resolvedTrack: track, resolvedVersionKnown: true };
+    h.context.window.UvUMusicExtensions = { offline: { resolve: async () => preview } };
+    h.fetch = async url => url.endsWith('/session') ? { token: 'mock' } : { url: 'https://media.test/full', availability: 'full' };
+    assert.equal((await h.music.resolveSource(track)).url, 'https://media.test/full');
+    h.fetch = async () => ({ availability: 'unavailable' });
+    assert.equal((await h.music.resolveSource(track)).availability, 'preview');
+});
+
+test('F-82 explicit public recording excludes any incompatible cached recording', async () => {
+    const h = enhanced({ musicSettings: { endpoint: 'https://gateway.test', playbackSource: 'public', publicSources: ['gd-netease'] } });
+    const track = { provider: 'qq', id: 'q', title: 'Track', artists: ['Singer'] };
+    const recordings = ['1', '2'].map(id => ({ ...track, provider: 'gd-netease', id }));
+    let selected = recordings[1], streamCalls = 0;
+    h.context.window.UvUMusicExtensions = { offline: { resolve: async () => ({
+        blob: new Blob(['old']), availability: 'full', resolvedTrack: recordings[0], resolvedVersionKnown: true
+    }) } };
+    h.context.window.UvUPublicMusic = {
+        selectedMatch: () => selected, match: async () => selected,
+        stream: async () => { streamCalls++; return { url: 'https://media.test/2', availability: 'full' }; }
+    };
+    assert.equal((await h.music.resolveSource(track)).resolvedTrack.id, '2');
+    selected = recordings[0];
+    assert.equal((await h.music.resolveSource(track)).resolvedTrack.id, '1');
+    assert.equal(streamCalls, 1);
 });

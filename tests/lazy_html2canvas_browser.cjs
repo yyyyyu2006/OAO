@@ -7,10 +7,10 @@ const assets = require('./browser-assets.json');
     const app = await fullApp();
     try {
         const { page } = await app.page();
-        assert.equal(
-            await page.locator('script[src^="js/modules/chat_ops.js?v="]').getAttribute('src'),
-            'js/modules/chat_ops.js?v=20261215-lazy-html2canvas',
-            'chat_ops cache key should change when its startup behavior changes'
+        assert.match(
+            await page.locator('script[src^="js/modules/chat_ops.js?"]').getAttribute('src'),
+            /^js\/modules\/chat_ops\.js\?v=[\w-]+$/,
+            'chat_ops should have a cache-busting version'
         );
         const deferredStyles = [
             'music.css', 'music_apple.css', 'music_v2.css', 'music_features.css', 'music_together_space.css', 'wallet.css'

@@ -42,8 +42,8 @@ const { fullApp, stableUI, root } = require('./helpers/full_app_browser.cjs');
                 assert(button.x >= 0 && button.x + button.width <= width);
                 assert(button.extendedHit, JSON.stringify(button));
             }
-            const navButtons = await panel.locator('.mono-page-nav > button').evaluateAll(nodes => nodes.map(el => { const r=el.getBoundingClientRect(); return { width:r.width,height:r.height,radius:getComputedStyle(el).borderRadius }; }));
-            assert(navButtons.every(button => Math.abs(button.width - button.height) <= 1 && button.radius === '50%'), JSON.stringify(navButtons));
+            const navButtons = await panel.locator('.gp-head > .gp-icon-button').evaluateAll(nodes => nodes.map(el => { const r=el.getBoundingClientRect(); return { width:r.width,height:r.height,radius:getComputedStyle(el).borderRadius }; }));
+            assert(navButtons.length >= 2 && navButtons.every(button => Math.abs(button.width - button.height) <= 1 && button.radius === '50%'), JSON.stringify(navButtons));
             assert(await panel.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
             results.push({ viewport: `${width}x${height}`, layout, navButtons });
             if (width === 320 || width === 390 && height === 844) {
@@ -59,12 +59,22 @@ const { fullApp, stableUI, root } = require('./helpers/full_app_browser.cjs');
         await editor.waitFor({ state: 'detached' });
         await panel.getByRole('button', { name: '测试 / 刷新工具', exact: true }).click();
         await page.waitForFunction(() => compactDiscoverCalls === 1 && !document.querySelector('#mcp-services .mcp-settings').hasAttribute('aria-busy'));
-        for (const [name, view] of [['工具授权', 'tools'], ['角色可用服务', 'roles'], ['查看调用记录', 'logs'], ['连接与调用设置', 'options']]) {
-            await panel.evaluate((el, target) => el.monoNavigate(target), view);
-            assert.equal(await panel.getAttribute('data-mono-view'), view);
-            await panel.evaluate(el => el.monoNavigate('services'));
-        }
-        await panel.locator('.sheet-close').click();
+        const heading = panel.locator('.gp-heading');
+        const back = () => panel.locator('.gp-head').getByRole('button', { name: '返回', exact: true }).click();
+        await panel.getByRole('button', { name: '管理工具授权', exact: true }).click();
+        assert.equal(await heading.textContent(), '工具授权');
+        await back();
+        await panel.getByRole('button', { name: '设置角色权限', exact: true }).click();
+        assert.equal(await heading.textContent(), '角色与调用设置');
+        await panel.getByRole('button', { name: '判断接口', exact: true }).click();
+        assert.equal(await heading.textContent(), '判断接口');
+        await back();
+        await back();
+        await back();
+        await panel.getByRole('button', { name: '查看调用', exact: true }).click();
+        assert.equal(await heading.textContent(), '最近调用');
+        await back();
+        await back();
         await page.evaluate(async () => { const settings = MCPServices.settings(); settings.services = []; await MCPServices.save(settings); openMcpSettings(); });
         assert.equal(await panel.locator('.mcp-service-item').count(), 0, 'empty state shows no stale service details');
         assert(await panel.getByRole('button', { name: '添加 MCP 服务', exact: true }).isEnabled());

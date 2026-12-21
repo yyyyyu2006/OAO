@@ -74,12 +74,13 @@ const { fullApp, stableUI, root } = require('./helpers/full_app_browser.cjs');
     assert.equal(size.font,sizes[0].font); assert.equal(size.radius,sizes[0].radius); assert.equal(size.fits,true);
    }
    const chooseSize=sizes.find(b=>b.text==='选择范围'),addSize=sizes.find(b=>b.text==='添加日程');
-   for(const size of [chooseSize,addSize]){assert.equal(size.width,72);assert.equal(size.height,30);}
-   assert.ok(Math.abs(chooseSize.top-addSize.top)<1,JSON.stringify(sizes));
+   assert.deepEqual([chooseSize.width, chooseSize.height], [72, 36]);
+   assert.deepEqual([addSize.width, addSize.height], [40, 40]);
+   assert.ok(Math.abs(chooseSize.top + chooseSize.height / 2 - addSize.top - addSize.height / 2) < 1,JSON.stringify(sizes));
    assert.ok(addSize.left>=chooseSize.right+7,JSON.stringify(sizes));
    await cal.getByRole('button',{name:'选择范围',exact:true}).click();
-   const expanded=await cal.locator('.calendar-range-bar').evaluate(row=>{const buttons=[...row.querySelectorAll('button.calendar-action-button')].map(b=>b.getBoundingClientRect());return {tops:buttons.map(b=>b.top),fits:row.scrollWidth<=row.clientWidth+1};});
-   assert.ok(Math.abs(expanded.tops[0]-expanded.tops[1])<1,JSON.stringify(expanded));assert.equal(expanded.fits,true);
+   const expanded=await cal.locator('.calendar-range-bar').evaluate(row=>{const buttons=[...row.querySelectorAll('button.calendar-action-button')].map(b=>b.getBoundingClientRect());return {centers:buttons.map(b=>b.top+b.height/2),fits:row.scrollWidth<=row.clientWidth+1};});
+   assert.ok(Math.abs(expanded.centers[0]-expanded.centers[1])<1,JSON.stringify(expanded));assert.equal(expanded.fits,true);
    await cal.getByRole('button',{name:'选择范围',exact:true}).click();
    console.log('PASS calendar action sizes',viewport.width,JSON.stringify(sizes));
    await cal.getByRole('button',{name:'添加重要日',exact:true}).scrollIntoViewIfNeeded();
@@ -90,8 +91,8 @@ const { fullApp, stableUI, root } = require('./helpers/full_app_browser.cjs');
    await desktop.page.evaluate(()=>openEnvironmentCalendar());
    await stableUI(desktop.page,'#environment-calendar');
    const boxes=await desktop.page.locator('#environment-calendar button.calendar-action-button').evaluateAll(buttons=>buttons.map(b=>({width:b.getBoundingClientRect().width,height:b.getBoundingClientRect().height})));
-   assert.equal(boxes.length,3);assert.deepEqual(boxes,[{width:72,height:30},{width:72,height:30},{width:88,height:36}]);
-   assert.deepEqual(desktop.errors,[]);console.log('PASS compact mouse input actions 72x30; important day unchanged');
+   assert.equal(boxes.length,3);assert.deepEqual(boxes.slice(0,2),[{width:72,height:36},{width:40,height:40}]);
+   assert.deepEqual(desktop.errors,[]);console.log('PASS desktop date-range and add-event controls fit the calendar toolbar');
   } finally { await desktop.context.close(); }
   await page.evaluate(css=>{db.globalCss=css;applyGlobalCss(css||'');},originalCss);
   await cal.getByRole('button',{name:'日历设置',exact:true}).click();

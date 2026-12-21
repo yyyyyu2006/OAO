@@ -57,7 +57,7 @@ fs.mkdirSync(out, {recursive: true});
                 await page.locator('#message-edit-modal').waitFor({state: 'hidden'});
                 result.final = await page.evaluate(async () => ({content: db.characters[0].history[0].content, stored: (await dexieDB.characters.get('edit-fixture')).history[0].content, saves: editSaves}));
             }
-            results.push({width, mode, knownLegacy: mode === 'saved-reopen', ...result, errors});
+            results.push({width, mode, oldHandler: Boolean(process.env.UVU_EDIT_TEST_REF), ...result, errors});
             if (mode === 'reopen') {
                 await stableUI(page, '#message-edit-modal .modal-window');
                 await page.screenshot({path: path.join(out, 'reopen-' + width + '.png')});
@@ -68,11 +68,11 @@ fs.mkdirSync(out, {recursive: true});
         for (const r of results) {
             assert.equal(r.content, r.mode === 'saved-reopen' ? '[测试角色的消息：旧保存内容]' : '[测试角色的消息：原始内容]', r.mode + ' content at ' + r.width);
             assert.equal(r.stored, r.content); assert.equal(r.saves, r.mode === 'saved-reopen' ? 1 : 0);
-            // Existing 1900 save-completion close is recorded, not repaired in this derivative-only patch.
-            assert.equal(r.visible, r.mode !== 'saved-reopen', r.mode + ' editor state'); assert.equal(r.draft, '新草稿内容');
+            // Only the explicitly loaded historical handler closes the replacement draft.
+            assert.equal(r.visible, !(r.oldHandler && r.mode === 'saved-reopen'), r.mode + ' editor state'); assert.equal(r.draft, '新草稿内容');
             if (r.mode === 'resubmit') { assert.equal(r.final.content, '[测试角色的消息：新草稿内容]'); assert.equal(r.final.stored, r.final.content); assert.equal(r.final.saves, 1); }
             assert.deepEqual(r.errors, []);
         }
-        console.log('PASS 4 full-app fix checks at 320/390px; recorded 2 unchanged legacy save-close reproductions; IndexedDB checked');
+        console.log('PASS 6 editor session checks at 320/390px, including IndexedDB and the reopened draft');
     } finally { await app.close(); }
 })().catch(error => {console.error(error); process.exitCode = 1;});

@@ -3,8 +3,8 @@ const {chromium}=require('playwright');const {createSyncServer}=require('../serv
 const root=path.resolve(__dirname,'..');
 (async()=>{
     let external=0;const room=createSyncServer(),server=http.createServer(async(req,res)=>{try{if(req.url==='/'||req.url==='/test/'){res.setHeader('content-type','text/html');return res.end(`<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/css/modules/music.css"><link rel="stylesheet" href="/css/modules/music_v2.css"><link rel="stylesheet" href="/css/modules/music_apple.css"><body><button id="open">音乐扩展</button>${req.url==='/test/'?'<script src="/tools/pages/test_storage.js"></script>':''}<script>
-window.db={};let library={playlists:[]};const state={track:{provider:'netease',id:'1',title:'本机测试音频',artists:['测试'],duration:60},position:12,playing:false,phase:'paused'};
-window.UvUMusic={key:t=>t.provider+':'+t.id,library:()=>library,mutateLibrary:async fn=>{library=fn(library);return library;},resolveSource:async()=>({blob:new Blob(['test-audio'],{type:'audio/mpeg'})}),toggleFavorite:async()=>{},player:{snapshot:()=>({...state}),play:async t=>{state.track=t;state.playing=true;},toggle:async()=>{state.playing=!state.playing;},seek:n=>state.position=n,subscribe:fn=>{fn({...state});return()=>{};}}};
+window.db={};let library={playlists:[]};const state={track:{provider:'netease',id:'1',title:'本机测试音频',artists:['测试'],duration:60},position:12,playing:false,phase:'paused'},subscribers=new Set();const emit=()=>subscribers.forEach(fn=>fn({...state}));
+window.UvUMusic={key:t=>t.provider+':'+t.id,library:()=>library,mutateLibrary:async fn=>{library=fn(library);return library;},resolveSource:async()=>({blob:new Blob(['test-audio'],{type:'audio/mpeg'}),availability:'full'}),toggleFavorite:async()=>{},player:{snapshot:()=>({...state}),play:async t=>{state.track=t;state.playing=true;emit();},toggle:async()=>{state.playing=!state.playing;},seek:n=>state.position=n,subscribe:fn=>{subscribers.add(fn);fn({...state});return()=>subscribers.delete(fn);}}};
 </script><script src="/js/modules/music_extensions.js"></script><script src="/js/modules/music_extensions_ui.js"></script><script>document.querySelector('#open').onclick=()=>UvUMusicExtensionsUI.open();</script></body></html>`);}const file=path.join(root,decodeURIComponent(req.url.split('?')[0]));if(!file.startsWith(root+path.sep))throw Error('path');res.setHeader('content-type',file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'text/css':'image/svg+xml');res.end(await fs.readFile(file));}catch(_){res.statusCode=404;res.end();}});
     await new Promise(r=>server.listen(0,'127.0.0.1',r));await new Promise(r=>room.server.listen(0,'127.0.0.1',r));const origin='http://127.0.0.1:'+server.address().port,endpoint='http://127.0.0.1:'+room.server.address().port;
     const browser=await chromium.launch({headless:true});try{
@@ -25,6 +25,58 @@ window.UvUMusic={key:t=>t.provider+':'+t.id,library:()=>library,mutateLibrary:as
         await testPage.evaluate(()=>UvUMusicExtensions.offline.remove('https://uvu-music.invalid/main/netease//isolation'));assert.equal(await read(a),'MAIN AUDIO');
         await testPage.evaluate(()=>UvUMusicExtensions.offline.clear());assert.equal(await read(a),'MAIN AUDIO');assert.equal(await read(testPage),null);
         await save(testPage,'TEST AGAIN');await a.evaluate(()=>UvUMusicExtensions.offline.clear());assert.equal(await read(testPage),'TEST AGAIN');assert.equal(await read(a),null);assert.deepEqual(errors,[]);await testPage.close();
+        const status = (page, text) => page.getByRole('status').filter({ hasText: text }).waitFor();
+        await a.getByRole('button', { name: '音乐扩展', exact: true }).click();
+        const permission = a.getByLabel('我确认有权离线保存这首音频');
+        const storeCurrent = a.getByRole('button', { name: '保存当前歌曲', exact: true });
+        await a.evaluate(() => UvUMusic.player.play({ provider: 'netease', id: 'permission-1', title: 'First' }));
+        await permission.check();
+        await a.evaluate(() => UvUMusic.player.play({ provider: 'netease', id: 'permission-2', title: 'Second' }));
+        await storeCurrent.click();
+        assert.equal(await permission.isChecked(), false);
+        await permission.check();
+        await storeCurrent.click();
+        await status(a, '完整音频已保存');
+        assert.equal(await permission.isChecked(), false);
+        await a.getByRole('button', { name: '清空音频缓存', exact: true }).click();
+        await status(a, '音频缓存已清空');
+        await a.getByRole('button', { name: '关闭', exact: true }).click();
+        const sameSite = await one.newPage();
+        await sameSite.goto(origin);
+        await a.evaluate(() => UvUMusicExtensions.configure({ offline: true, maxCacheMB: 1 }));
+        const startSave = (page, id) => page.evaluate(id => {
+            const realFetch = window.fetch;
+            window.fetch = async () => {
+                window.fetch = realFetch;
+                await new Promise(resolve => { window.releaseAudio = resolve; });
+                return new Response(new Uint8Array(600044), { headers: { 'content-type': 'audio/mpeg' } });
+            };
+            window.releaseAudio = null;
+            window.audioSave = UvUMusicExtensions.offline.cache({ provider: 'netease', id }, {
+                authorized: true, url: location.origin + '/audio', availability: 'preview'
+            }).then(() => 'saved', error => error.message);
+        }, id);
+        const releaseSave = page => page.evaluate(() => { window.releaseAudio(); return window.audioSave; });
+        const list = page => page.evaluate(() => UvUMusicExtensions.offline.list());
+        await Promise.all([startSave(a, 'before-a'), startSave(sameSite, 'before-b')]);
+        await Promise.all([a.waitForFunction(() => !!window.releaseAudio), sameSite.waitForFunction(() => !!window.releaseAudio)]);
+        const results = await Promise.all([releaseSave(a), releaseSave(sameSite)]);
+        assert.equal(results.filter(result => result === 'saved').length, 1);
+        assert.match(results.find(result => result !== 'saved'), /空间不足/);
+        const entries = await list(a);
+        assert.equal(entries.length, 1);
+        assert.equal(entries[0].size, 600044);
+        assert.equal(entries[0].availability, 'preview');
+        await a.evaluate(() => UvUMusicExtensions.offline.clear());
+        await startSave(sameSite, 'old-download');
+        await sameSite.waitForFunction(() => !!window.releaseAudio);
+        await a.evaluate(() => UvUMusicExtensions.offline.clear());
+        assert.match(await releaseSave(sameSite), /缓存已清空/);
+        assert.deepEqual(await list(a), []);
+        await save(sameSite, 'NEW DOWNLOAD');
+        assert.equal(await read(a), 'NEW DOWNLOAD');
+        await sameSite.close();
+        console.log('PASS F-71 F-72 F-74 cross-tab quota, clear epoch, one-use current-track confirmation');
         console.log('PASS music extensions browser: defaults, help, authorized cache/delete, real two-window room/control, 390px containment, same-origin main/test CacheStorage isolation, no external requests or page errors');
     }finally{await browser.close();await room.close();server.closeAllConnections();await new Promise(r=>server.close(r));}
 })().catch(e=>{console.error(e);process.exitCode=1;});

@@ -754,14 +754,35 @@
         }, error => { if (generation === intent && audio === current) return fail(error); });
     }
     async function resolveSource(track, signal) {
-        const cached = await root.UvUMusicExtensions?.offline?.resolve(track); aborted(signal); if(cached) return {...cached,availability:'full'};
-        if (track.provider === 'navidrome') return root.UvUMusicExtensions.navidrome.resolve(track,signal);
+        const gateway = settings().endpoint;
+        const cached = await root.UvUMusicExtensions?.offline?.resolve(track);
+        aborted(signal);
+        if (gateway !== settings().endpoint) throw abortError();
+        const selected = usesPublic(track) ? root.UvUPublicMusic?.selectedMatch?.(track) : null;
+        const eligibleCache = cached && (!selected || (cached.resolvedVersionKnown &&
+            cached.resolvedTrack && key(cached.resolvedTrack) === key(selected))) ? cached : null;
+        if (eligibleCache && (eligibleCache.availability === 'full' || track.provider === 'local')) return eligibleCache;
+        try {
+            const online = await resolveUncachedSource(track, signal);
+            aborted(signal);
+            if (gateway !== settings().endpoint) throw abortError();
+            return eligibleCache && online.availability !== 'full' ? eligibleCache : online;
+        } catch (error) {
+            aborted(signal);
+            if (gateway !== settings().endpoint || error.name === 'AbortError') throw abortError();
+            if (eligibleCache) return eligibleCache;
+            throw error;
+        }
+    }
+    async function resolveUncachedSource(track, signal) {
+        const recording = { resolvedTrack: track, resolvedKey: key(track), resolvedVersionKnown: true };
+        if (track.provider === 'navidrome') return { ...await root.UvUMusicExtensions.navidrome.resolve(track, signal), ...recording };
         if (track.provider === 'local') {
-            if (directSources.has(key(track))) return { url: directSources.get(key(track)), availability: 'full' };
+            if (directSources.has(key(track))) return { url: directSources.get(key(track)), availability: 'full', ...recording };
             if (!track.localId) throw new Error('This direct audio URL must be imported again');
             const record = await localRecord('readonly', store => store.get(track.localId)); aborted(signal);
             if (!record?.blob) throw new Error('Local audio is missing on this device');
-            return { blob: record.blob, availability: 'full' };
+            return { blob: record.blob, availability: 'full', ...recording };
         }
         const isPublic = usesPublic(track), resolved = isPublic ? await publicTrack(track,signal) : track;
         aborted(signal);

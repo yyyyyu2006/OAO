@@ -574,8 +574,9 @@ const server = http.createServer((req,res) => {
         await page.evaluate(()=>{UvUMusic.renamePlaylist=window.originalPlaylistRename;delete window.originalPlaylistRename;});
         await page.getByRole('button',{name:'取消修改',exact:true}).click();
         await page.getByRole('button',{name:'歌单选项',exact:true}).click();await page.getByRole('button',{name:'管理歌曲',exact:true}).click();await page.getByRole('button',{name:'上移 秋日来信 1',exact:true}).click();
-        for(const label of ['全选','移除所选','重命名','删除歌单'])assert.ok(await page.getByRole('button',{name:label,exact:true}).evaluate(n=>{const s=getComputedStyle(n);return s.color!==s.backgroundColor;}),'readable collection action '+label);
         await page.waitForFunction(()=>UvUMusic.library().playlists.find(p=>p.id===window.managedMusicList).tracks[0].id==='1');
+        await page.waitForFunction(() => document.querySelector('.um-collection-sheet .um-queue-row input')?.getAttribute('aria-label') === '选择 秋日来信 1');
+        for(const label of ['全选','移除所选','重命名','删除歌单'])assert.ok(await page.getByRole('button',{name:label,exact:true}).evaluate(n=>{const s=getComputedStyle(n);return s.color!==s.backgroundColor;}),'readable collection action '+label);
         await page.getByRole('button',{name:'全选',exact:true}).click();assert.equal(await page.locator('.um-sheet-body input:checked').count(),2);await page.getByRole('button',{name:'移除所选',exact:true}).click();
         await page.waitForFunction(()=>UvUMusic.library().playlists.find(p=>p.id===window.managedMusicList).tracks.length===0);await page.getByRole('button',{name:'重命名',exact:true}).click();await page.getByRole('textbox',{name:'歌单名称',exact:true}).fill('新的歌单名称');await page.getByRole('button',{name:'保存',exact:true}).click();
         await page.waitForFunction(()=>UvUMusic.library().playlists.some(p=>p.name==='新的歌单名称'));

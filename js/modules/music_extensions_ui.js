@@ -17,7 +17,7 @@
         const panels=[],tabs=[],tablist=element('div',undefined,'um-settings-tabs');tablist.setAttribute('role','tablist');tablist.setAttribute('aria-label','音乐扩展分类');
         function select(index){activeIndex=index;panels.forEach((p,i)=>p.hidden=i!==index);tabs.forEach((b,i)=>{b.setAttribute('aria-selected',String(i===index));b.tabIndex=i===index?0:-1;});}
         for(const [index,name]of ['离线音频','声音','自建音乐库','跨设备'].entries()){const pane=element('section',undefined,'um-settings-pane um-account-form'),tab=button(name,()=>select(index));tab.setAttribute('role','tab');tab.id='um-ext-tab-'+index;pane.setAttribute('role','tabpanel');pane.setAttribute('aria-labelledby',tab.id);tab.addEventListener('keydown',e=>{const to={ArrowRight:(index+1)%4,ArrowLeft:(index+3)%4,Home:0,End:3}[e.key];if(to!==undefined){e.preventDefault();select(to);tabs[to].focus();}});const message=element('p','','um-muted');message.setAttribute('role','status');message.setAttribute('aria-live','polite');statuses.push(message);pane.append(message);panels.push(pane);tabs.push(tab);tablist.append(tab);}
-        const close=()=>{if(!alive)return;alive=false;for(const c of jobs)c.abort();unsubscribe?.();client?.stop();if(client)void client.leave().catch(()=>{});overlay.remove();closeCurrent=null;if(previous?.isConnected)previous.focus();};closeCurrent=close;
+        const close=()=>{if(!alive)return;alive=false;for(const c of jobs)c.abort();stopOfflineTracking?.();unsubscribe?.();client?.stop();if(client)void client.leave().catch(()=>{});overlay.remove();closeCurrent=null;if(previous?.isConnected)previous.focus();};closeCurrent=close;
         const help=element('aside',undefined,'um-extension-help'),helpButton=button('',()=>showHelp(help.hidden),'um-extension-help-button');help.id='um-extension-help';help.setAttribute('aria-label','扩展使用说明');help.tabIndex=0;helpButton.append(element('span','?','um-extension-help-glyph'));helpButton.title='扩展使用说明';helpButton.setAttribute('aria-label','扩展使用说明');helpButton.setAttribute('aria-controls',help.id);helpButton.setAttribute('aria-expanded','false');help.hidden=true;
         function showHelp(visible){help.hidden=!visible;helpButton.setAttribute('aria-expanded',String(visible));}
         for(const note of ['离线音频：只保存自己的本地或已授权音频。网络来源须允许完整跨域下载。会员在线播放权限不自动等于离线下载权限。授权确认只针对本次手动保存。','声音：下一次载入歌曲时生效。不允许跨域读取的来源继续使用原播放器。ReplayGain 只按歌曲已有的增益标签补偿，缺标签不补偿。此功能淡出后切曲，不承诺无缝衔接。','自建音乐库：凭据保存在当前标签页的会话空间，不进入音乐库和导出文件。自建服务器需允许当前网站跨域访问，缺歌词和封面时会使用空白文字或占位图。','跨设备：需要单独运行 services/music-sync/server.cjs 服务，默认地址 http://127.0.0.1:3211。只传歌曲标识、播放控制和明确同步的歌单。双方分别使用自己的合法音源。房间只有两人，房主控制播放，关闭此面板会离开房间。','歌单同步：先读取远端差异，再确认保留本机、采用远端或合并双方。删除和编辑冲突必须选择。另一台设备修改后要重新读取，不能覆盖旧版本。下载和导入快照支持离线传递。'])help.append(element('p',note,'um-muted'));
@@ -27,9 +27,66 @@
         const reportOffline=v=>report(v,0);
         const off=panels[0];check(off,'开启授权音频缓存',E.settings().offline,v=>{E.configure({offline:v});reportOffline(v?'已开启，仅手动保存已授权歌曲':'缓存已关闭，正在下载的任务已取消');});
         const capacity=field(off,'音频缓存上限（MB）','number',E.settings().maxCacheMB);capacity.min='1';capacity.max='2048';off.append(button('保存容量',()=>{E.configure({maxCacheMB:Number(capacity.value)});capacity.value=E.settings().maxCacheMB;reportOffline('已保存容量上限');}));
-        const authorized=check(off,'我确认有权离线保存这首音频',false,()=>{}),cacheList=element('div'),cacheStatus=element('p','','um-muted');
-        async function refreshCache(){try{const rows=await E.offline.list();if(!alive)return;cacheList.replaceChildren();cacheStatus.textContent=`已用 ${(rows.reduce((n,r)=>n+r.size,0)/1048576).toFixed(2)} MB / ${E.settings().maxCacheMB} MB`;for(const row of rows){const line=element('div',undefined,'um-track');line.append(element('span',`${row.title||'音频'} · ${(row.size/1048576).toFixed(2)} MB`),button('删除',async()=>{await E.offline.remove(row.key);await refreshCache();}));cacheList.append(line);}if(!rows.length)cacheList.append(element('p','尚未保存音频','um-muted'));}catch(e){reportOffline(e);}}
-        off.append(button('保存当前歌曲',async()=>{const track=M.player.snapshot().track;if(!track)throw Error('请先选择一首歌');if(!authorized.checked)throw Error('请先确认离线保存权限');await job(async signal=>{reportOffline('正在读取并保存音频…');const source=await M.resolveSource(track,signal);await E.offline.cache(track,{...source,authorized:true,signal,onProgress:p=>reportOffline(`已下载 ${(p.loaded/1048576).toFixed(2)} MB${p.total?' / '+(p.total/1048576).toFixed(2)+' MB':''}`)});});await refreshCache();reportOffline('完整音频已保存，可离线播放和拖动进度');}),button('取消下载',()=>{for(const c of jobs)c.abort();reportOffline('已取消当前任务');}),cacheStatus,cacheList,button('查看缓存',refreshCache),button('清空音频缓存',async()=>{for(const c of jobs)c.abort();await E.offline.clear();await refreshCache();reportOffline('音频缓存已清空');}));
+        let authorizedRecording = '';
+        const recordingSignature = track => track ? JSON.stringify([M.key(track), track.resolvedKey || '', track.version || '']) : '';
+        const authorized = check(off, '我确认有权离线保存这首音频', false, checked => {
+            authorizedRecording = checked ? recordingSignature(M.player.snapshot().track) : '';
+            if (checked && !authorizedRecording) throw Error('请先选择一首歌');
+        });
+        const stopOfflineTracking = M.player.subscribe(({ track }) => {
+            if (authorizedRecording && authorizedRecording !== recordingSignature(track)) {
+                authorizedRecording = '';
+                authorized.checked = false;
+            }
+        });
+        const cacheList = element('div'), cacheStatus = element('p', '', 'um-muted');
+        async function refreshCache() {
+            try {
+                const rows = await E.offline.list();
+                if (!alive) return;
+                cacheList.replaceChildren();
+                cacheStatus.textContent = '已用 ' + (rows.reduce((bytes, row) => bytes + row.size, 0) / 1048576).toFixed(2) + ' MB / ' + E.settings().maxCacheMB + ' MB';
+                for (const row of rows) {
+                    const line = element('div', undefined, 'um-track');
+                    const kind = { full: '全曲', preview: '试听', unknown: '版本未标明' }[row.availability];
+                    line.append(element('span', [row.title || '音频', kind, (row.size / 1048576).toFixed(2) + ' MB'].join(' · ')),
+                        button('删除', async () => { await E.offline.remove(row.key); await refreshCache(); }));
+                    cacheList.append(line);
+                }
+                if (!rows.length) cacheList.append(element('p', '尚未保存音频', 'um-muted'));
+            } catch (error) { reportOffline(error); }
+        }
+        off.append(button('保存当前歌曲', async () => {
+            const track = M.player.snapshot().track;
+            const signature = recordingSignature(track);
+            const confirmed = authorized.checked && signature === authorizedRecording;
+            authorized.checked = false;
+            authorizedRecording = '';
+            if (!track) throw Error('请先选择一首歌');
+            if (!confirmed) throw Error('请先确认当前音频的离线保存权限');
+            const saved = await job(async signal => {
+                reportOffline('正在读取并保存音频…');
+                const source = await M.resolveSource(track, signal);
+                if (signature !== recordingSignature(M.player.snapshot().track) ||
+                    (track.resolvedKey && track.resolvedKey !== 'unknown-offline' && source.resolvedKey && track.resolvedKey !== source.resolvedKey)) {
+                    throw Error('当前录音已切换，请重新确认离线保存权限');
+                }
+                return E.offline.cache(track, { ...source, authorized: true, signal, onProgress(progress) {
+                    reportOffline('已下载 ' + (progress.loaded / 1048576).toFixed(2) + ' MB' +
+                        (progress.total ? ' / ' + (progress.total / 1048576).toFixed(2) + ' MB' : ''));
+                } });
+            });
+            await refreshCache();
+            reportOffline({ full: '完整音频已保存，可离线播放和拖动进度', preview: '试听音频已保存，可离线播放', unknown: '音频已保存，来源未标明是否为全曲' }[saved.availability]);
+        }), button('取消下载', () => {
+            for (const controller of jobs) controller.abort();
+            reportOffline('已取消当前任务');
+        }), cacheStatus, cacheList, button('查看缓存', refreshCache), button('清空音频缓存', async () => {
+            for (const controller of jobs) controller.abort();
+            await E.offline.clear();
+            await refreshCache();
+            reportOffline('音频缓存已清空');
+        }));
         const reportSound=v=>report(v,1);
         const sound=panels[1];
         for(const [key,label]of [['eq','开启均衡器'],['replayGain','使用歌曲自带的 ReplayGain 音量标签'],['fade','开启淡入淡出']])check(sound,label,E.settings()[key],v=>{E.configure({[key]:v});reportSound('已保存，下次载入歌曲生效');});

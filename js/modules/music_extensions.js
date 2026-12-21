@@ -2,11 +2,12 @@
     'use strict';
     const CACHE_SCOPE = root.UvUTestEnvironment?.channel === 'test' || /(?:^|\/)test(?:\/|$)/.test(root.location?.pathname || '') ? 'test' : 'main';
     const SETTINGS = 'uvu.music.extensions.v1', CREDS = 'uvu.music.navidrome.session.v1', CACHE = 'uvu-music-authorized-v1-' + CACHE_SCOPE;
+    const CACHE_EPOCH = CACHE + '.epoch';
     const copy = v => JSON.parse(JSON.stringify(v));
     const abort = signal => { if (signal?.aborted) throw new DOMException('已取消', 'AbortError'); };
     const limited = (n, min, max, fallback) => Number.isFinite(Number(n)) ? Math.max(min, Math.min(max, Number(n))) : fallback;
     const defaults = { offline: false, eq: false, replayGain: false, fade: false, navidrome: false, sync: false, maxCacheMB: 256, fadeMs: 600, bands: [0, 0, 0, 0, 0] };
-    let memorySettings = {}, credential = null, cacheTail = Promise.resolve();
+    let memorySettings = {}, credential = null, cacheTail = Promise.resolve(), localCacheEpoch = 0;
     const pendingTasks = new Map(), syncClients = new Set();
     function task(name, external) { const controller = new AbortController(); const stop = () => controller.abort(); external?.addEventListener('abort',stop,{once:true}); if (external?.aborted) stop(); if (!pendingTasks.has(name)) pendingTasks.set(name,new Set()); pendingTasks.get(name).add(controller); return {signal:controller.signal,done:()=>{external?.removeEventListener('abort',stop);pendingTasks.get(name)?.delete(controller);}}; }
     function cancelTasks(name) { for (const c of pendingTasks.get(name) || []) c.abort(); }
@@ -36,8 +37,31 @@
     async function cacheStore() { if (!root.caches) throw new Error('当前浏览器不支持音频缓存'); return root.caches.open(CACHE); }
     async function listCache() {
         const store = await cacheStore(), keys = await store.keys(), out = [];
-        for (const req of keys) { const r = await store.match(req); out.push({ key: req.url, title: decodeURIComponent(r.headers.get('x-uvu-title') || ''), size: Number(r.headers.get('content-length')), savedAt: Number(r.headers.get('x-uvu-saved-at')) }); }
+        for (const req of keys) {
+            const response = await store.match(req);
+            if (!response) continue;
+            out.push({
+                key: req.url,
+                title: decodeURIComponent(response.headers.get('x-uvu-title') || ''),
+                size: Number(response.headers.get('content-length')),
+                savedAt: Number(response.headers.get('x-uvu-saved-at')),
+                availability: cacheAvailability(response.headers.get('x-uvu-availability'))
+            });
+        }
         return out;
+    }
+    const cacheAvailability = value => ['preview', 'full'].includes(value) ? value : 'unknown';
+    const cacheEpoch = () => root.localStorage ? Number(root.localStorage.getItem(CACHE_EPOCH)) || 0 : localCacheEpoch;
+    function mutateCache(write) {
+        if (root.navigator?.locks?.request) return root.navigator.locks.request(CACHE, write);
+        const run = cacheTail.then(write, write);
+        cacheTail = run;
+        return run;
+    }
+    async function cacheCapacity(key) {
+        const entries = await listCache();
+        const used = entries.filter(entry => entry.key !== key).reduce((bytes, entry) => bytes + entry.size, 0);
+        return Math.max(0, settings().maxCacheMB * 1024 * 1024 - used);
     }
     async function fullBlob(response, { signal, onProgress, maxBytes = 200 * 1024 * 1024 } = {}) {
         abort(signal);
@@ -54,32 +78,70 @@
     }
     async function cacheAudio(track, options = {}) {
         enabled('offline'); if (options.authorized !== true) throw new Error('仅缓存你明确有权离线保存的音频'); abort(options.signal);
-        const pending = task('offline',options.signal); options = {...options,signal:pending.signal};
-        const run = cacheTail.catch(() => {}).then(async () => {
-            abort(options.signal); enabled('offline');
-            const entries = await listCache(), key = cacheURL(track), used = entries.filter(e => e.key !== key).reduce((n, e) => n + e.size, 0);
-            const maxBytes = Math.max(0, settings().maxCacheMB * 1024 * 1024 - used);
+        const epoch = cacheEpoch();
+        const pending = task('offline', options.signal);
+        const signal = pending.signal;
+        const key = cacheURL(track);
+        try {
+            const maxBytes = await cacheCapacity(key);
             const quota = await root.navigator?.storage?.estimate?.();
             const budget = Math.min(maxBytes, quota?.quota ? Math.max(0, quota.quota - (quota.usage || 0) - 1024 * 1024) : maxBytes);
             if (budget <= 0) throw new Error('缓存空间不足，请先清理音频');
+            abort(signal);
             let blob = options.blob;
             if (!blob) {
-                const u = new URL(options.url); if (!['https:','http:'].includes(u.protocol) || u.username || u.password) throw new Error('音频地址无效');
-                blob = await fullBlob(await root.fetch(u.href, { signal: options.signal, mode: 'cors', credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer' }), { ...options, maxBytes: budget });
+                const url = new URL(options.url);
+                if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password) throw new Error('音频地址无效');
+                const response = await root.fetch(url.href, { signal, mode: 'cors', credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer' });
+                blob = await fullBlob(response, { ...options, signal, maxBytes: budget });
             }
             if (!blob.size || blob.size > budget || !/^(audio\/|application\/(octet-stream|ogg))/i.test(blob.type)) throw new Error('音频无效或缓存空间不足');
-            abort(options.signal); enabled('offline'); const store = await cacheStore();
-            const previous = await store.match(key);
-            const resolvedTrack=options.resolvedTrack?portablePlaylists([{id:'resolved',tracks:[options.resolvedTrack]}])[0].tracks[0]:null;
-            await store.put(key, new Response(blob, { headers: { 'content-type': blob.type, 'content-length': String(blob.size), 'x-uvu-title': encodeURIComponent(track.title || ''), 'x-uvu-saved-at': String(Date.now()),...(resolvedTrack?{'x-uvu-resolved-track':encodeURIComponent(JSON.stringify(resolvedTrack))}:{}) } }));
-            if (options.signal?.aborted || !settings().offline) { if (previous) await store.put(key, previous); else await store.delete(key); abort(options.signal); throw new Error('音频缓存已关闭'); }
-            return { size: blob.size, key };
-        }); cacheTail = run; return run.finally(pending.done);
+            const resolvedTrack = options.resolvedTrack
+                ? portablePlaylists([{ id: 'resolved', tracks: [options.resolvedTrack] }])[0].tracks[0]
+                : null;
+            const availability = cacheAvailability(options.availability);
+            return await mutateCache(async () => {
+                abort(signal);
+                enabled('offline');
+                if (cacheEpoch() !== epoch) throw new Error('缓存已清空，请重新保存此音频');
+                if (blob.size > await cacheCapacity(key)) throw new Error('缓存空间不足，请先清理音频');
+                const store = await cacheStore();
+                const previous = await store.match(key);
+                abort(signal);
+                enabled('offline');
+                const headers = {
+                    'content-type': blob.type,
+                    'content-length': String(blob.size),
+                    'x-uvu-title': encodeURIComponent(track.title || ''),
+                    'x-uvu-saved-at': String(Date.now()),
+                    'x-uvu-availability': availability
+                };
+                if (resolvedTrack) headers['x-uvu-resolved-track'] = encodeURIComponent(JSON.stringify(resolvedTrack));
+                await store.put(key, new Response(blob, { headers }));
+                if (signal.aborted || !settings().offline) {
+                    if (previous) await store.put(key, previous);
+                    else await store.delete(key);
+                    abort(signal);
+                    throw new Error('音频缓存已关闭');
+                }
+                return { size: blob.size, key, availability };
+            });
+        } finally {
+            pending.done();
+        }
     }
     async function readRange(track, range = '') {
         if (!settings().offline) return null;
         const response = await (await cacheStore()).match(cacheURL(track)); if (!response) return null;
-        const blob = await response.blob(), size = blob.size, headers = { 'content-type': blob.type, 'accept-ranges': 'bytes', 'content-length': String(size),...(response.headers.get('x-uvu-resolved-track')?{'x-uvu-resolved-track':response.headers.get('x-uvu-resolved-track')}:{}) };
+        const blob = await response.blob(), size = blob.size;
+        const headers = {
+            'content-type': blob.type,
+            'accept-ranges': 'bytes',
+            'content-length': String(size),
+            'x-uvu-availability': cacheAvailability(response.headers.get('x-uvu-availability'))
+        };
+        const recording = response.headers.get('x-uvu-resolved-track');
+        if (recording) headers['x-uvu-resolved-track'] = recording;
         if (!range) return new Response(blob, { headers });
         const match = /^bytes=(\d*)-(\d*)$/.exec(range); let start, end;
         if (match && (match[1] || match[2])) { start = match[1] ? Number(match[1]) : Math.max(0, size - Number(match[2])); end = match[1] && match[2] ? Math.min(size - 1, Number(match[2])) : size - 1; }
@@ -87,10 +149,35 @@
         headers['content-range'] = `bytes ${start}-${end}/${size}`; headers['content-length'] = String(end - start + 1);
         return new Response(blob.slice(start, end + 1, blob.type), { status: 206, headers });
     }
-    const offline = { cache: cacheAudio, list: listCache, readRange,
-        resolve: async track => { const r = await readRange(track);if(!r)return null;let resolvedTrack=null;try{const raw=r.headers.get('x-uvu-resolved-track');if(raw)resolvedTrack=portablePlaylists([{id:'resolved',tracks:[JSON.parse(decodeURIComponent(raw))]}])[0].tracks[0];}catch(_){}return { blob:await r.blob(),availability:'full',offline:true,...(resolvedTrack?{resolvedTrack}:{}),resolvedKey:root.UvUMusic?.key?root.UvUMusic.key(resolvedTrack||track):identity(resolvedTrack||track),resolvedVersionKnown:!!resolvedTrack }; },
-        remove: async track => (await cacheStore()).delete(typeof track === 'string' ? track : cacheURL(track)),
-        clear: async () => { await cacheTail.catch(() => {}); return root.caches?.delete(CACHE); } };
+    const offline = {
+        cache: cacheAudio,
+        list: listCache,
+        readRange,
+        async resolve(track) {
+            const response = await readRange(track);
+            if (!response) return null;
+            let resolvedTrack;
+            try {
+                const raw = response.headers.get('x-uvu-resolved-track');
+                if (raw) resolvedTrack = portablePlaylists([{ id: 'resolved', tracks: [JSON.parse(decodeURIComponent(raw))] }])[0].tracks[0];
+            } catch (_) {}
+            return {
+                blob: await response.blob(),
+                availability: cacheAvailability(response.headers.get('x-uvu-availability')),
+                offline: true,
+                resolvedTrack,
+                resolvedKey: (root.UvUMusic?.key || identity)(resolvedTrack || track),
+                resolvedVersionKnown: !!resolvedTrack
+            };
+        },
+        remove: track => mutateCache(async () => (await cacheStore()).delete(typeof track === 'string' ? track : cacheURL(track))),
+        clear: () => mutateCache(async () => {
+            const epoch = cacheEpoch() + 1;
+            if (root.localStorage) root.localStorage.setItem(CACHE_EPOCH, String(epoch));
+            else localCacheEpoch = epoch;
+            return root.caches?.delete(CACHE);
+        })
+    };
     const graphs = new WeakMap(), activeGraphs = new Set();
     async function attach(element, track, options = {}) {
         const config = settings(), noop = () => {}; if (!config.eq && !config.replayGain && !config.fade) return noop;

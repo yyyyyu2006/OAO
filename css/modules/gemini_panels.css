@@ -255,3 +255,29 @@ dialog.gp-panel:not([open]){display:none!important}dialog.gp-panel::backdrop{bac
 
 
 .gp-panel[data-gemini-panel=memo] .memo-card-head-right .memo-more summary>span{display:grid;place-items:center;width:28px;height:28px;font-size:22px;line-height:1;color:var(--gp-muted)}
+
+/* Keep the MCP service actions compact inside the Gemini detail page. */
+#mcp-services .mcp-settings.gp-panel .draft-service-actions {
+    justify-content: flex-start;
+    align-items: center;
+}
+#mcp-services .mcp-settings.gp-panel .draft-service-actions > button {
+    position: relative;
+    min-height: 30px !important;
+    height: 30px !important;
+    padding: 4px 10px !important;
+    font-size: 12px !important;
+}
+#mcp-services .mcp-settings.gp-panel .draft-service-actions > button.gp-icon-button {
+    padding: 0 !important;
+}
+#mcp-services .mcp-settings.gp-panel .draft-service-actions > button svg {
+    width: 14px !important;
+    height: 14px !important;
+}
+#mcp-services .mcp-settings.gp-panel .draft-service-actions > button::after {
+    content: '' !important;
+    display: block !important;
+    position: absolute;
+    inset: -7px 0;
+}
