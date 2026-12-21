@@ -352,27 +352,36 @@
         notifyRetrieval({ kind: 'chat-deleted', chatId: String(chatId), archiveId: '*' });
     }
 
-    async function exportBackup(includeOriginals = false) {
+    async function readBackupRows(estimateOriginals) {
         const { media, shares, referenceAlbum } = root.UvUVisualMemoryStorage.tables();
         const { characters, groups } = root.dexieDB;
         const transactionTables = [media, shares, referenceAlbum, characters, groups].filter(Boolean);
-        const [mediaRows, shareRows, referenceRows, privateIds, groupIds] = await root.dexieDB.transaction('r', transactionTables, () =>
-            Promise.all([
-                media.toArray(), shares.toArray(), referenceAlbum ? referenceAlbum.toArray() : [],
+        return root.dexieDB.transaction('r', transactionTables, async () => {
+            const [mediaIds, shareRows, privateIds, groupIds] = await Promise.all([
+                media.toCollection().primaryKeys(), shares.toArray(),
                 characters?.toCollection().primaryKeys(), groups?.toCollection().primaryKeys()
-            ]));
-        const owners = { private: privateIds && new Set(privateIds.map(String)), group: groupIds && new Set(groupIds.map(String)) };
-        const mediaById = new Set(mediaRows.map(row => row.mediaId));
-        const liveShares = shareRows.filter(row => {
-            if (!mediaById.has(row.mediaId)) return false;
-            const ids = owners[row.chatType];
-            if (ids) return ids.has(row.chatId);
-            return row.chatType === 'private' || row.chatType === 'group' ||
-                !privateIds || !groupIds || owners.private.has(row.chatId) || owners.group.has(row.chatId);
+            ]);
+            const owners = { private: privateIds && new Set(privateIds.map(String)), group: groupIds && new Set(groupIds.map(String)) };
+            const mediaById = new Set(mediaIds);
+            const liveShares = shareRows.filter(row => {
+                if (!mediaById.has(row.mediaId)) return false;
+                const ids = owners[row.chatType];
+                if (ids) return ids.has(row.chatId);
+                return row.chatType === 'private' || row.chatType === 'group' ||
+                    !privateIds || !groupIds || owners.private.has(row.chatId) || owners.group.has(row.chatId);
+            });
+            const liveMedia = new Set(liveShares.map(row => row.mediaId));
+            const liveReference = root.UvUVisualMemoryStorage.referenceOwnerFilter(root.db?.myPersonaPresets);
+            const selectedMedia = media.filter(row => liveMedia.has(row.mediaId));
+            const selectedReferences = referenceAlbum?.filter(liveReference);
+            if (estimateOriginals) return root.UvUVisualMemoryStorage.estimateBackupSize(selectedMedia, liveShares, selectedReferences);
+            return Promise.all([selectedMedia.toArray(), liveShares, selectedReferences?.toArray() || []]);
         });
-        const liveMedia = new Set(liveShares.map(row => row.mediaId));
-        const liveReference = root.UvUVisualMemoryStorage.referenceOwnerFilter(root.db?.myPersonaPresets);
-        return root.UvUVisualMemoryStorage.makeBackup(mediaRows.filter(row => liveMedia.has(row.mediaId)), liveShares, includeOriginals, referenceRows.filter(liveReference));
+    }
+
+    async function exportBackup(includeOriginals = false) {
+        const [media, shares, references] = await readBackupRows(false);
+        return root.UvUVisualMemoryStorage.makeBackup(media, shares, includeOriginals, references);
     }
 
     async function importBackup(value) {
@@ -414,6 +423,6 @@
         if (next.length) await table.bulkPut(next);
     }
 
-    root.UvUVisualMemory = { replaceBackup, enabled, cancelAnalysis, saveImageShare, retry, onMessagesCommitted, withdrawImageShare, invalidateFollowUp, invalidateArchive, deleteArchive, deleteChat, exportBackup, importBackup,
+    root.UvUVisualMemory = { replaceBackup, enabled, cancelAnalysis, saveImageShare, retry, onMessagesCommitted, withdrawImageShare, invalidateFollowUp, invalidateArchive, deleteArchive, deleteChat, exportBackup, estimateBackupWithOriginals: () => readBackupRows(true), importBackup,
         status: async mediaId => root.dexieDB.visualMedia.get(mediaId) };
 })(globalThis);

@@ -120,13 +120,38 @@ function calendarDayWatcher(readDay, changed) {
         share.onchange = updateTargets; updateTargets();
         const status = select(d.fields, '状态', [['planned', '保留'], ['done', '本次已完成'], ['cancelled', '已取消']], e.status || 'planned');
         const scope = e.repeat === 'yearly' ? select(d.fields, '修改范围', [['one', '仅本次'], ['future', '此后所有'], ['series', '整个系列']], 'one') : null;
+        const preview = node('details');
+        const dates = node('p', '', 'calendar-muted');
+        dates.setAttribute('aria-live', 'polite');
+        preview.append(node('summary', '未来三年提醒预览'), dates);
+        d.fields.append(preview);
         let initialDay = day.value, dateEdited = false;
+        const timing = () => ({
+            start: day.value, end: day.value, anchorDate: anchor.value,
+            yearlyMonthDay: dateEdited || !e.yearlyMonthDay ? day.value.slice(5) : e.yearlyMonthDay,
+            leapDayPolicy: policy.value, repeat: repeat.value, until: repeat.value === 'yearly' ? until.value : '',
+            status: status.value
+        });
+        const updatePreview = () => {
+            if (!preview.open) return;
+            const old = original && (C().state().events.find(item => item.owner === key && item.id === e.id) || e);
+            const zone = C().timezone(key === 'user' ? null : C().resolve(key));
+            try {
+                const upcoming = C().previewImportantDates(timing(), C().today(zone), old, scope?.value, e.date || e.start);
+                dates.textContent = upcoming.join(' · ') || '未来三年内没有待提醒日期';
+            } catch (error) {
+                dates.textContent = error.message || '请先填写有效日期';
+            }
+        };
+        preview.ontoggle = updatePreview;
+        for (const input of [policy, until, status]) input.onchange = updatePreview;
         const update = () => {
             const annual = repeat.value === 'yearly', monthDay = dateEdited || !e.yearlyMonthDay ? day.value.slice(5) : e.yearlyMonthDay;
             policy.closest('label').hidden = !annual || monthDay !== '02-29'; until.closest('label').hidden = !annual;
             anchor.disabled = !!scope && scope.value !== 'series';
             status.querySelector('option[value=done]').disabled = annual && (!scope || scope.value !== 'one');
             if (status.value === 'done' && annual && (!scope || scope.value !== 'one')) status.value = 'planned';
+            updatePreview();
         };
         day.oninput = () => { dateEdited = day.value !== initialDay; if (!original) anchor.value = day.value; update(); };
         repeat.onchange = update;
@@ -142,10 +167,8 @@ function calendarDayWatcher(readDay, changed) {
             }
             if (!remove && targets.some(item => !item.inactive && item.input.checked && share.checked && C().resolve(item.target) !== item.chat))
                 throw new Error('同步对象的角色或存档已变化，请重新打开后选择');
-            const updated = { ...e, owner: key, title: title.value, kind: kind.value, start: day.value, end: day.value, time: '', endTime: '',
-                anchorDate: anchor.value, yearlyMonthDay: dateEdited || !e.yearlyMonthDay ? day.value.slice(5) : e.yearlyMonthDay,
-                leapDayPolicy: policy.value, repeat: repeat.value, until: repeat.value === 'yearly' ? until.value : '',
-                showAnniversaryCount: count.checked, shareWithChat: share.checked, shareTargets, color: color.value, note: note.value, status: status.value, source: 'manual' };
+            const updated = { ...e, ...timing(), owner: key, title: title.value, kind: kind.value, time: '', endTime: '',
+                showAnniversaryCount: count.checked, shareWithChat: share.checked, shareTargets, color: color.value, note: note.value, source: 'manual' };
             if (original) await C().changeImportant(updated, e.rev, scope?.value || 'series', e.date || e.start, remove);
             else await C().saveEvent(updated);
         };
@@ -309,8 +332,11 @@ function calendarDayWatcher(readDay, changed) {
             const [w, h] = result;
             if (chat && w.status === 'fulfilled' && getChatEnvironmentProfile(chat).weatherAiEnabled) root.UvULifeBus?.record(key, 'environment.weather.observed', { label: w.value.text || '', weatherCode: w.value.code, observedAt: w.value.updatedAt }, 'weather', `${selected}:${w.value.updatedAt}`);
             metadata.textContent = w.status === 'fulfilled' ? environmentDataStatus(w.value, { kind: 'weather', location: loc }).text : '天气获取失败，可点击刷新';
-            if (h.status === 'fulfilled') { holidayData = h.value; source.textContent = environmentDataStatus(h.value, { kind: 'holidays', year, location: loc }).text + ' · ' + (h.value.regionalNote || ''); }
-            else source.textContent = '节假日暂未获取，不代表当天没有节日'; paintDays(); paintAnnotation();
+            if (h.status === 'fulfilled') holidayData = h.value;
+            source.textContent = holidayData?.days.length
+                ? [environmentDataStatus(holidayData, { kind: 'holidays', year, location: loc }).text, holidayData.regionalNote].filter(Boolean).join(' · ')
+                : `${year} 年节假日数据暂未获取。仅缺少该年法定节假日标注，个人重要日提醒仍正常生效。`;
+            paintDays(); paintAnnotation();
         }
         function paintAnnotation() { const loc = place(), annotationData = loc ? getEnvironmentHolidayDisplayNote(loc, selected) : null; kind.value = annotationData?.kind || 'note'; note.value = annotationData?.note || ''; kind.disabled = note.disabled = !loc; const day = holidayData?.days.filter(d => d.date === selected) || []; detail.textContent = selected + ' · ' + (environmentHolidayDisplay(day, annotationData).text || '未记录节假日'); }
         function annotationSave(remove) { try { if (!valid() || !place()) throw new Error('请先选择有效位置'); saveEnvironmentHolidayDisplayNote(place(), selected, remove ? null : { kind: kind.value, note: note.value }); paintDays(); paintAnnotation(); feedback.textContent = remove ? '已删除补注' : '已保存补注'; } catch (e) { feedback.textContent = e.message; } }

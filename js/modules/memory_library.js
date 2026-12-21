@@ -196,7 +196,8 @@ function memoryLibraryMemoState(chat, note) {
     return note.status==='approved'?'valid':'review';
 }
 function queryMemoryLibraryMemos(chat, options={}) {
-    const notes=queryCharacterMemoRecords(chat),states=new Map(notes.map(note=>[note.id,memoryLibraryMemoState(chat,note)]));
+    const notes=queryCharacterMemoRecords(chat).filter(note => !options.matchesEffective || options.matchesEffective('memo:' + note.id));
+    const states=new Map(notes.map(note=>[note.id,memoryLibraryMemoState(chat,note)]));
     const byId=new Map(notes.map(note=>[note.id,note]));
     const result=queryMemoryLibrary(notes.map(note=>({id:note.id,source:'character-memo',title:note.fact,
         content:[note.content,...(note.topics||[])].filter(Boolean).join('\n'),category:note.category,
@@ -332,6 +333,11 @@ function openMemoryLibrary() {
     const sourceFilter = addSelect('来源', [['', '全部来源'], ['manual', '手动记忆'], ['summary', '自动总结'], ['sillytavern', '酒馆导入'], ['character-memo','备忘录']]);
     const stateFilter = addSelect('索引状态', [['', '全部状态'], ...Object.entries(stateLabels)]);
     const decayFilter = addSelect('淡化状态', [['', '全部淡化状态'], ['未启用', '未启用'], ['收藏保护', '收藏保护'], ['永久', '永久'], ['清晰', '清晰'], ['渐淡', '渐淡'], ['较淡', '较淡'], ['待校正', '待校正']]);
+    const effectiveLabels = { current: '当前生效', historical: '历史', future: '未来生效', unknown: '日期未知' };
+    const effectiveFilter = addSelect('生效状态', [['', '全部生效状态'], ...Object.entries(effectiveLabels)]);
+    const appendEffectiveStatus = (card, states) => {
+        if (states?.size) card.append(element('p', [...states].map(state => effectiveLabels[state]).join(' · '), 'memo-status'));
+    };
     const filterDisclosure = element('details', undefined, 'memory-library-filter-disclosure');
     const filterSummary = element('summary', undefined, 'memory-filter-trigger');
     const filterIcon = window.DerivedIcons?.create('sliders-horizontal');
@@ -784,38 +790,45 @@ function openMemoryLibrary() {
         stateFilter.replaceChildren(new Option('全部状态',''));
         for(const [value,label]of Object.entries(labels))stateFilter.add(new Option(label,value));
         stateFilter.value=Object.hasOwn(labels,previousState)?previousState:'';
+        const count = [filter, from, to, stateFilter, decayFilter, effectiveFilter].filter(input => input.value).length;
+        filterCount.hidden = count === 0;
+        filterCount.textContent = count ? String(count) : '';
+        filterSummary.classList.toggle('memory-filter-active', count > 0);
         const options={category:filter.value,query:search.value,from:from.value,to:to.value,status:stateFilter.value,page,pageSize:20};
+        const today = new Date();
+        const day = [today.getFullYear(), String(today.getMonth() + 1).padStart(2, '0'), String(today.getDate()).padStart(2, '0')].join('-');
+        const effectiveStates = memoryFactEffectiveStates(chat, day);
+        const matchesEffective = id => !effectiveFilter.value || effectiveStates.get(id)?.has(effectiveFilter.value);
         if(memoSource){
-            const result=queryMemoryLibraryMemos(chat,options);page=result.page;
+            const result=queryMemoryLibraryMemos(chat,{...options, matchesEffective});page=result.page;
             pagination.replaceChildren(pagerButton('上一页','prev',()=>{page--;refresh();}),element('span',`${page+1} / ${result.pages}`),pagerButton('下一页','next',()=>{page++;refresh();}));
             pagination.firstChild.disabled=page===0;pagination.lastChild.disabled=page+1>=result.pages;
             for(const note of result.items){
                 const card=element('section',undefined,'memory-library-card'),heading=element('div',undefined,'memory-library-pick');
                 card.dataset.memorySource='character-memo';card.dataset.memoryCreatedAt=String(note.recordedAt||note.createdAt||0);
                 heading.append(element('strong',note.fact));card.append(heading,element('p',memoStateLabels[memoryLibraryMemoState(chat,note)],'memo-status'),element('pre',note.content||note.fact));
+                appendEffectiveStatus(card, effectiveStates.get('memo:' + note.id));
                 card.append(button('管理备忘录',()=>{assertCurrent();openCharacterMemos(chat);}));list.append(card);
             }
             status.textContent=`备忘录 ${result.total} 条`;
             if(!result.total)list.append(element('p','没有匹配的备忘录'));return;
         }
         if(!sourceFilter.value&&search.value.trim()&&typeof queryCharacterMemoRecords==='function'){
-            const memos=queryMemoryLibraryMemos(chat,{...options,page:0,pageSize:100}).items.filter(n=>!all.some(j=>j.characterMemoId===n.id));
+            const memos=queryMemoryLibraryMemos(chat,{...options,page:0,pageSize:100,matchesEffective}).items.filter(n=>!all.some(j=>j.characterMemoId===n.id));
             if(memos.length){const matches=element('section',undefined,'memo-search-results');matches.append(element('strong',`备忘录 ${memos.length}`));for(const note of memos.slice(0,5))matches.append(element('p',note.fact));matches.append(button('查看全部备忘录',()=>{assertCurrent();openCharacterMemos(chat);}));list.append(matches);}
         }
         const valid = getAutoMemoryState(chat).validIds;
         const sourceStates = getVectorMemorySourceStates(chat);
         const states = new Map(sourceStates.map(item => [item.id, item.status]));
-        const decayFiltered = decayFilter.value ? all.filter(journal => getMemoryDecayState(journal, getAutoMemorySettings(chat)) === decayFilter.value) : all;
-        const result = queryMemoryLibrary(decayFiltered, { category: filter.value, query: search.value, from: from.value, to: to.value,
+        const decaySettings = getAutoMemorySettings(chat);
+        const filtered = all.filter(journal => matchesEffective('journal:' + journal.id) &&
+            (!decayFilter.value || getMemoryDecayState(journal, decaySettings) === decayFilter.value));
+        const result = queryMemoryLibrary(filtered, { category: filter.value, query: search.value, from: from.value, to: to.value,
             source: sourceFilter.value, status: stateFilter.value, states, page, pageSize: 20 });
         page = result.page;
         const visible = result.items;
         pagination.replaceChildren(pagerButton('上一页', 'prev', () => { page--; refresh(); }), element('span', `${page + 1} / ${result.pages}`), pagerButton('下一页', 'next', () => { page++; refresh(); }));
         pagination.firstChild.disabled = page === 0; pagination.lastChild.disabled = page + 1 >= result.pages;
-        const count = [filter, from, to, stateFilter, decayFilter].filter(input => input.value).length;
-        filterCount.hidden = count === 0;
-        filterCount.textContent = count ? String(count) : '';
-        filterSummary.classList.toggle('memory-filter-active', count > 0);
         const diag = getVectorMemoryDiagnostics(chat);
         diagnosticLinks.replaceChildren();
         for (const hit of diag.selected || []) {
@@ -880,7 +893,8 @@ function openMemoryLibrary() {
             checkbox.checked = selection.has(journal.id);
             checkbox.onchange = () => checkbox.checked ? selection.add(journal.id) : selection.delete(journal.id);
             heading.append(checkbox, element('strong', journal.title)); card.append(heading, element('p', describe(journal), 'feature-help'));
-            const decayState = getMemoryDecayState(journal, getAutoMemorySettings(chat));
+            appendEffectiveStatus(card, effectiveStates.get('journal:' + journal.id));
+            const decayState = getMemoryDecayState(journal, decaySettings);
             const decayStatus = element('p', decayState, `memory-decay-state memory-decay-state-${decayState.replace(/[^\p{L}\p{N}-]/gu, '-')}`);
             card.append(decayStatus);
             const permanentButton = button(journal.isPermanent === true ? '解除永久锁' : '永久锁', async event => {
@@ -947,7 +961,7 @@ function openMemoryLibrary() {
         card.append(actions); overlay.append(editor);
     };
     overlay.querySelector('[data-action="add"]').onclick = () => edit(null);
-    for (const input of [filter, from, to, sourceFilter, stateFilter, decayFilter]) input.onchange = () => { page = 0; refresh(); };
+    for (const input of [filter, from, to, sourceFilter, stateFilter, decayFilter, effectiveFilter]) input.onchange = () => { page = 0; refresh(); };
     let searchTimer;
     search.oninput = () => { clearTimeout(searchTimer); searchTimer = setTimeout(() => { if (!closed) { page = 0; refresh(); } }, 180); };
     overlay.querySelector('[data-action="close"]').onclick = () => { closed = true; for (const job of jobs) { job.cancelled = true; job.controller?.abort(); } overlay.remove(); };

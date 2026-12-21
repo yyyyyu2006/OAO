@@ -46,6 +46,11 @@
     function string(value, label, max = 1000, required = false) { if (typeof value !== 'string' || value.length > max || (required && !value.trim())) throw new Error(label + '格式错误'); return value; }
     function integer(value, label, min, max) { if (!Number.isSafeInteger(value) || value < min || value > max) throw new Error(label + '数值无效'); }
     const timeOK = value => value === '' || /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value);
+    function validateRepeatUntil({ start, until }) {
+        if (!until) return;
+        date(until);
+        if (until < start) throw new Error('重复结束日期无效');
+    }
     function validate(raw) {
         if (!raw || typeof raw !== 'object' || Array.isArray(raw) || ![1, 2, 3].includes(raw.version)) throw new Error('日历数据版本或结构无效');
         if (Object.keys(raw).some(key => !['version', 'revision', 'events', 'moods', 'periods', 'observations', 'profiles', 'prefs'].includes(key))) throw new Error('日历包含未知字段');
@@ -79,7 +84,7 @@
                     throw new Error('重要日同步对象无效，请重新选择角色和存档');
                 if (e.source !== 'manual') throw new Error('重要日只能手动维护');
             } else if (e.repeat === 'yearly') throw new Error('请使用重要日设置年度重复');
-            if (e.until) { date(e.until); if (e.until < e.start) throw new Error('重复结束日期无效'); }
+            validateRepeatUntil(e);
             if (!Array.isArray(e.except) || e.except.length > 1000) throw new Error('日程例外日期无效'); e.except.forEach(date);
             for (const key of ['note', 'location']) string(e[key], key, key === 'note' ? 2000 : 200);
             if (!/^#[0-9a-f]{6}$/i.test(e.color) || typeof e.locked !== 'boolean') throw new Error('日程颜色或锁定状态无效');
@@ -275,6 +280,36 @@
             const day = yearlyDate(e, year); if (day && day >= now && occurs(e, day)) return day;
         } return null;
     }
+    function previewImportantDates(input, now, old, scope = 'series', occurrence) {
+        date(now);
+        date(input.start);
+        const endYear = +now.slice(0, 4) + 3;
+        const end = endYear > 2200 ? '2200-12-31' :
+            yearlyDate({ yearlyMonthDay: now.slice(5), leapDayPolicy: 'feb28' }, endYear);
+        const next = { ...input, except: old?.except || [] };
+        const series = [next];
+        if (old?.repeat === 'yearly' && scope !== 'series') {
+            date(occurrence);
+            if (scope === 'one') {
+                series.push({ ...old, except: [...old.except, occurrence] });
+                Object.assign(next, { repeat: 'none', except: [], until: '' });
+            } else {
+                if (occurrence !== old.start) series.push({ ...old, until: addDays(occurrence, -1) });
+                next.except = old.except.filter(day => day >= occurrence);
+            }
+        }
+        validateRepeatUntil(next);
+        const dates = new Set();
+        for (const event of series) {
+            if (event.status !== 'planned') continue;
+            for (let year = +now.slice(0, 4); year <= +end.slice(0, 4); year++) {
+                const day = event.repeat === 'yearly' ? yearlyDate(event, year) : event.start;
+                if (day && day >= now && day <= end && occurs(event, day)) dates.add(day);
+            }
+        }
+        return [...dates].sort();
+    }
+
     function importantLabel(e, now, day = e.date || e.start) {
         const days = distance(now, day), parts = [IMPORTANT[e.kind], days === 0 ? '今天' : days > 0 ? '还有' + days + '天' : '已过去' + -days + '天'];
         const years = +day.slice(0, 4) - +e.anchorDate.slice(0, 4);
@@ -390,5 +425,5 @@
             root.document?.dispatchEvent(new root.CustomEvent('uvu-calendar-changed'));
         }
     }
-    root.UvUCalendar = { date, addDays, distance, range, today, timezone, owner, resolve, id, state, validate, mutate, profile, saveProfile, saveEvent, removeEvent, saveMood, savePeriod, saveObservation, removeRecord, undo, events, predict, cycleEvidence, context, dailySnapshot, refresh, isImportant, importantKinds: IMPORTANT, importantLabel, nextImportant, upcoming, changeImportant, legacyExport, moods: MOODS, moodColor: MOOD_COLOR, flags: FLAGS };
+    root.UvUCalendar = { date, addDays, distance, range, today, timezone, owner, resolve, id, state, validate, mutate, profile, saveProfile, saveEvent, removeEvent, saveMood, savePeriod, saveObservation, removeRecord, undo, events, predict, cycleEvidence, context, dailySnapshot, refresh, isImportant, importantKinds: IMPORTANT, importantLabel, nextImportant, previewImportantDates, upcoming, changeImportant, legacyExport, moods: MOODS, moodColor: MOOD_COLOR, flags: FLAGS };
 })(typeof window !== 'undefined' ? window : globalThis);

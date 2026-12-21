@@ -154,6 +154,42 @@ function memoryFactValidReplacementRelations(chat, records = memoryFactRelationR
     }
     return relations;
 }
+// Display only. Older decisions without a reliable date still appear in the library.
+function memoryFactEffectiveStates(chat, today) {
+    const records = memoryFactRelationRecords(chat);
+    const rows = memoryFactRelationRows(chat, records);
+    const byFact = new Map(rows.map(row => [row.key, row]));
+    const relations = memoryFactValidReplacementRelations(chat, records);
+    const replacements = new Map(relations.map(relation => [relation.key, relation]));
+    const targets = memoryFactReplacementTargets(relations);
+    const timeline = new Map();
+    const facts = key => {
+        if (!timeline.has(key)) timeline.set(key, { starts: [], ends: [], unknown: false });
+        return timeline.get(key);
+    };
+    for (const record of records.values()) {
+        if (record.decision !== 'changed') continue;
+        const relation = replacements.get(record.key);
+        if (!relation?.effectiveDate || memoryFactReplacementConflicts(targets, relation)) {
+            for (const key of record.key.split('|')) if (byFact.has(key)) facts(key).unknown = true;
+            continue;
+        }
+        facts(relation.superseding.key).starts.push(relation.effectiveDate);
+        facts(relation.superseded.key).ends.push(relation.effectiveDate);
+    }
+    const states = new Map();
+    for (const [key, { starts, ends, unknown }] of timeline) {
+        const row = byFact.get(key);
+        const id = row.journalId != null ? 'journal:' + row.journalId : 'memo:' + row.memoId;
+        if (!states.has(id)) states.set(id, new Set());
+        const state = unknown || new Set(starts).size > 1 || new Set(ends).size > 1 ||
+            (starts.length && ends.length && starts[0] >= ends[0]) ? 'unknown' :
+            starts[0] > today ? 'future' : ends[0] <= today ? 'historical' : 'current';
+        states.get(id).add(state);
+    }
+    return states;
+}
+
 function memoryFactReplacementTargets(relations) {
     const targets = new Map();
     for (const { superseded, superseding } of relations) {
@@ -173,15 +209,17 @@ function memoryFactReplacementReaches(targets, start, end) {
     }
     return false;
 }
+function memoryFactReplacementConflicts(targets, { superseded, superseding }) {
+    return targets.get(superseded.key).some(other => memoryFactSingleSlotConflict(superseding, other)) ||
+        memoryFactReplacementReaches(targets, superseding.key, superseded.key);
+}
 function memoryFactReplacementState(chat, query, now = Date.now()) {
     const temporal = memoryFactQueryMode(query), todayDate = new Date(now);
     const today = `${todayDate.getFullYear()}-${String(todayDate.getMonth() + 1).padStart(2, '0')}-${String(todayDate.getDate()).padStart(2, '0')}`;
     let relations = temporal.mode === 'historical' ? [] : memoryFactValidReplacementRelations(chat)
         .filter(relation => !relation.effectiveDate || relation.effectiveDate <= today);
     const targets = memoryFactReplacementTargets(relations);
-    relations = relations.filter(({ superseded, superseding }) =>
-        !targets.get(superseded.key).some(other => memoryFactSingleSlotConflict(superseding, other)) &&
-        !memoryFactReplacementReaches(targets, superseding.key, superseded.key));
+    relations = relations.filter(relation => !memoryFactReplacementConflicts(targets, relation));
     return { queryMode: temporal.mode, relations, today, signature: autoMemoryFingerprint([temporal.mode, today,
         relations.map(item => [item.key, item.superseding.key, item.superseded.key, item.effectiveDate, item.oldFavorited])]) };
 }

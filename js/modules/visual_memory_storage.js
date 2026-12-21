@@ -149,11 +149,29 @@
         };
     }
 
+    async function estimateBackupSize(media, shares, references) {
+        const encoder = new TextEncoder();
+        const jsonBytes = value => encoder.encode(JSON.stringify(value)).byteLength;
+        let bytes = jsonBytes({ version: 1, media: [], shares: [], referenceAlbum: { version: 1, items: [] } });
+        for (const share of shares) bytes += jsonBytes(share) + 1;
+        const count = ({ originalBlob, thumbnail, ...metadata }) => {
+            bytes += jsonBytes(metadata) + 1;
+            for (const [field, blob] of [['thumbnailData', thumbnail], ['originalData', originalBlob]]) {
+                if (!(blob instanceof Blob)) continue;
+                const prefix = 'data:' + (blob.type || 'application/octet-stream') + ';base64,';
+                bytes += jsonBytes({ [field]: prefix }) + 4 * Math.ceil(blob.size / 3);
+            }
+        };
+        await media.each(count);
+        if (references) await references.each(count);
+        return bytes;
+    }
+
     function referenceOwnerFilter(presets) {
         if (!Array.isArray(presets)) return () => true;
         const owners = new Set(presets.filter(preset => preset?.id != null).map(preset => 'persona:' + String(preset.id)));
         return record => !record.ownerKey?.startsWith('persona:') || owners.has(record.ownerKey);
     }
 
-    root.UvUVisualMemoryStorage = { referenceOwnerFilter, sha256, sha256Fallback, tables, savedSettings, saveShare, claimAnalysis, finishAnalysis, sharesFor, updateShare, removeSharesFor, blobToDataUrl, makeBackup };
+    root.UvUVisualMemoryStorage = { referenceOwnerFilter, sha256, sha256Fallback, tables, savedSettings, saveShare, claimAnalysis, finishAnalysis, sharesFor, updateShare, removeSharesFor, blobToDataUrl, makeBackup, estimateBackupSize };
 })(globalThis);

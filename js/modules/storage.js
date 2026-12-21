@@ -255,6 +255,27 @@ async function calculateStorageSize() {
     return sizes;
 }
 
+let storageVisualEstimateVersion = 0;
+async function updateStorageVisualEstimate() {
+    const version = ++storageVisualEstimateVersion;
+    const output = document.getElementById('storage-visual-export-estimate');
+    if (!output) return;
+    const visual = globalThis.UvUVisualMemory;
+    output.hidden = storageBackupMode !== 'export' || !storageCurrentSelection().visualMemory ||
+        !document.getElementById('storage-export-visual-originals')?.checked || !visual?.estimateBackupWithOriginals;
+    output.textContent = '';
+    if (output.hidden) return;
+    output.textContent = '正在估算视觉记忆和参考相册…';
+    try {
+        const bytes = await visual.estimateBackupWithOriginals();
+        if (version !== storageVisualEstimateVersion) return;
+        const mb = (bytes / 1_000_000).toFixed(2);
+        output.textContent = '视觉记忆与参考相册约 ' + mb + ' MB（含打包开销估算，.ee 压缩前，不含其他分类）';
+    } catch (_) {
+        if (version === storageVisualEstimateVersion) output.textContent = '暂时无法估算视觉记忆备份体积';
+    }
+}
+
 function renderStorageUI() {
     const totalEl = document.getElementById('storage-total-size');
     const barChart = document.getElementById('storage-bar-chart');
@@ -331,9 +352,11 @@ function renderStorageUI() {
         cb.addEventListener('change', (e) => {
             storageCurrentSelection()[e.target.dataset.key] = e.target.checked;
             updateSelectAllBtn();
+            if (e.target.dataset.key === 'visualMemory') void updateStorageVisualEstimate();
         });
     });
     updateSelectAllBtn();
+    void updateStorageVisualEstimate();
 }
 
 function updateSelectAllBtn() {
@@ -377,6 +400,8 @@ function setupStorageAnalysisScreen() {
             renderStorageUI();
         });
     }
+
+    document.getElementById('storage-export-visual-originals')?.addEventListener('change', updateStorageVisualEstimate);
 
     // Export Button
     const exportBtn = document.getElementById('storage-export-btn');

@@ -49,12 +49,41 @@ self.addEventListener('fetch', (event) => {
     (url.pathname === appScope.pathname || url.pathname === appScope.pathname + 'index.html');
   // Only handle navigation and known static resources. API/proxy fetches stay on the original path.
   if (!isAppNavigation && (!request.destination || !offlineAssets.has(url.href))) return;
-  event.respondWith(fetch(request).catch(async error => {
-    const saved = await caches.match(isAppNavigation ? appIndex : url.href, { cacheName: offlineCacheName });
-    if (!saved) throw error;
-    return saved;
-  }));
+  const key = isAppNavigation ? appIndex : url.href;
+  const isShell = isAppNavigation || ['script', 'style'].includes(request.destination);
+  event.respondWith(fetchReleaseAsset(request, key, isShell));
 });
+
+async function fetchReleaseAsset(request, key, isShell) {
+  const cached = () => caches.match(key, { cacheName: offlineCacheName });
+  const fallback = isShell ? await cached().catch(() => undefined) : null;
+  if (!fallback) {
+    try { return await fetch(request); }
+    catch (error) {
+      if (isShell) throw error;
+      const saved = await cached();
+      if (!saved) throw error;
+      return saved;
+    }
+  }
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 4000);
+  try {
+    const response = await fetch(request, { signal: controller.signal });
+    if (response.body) {
+      // Headers can arrive while the shell body is still stalled. Keep the timeout until EOF.
+      const reader = response.clone().body.getReader();
+      while (!(await reader.read()).done) {}
+    }
+    return response;
+  } catch (error) {
+    controller.abort();
+    return fallback;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
 
 self.addEventListener('notificationclick', event => {
   event.notification.close();

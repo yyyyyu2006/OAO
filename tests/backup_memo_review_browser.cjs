@@ -19,6 +19,19 @@ try{
  if(process.env.CASE!=='memo'){
   await page.evaluate(()=>switchScreen('storage-analysis-screen'));
   await page.locator('#storage-backup-options .backup-module-checkbox').first().waitFor({state:'attached'});
+  await page.evaluate(async () => {
+   await dexieDB.visualReferenceAlbum.put({refId:'preview-ref', ownerKey:'user', originalBlob:new Blob([new Uint8Array(900000)], {type:'image/png'})});
+   window.originalBlobReader = Blob.prototype.arrayBuffer;
+   Blob.prototype.arrayBuffer = () => { throw new Error('Export estimate must not read binary contents'); };
+  });
+  const visualCategory = page.locator('.backup-module-checkbox[data-key="visualMemory"]');
+  if (!await visualCategory.isChecked()) await visualCategory.locator('..').tap();
+  const originals = page.locator('#storage-export-visual-originals'), estimate = page.locator('#storage-visual-export-estimate');
+  await originals.check();
+  await estimate.getByText(/约 1.20 MB（含打包开销估算/).waitFor();
+  await originals.uncheck();
+  await estimate.waitFor({state:'hidden'});
+  await page.evaluate(() => { Blob.prototype.arrayBuffer = window.originalBlobReader; });
   await page.locator('#storage-export-btn').scrollIntoViewIfNeeded();
   await page.screenshot({path:path.join(out,'backup-before.png')});
   assert.equal(await page.locator('#storage-import-label').isVisible(),true,'Import must be visible beside export without finding the earlier mode selector');

@@ -71,6 +71,29 @@ test('legacy changed records keep unknown direction and are not inferred from jo
     assert.equal(c.memoryFactSuggestions(chat, a.id)[0].directionConfirmed, false);
     assert.equal(c.memoryFactReplacementState(chat, '现在还喜欢喝茶吗').relations.length, 0);
 });
+test('library display uses confirmed dates and archive scope without writing journals', async () => {
+    const { c, chat, a, b, fields } = fixture();
+    await c.saveMemoryFactReview(chat, a, 'add', fields(a));
+    await c.saveMemoryFactReview(chat, b, 'add', fields(b));
+    const pair = c.memoryFactSuggestions(chat, a.id)[0];
+    const record = { key: pair.key, stamp: pair.stamp, owner: c.memoryFactOwner(chat), decision: 'changed', at: 999999 };
+    a.memoryFactRelations = [record];
+    const states = day => [...c.memoryFactEffectiveStates(chat, day)].map(([key, values]) => [key, [...values][0]]).sort();
+    const unknown = [['journal:a', 'unknown'], ['journal:b', 'unknown']];
+    assert.deepEqual(states('2026-12-13'), unknown);
+    Object.assign(record, { supersedingKey: pair.b.key, supersededKey: pair.a.key });
+    assert.deepEqual(states('2026-12-13'), unknown);
+    record.effectiveDate = '2026-02-30';
+    assert.deepEqual(states('2026-12-13'), unknown);
+    record.effectiveDate = '2026-12-14';
+    const before = JSON.stringify(chat);
+    assert.deepEqual(states('2026-12-13'), [['journal:a', 'current'], ['journal:b', 'future']]);
+    assert.deepEqual(states('2026-12-14'), [['journal:a', 'historical'], ['journal:b', 'current']]);
+    assert.equal(JSON.stringify(chat), before);
+    chat.activeArchiveId = 'other';
+    assert.deepEqual(states('2026-12-14'), []);
+});
+
 async function addThreeFacts(attribute, aliases = [attribute, attribute, attribute]) {
     const { c, chat, a, b, fields } = fixture();
     const third = { id: 'c3', title: '第三条', content: '这是一条新事实。' };
@@ -95,7 +118,11 @@ test('replacement writes reject a new cycle even with future dates and keep exis
     const now = Date.parse('2032-01-02T12:00:00Z');
     assert.equal(c.memoryFactReplacementState(chat, '', now).relations.length, 2);
     third.memoryFactRelations = [{ key: cycle.key, stamp: cycle.stamp, owner: c.memoryFactOwner(chat), decision: 'changed',
-        supersedingKey: cycle.supersedingKey, supersededKey: cycle.supersededKey, at: 100 }];
+supersedingKey: cycle.supersedingKey, supersededKey: cycle.supersededKey, effectiveDate: '2033-01-01', at: 100 }];
+    assert.equal(c.memoryFactReplacementState(chat, '', now).relations.length, 2, 'the future edge stays outside recall');
+    assert.deepEqual([...c.memoryFactEffectiveStates(chat, '2032-01-02').values()].map(set => [...set]),
+        [['unknown'], ['unknown'], ['unknown']], 'a dated cycle is ambiguous even before every edge takes effect');
+    third.memoryFactRelations[0].effectiveDate = '2032-01-01';
     assert.equal(c.memoryFactReplacementState(chat, '', now).relations.length, 0, 'legacy cycles cannot suppress any participating fact');
     await c.saveMemoryFactReview(chat, third, 'relation', { ...cycle, decision: 'unresolved' });
     assert.equal(c.memoryFactReplacementState(chat, '', now).relations.length, 2);
@@ -112,7 +139,16 @@ test('a single-valued attribute keeps conflicting successors pending and preserv
     assert.equal(c.memoryFactReplacementState(chat, '以前住哪儿', now).relations.length, 0);
     assert.equal(c.memoryFactReplacementState(chat, '', now).relations.length, 1);
     third.memoryFactRelations = [{ key: conflicting.key, stamp: conflicting.stamp, owner: c.memoryFactOwner(chat),
-        decision: 'changed', supersedingKey: conflicting.supersedingKey, supersededKey: conflicting.supersededKey, at: 100 }];
+decision: 'changed', supersedingKey: conflicting.supersedingKey, supersededKey: conflicting.supersededKey,
+        effectiveDate: '2032-02-01', at: 100 }];
+    const imported = JSON.stringify(chat);
+    for (const day of ['2032-01-02', '2032-02-02']) {
+        const states = c.memoryFactEffectiveStates(chat, day);
+        for (const id of [a.id, b.id, third.id]) assert.deepEqual([...states.get('journal:' + id)], ['unknown']);
+    }
+    assert.equal(JSON.stringify(chat), imported);
+    assert.equal(c.memoryFactReplacementState(chat, '', now).relations.length, 1, 'the future edge stays outside recall');
+    third.memoryFactRelations[0].effectiveDate = '2032-01-02';
     assert.equal(c.memoryFactReplacementState(chat, '', now).relations.length, 0, 'imported conflict stays unresolved');
     third.denied = true;
     assert.equal(c.memoryFactReplacementState(chat, '', now).relations.length, 1, 'a denied source cannot create a conflict');
@@ -126,6 +162,9 @@ test('attributes with multiple possible values retain manual fork support', asyn
     await c.saveMemoryFactReview(chat, a, 'relation', relation(a, b));
     await c.saveMemoryFactReview(chat, a, 'relation', relation(a, third));
     assert.equal(c.memoryFactReplacementState(chat, '', Date.parse('2032-01-02T12:00:00Z')).relations.length, 2);
+    const states = c.memoryFactEffectiveStates(chat, '2032-01-02');
+    assert.deepEqual([...states.get('journal:' + a.id)], ['historical']);
+    for (const journal of [b, third]) assert.deepEqual([...states.get('journal:' + journal.id)], ['current']);
 });
 test('date-only and Chinese month/day questions use historical retrieval mode', () => {
     const { c, chat } = fixture();

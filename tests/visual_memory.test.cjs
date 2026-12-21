@@ -55,6 +55,12 @@ function createTable(keyPath) {
     const rows = new Map();
     return {
         rows,
+        filter(predicate) {
+            return {
+                async each(callback) { for (const row of rows.values()) if (predicate(row)) callback(row); },
+                async toArray() { return [...rows.values()].filter(predicate).map(row => structuredClone(row)); }
+            };
+        },
         async get(key) { return rows.get(key) || null; },
         async bulkGet(keys) { return keys.map(key => rows.get(key)); },
         async delete(key) { rows.delete(key); },
@@ -109,7 +115,7 @@ function loadMemory({ enabled = true, secondary, responseText = '{"description":
     };
     const retrievalChanges = [];
     const context = vm.createContext({
-        Uint8Array, ArrayBuffer, Blob, FileReader: MockFileReader, AbortController, Date, Math, JSON, Map, Set, Promise,
+        TextEncoder, Uint8Array, ArrayBuffer, Blob, FileReader: MockFileReader, AbortController, Date, Math, JSON, Map, Set, Promise,
         setTimeout, clearTimeout, btoa, atob, console, crypto: require('node:crypto').webcrypto,
         db: { apiSettings },
         UvUVisualMemoryRetrieval: { onSourceChanged(change) { retrievalChanges.push(change); return Promise.resolve(); } },
@@ -365,6 +371,27 @@ test('an expired analysis can be reclaimed without letting the previous job over
     assert.equal(await storage.finishAnalysis('image', 'second', { analysisStatus: 'ready', description: '新结果' }), true);
     assert.equal(await storage.claimAnalysis('image', 'third', 120000), null);
     assert.equal((await app.visualMedia.get('image')).description, '新结果');
+});
+
+test('image backup estimate follows export ownership and never reads or encodes blobs', async () => {
+    const app = loadMemory();
+    class SizeOnlyBlob extends Blob {
+        arrayBuffer() { throw new Error('The preview must only read Blob.size'); }
+    }
+    const image = new SizeOnlyBlob([new Uint8Array(3000)], { type: 'image/png' });
+    app.context.btoa = () => { throw new Error('The preview must not encode base64'); };
+    app.context.db.myPersonaPresets = [{ id: 'visible' }];
+    await app.visualMedia.put({ mediaId: 'unshared', originalBlob: image });
+    await app.visualReferenceAlbum.put({ refId: 'excluded', ownerKey: 'persona:removed', originalBlob: image });
+    const visual = app.context.UvUVisualMemory;
+    const empty = await visual.estimateBackupWithOriginals();
+    assert.ok(empty < 100);
+    await app.visualReferenceAlbum.put({ refId: 'included', ownerKey: 'persona:visible', originalBlob: image });
+    const album = await visual.estimateBackupWithOriginals();
+    assert.ok(album - empty > 4000 && album - empty < 4150);
+    await app.visualShares.put({ shareId: 's', mediaId: 'unshared', chatId: 'c', chatType: 'private' });
+    const withShares = await visual.estimateBackupWithOriginals();
+    assert.ok(withShares - album > 4000 && withShares - album < 4250);
 });
 
 test('archive cleanup and backup import preserve metadata-only and full-image states', async () => {

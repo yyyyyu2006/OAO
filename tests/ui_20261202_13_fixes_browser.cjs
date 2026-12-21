@@ -38,11 +38,12 @@ const { fullApp, stableUI, root } = require('./helpers/full_app_browser.cjs');
             await stableUI(page, '#auto-memory-modal .uvu-am-dialog');
             const summary = await rect('#auto-memory-modal .uvu-am-dialog');
             assert(Math.abs(scene.width - summary.width) <= 3, 'summary width follows scene panel');
-            assert(Math.abs(scene.height - summary.height) <= 1.5, 'summary height follows scene panel');
+            assert(summary.height <= Math.min(668, height - 32) + 1.5 &&
+                summary.y >= 0 && summary.bottom <= height, 'summary stays inside its viewport and 668px cap');
             const backHelp = await page.locator('#auto-memory-modal .uvu-am-topbar .uvu-am-icon, #auto-memory-modal .uvu-am-help > summary').evaluateAll(nodes => nodes.map(e => {
                 const r = e.getBoundingClientRect(); return [r.width, r.height, getComputedStyle(e).borderRadius];
             }));
-            assert(backHelp.every(([w, h, radius]) => w === 40 && h === 40 && radius.includes('50%')), 'summary top actions match the 40px Tavern header circles');
+            assert(backHelp.length === 2 && backHelp.every(([w, h, radius]) => w === 32 && h === 32 && radius.includes('50%')), 'summary back and help use 32px circles');
             const coverageButtons = await page.locator('.uvu-am-coverage-actions .uvu-am-icon').evaluateAll(nodes => nodes.map(e => {
                 const r = e.getBoundingClientRect(); return [r.width, r.height, getComputedStyle(e).borderRadius];
             }));
@@ -54,16 +55,18 @@ const { fullApp, stableUI, root } = require('./helpers/full_app_browser.cjs');
                 const r = e.getBoundingClientRect(); return { h: r.height, w: r.width, minH: getComputedStyle(e).minHeight };
             }));
             assert.equal(fields[0].h, fields[1].h, 'summary range inputs have equal heights');
-            assert(fields.every(x => x.w > 0 && x.minH === '48px'), 'summary range inputs retain usable width and height');
+            assert(fields.every(x => x.w >= 80 && x.h >= 42 && x.minH === '42px'), 'summary range inputs retain usable width and height: ' + JSON.stringify(fields));
             assert.deepEqual(await page.locator('#auto-memory-form select[name=apiSource] option').evaluateAll(nodes => nodes.map(e => e.value)),
                 ['follow', 'primary', 'secondary', 'memory'], 'shorter route labels preserve saved API values');
             await page.screenshot({ path: path.join(output, `summary-${width}.png`), animations: 'disabled' });
             await page.locator('#auto-memory-vector-tab').click();
             const vector = await rect('#auto-memory-modal .uvu-am-dialog');
-            assert(Math.abs(vector.width - scene.width) <= 3 && Math.abs(vector.height - scene.height) <= 1.5,
-                'vector memory uses the same panel shell as the offline scene');
+            assert(Math.abs(vector.width - summary.width) <= 3 && Math.abs(vector.height - summary.height) <= 1.5,
+                'vector memory uses the same panel shell as automatic memory');
             await page.locator('#auto-memory-close').click();
         }
+
+        console.log('PASS automatic memory back and help are 32 × 32, and coverage controls are 38 × 38 at 320, 390 and 1280 CSS pixels');
 
         await page.setViewportSize({ width: 390, height: 844 });
         await page.evaluate(() => openMemoryLibrary());
@@ -79,7 +82,9 @@ const { fullApp, stableUI, root } = require('./helpers/full_app_browser.cjs');
         await disclosure.locator('summary').click();
         await page.waitForTimeout(60);
         const openFilter = await rect(`${library} .memory-library-filter-disclosure`);
-        assert(openFilter.height < 280, 'memory filters no longer stretch to fill the empty page');
+        const grid = await rect(`${library} .memory-library-filters`);
+        const caption = await rect(`${library} .memory-library-filter-disclosure > summary`);
+        assert(openFilter.height <= grid.height + caption.height + 32, 'filter disclosure fits the controls without stretching');
         const category = page.locator(`${library} .memory-library-filter`);
         await category.selectOption({ label: '计划' });
         await page.locator(`${library} .memory-library-filters select[aria-label="索引状态"]`).selectOption({ label: '待建立 / 续建' });
@@ -88,11 +93,17 @@ const { fullApp, stableUI, root } = require('./helpers/full_app_browser.cjs');
             'empty filter has no matching cards');
         assert.equal(await page.locator(`${library} .memory-library-empty`).textContent(), '没有符合条件的记忆',
             'empty filter explains the cleared result list');
-        assert((await rect(`${library} .memory-library-filter-disclosure`)).height < 280,
-            'empty filter leaves the page flow compact');
+        assert(Math.abs((await rect(`${library} .memory-library-filter-disclosure`)).height - openFilter.height) <= 1,
+            'empty results do not stretch the filter disclosure');
         const search = page.locator(`${library} .panel-library-search input`);
+        const searchShell = search.locator('..');
+        const idleSearchColor = await searchShell.evaluate(e => getComputedStyle(e).backgroundColor);
         await search.focus();
-        assert.equal(await search.evaluate(e => getComputedStyle(e).outlineWidth), '2px', 'keyboard focus remains visible on the search field');
+        assert(await search.evaluate((input, idle) => {
+            const style = getComputedStyle(input);
+            return (style.outlineStyle !== 'none' && parseFloat(style.outlineWidth) >= 2) ||
+                getComputedStyle(input.parentElement).backgroundColor !== idle;
+        }, idleSearchColor), 'keyboard focus remains visible on the search field');
         assert.equal(await search.evaluate(e => getComputedStyle(e).borderColor), 'rgba(0, 0, 0, 0)', 'search has no thin border frame');
         await page.screenshot({ path: path.join(output, 'memory-filter-open.png'), animations: 'disabled' });
         await page.locator(`${library} .mono-page-nav .sheet-close`).click();
@@ -156,6 +167,6 @@ const { fullApp, stableUI, root } = require('./helpers/full_app_browser.cjs');
         await page.locator(`${relationship} .mono-page-nav .sheet-close`).click();
 
         assert.deepEqual(errors, [], 'browser has no page errors');
-        console.log('PASS scoped UI corrections: relationship identity spacing/type, summary fields/buttons, memory filters/header/icon/focus, archive actions, account squares, scene-sized panel shell.');
+        console.log('PASS scoped UI corrections: relationship identity spacing/type, summary fields/buttons, memory filters/header/icon/focus, archive actions, account squares, panel shell bounds.');
     } finally { await app.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

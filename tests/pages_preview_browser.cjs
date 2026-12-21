@@ -9,7 +9,18 @@ const testSource = path.resolve(process.env.OAO_PAGES_TEST_SOURCE || root);
     assert.equal(build.status, 0, build.stdout + build.stderr);
     const libraries = runtime.assetMap(fs.readFileSync(path.join(root, 'index.html'), 'utf8') +
         fs.readFileSync(path.join(testSource, 'index.html'), 'utf8'));
+    const stalled = new Map();
+    const aborted = new Set();
     const server = http.createServer((req, res) => {
+        if (stalled.has(req.url)) {
+            stalled.set(req.url, true);
+            res.on('close', () => aborted.add(req.url));
+            if (req.url.includes('.css')) {
+                res.writeHead(200, { 'Content-Type': 'text/css' });
+                res.write('/* incomplete CSS');
+            }
+            return;
+        }
         const pathname = new URL(req.url, 'http://localhost').pathname;
         if (pathname === '/storage-probe') return res.end('<!doctype html><title>Storage probe</title>');
         if (!pathname.startsWith('/OAO/')) return res.writeHead(404).end();
@@ -121,7 +132,6 @@ const testSource = path.resolve(process.env.OAO_PAGES_TEST_SOURCE || root);
         }
         const cacheNames = await pages[0].evaluate(() => caches.keys());
         for (const url of urls) assert.equal(cacheNames.filter(name => name.startsWith('oao-offline:' + url + ':')).length, 1);
-        await offline.setOffline(true);
         const openOtome = async page => {
             await page.locator('#home-screen .app-icon[data-target="uvu-otome-screen"]').click();
             const screen = page.locator('#uvu-otome-screen');
@@ -129,6 +139,36 @@ const testSource = path.resolve(process.env.OAO_PAGES_TEST_SOURCE || root);
             await page.waitForFunction(() => Boolean(document.querySelector('link[href*="otome_app.css"]')?.sheet));
             return screen;
         };
+        const weakPage = pages[0];
+        const shellAssets = await weakPage.evaluate(() => {
+            const candidates = [...document.querySelectorAll('script[src], link[rel="stylesheet"]')];
+            return ['script', 'link'].map(tag => {
+                const element = candidates.find(node => node.localName === tag &&
+                    new URL(node.src || node.href).origin === location.origin);
+                const asset = new URL(element.src || element.href);
+                return asset.pathname + asset.search;
+            });
+        });
+        const shell = [new URL(mainUrl).pathname, ...shellAssets];
+        for (const url of shell) stalled.set(url, false);
+        const start = Date.now();
+        try {
+            await weakPage.reload({ timeout: 16000 });
+            await ready(weakPage);
+            const screen = await openOtome(weakPage);
+            await screen.getByRole('button', { name: '打开作品 雨停以后' }).waitFor();
+            assert.ok(Date.now() - start >= 3500);
+            for (const url of shell) {
+                assert.equal(stalled.get(url), true, 'network attempted: ' + url);
+                assert.ok(aborted.has(url), 'stalled request aborted: ' + url);
+            }
+            console.log('PASS weak network falls back to cached HTML, JS and partial-response CSS and aborts all stalled fetches');
+        } finally {
+            stalled.clear();
+        }
+        await weakPage.reload();
+        await ready(weakPage);
+        await offline.setOffline(true);
         for (const [index, page] of pages.entries()) {
             const screen = await openOtome(page);
             await screen.getByRole('button', { name: '打开作品 雨停以后' }).click();

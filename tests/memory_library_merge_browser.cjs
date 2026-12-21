@@ -15,10 +15,63 @@ const { fullApp, stableUI } = require('./helpers/full_app_browser.cjs');
             db.characters = [chat];
             await saveData();
             openChatRoom(chat.id, 'private');
+            const [first, second] = chat.memoryJournals;
+            for (const journal of [first, second]) {
+                await saveMemoryFactReview(chat, journal, 'add', {
+                    fact: journal.content, subject: 'user', attribute: '主居住地',
+                    value: journal.title, polarity: 'positive', period: 'current'
+                });
+            }
+            const pair = memoryFactSuggestions(chat, first.id)[0];
+            await saveMemoryFactReview(chat, first, 'relation', {
+                key: pair.key, stamp: pair.stamp, decision: 'changed',
+                supersedingKey: pair.b.key, supersededKey: pair.a.key, effectiveDate: '2026-12-14'
+            });
             openMemoryLibrary();
         });
         await stableUI(page, '.memory-library');
         const library = page.locator('.memory-library');
+        const filters = library.locator('.memory-library-filter-disclosure');
+        await filters.locator('summary').click();
+        const effective = filters.getByLabel('生效状态', {exact:true});
+        await effective.selectOption('future');
+        const future = library.locator('.memory-library-card[data-memory-id="Second"]');
+        assert.equal(await library.locator('.memory-library-card').count(), 1);
+        assert.match(await future.textContent(), /未来生效/);
+        await future.getByRole('button', {name:'阅读记忆'}).click();
+        const reader = page.locator('#draft-memory-reader');
+        await reader.getByRole('button', {name:'查看原文'}).click();
+        await reader.getByText('对照原始聊天 / 合并来源').waitFor();
+        await reader.getByRole('button', {name:'关闭'}).click();
+        await effective.selectOption('current');
+        assert.equal(await library.locator('.memory-library-card[data-memory-id="First"]').count(), 1);
+        await page.evaluate(async () => {
+            const chat = db.characters[0], [first] = chat.memoryJournals;
+            const third = { id: 'Third', title: 'Third', content: 'Third original', source: 'manual', createdAt: Date.now() };
+            chat.memoryJournals.push(third);
+            await saveMemoryFactReview(chat, third, 'add', {
+                fact: third.content, subject: 'user', attribute: '现居地',
+                value: third.title, polarity: 'positive', period: 'current'
+            });
+            const pair = memoryFactSuggestions(chat, first.id).find(item => item.b.journalId === third.id);
+            third.memoryFactRelations = [{
+                key: pair.key, stamp: pair.stamp, decision: 'changed', owner: memoryFactOwner(chat),
+                supersedingKey: pair.b.key, supersededKey: pair.a.key, effectiveDate: '2026-12-16', at: Date.now()
+            }];
+        });
+        await effective.selectOption('unknown');
+        assert.equal(await filters.locator('.memory-filter-count').textContent(), '1');
+        const conflicted = library.locator('.memory-library-card');
+        assert.equal(await conflicted.count(), 3);
+        for (const card of await conflicted.all()) assert.match(await card.textContent(), /日期未知/);
+        await future.getByRole('button', {name:'阅读记忆'}).click();
+        await reader.getByText('Second original', {exact:true}).waitFor();
+        await reader.getByRole('button', {name:'查看原文'}).click();
+        await reader.getByText('对照原始聊天 / 合并来源').waitFor();
+        await reader.getByRole('button', {name:'关闭'}).click();
+        await page.evaluate(() => db.characters[0].memoryJournals.pop());
+        await effective.selectOption('');
+        await filters.locator('summary').click();
         const select = library.getByRole('button', { name: '多选', exact: true });
         const first = library.locator('.memory-library-pick input').first();
         await first.waitFor({ state: 'hidden' });

@@ -36,6 +36,40 @@ test('yearly dates handle leap policies, century years, exclusions and range bou
     assert.equal(C.upcoming('user', '2200-12-31').length, 0);
     assert.throws(() => C.date('1900-02-29'), /日期/); assert.throws(() => C.date('2100-02-29'), /日期/);
 });
+test('three-year preview follows leap policy, deadline and occurrence edit scope without saving', async () => {
+    const c = fixture(), C = c.UvUCalendar;
+    const event = await C.saveEvent(important({ except: ['2028-02-29'] }));
+    const snapshot = JSON.stringify(C.state());
+    const dates = (patch, ...args) => Array.from(C.previewImportantDates({ ...event, ...patch }, '2026-01-01', ...args));
+    assert.deepEqual(dates({}, event), []);
+    assert.deepEqual(dates({ leapDayPolicy: 'mar1' }, event), ['2026-03-01', '2027-03-01']);
+    assert.deepEqual(dates({ leapDayPolicy: 'feb28', until: '2026-12-31' }, event), ['2026-02-28']);
+    assert.deepEqual(dates({ leapDayPolicy: 'feb28', status: 'cancelled' }, event), []);
+    const draft = { start: '2026-03-02', yearlyMonthDay: '03-02', leapDayPolicy: 'feb28' };
+    const old = { ...event, leapDayPolicy: 'feb28' };
+    assert.deepEqual(dates(draft, old, 'one', '2026-02-28'), ['2026-03-02', '2027-02-28']);
+    assert.deepEqual(dates(draft, old, 'future', '2026-02-28'), ['2026-03-02', '2027-03-02', '2028-03-02']);
+    assert.equal(JSON.stringify(C.state()), snapshot);
+});
+
+test('important date preview and save share the recurrence deadline after applying edit scope', async () => {
+    const C = fixture().UvUCalendar;
+    const event = await C.saveEvent(important({ start: '2026-05-10' }));
+    const invalid = { ...event, until: '2026-05-09' };
+    const error = { message: '重复结束日期无效' };
+    assert.throws(() => C.previewImportantDates(invalid, '2026-01-01'), error);
+    await assert.rejects(C.saveEvent(invalid, event.rev), error);
+    assert.throws(() => C.previewImportantDates(invalid, '2026-01-01', event, 'future', event.start), error);
+    await assert.rejects(C.changeImportant(invalid, event.rev, 'future', event.start), error);
+    const sameDay = { ...event, until: event.start };
+    assert.deepEqual(Array.from(C.previewImportantDates(sameDay, '2026-01-01', event)), [event.start]);
+    assert.equal((await C.saveEvent(sameDay, event.rev)).until, event.start);
+    const saved = C.state().events[0];
+    assert.deepEqual(Array.from(C.previewImportantDates(invalid, '2026-01-01', saved, 'one', event.start)), [event.start]);
+    await C.changeImportant(invalid, saved.rev, 'one', event.start);
+    assert.equal(C.state().events.find(row => row.repeat === 'none').until, '');
+});
+
 test('important date validation rejects multi-day timed AI records and invalid options', async () => {
     const C = fixture().UvUCalendar;
     await assert.rejects(C.saveEvent(important({ kind: 'unknown', repeat: 'none' })), /类别/);
