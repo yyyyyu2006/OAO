@@ -538,6 +538,42 @@ test('pausing automatic use or unfavoriting a large summary also stops vector re
     assert.match(await search(), /合并后唯一的记忆正文/);
 });
 
+test('saved summary permissions apply to the request archive and its derived memories without changing live state', async () => {
+    const f = fixture(12, { mergeEnabled: false, vectorSearchEnabled: true, vectorThreshold: 0, vectorTopK: 10 });
+    const { chat, context: c } = f;
+    vm.runInContext(fs.readFileSync('js/modules/memory_library.js', 'utf8'), c);
+    await f.run();
+    await f.run();
+    chat.autoMemorySettings.mergeEnabled = true;
+    await f.run();
+    const summary = chat.memoryJournals.at(-1);
+    summary.content = '只出现在大总结中的旧事实';
+    const favorite = await c.saveLibraryMemory(chat, { title: '收藏', content: '独立收藏记忆' });
+    const merge = await c.saveLibraryMemory(chat, { title: '手动合并', content: '继承旧事实的手动合并' }, { sources: [summary, favorite] });
+    const persisted = { activeArchiveId: 'a2', autoMemorySettings: { enabled: true }, memoryJournals: [summary],
+        archives: [{ id: 'a1', data: { autoMemorySettings: { enabled: true, summaryAutoUseMerged: false }, memoryJournals: [summary] } }] };
+    c.dexieDB = { characters: { get: async id => { assert.equal(id, 'alice'); return persisted; } } };
+    const blocked = await c.readBlockedRequestSummaries(chat, 'private');
+    assert.deepEqual([...blocked], [summary.id]);
+    assert.equal(c.withBlockedRequestSummaries(chat, blocked, () => c.memoryJournalSourcesAllowed(chat, merge)), false);
+    assert.equal(c.memoryJournalSourcesAllowed(chat, merge), true);
+    c.db.vectorMemoryApiSettings = { url: 'https://vectors.test/v1', key: 'test', embeddingModel: 'embed' };
+    c.fetch = async (_url, options) => {
+        const texts = [JSON.parse(options.body).input].flat();
+        assert.ok(texts.every(text => !/只出现在大总结|继承旧事实/.test(text)));
+        return { ok: true, json: async () => ({ data: texts.map(() => ({ embedding: [1, 0] })) }) };
+    };
+    const context = await c.getVectorMemoryContext(chat, '旧事实', undefined, { blockedSummaries: blocked });
+    assert.doesNotMatch(context, /只出现在大总结|继承旧事实/);
+    const prompt = c.withBlockedRequestSummaries(chat, blocked, () => c.buildPromptWithVectorMemory(chat,
+        () => c.getContextMemoryJournals(chat).map(journal => journal.content).join('\n'), context));
+    assert.match(prompt, /独立收藏记忆/);
+    assert.doesNotMatch(prompt, /只出现在大总结|继承旧事实/);
+    assert.equal(chat.activeArchiveId, 'a1');
+    assert.equal(chat.autoMemorySettings.summaryAutoUseMerged ?? true, true);
+    assert.equal(summary.isFavorited, true);
+});
+
 test('a paused large summary cannot enter a later merge or be recalled through an existing parent', async () => {
     const f = fixture(10, { mergeEnabled: false });
     await f.run();

@@ -654,7 +654,12 @@ function vectorMemoryResultIsCurrent(chat, result, context) {
         validation.remaining--;
         return validation.current;
     }
-    return result?.isCurrent() === true;
+    // The fingerprint tracks local data, independent of the request's read-only permission view.
+    const blocked = blockedRequestSummaries.get(chat);
+    if (!blocked) return result?.isCurrent() === true;
+    blockedRequestSummaries.delete(chat);
+    try { return result?.isCurrent() === true; }
+    finally { blockedRequestSummaries.set(chat, blocked); }
 }
 function getPreparedVectorMemorySources(chat, existingContext) {
     const result = vectorMemoryResults.get(chat);
@@ -1059,12 +1064,64 @@ function memoryCommitmentResolutionEvidenceCurrent(chat, evidence) {
         (chat.history || []).indexOf(messages[1]) > (chat.history || []).indexOf(messages[0]);
 }
 
+const blockedRequestSummaries = new WeakMap();
+
+function readBlockedRequestSummaries(chat, type) {
+    const summaries = (chat.memoryJournals || []).filter(journal =>
+        journal.autoMemory?.kind === 'merged' && journal.qualityReview?.automatic === true);
+    if (!summaries.length) return null;
+    const localSettings = getAutoMemorySettings(chat);
+    if (!localSettings.enabled || !localSettings.summaryAutoUseMerged) return new Set(summaries.map(journal => journal.id));
+    return readSavedSummaryPermissions(chat, type, summaries);
+}
+
+async function readSavedSummaryPermissions(chat, type, summaries) {
+    const archiveId = chat.activeArchiveId || 'default';
+    let timer;
+    try {
+        const table = typeof dexieDB === 'undefined' ? null : type === 'group' ? dexieDB?.groups : dexieDB?.characters;
+        const saved = await Promise.race([
+            table?.get(chat.id),
+            new Promise(resolve => { timer = setTimeout(resolve, 1000); })
+        ]);
+        // Another tab may have a different archive of this character selected.
+        const archive = (saved?.activeArchiveId || 'default') === archiveId
+            ? saved : saved?.archives?.find(item => item.id === archiveId)?.data;
+        const settings = getAutoMemorySettings(archive);
+        if (settings.enabled && settings.summaryAutoUseMerged) {
+            const permitted = new Set((archive.memoryJournals || []).filter(journal =>
+                journal.autoMemory?.kind === 'merged' && journal.qualityReview?.automatic === true &&
+                journal.isFavorited === true && journal.qualityReview?.status !== 'pending').map(journal => journal.id));
+            return new Set(summaries.filter(journal => !permitted.has(journal.id) || journal.isFavorited !== true)
+                .map(journal => journal.id));
+        }
+    } catch (_) {
+        console.warn('无法核对已保存的大总结引用设置，本轮跳过自动通过的大总结。');
+    } finally {
+        clearTimeout(timer);
+    }
+    return new Set(summaries.map(journal => journal.id));
+}
+
+// Apply only within synchronous request steps. Never mutate the live chat or archive.
+function withBlockedRequestSummaries(chat, blocked, run) {
+    if (!blocked?.size) return run();
+    const previous = blockedRequestSummaries.get(chat);
+    blockedRequestSummaries.set(chat, blocked);
+    try { return run(); }
+    finally {
+        if (previous) blockedRequestSummaries.set(chat, previous);
+        else blockedRequestSummaries.delete(chat);
+    }
+}
+
 // A merge keeps every source permission. Live originals can revoke permission;
 // immutable snapshots keep the boundary when an original is later deleted.
 function autoApprovedSummaryIsPaused(chat, journal) {
     if (journal?.autoMemory?.kind !== 'merged' || journal.qualityReview?.automatic !== true) return false;
     const settings = getAutoMemorySettings(chat);
-    return !settings.enabled || !settings.summaryAutoUseMerged || journal.isFavorited !== true;
+    return !settings.enabled || !settings.summaryAutoUseMerged || journal.isFavorited !== true ||
+        blockedRequestSummaries.get(chat)?.has(journal.id) === true;
 }
 
 function memoryJournalSourcesAllowed(chat, journal, path = new Set()) {
@@ -1796,11 +1853,11 @@ async function yieldVectorMemoryMainThread() {
     if (typeof scheduler !== 'undefined' && typeof scheduler.yield === 'function') return scheduler.yield();
     return new Promise(resolve => setTimeout(resolve, 0));
 }
-async function getVectorMemoryCandidatesCooperative(chat, assertCurrent = () => {}) {
+async function getVectorMemoryCandidatesCooperative(chat, assertCurrent = () => {}, blockedSummaries) {
     const steps = vectorMemoryCandidateSteps(chat);
     let result;
     do {
-        result = steps.next();
+        result = withBlockedRequestSummaries(chat, blockedSummaries, () => steps.next());
         if (!result.done) { await yieldVectorMemoryMainThread(); assertCurrent(); }
     } while (!result.done);
     return result.value;
@@ -2110,7 +2167,7 @@ async function retrieveVectorMemoryContext(chat, queryText, signal, options = {}
     };
     const resultIsCurrent = () => { try { assertCurrent(true); return true; } catch (_) { return false; } };
     assertCurrent();
-    const candidates = await getVectorMemoryCandidatesCooperative(chat, assertCurrent);
+    const candidates = await getVectorMemoryCandidatesCooperative(chat, assertCurrent, options.blockedSummaries);
     await assertCurrentAsync(true);
     if (!candidates.length) { if (candidate && options.indexOnly) throw new Error('当前存档没有可建立索引的来源'); if (trial) trial({selected:[],excluded:[],pendingCount:0}); else recordVectorMemoryStatus(chat, getVectorMemoryDiagnostics(chat).cleaningWarning || '当前没有可索引的旧剧情或记忆', Boolean(getVectorMemoryDiagnostics(chat).cleaningWarning)); return ''; }
     const legacyIndex = chat.memoryVectorIndex || {};
@@ -2123,7 +2180,8 @@ async function retrieveVectorMemoryContext(chat, queryText, signal, options = {}
     const tools = typeof VectorMemoryTools !== 'undefined' ? VectorMemoryTools : null;
     const dateQuery = smartQueryEnabled ? tools.resolveDateQuery(rawQuery) : null;
     const factReplacementState = !trial && !options.indexOnly && typeof memoryFactReplacementState === 'function'
-        ? memoryFactReplacementState(chat, options.temporalQuery || rawQuery) : { queryMode: 'current', relations: [], signature: '' };
+        ? withBlockedRequestSummaries(chat, options.blockedSummaries, () => memoryFactReplacementState(chat, options.temporalQuery || rawQuery))
+        : { queryMode: 'current', relations: [], signature: '' };
     const resultKey = autoMemoryFingerprint([snapshot, apiSnapshot, rawQuery, archive, candidates.map(item => item.id), options.continuitySourceIds || [],
         smartQueryEnabled ? [dateQuery?.cacheKey || '', retrievalMetadataSnapshot] : null, factReplacementState.signature,
         factReplacementSnapshot]);
@@ -2239,7 +2297,7 @@ async function retrieveVectorMemoryContext(chat, queryText, signal, options = {}
                 Object.entries(descriptor).some(([key, value]) => stored.descriptor?.[key] !== String(value || '').slice(0, 200)) ||
                 !sameMemoryVectorIndex(stored.index, committedIndex, true)
             : !sameMemoryVectorIndex(oldIndex, committedIndex);
-        if (!candidate && !trial && indexCollected && indexChanged) {
+        if (!candidate && !trial && indexCollected && indexChanged && !options.blockedSummaries?.size) {
             chat.memoryVectorIndex = committedIndex;
             try {
                 if (external) await VectorIndexStore.commit(indexScope, committedIndex, snapshot, () => assertCurrent(true, true), indexRevision, descriptor);
@@ -2321,7 +2379,8 @@ async function retrieveVectorMemoryContext(chat, queryText, signal, options = {}
     }).filter(Boolean);
     const factRelations = factReplacementState.relations;
     const fixed = settings.memoryDecayEnabled || factRelations.length ?
-        new Map(getContextMemoryJournals(chat).map(journal => [journal.id, journal])) : new Map();
+        withBlockedRequestSummaries(chat, options.blockedSummaries, () =>
+            new Map(getContextMemoryJournals(chat).map(journal => [journal.id, journal]))) : new Map();
     if (settings.memoryDecayEnabled) {
         ranked = ranked.filter(item => !fixed.has(item.journal.id));
         ranked = ranked.map(item => ({ ...item, decayWeight: getMemoryDecayWeight(item.journal, settings) }));

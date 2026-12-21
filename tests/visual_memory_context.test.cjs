@@ -75,6 +75,33 @@ test('request adapters append context at the end and attach images only to the l
     assert.equal(appliedGemini.requestBody.contents[0].parts.at(-1).inline_data.mime_type, 'image/jpeg');
 });
 
+test('a current text-only instruction overrides the image tier without removing user attachments', async () => {
+    const context = setup({ results: [result()] });
+    const api = context.UvUVisualMemoryContext;
+    const request = { messages: [{ role: 'system', content: '1900主段' }, { role: 'user', content: [
+        { type: 'image_url', image_url: { url: 'data:image/png;base64,YQ==' } }
+    ] }] };
+    const positive = await api.prepare({ id: 'char-1' }, [{ role: 'user', content: '请放大上次的照片' }]);
+    assert.equal((await api.apply(request, 'newapi', positive)).attached, 1);
+    context.UvUVisualMemoryStorage.tables = () => ({ media: { get: async () => assert.fail('不应读取历史图片') } });
+    for (const content of [
+        '之前那张照片别发原图，只用文字告诉我杯子是什么颜色',
+        '上次照片里是什么颜色？不用附图',
+        '请用文字描述上次的照片，不要把照片发给我',
+        '之前的照片只看文字',
+        '原图就别发了'
+    ]) {
+        const history = [{ role: 'user', content }];
+        const prepared = await api.prepare({ id: 'char-1' }, history, { tier: 'original', query: '请放大上次的照片' });
+        assert.equal(prepared.results[0].tier, 'text');
+        assert.equal(prepared.results[0].imageDataUrl, undefined);
+        const applied = await api.apply(request, 'newapi', positive, { history });
+        assert.equal(applied.attached, 0);
+        assert.match(applied.block, /蓝色杯子/);
+        assert.deepEqual(JSON.parse(JSON.stringify(applied.requestBody.messages[1])), request.messages[1]);
+    }
+});
+
 test('only the current user turn can trigger attachments and the approval is model specific', async () => {
     const context = setup({ results: [result()] });
     const api = context.UvUVisualMemoryContext;

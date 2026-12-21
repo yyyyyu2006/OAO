@@ -9,6 +9,16 @@
     const PHOTO_REFERENCE = /图片|照片|截图|画面|图中|哪张|第[一二三四五六七八九十0-9]+张|原图|缩略图|这两张|那两张/i;
     const VISUAL_QUERY_TERMS = /图片|照片|截图|画面|图中|看起来|颜色|穿着|发型|细节|哪张|第[一二三四五六七八九十0-9]+张|对比|区别|原图|放大|看清|看一下/i;
     const DETAIL_QUERY_TERMS = /原图|放大|看清|细节|图中.+是什么|区别|对比|前后|两张|哪一张/i;
+    const REFUSES_IMAGE = [
+        /(?:只|仅)(?:用|要|看|给|发|回复|提供)?\s*(?:纯)?(?:文字|文本)|纯文字(?:回答|回复|描述|说明)/i,
+        /(?:不要|不用|不必|不需要|无需|别|不)(?:再)?\s*(?:发(?:送)?|上传|传|附(?:带)?|带(?:上)?|调取|展示|使用|用|看)(?:给我|任何|历史|旧的|之前的|之前那张|那张|这张|上次的|\s)*(?:图片?|原图|缩略图|照片|截图)/i,
+        /(?:不要|不用|不必|不需要|无需|别)(?:再)?\s*把[^，。；？！,;?!\n]{0,20}(?:图片|原图|缩略图|照片|截图)[^，。；？！,;?!\n]{0,12}(?:发|传|附|展示)/i,
+        /(?:图片|原图|缩略图|照片|截图)(?:就|也|都)?\s*(?:别|不要|不用|无需|不必|不需要)\s*(?:发|传|附|看|展示|调取|使用|用)/i
+    ];
+
+    function refusesImages(text) {
+        return REFUSES_IMAGE.some(pattern => pattern.test(text));
+    }
 
     function settings() {
         return root.db?.apiSettings || {};
@@ -59,6 +69,11 @@
         }).filter(Boolean).join('\n').slice(-4000);
     }
 
+    function currentUserText(history) {
+        const latest = Array.isArray(history) ? history.at(-1) : null;
+        return latest?.role === 'user' ? textOf(latest) : '';
+    }
+
     function threshold(options = {}) {
         const value = Number(options.threshold ?? settings().visualMemoryContextThreshold ?? DEFAULT_THRESHOLD);
         return Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : DEFAULT_THRESHOLD;
@@ -69,6 +84,7 @@
     }
 
     function tierFor(query, score, options = {}) {
+        if (refusesImages(query)) return 'text';
         if (options.tier === 'text' || options.tier === 'thumbnail' || options.tier === 'original') return options.tier;
         const text = String(query || '');
         if (score >= threshold(options) && DETAIL_QUERY_TERMS.test(text)) return 'original';
@@ -152,8 +168,9 @@
     async function prepare(chat, history, options = {}) {
         if (!enabled() || !chat || !root.UvUVisualMemoryRetrieval?.search) return null;
         const archiveId = chat.activeArchiveId, sourceHistory = chat.history;
-        const latest = Array.isArray(history) ? history.at(-1) : null;
-        const intent = String(options.query || (latest?.role === 'user' ? textOf(latest) : '')).trim();
+        const userText = currentUserText(history);
+        const intent = String(options.query || userText).trim();
+        const refusesImage = refusesImages(userText) || refusesImages(intent);
         const query = String(options.query || queryFromHistory(history)).trim();
         if (!intent || !query || (!PHOTO_REFERENCE.test(intent) && !/记得|上次|以前|当时|之前|那次|哪次|曾经/.test(intent))) return null;
         const controller = new AbortController();
@@ -171,9 +188,9 @@
             if (options.signal?.aborted || controller.signal.aborted) return null;
             const high = results.filter(result => Number(result.score) >= threshold(options));
             if (!high.length) return null;
-            const allowImages = options.allowImages !== false && PHOTO_REFERENCE.test(intent) && modelApproved(options.apiConfig);
+            const allowImages = !refusesImage && options.allowImages !== false && PHOTO_REFERENCE.test(intent) && modelApproved(options.apiConfig);
             const selected = await loadAssets(chooseTiers(high, intent, allowImages ? options : { ...options, tier: 'text' }), allowImages);
-            return { chat, archiveId, sourceHistory, query, results: selected, block: formatBlock(selected), threshold: threshold(options) };
+            return { chat, archiveId, sourceHistory, query, refusesImage, results: selected, block: formatBlock(selected), threshold: threshold(options) };
         } catch (error) {
             if (controller.signal.aborted && !options.signal?.aborted) return null;
             throw error;
@@ -270,7 +287,7 @@
         const block = formatBlock(results);
         if (appendText && !appendTextToSystem(next, provider, block)) return { requestBody, attached: 0 };
         let assets = [];
-        if (allowImages && modelApproved(apiConfig)) {
+        if (allowImages && !prepared.refusesImage && !refusesImages(currentUserText(history)) && modelApproved(apiConfig)) {
             const includedImages = requestImageKeys(next, provider);
             const sourceMessages = new Map(history.map(message => [String(message.id), message]));
             const candidates = results.filter(result => {

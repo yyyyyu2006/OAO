@@ -120,8 +120,11 @@ async function checkChatConsentAcrossTabs(app) {
             document.getElementById('message-area')?.dataset.replyGesturesBound === 'true');
     };
     await loadChat();
-    const capture = () => chatPage.evaluate(async () => {
+    const capture = text => chatPage.evaluate(async text => {
         const nativeFetch = window.fetch;
+        const turn = db.characters.find(char => char.id === 'consent-audit').history.at(-1);
+        const original = turn.content;
+        if (text) turn.content = text;
         let embeds = 0, body;
         requestMemoryEmbedding = async () => { embeds++; return [1, 0]; };
         window.fetch = async (url, options) => {
@@ -130,13 +133,13 @@ async function checkChatConsentAcrossTabs(app) {
             return new Response(JSON.stringify({ choices: [{ message: { content: '' } }] }), { status: 200 });
         };
         try { await getAiReply('consent-audit', 'private', true); }
-        finally { window.fetch = nativeFetch; }
+        finally { window.fetch = nativeFetch; turn.content = original; }
         const { messages } = JSON.parse(body);
         const system = messages[0].content;
         return { body, embeds, visual: system.includes('<visual_memory_context'), album: system.includes('<user_reference_context'),
             images: messages.flatMap(message => Array.isArray(message.content) ? message.content : [])
                 .filter(part => part.type === 'image_url').map(part => part.image_url.url) };
-    });
+    }, text);
     const currentImage = 'data:image/png;base64,Y3VycmVudA==';
     const before = await capture();
     assert.equal(before.embeds, 1);
@@ -144,6 +147,10 @@ async function checkChatConsentAcrossTabs(app) {
     assert.equal(before.album, true);
     assert.equal(before.images.length, 3);
     assert.ok(before.images.includes(currentImage));
+    const refused = await capture('之前那张照片别发原图，只用文字告诉我杯子是什么颜色');
+    assert.equal(refused.visual, true);
+    assert.match(JSON.parse(refused.body).messages[0].content, /画面上有蓝色杯子/);
+    assert.deepEqual(refused.images, [currentImage]);
     const disable = async (page, selector, permission) => {
         await page.evaluate(() => switchScreen('api-settings-screen'));
         await page.locator(selector).evaluate(input => {
@@ -170,13 +177,13 @@ async function checkChatConsentAcrossTabs(app) {
     assert.deepEqual(off.images, [currentImage]);
     await loadChat();
     assert.equal(off.body, (await capture()).body);
-    console.log('PASS two Chromium tabs: saved photo revocations immediately gate retrieval and chat requests; the current user photo survives.');
+    console.log('PASS two Chromium tabs: text-only requests and saved photo revocations prevent recalled attachments; the current user photo survives.');
 }
 
 (async () => {
     const app = await fullApp();
     try {
-        const { page, errors } = await app.page();
+        const { page, errors, context } = await app.page();
         page.setDefaultTimeout(8000);
         await page.evaluate(async () => {
             document.addEventListener('pointerdown', () => { globalRescueClickCount = 0; globalRescueLastClickTime = 0; }, true);
@@ -206,9 +213,13 @@ async function checkChatConsentAcrossTabs(app) {
             if (summary.count !== 1) throw Error('大总结生成失败 ' + JSON.stringify(summary));
             const photo = { id: 'image-fixture', role: 'user', content: '[图片]', parts: [{ type: 'image', data: 'data:image/png;base64,YQ==' }], timestamp: Date.now() };
             chat.history.push(photo);
+            await saveLibraryMemory(chat, { title: '手动收藏', content: '手动收藏仍然有效' });
             await saveData();
             await UvUVisualMemory.saveImageShare({ chat, chatType: 'private', message: photo,
                 originalFile: new Blob(['fixture'], { type: 'image/png' }) });
+            // Persist the same defaults a second tab would apply on first load.
+            await loadData();
+            await saveData();
             openChatRoom(chat.id, 'private');
             openMemoryLibrary();
         });
@@ -231,9 +242,47 @@ async function checkChatConsentAcrossTabs(app) {
         }));
         await checkContainment();
         await page.screenshot({ path: path.join(screenshotDir, 'auto-summary-390.png') });
+        const staleTab = await context.newPage();
+        await staleTab.clock.setFixedTime(new Date('2026-11-12T04:00:00Z'));
+        await staleTab.goto(app.origin, { waitUntil: 'domcontentloaded' });
+        await staleTab.waitForFunction(() => db.characters.some(char => char.id === 'audit') &&
+            document.getElementById('message-area')?.dataset.replyGesturesBound === 'true');
+        const captureSummary = hold => staleTab.evaluate(async hold => {
+            let body;
+            const nativeFetch = window.fetch;
+            const originalStickerContext = getStickerSemanticContext;
+            if (hold) getStickerSemanticContext = () => new Promise(resolve => {
+                window.releaseSummaryRequest = () => resolve('');
+            });
+            window.fetch = async (url, options) => {
+                if (!String(url).startsWith('https://fixture.invalid/')) return nativeFetch(url, options);
+                body = JSON.parse(options.body);
+                throw new DOMException('Stopped after capturing the request', 'AbortError');
+            };
+            try { await getAiReply('audit', 'private', true); }
+            finally {
+                window.fetch = nativeFetch;
+                getStickerSemanticContext = originalStickerContext;
+            }
+            return body?.messages[0].content;
+        }, hold);
+        assert.match(await captureSummary(false), /确认约定在星期天看电影/);
+        const pending = captureSummary(true);
+        void pending.catch(() => {});
+        await staleTab.waitForFunction(() => typeof window.releaseSummaryRequest === 'function', undefined, { polling: 50 });
         await option.uncheck();
         await settings.getByRole('button', { name: '保存记忆选项', exact: true }).click();
-        await card.getByText('记忆选项已保存。', { exact: true }).waitFor();
+        const saveStatus = settings.locator('[aria-live="polite"]').filter({ hasText: /./ });
+        await saveStatus.waitFor();
+        assert.equal(await saveStatus.textContent(), '记忆选项已保存。');
+        await staleTab.evaluate(() => window.releaseSummaryRequest());
+        assert.equal(await staleTab.evaluate(() => getAutoMemorySettings(db.characters[0]).summaryAutoUseMerged), true);
+        for (const system of [await pending, await captureSummary(false)]) {
+            assert.match(system, /手动收藏仍然有效/);
+            assert.doesNotMatch(system, /确认约定在星期天看电影/);
+        }
+        await staleTab.close();
+        console.log('PASS two Chromium tabs: disabling automatic large-summary references also affects an in-flight prompt and preserves manual favorites.');
         await page.reload({ waitUntil: 'domcontentloaded' });
         await page.waitForFunction(() => document.getElementById('message-area')?.dataset.replyGesturesBound === 'true');
         assert.doesNotMatch(await promptExcerpt(), /确认约定在星期天看电影/);
