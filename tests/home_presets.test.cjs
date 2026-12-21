@@ -4,6 +4,9 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const path = require('node:path');
 const source = fs.readFileSync(path.join(__dirname, '../js/modules/home_presets.js'), 'utf8');
+const homeUi = fs.readFileSync(path.join(__dirname, '../js/ui.js'), 'utf8');
+const gridConstants = homeUi.match(/^const HOME_GRID_(?:COLUMNS|ROWS) = \d+;/gm).join('\n');
+const gridCells = homeUi.slice(homeUi.indexOf('function homeOccupiedCells('), homeUi.indexOf('function planHomeDrop('));
 const image = 'data:image/png;base64,aGVsbG8=';
 const plain = value => JSON.parse(JSON.stringify(value));
 
@@ -51,7 +54,7 @@ function fixture() {
         applyGlobalFont() {}, applyFontSize() {}, applyGlobalCss() {},
         setupHomeScreen() {}, renderCustomizeForm() {}
     });
-    vm.runInContext(source, context);
+    vm.runInContext(gridConstants + '\n' + gridCells + source, context);
     return { db, api: context.window.HomePresets, persisted, context,
         setFailing: value => { failing = value; } };
 }
@@ -87,7 +90,7 @@ test('home presets round-trip the derivative music entry without allowing unknow
 });
 test('home presets preserve fixed icon cells and reject cells outside the page grid', async () => {
     const f = fixture();
-    f.db.homeLayoutSlots = { 'app-customize': 2, 'custom-widget-1': 3, 'app-chat': 8 };
+    f.db.homeLayoutSlots = { 'app-customize': 2, 'custom-widget-1': 0, 'app-chat': 8 };
     const preset = plain(await f.api.createPreset('fixed cells', false));
     assert.deepEqual(preset.settings.homeLayoutSlots, f.db.homeLayoutSlots);
     await f.api.applyPreset(preset);
@@ -308,3 +311,37 @@ test('reject script URLs, HTML attribute injection and temporary resource links'
  test('queued home apply cannot write into a replacement database',async()=>{const f=fixture(),p=await f.api.createPreset('queued',false);let flush;f.context.runDataPersistence=job=>new Promise((resolve,reject)=>{flush=()=>Promise.resolve().then(job).then(resolve,reject);});const pending=f.api.applyPreset(p);f.context.db={...f.db,homeSignature:'restored'};await flush();await assert.rejects(pending,/变化|恢复/);assert.equal(f.context.db.homeSignature,'restored');assert.equal(f.persisted.size,0);});
 
 test('in-place backup restore and queued undo do not replay old home snapshots',async()=>{for(const operation of ['apply','undo']){const f=fixture(),p=await f.api.createPreset('queued',false);if(operation==='undo')await f.api.applyPreset(p);let flush;f.context.runDataPersistence=job=>new Promise((resolve,reject)=>{flush=()=>Promise.resolve().then(job).then(resolve,reject);});const pending=operation==='apply'?f.api.applyPreset(p):f.api.undoPreset();f.db.homeSignature='restored concurrently';const count=f.persisted.size;await flush();await assert.rejects(pending,/变化|恢复|后续/);assert.equal(f.db.homeSignature,'restored concurrently');assert.equal(f.persisted.size,count);}});
+
+test('overlapping icons and widget cells fail before saving while the same cell on a different page is valid', async () => {
+    const f = fixture(), preset = plain(await f.api.createPreset('slots', false));
+    preset.settings.homeLayoutSlots = { 'app-customize': 1, 'custom-widget-1': 0, 'app-chat': 1 };
+    assert.throws(() => f.api.validate(preset), /重叠.*app-customize.*custom-widget-1/);
+    assert.equal(f.persisted.size, 0);
+    preset.settings.homeLayoutSlots['app-customize'] = 2;
+    assert.doesNotThrow(() => f.api.validate(preset));
+    preset.settings.homeLayoutSlots['custom-widget-1'] = 3;
+    assert.throws(() => f.api.validate(preset), /超出页面/);
+});
+
+test('custom 3x2 widget exports and imports with its actual footprint', async () => {
+    const f = fixture();
+    f.db.widgetTemplates[0].size = '3x2';
+    f.db.homeLayoutSlots = { 'app-customize': 2, 'custom-widget-1': 0, 'app-chat': 0 };
+    const preset = plain(await f.api.createPreset('3x2 fixture', false));
+    assert.equal(preset.settings.widgetTemplates[0].size, '3x2');
+    await f.api.applyPreset(preset);
+    assert.equal(f.db.widgetTemplates.find(template => template.id === 'my-clock').size, '3x2');
+});
+
+for (const wallpaper of [image, '']) test('undo restores the wallpaper preview including the empty case ' + Boolean(wallpaper), async () => {
+    const f = fixture(), preview = { style: {} };
+    f.db.wallpaper = wallpaper;
+    const lookup = f.context.document.getElementById;
+    f.context.document.getElementById = id => id === 'wallpaper-preview' ? preview : lookup(id);
+    const preset = plain(await f.api.createPreset('wallpaper', false));
+    preset.settings.wallpaper = 'data:image/png;base64,YQ==';
+    await f.api.applyPreset(preset);
+    assert.match(preview.style.backgroundImage, /YQ==/);
+    await f.api.undoPreset();
+    assert.equal(preview.style.backgroundImage, wallpaper ? 'url(' + JSON.stringify(wallpaper) + ')' : '');
+});

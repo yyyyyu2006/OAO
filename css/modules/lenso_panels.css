@@ -323,7 +323,7 @@
 .uvu-calendar.uvu-mono-panel.uvu-lenso-panel[data-calendar-view=calendar] .calendar-day.is-selected { background:var(--lenso-blue) !important; }
 .uvu-calendar.uvu-mono-panel.uvu-lenso-panel .draft-calendar-week > button[aria-pressed=true],
 .uvu-calendar.uvu-mono-panel.uvu-lenso-panel[data-calendar-view=agenda] .draft-calendar-generate { background:var(--lenso-blue) !important;color:var(--lenso-action-ink) !important; }
-.uvu-calendar.uvu-mono-panel.uvu-lenso-panel .calendar-day.is-selected .calendar-disc { background:transparent; }
+.uvu-calendar.uvu-mono-panel.uvu-lenso-panel:where(:not([data-calendar-view=period])) .calendar-day.is-selected .calendar-disc { background:transparent; }
 .uvu-calendar.uvu-mono-panel.uvu-lenso-panel[data-calendar-view=calendar] .calendar-day.is-selected .calendar-day-number { color:var(--lenso-action-ink); }
 .uvu-calendar.uvu-mono-panel.uvu-lenso-panel[data-calendar-view=mood] .calendar-day.is-selected .calendar-day-number { color:var(--draft-ink); }
 .uvu-calendar.uvu-mono-panel.uvu-lenso-panel[data-calendar-view=mood] .calendar-day.is-selected { background:transparent !important; }

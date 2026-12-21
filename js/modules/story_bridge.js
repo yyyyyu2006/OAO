@@ -687,7 +687,7 @@
         return true;
     }
 
-    async function syncIncoming(characterKey = '', pageBudget = 20, recover = false, fileBatch = null) {
+    async function syncIncoming(characterKey = '', pageBudget = 20, recover = false, fileBatch = null, targetSceneId = null) {
         if (!fileBatch && isFileMode()) fileBatch = {events: []};
         if (maintenanceBusy || !isEnabled() || (!fileBatch && !isConnected()) || syncBusy || !characterKey || document.visibilityState !== 'visible') return 0;
         const chat = db.characters.find(item => String(item.id) === String(characterKey));
@@ -767,8 +767,9 @@
             const draft = (chat.memoryJournals || []).filter(item => !(item.source === 'sillytavern' && (item.bridgeReview?.channel || 'st') === channelId() && receipts[String(characterKey) + ':' + item.externalSceneId]?.cancelled && item.bridgeReview?.status !== 'approved'));
             for (const [key, scene] of Object.entries(staged)) {
                 if (!key.startsWith(String(characterKey) + ':') || receipts[key]) continue;
-                scene.imported = false;
                 const id = key.slice(String(characterKey).length + 1);
+                if (targetSceneId !== null && id !== targetSceneId) continue;
+                scene.imported = false;
                 if (finishSceneIfReady(chat, id, scene, draft)) imported++;
                 if (scene.imported) { receipts[key] = { archiveId: String(archiveId || 'default'), at: Date.now() }; delete staged[key]; }
             }
@@ -892,6 +893,18 @@
         });
     }
 
+    async function openReviewArchive(chat, archiveId) {
+        const expectedId = String(archiveId || chat.activeArchiveId || 'default');
+        const target = chat.archives?.find(entry => String(entry.id) === expectedId);
+        const needsSwitch = String(chat.activeArchiveId || 'default') !== expectedId;
+        if (needsSwitch && !target) throw new Error('目标存档不存在，请保留草稿并核对备份。');
+        openChatRoom(chat.id, 'private');
+        if (needsSwitch && !await switchChatArchive(target.id)) throw new Error('切换存档失败，请重试。');
+        if (getCurrentChatEntity() !== chat || String(chat.activeArchiveId || 'default') !== expectedId) {
+            throw new Error('当前角色或存档已变化，请重新选择剧情。');
+        }
+    }
+
     function renderReview(force = false) {
         renderDiagnostics();
         if (reviewBusy) return;
@@ -991,7 +1004,21 @@
                 detail.append(title,note);
                 if(complete && chat){
                     const open=document.createElement('button');open.type='button';open.className='btn btn-secondary';open.textContent='打开目标存档并收取';
-                    open.addEventListener('click',async()=>{open.disabled=true;try{if(scene.archiveId && String(scene.archiveId)!==String(chat.activeArchiveId || 'default') && !chat.archives?.some(entry=>String(entry.id)===String(scene.archiveId)))throw new Error('目标存档不存在，请保留草稿并核对备份。');openChatRoom(chat.id,'private');if(scene.archiveId && String(scene.archiveId)!==String(chat.activeArchiveId || 'default'))await switchChatArchive(scene.archiveId);await syncIncoming(chat.id);switchScreen('uvu-story-bridge-screen');renderReview(true);}catch(error){status(error.message,true);}finally{open.disabled=false;}});
+                    open.addEventListener('click', async () => {
+                        open.disabled = true;
+                        try {
+                            await openReviewArchive(chat, archiveId);
+                            const sceneId = item.key.slice(String(chat.id).length + 1);
+                            const count = await syncIncoming(chat.id, 1, false, { events: [] }, sceneId);
+                            if (getCurrentChatEntity() !== chat) return;
+                            switchScreen('uvu-story-bridge-screen');
+                            if (!count) status('这场剧情未收取，请刷新列表并重试。', true);
+                            renderReview(true);
+                        } catch (error) {
+                            status(error.message, true);
+                            showToast(error.message);
+                        } finally { open.disabled = false; }
+                    });
                     detail.append(open);
                 }
                 host.append(detail);continue;
@@ -1006,8 +1033,14 @@
                 const open = document.createElement('button'); open.type = 'button'; open.className = 'btn btn-secondary'; open.textContent = '打开此角色的原存档审核';
                 open.addEventListener('click', async () => {
                     open.disabled = true;
-                    try { openChatRoom(chat.id, 'private'); await switchChatArchive(archived); switchScreen('uvu-story-bridge-screen'); renderReview(true); }
-                    catch (error) { status('打开原存档失败：' + error.message, true); }
+                    try {
+                        await openReviewArchive(chat, archived);
+                        switchScreen('uvu-story-bridge-screen');
+                        renderReview(true);
+                    } catch (error) {
+                        const message = '打开原存档失败：' + error.message;
+                        status(message, true); showToast(message);
+                    }
                     finally { open.disabled = false; }
                 });
                 detail.append(open); host.append(detail); continue;
@@ -1153,20 +1186,29 @@
         updateHandoffRange();
     }
 
-    async function syncInbox(recover = false) {
-        if (!isEnabled() || !isConnected() || inboxBusy || document.visibilityState !== 'visible') return 0;
+    async function syncInbox(recover = false, { detailed = false } = {}) {
+        if (!isEnabled() || !isConnected() || inboxBusy || document.visibilityState !== 'visible') {
+            if (detailed) throw new Error('收件箱当前无法检查，请确认已连接且没有其他收取任务。');
+            return 0;
+        }
         inboxBusy = true;
         try {
             let imported = 0;
+            const failed = [];
             // Receive from the global queue without coupling delivery to the open chat.
             const snapshot = await request('/client/inbox');
             const keys = new Set((snapshot.characters || []).filter(item => (recover || (snapshot.relayId && snapshot.relayId !== settings().relayByCharacter[item.characterKey]) || Number(item.latestSeq) > Number(settings().cursorByCharacter[item.characterKey] || 0))).map(item => String(item.characterKey)));
             for (const scene of Object.values(settings().pendingScenes)) if (scene?.characterKey) keys.add(String(scene.characterKey));
             const selected = document.getElementById('uvu-bridge-handoff-character')?.value;
             if (selected) keys.add(selected);
-            for (const key of keys) { if (!isEnabled()) break; try { imported += await syncIncoming(key, 20, recover); } catch (error) { status(key + '：' + error.message, true); } }
+            for (const key of keys) {
+                if (!isEnabled()) break;
+                try { imported += await syncIncoming(key, 20, recover); }
+                catch (error) { failed.push(key + '：' + error.message); }
+            }
             renderReview();
-            return imported;
+            if (failed.length) status(`已收取 ${imported} 篇，${failed.length} 个角色检查失败：${failed.join('；')}`, true);
+            return detailed ? { imported, failed } : imported;
         } finally { inboxBusy = false; }
     }
 
@@ -1343,8 +1385,8 @@
         syncButton.addEventListener('click', async () => {
             syncButton.disabled = true;
             try {
-                const imported = await syncInbox();
-                if (!imported) { renderReview(); status('收件箱已检查。暂无可加入当前存档的新完整剧情；其他存档和未完成分段见下方清单。'); }
+                const { imported, failed } = await syncInbox(false, { detailed: true });
+                if (!imported && !failed.length) status('收件箱已检查。暂无可加入当前存档的新完整剧情；其他存档和未完成分段见下方清单。');
             }
             catch (error) { status(error.message, true); }
             finally { syncButton.disabled = false; }

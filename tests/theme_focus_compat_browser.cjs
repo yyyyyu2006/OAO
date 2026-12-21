@@ -72,7 +72,14 @@ async function iconSnapshot(reply) {
         }
         await page.evaluate(() => openExpandedEditor(Object.assign(document.createElement('textarea'), { value: '主题测试文本', id: 'theme-fixture-editor' })));
         await stableUI(page, '.text-editor-card');
-        await page.locator('.draft-editor-toolbar button').filter({ hasText: '查找' }).click();
+        const findButton = page.locator('.draft-editor-toolbar button').filter({ hasText: '查找' });
+        assert.equal(await findButton.getAttribute('aria-expanded'), 'false');
+        await page.locator('.editor-draft').press('Control+f');
+        await page.locator('.panel-editor-search[open]').waitFor();
+        assert.equal(await findButton.getAttribute('aria-expanded'), 'true', 'F-233: keyboard opening updates the button state');
+        await findButton.click();
+        assert.equal(await findButton.getAttribute('aria-expanded'), 'false');
+        await findButton.click();
         const find = page.locator('.editor-find'); await find.focus();
         const focus = await find.evaluate(n => { const c = getComputedStyle(n); return { outline: c.outlineStyle, shadow: c.boxShadow }; });
         assert.equal(focus.outline, 'none', 'editor has no dark outer frame');

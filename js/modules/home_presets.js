@@ -95,13 +95,13 @@
         });
         if (!Array.isArray(source.widgetTemplates) || source.widgetTemplates.length > 500 ||
             !Array.isArray(source.addedWidgets) || source.addedWidgets.length > 500) fail('小组件列表格式不正确');
-        const templateIds = new Set();
+        const templateSizes = new Map();
         settings.widgetTemplates = source.widgetTemplates.map(template => {
             if (!record(template)) fail('小组件模板格式不正确');
             const id = identifier(template.id, '小组件模板 ID');
-            if (templateIds.has(id)) fail('小组件模板 ID 重复');
-            templateIds.add(id);
-            if (!['1x1', '2x2', '4x2', '4x4'].includes(template.size)) fail('小组件尺寸不受支持');
+            if (templateSizes.has(id)) fail('小组件模板 ID 重复');
+            if (!/^[1-6]x[1-4]$/.test(template.size || '')) fail('小组件尺寸不受支持');
+            templateSizes.set(id, template.size === '4x2' ? '2x4' : template.size);
             return { id, name: text(template.name, '小组件名称', 200), size: template.size,
                 html: text(template.html, '小组件 HTML', MAX_BYTES), css: text(template.css, '小组件 CSS', MAX_BYTES),
                 js: text(template.js || '', '小组件 JS'), defaultVars: variables(template.defaultVars || {}) };
@@ -112,7 +112,7 @@
             const id = identifier(instance.id, '小组件实例 ID');
             if (APP_IDS.has(id) || instanceIds.has(id)) fail('小组件实例 ID 重复或与应用冲突');
             instanceIds.add(id);
-            if (!templateIds.has(instance.templateId)) fail('预设缺少小组件模板，无法完整还原主页');
+            if (!templateSizes.has(instance.templateId)) fail('预设缺少小组件模板，无法完整还原主页');
             return { id, templateId: instance.templateId, vars: variables(instance.vars || {}) };
         });
         if (!Array.isArray(source.homeLayoutPages) || source.homeLayoutPages.length === 0 ||
@@ -134,6 +134,19 @@
             const entries = Object.entries(source.homeLayoutSlots);
             if (entries.some(([id, slot]) => !placed.has(id) || !Number.isInteger(slot) || slot < 0 || slot >= 24)) fail('主页格位无效');
             settings.homeLayoutSlots = Object.fromEntries(entries);
+            const sizes = new Map(settings.addedWidgets.map(item => [item.id, templateSizes.get(item.templateId).split('x').map(Number)]));
+            for (const page of settings.homeLayoutPages) {
+                const occupied = new Map();
+                for (const id of page) {
+                    if (!Object.hasOwn(settings.homeLayoutSlots, id)) continue;
+                    const cells = homeOccupiedCells(settings.homeLayoutSlots[id], sizes.get(id) || [1, 1]);
+                    if (!cells.length) fail('主页格位超出页面：' + id);
+                    for (const cell of cells) {
+                        if (occupied.has(cell)) fail('主页格位重叠：' + occupied.get(cell) + ' 与 ' + id);
+                        occupied.set(cell, id);
+                    }
+                }
+            }
         }
         settings.homeLayoutOrder = settings.homeLayoutPages.flat();
         // 空白桌面仍需能进入个性化设置；沿用主页现有的自动补齐应用逻辑。
@@ -269,7 +282,7 @@
         for (const [key, entry] of Object.entries(saved.snapshot)) { if (entry.exists) db[key] = entry.value; else delete db[key]; }
         saved.addedTemplates.forEach(id => document.getElementById('custom-widget-style-' + id)?.remove?.());
         if (saved.keys.includes('fontUrl')) { applyGlobalFont(db.fontUrl || '', (db.fontUrl || '').startsWith('CustomFont_')); applyFontSize(db.fontSizeScale || 1); applyGlobalCss(db.globalCss || ''); }
-        setupHomeScreen(); renderCustomizeForm(); undoState = null;
+        refreshPresetAppearance(); undoState = null;
     }
     function previewPreset(preset, summary, includesCode) {
         return new Promise(resolve => {
@@ -327,12 +340,16 @@
             applyGlobalCss(db.globalCss);
         }
         if (typeof isHomeEditMode !== 'undefined' && isHomeEditMode && typeof exitHomeEditMode === 'function') exitHomeEditMode();
+        refreshPresetAppearance();
+        undoState.applied = JSON.stringify(Object.fromEntries(undoState.keys.map(key => [key, db[key]])));
+        return preset;
+    }
+
+    function refreshPresetAppearance() {
         setupHomeScreen();
         renderCustomizeForm();
         const preview = document.getElementById('wallpaper-preview');
-        if (preview) preview.style.backgroundImage = `url("${db.wallpaper}")`;
-        undoState.applied = JSON.stringify(Object.fromEntries(undoState.keys.map(key => [key, db[key]])));
-        return preset;
+        if (preview) preview.style.backgroundImage = db.wallpaper ? 'url(' + JSON.stringify(db.wallpaper) + ')' : '';
     }
 
     function setup() {
@@ -359,7 +376,7 @@
             busy(true);
             try {
                 const preset = validate({ format: FORMAT, version: VERSION, name: '白色默认布局', settings: window.UvUDefaultHome.createSettings(db) });
-                if (!await previewPreset(preset, ['应用白色默认布局？', '两页，各两个组件；第一页四个应用，第二页七个应用错落摆放。',
+                if (!await previewPreset(preset, ['应用白色默认布局？', '两页，各两个组件；第一页五个应用，第二页八个应用。',
                     '将更换当前分页、桌面组件和壁纸；保留自定义图标、字体与全局 CSS。原组件库保留，成功后可撤销一次。'], false)) return;
                 await applyPreset(preset);
                 if (undoButton) undoButton.hidden = false;

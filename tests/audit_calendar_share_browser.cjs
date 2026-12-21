@@ -61,12 +61,39 @@ const { fullApp, stableUI } = require('./helpers/full_app_browser.cjs');
             ?.textContent.includes('重新打开分享预览'));
         assert.equal(await page.evaluate(() => db.characters[0].history.length), 1);
         console.log('PASS F-105 deleted anniversary invalidates its open share preview');
-        const periodDay = await page.evaluate(() => {
+        const periodDay = await page.evaluate(async () => {
             document.getElementById('calendar-share-preview').dismissForward();
             document.getElementById('environment-calendar').dismissForward();
-            return UvUCalendar.today();
+            const day = UvUCalendar.today();
+            await UvUCalendar.savePeriod({ start: day });
+            localStorage.setItem('uvu-calendar-view.v1', JSON.stringify({
+                date: day, month: day.slice(0, 7), side: 'user', mode: 'mood'
+            }));
+            openEnvironmentCalendar();
+            return day;
         });
+        const records = calendar.locator('.draft-calendar-record-modes');
+        await records.getByRole('tab', { name: '经期', exact: true }).click();
+        for (const width of [320, 390]) {
+            await page.setViewportSize({ width, height: 844 });
+            await stableUI(page, '#environment-calendar');
+            const selected = calendar.locator('[data-date="' + periodDay + '"].is-selected.has-period');
+            assert.equal(await selected.count(), 1);
+            const colors = await selected.evaluate(day => ({
+                marker: getComputedStyle(day.querySelector('.calendar-disc')).backgroundColor,
+                label: getComputedStyle(day.querySelector('.calendar-day-number')).color,
+                outline: getComputedStyle(day).outlineStyle
+            }));
+            assert.notEqual(colors.marker, 'rgba(0, 0, 0, 0)', 'selected recorded day must retain its period marker');
+            assert.notEqual(colors.label, 'rgb(255, 255, 255)', 'selected date needs dark text on the light fill');
+            assert.equal(colors.outline, 'solid');
+        }
+        await records.getByRole('tab', { name: '心情', exact: true }).click();
+        assert.equal(await records.getByRole('tab', { name: '心情', exact: true }).getAttribute('aria-selected'), 'true');
+        console.log('PASS F-262 F-263 period marker, date selection and direct return to mood at 320px and 390px');
+
         const mood = await page.evaluate(async date => {
+            document.getElementById('environment-calendar').dismissForward();
             return UvUCalendar.saveMood({ owner: 'user', date, mood: 'happy', note: '先新增' });
         }, periodDay);
         await page.clock.setFixedTime(new Date('2026-11-12T04:01:00Z'));

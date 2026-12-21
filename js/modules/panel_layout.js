@@ -354,13 +354,15 @@
         const toolbar = make('div', 'draft-editor-toolbar'), undo = q(search, '[data-action=undo]');
         if (undo) { label(undo, '撤销替换'); toolbar.append(undo); }
         const findButton = make('button', '', '查找'); findButton.type = 'button';
-        findButton.onclick = () => { find.open = !find.open; findButton.setAttribute('aria-expanded', String(find.open)); if (find.open) q(search, '.editor-find')?.focus(); };
-        findButton.setAttribute('aria-expanded', String(find.open)); toolbar.append(findButton);find.before(toolbar);
+        const syncFindState = () => findButton.setAttribute('aria-expanded', String(find.open));
+        find.addEventListener('toggle', syncFindState);
+        findButton.onclick = () => { find.open = !find.open; syncFindState(); if (find.open) q(search, '.editor-find')?.focus(); };
+        syncFindState(); toolbar.append(findButton);find.before(toolbar);
         const draft = q(root, '.editor-draft'), count = make('small', 'draft-editor-count');
         if (draft) { const update = () => count.textContent = draft.value.length + ' 字'; draft.addEventListener('input', update);root.addEventListener('click', () => queueMicrotask(update));update();footer.prepend(count); }
         root.addEventListener('keydown', e => {
             if ((e.ctrlKey || e.metaKey) && ['f', 'h'].includes(e.key.toLowerCase())) {
-                find.open = true; if (e.key.toLowerCase() === 'h') replacements.open = true;
+                find.open = true; syncFindState(); if (e.key.toLowerCase() === 'h') replacements.open = true;
             }
             if (e.key !== 'Tab') return;
             // The existing editor trap predates disclosures. Include summary controls
@@ -707,7 +709,8 @@
                     const all=q(scene,'input[aria-label="全选本场剧情"]')?.closest('label');if(all) {const caption=q(all,'span');if(caption)caption.textContent='全选';}
                 }
             }
-            const active = [...scenes].reverse().find(scene => scene.open && scene.draftActions);
+            const expanded = scenes.filter(scene => scene.open);
+            const active = expanded.length === 1 ? expanded[0] : null;
             const wanted = active?.draftActions || [];
             if (primary.children.length!==wanted.length || wanted.some((button,i)=>primary.children[i]!==button)) { for(const scene of scenes) if(scene.draftActions && scene!==active) scene.append(...scene.draftActions);primary.replaceChildren(...wanted); }
         }
