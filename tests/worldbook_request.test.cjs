@@ -45,6 +45,30 @@ for(const provider of ['newapi','gemini'])for(const placeholder of [false,true])
  const report=observed.c.UvURequestDiagnostics.get(observed.chat,'private');assert.equal(report.status,'completed');assert.ok(report.worldBooks.some(b=>b.id==='middle'&&b.matched));assert.ok(report.worldBooks.some(b=>b.id==='off'&&b.matched));assert.ok(report.fieldCount>0);
 });
 
+for (const provider of ['newapi', 'gemini']) test(`secondary injection diagnostics observe the real ${provider} request without changing it`, async () => {
+ const plain=fixture(provider,false,'private','system'),observed=fixture(provider,false,'private','system');
+ for(const f of [plain,observed]){
+  f.c.window=f.c;f.c.globalThis=f.c;
+  f.c.UvUAutonomousMemos={temporaryContext:()=> '\n\n【临时手记回看】PRIVATE_AUTONOMOUS_NOTE\n【临时手记结束】',schedule(){},consumeTemporaryContext:async()=>{}};
+  f.c.buildPromptWithVectorMemory=(chat,build)=>build()+'\n\n[记忆契机]\nPRIVATE_COMMITMENT_CUE';
+  f.c.UvULifeBus={chatContextEnabled:()=>true,appendContext:async body=>{
+   const next=structuredClone(body),block='\n\n<secondary_life_context priority="low">PRIVATE_LIFE_EVENT</secondary_life_context>';
+   if(provider==='gemini')next.system_instruction.parts[0].text+=block;
+   else next.messages[0].content+=block;
+   return next;
+  }};
+ }
+ observed.c.localStorage={getItem:()=>null,setItem(){}};
+ vm.runInContext(fs.readFileSync(path.join(__dirname,'../js/modules/request_memory_diagnostics.js'),'utf8'),observed.c);
+ observed.c.UvURequestDiagnostics.setEnabled(true);
+ await plain.c.getAiReply(plain.chat.id,'private');await observed.c.getAiReply(observed.chat.id,'private');
+ assert.deepEqual(observed.errors,[]);assert.deepEqual(observed.requests,plain.requests);
+ const report=observed.c.UvURequestDiagnostics.get(observed.chat,'private');
+ const blocks=Object.fromEntries(report.blocks.map(item=>[item.kind,item]));
+ for(const kind of ['autonomousMemo','memoryCommitmentCue','lifeBus'])assert.equal(blocks[kind].matched,true,kind);
+ assert.doesNotMatch(JSON.stringify(report),/PRIVATE_AUTONOMOUS_NOTE|PRIVATE_COMMITMENT_CUE|PRIVATE_LIFE_EVENT/);
+});
+
 for (const provider of ['newapi', 'gemini']) for (const internal of [false, true]) test(`real chat builder keeps life setting A=${internal} byte-identical to 1900 when B is off: ${provider}`, { skip: !baselineAvailable }, async () => {
     const baseline = fixture(provider, false, 'private', 'system', baselineRoot);
     const current = fixture(provider, false, 'private', 'system');
@@ -98,6 +122,8 @@ for (const provider of ['newapi', 'gemini']) test(`real ${provider} request appe
     assert.ok(system.startsWith('ORIGINAL_RULES'));
     assert.ok(system.endsWith('</secondary_life_context>'));
     const rule = '\n\n【附加资料使用规则】';
+    assert.equal((system.match(/【附加资料使用规则】/g) || []).length, 1);
+    assert.match(system, /仅在与当前话题相关时自然参考，并沿用角色设定、世界书、聊天规则和角色原有的表达方式/);
     const prefix = baselineSystem.slice(0, baselineSystem.indexOf(rule));
     assert.equal(system.slice(0, system.indexOf(rule)), prefix);
     assert.ok(system.startsWith(baselineSystem));

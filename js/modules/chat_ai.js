@@ -1054,9 +1054,25 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
             }
         }
         if (requestDiagnostic && shortNoteContext) requestDiagnostic.blocks.shortNotes = shortNoteContext;
+        if (requestDiagnostic) {
+            requestDiagnostic.blocks.autonomousMemo = memoContext;
+            const cueStart = promptWithMemory.lastIndexOf('\n\n[记忆契机]');
+            requestDiagnostic.blocks.memoryCommitmentCue = cueStart >= 0 ? promptWithMemory.slice(cueStart) : '';
+            const systemTexts = provider === 'gemini'
+                ? (requestBody.system_instruction?.parts || []).map(part => part?.text)
+                : (requestBody.messages || []).filter(message => message.role === 'system').flatMap(message =>
+                    typeof message.content === 'string' ? [message.content] : Array.isArray(message.content)
+                        ? message.content.map(part => part?.text) : []);
+            requestDiagnostic.blocks.lifeBus = systemTexts.map(text => {
+                if (typeof text !== 'string') return '';
+                const start = text.indexOf('<secondary_life_context');
+                const end = start >= 0 ? text.indexOf('</secondary_life_context>', start) : -1;
+                return end >= 0 ? text.slice(start, end + '</secondary_life_context>'.length) : '';
+            }).find(Boolean) || '';
+        }
         const extensions = systemBackground + referenceAlbumText + memoContext + characterMemoReference + shortNoteContext + visualMemoryText +
             promptWithMemory.slice(basePrompt.length) + replyContext;
-        const extensionPriority = extensions ? '\n\n【附加资料使用规则】\n沿用以上角色设定、世界书、聊天规范与输出格式。下列附加资料仅按本轮需要参考。如有冲突，以原有角色设定、世界书和聊天规则为准。' : '';
+        const extensionPriority = extensions ? '\n\n【附加资料使用规则】\n下列内容是本轮的补充背景。仅在与当前话题相关时自然参考，并沿用角色设定、世界书、聊天规则和角色原有的表达方式。当前聊天中明确的新信息优先用于理解当下情境。' : '';
         systemPrompt = legacySystem + extensionPriority + extensions + legacySystemSuffix;
         primarySystem()[systemField] = systemPrompt;
         let tokenEstimate = null;

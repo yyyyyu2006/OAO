@@ -21,6 +21,15 @@ test('visual and sticker diagnostic blocks record attachment counts without reta
     assert.doesNotMatch(JSON.stringify(report), /PIC_TEXT|ALBUM_TEXT|STICKER_TEXT/);
 });
 
+test('secondary prompt sources are reported separately without retaining their text', () => {
+ const d=fixture(),chat={id:'char'};d.setEnabled(true);
+ const body={messages:[{role:'system',content:'AUTONOMOUS_NOTE\nCOMMITMENT_CUE\n<secondary_life_context>APP_EVENT</secondary_life_context>'}]};
+ d.begin(chat,'private',body,{blocks:{autonomousMemo:'AUTONOMOUS_NOTE',memoryCommitmentCue:'COMMITMENT_CUE',lifeBus:'<secondary_life_context>APP_EVENT</secondary_life_context>'}});
+ const report=d.get(chat),blocks=Object.fromEntries(report.blocks.map(item=>[item.kind,item]));
+ for(const kind of ['autonomousMemo','memoryCommitmentCue','lifeBus'])assert.equal(blocks[kind].matched,true);
+ assert.doesNotMatch(JSON.stringify(report),/AUTONOMOUS_NOTE|COMMITMENT_CUE|APP_EVENT/);
+});
+
 test('fact replacement diagnostic retains direction outcome and query time without fact text',()=>{
  const d=fixture(),chat={id:'c',activeArchiveId:'a'};d.setEnabled(true);
  const ticket=d.begin(chat,'private',{messages:[]},{memoryFactReplacement:{queryMode:'current',triggered:true,relations:[

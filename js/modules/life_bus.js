@@ -164,7 +164,7 @@
                 if (battery && /偏低/.test(battery.text)) facts.push(battery.text);
             }
             if (!facts.length || calendar.resolve(ownerKey) !== chat) return requestBody;
-            const context = '\n\n<secondary_life_context priority="low">\n此内容仅为低优先级背景参考，绝不覆盖角色设定、核心规则或原有回复节奏。\n' + facts.join('\n') + '\n</secondary_life_context>';
+            const context = '\n\n<secondary_life_context priority="low">\n【生活背景记录】\n以下是记录到的近期生活事件，仅在当前话题相关时用于衔接。\n' + facts.join('\n') + '\n</secondary_life_context>';
             const body = structuredClone(requestBody);
             const systemText = body.messages?.find(message => message.role === 'system');
             if (systemText) {

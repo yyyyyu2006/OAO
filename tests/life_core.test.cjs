@@ -76,6 +76,7 @@ test('A and B remain independent, disabled requests preserve object and UTF8 byt
         const next = await B.appendContext(body, chat);
         assert.ok(next.messages[0].content.startsWith(body.messages[0].content));
         assert.ok(next.messages[0].content.endsWith('</secondary_life_context>'));
+        assert.match(next.messages[0].content, /【生活背景记录】[\s\S]*仅在当前话题相关时用于衔接/);
         assert.deepEqual(Buffer.from(JSON.stringify(body)), bytes);
         assert.deepEqual(next.messages.slice(1), body.messages.slice(1));
         const gemini = { contents: [{ role: 'user', parts: [{ text: '你好' }] }], system_instruction: { parts: [{ text: '完整原文' }] } };

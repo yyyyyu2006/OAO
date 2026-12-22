@@ -160,7 +160,8 @@ test('commitment cue is appended only for eligible context and advances after a 
     const prompt = context.buildPromptWithVectorMemory(chat, () => 'BASE', 'VECTOR');
     assert.ok(prompt.indexOf('VECTOR') < prompt.indexOf('[记忆契机]'));
     assert.match(prompt, /\[记忆契机\]/);
-    assert.match(prompt, /不要催促、追问/);
+    assert.match(prompt, /若当下话题自然关联，角色可以按自己的方式想起并回应/);
+    assert.doesNotMatch(prompt, /遇到严肃、冲突|不要催促、追问/);
     assert.equal(await context.recordMemoryCommitmentCue(chat, 'archive-1', chat.history), true);
     assert.equal(record.state, 'mentioned');
     assert.equal(context.db.memoryCommitmentRuntime.lastTriggeredKey.includes(record.id), true);

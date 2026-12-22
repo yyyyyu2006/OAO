@@ -141,7 +141,7 @@
         }
         const match=(fragment,systemOnly=false)=>{if(typeof fragment!=='string'||!fragment)return {chars:0,matched:false,paths:[]};const paths=texts.filter(f=>(!systemOnly||f.system)&&f.text.includes(fragment)).map(f=>f.path);return {chars:fragment.length,matched:paths.length?true:truncated?null:false,paths:paths.slice(0,8)};};
         const blocks=[];
-        for(const kind of ['memo','vector','environment','mcp','documents','music','calendar','sticker','stickerKnowledge', ...(options.blocks?.shortNotes ? ['shortNotes'] : [])])blocks.push({kind,...match(options.blocks?.[kind],true)});
+        for(const kind of ['memo','autonomousMemo','memoryCommitmentCue','lifeBus','vector','environment','mcp','documents','music','calendar','sticker','stickerKnowledge', ...(options.blocks?.shortNotes ? ['shortNotes'] : [])])blocks.push({kind,...match(options.blocks?.[kind],true)});
         for(const kind of ['visualMemory','visualReferenceAlbum']){
             const block=options.blocks?.[kind];
             const attached=block?.attached===true?1:Number(block?.attached)||0;

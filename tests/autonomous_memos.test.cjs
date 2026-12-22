@@ -80,6 +80,7 @@ test('daily limit blocks extra model calls and temporary context expires by turn
     const entry = f.chat.autonomousMemos.entries[0];
     await f.api.useInChat(f.chat, entry.id);
     assert.match(f.api.temporaryContext(f.chat), /绿灯/);
+    assert.match(f.api.temporaryContext(f.chat), /手记中的计划仍按记录理解，不自动视为已经发生/);
     await f.api.consumeTemporaryContext(f.chat);
     assert.equal(f.chat.autonomousMemoContext.remainingTurns, 2);
     f.chat.activeArchiveId = 'archive-b';

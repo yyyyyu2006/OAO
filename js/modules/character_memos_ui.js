@@ -200,7 +200,7 @@ function openCharacterMemos(target) {
     const requestToggle=node('input','panel-switch');requestToggle.type='checkbox';requestToggle.setAttribute('role','switch');requestToggle.setAttribute('aria-label','记录实际请求诊断');requestToggle.checked=globalThis.UvURequestDiagnostics?.isEnabled()===true;
     const requestRow=node('label','memo-switch-row');requestRow.append(node('span','','记录实际请求诊断'),requestToggle);actualDiagnostic.append(requestRow);
     const requestReport=node('div');requestReport.setAttribute('aria-live','polite');
-    const requestLabels={memo:'备忘录',vector:'向量记忆',environment:'环境',mcp:'MCP',documents:'文件',music:'音乐',calendar:'日历',sticker:'表情描述',stickerKnowledge:'表情知识',visualMemory:'历史图片记忆',visualReferenceAlbum:'参考相册'};
+    const requestLabels={memo:'备忘录',autonomousMemo:'临时手记',memoryCommitmentCue:'记忆契机',lifeBus:'跨 App 生活背景',vector:'向量记忆',environment:'环境',mcp:'MCP',documents:'文件',music:'音乐',calendar:'日历',sticker:'表情描述',stickerKnowledge:'表情知识',shortNotes:'手写短便签',visualMemory:'历史图片记忆',visualReferenceAlbum:'参考相册'};
     const refreshRequestReport=()=>{
         requestToggle.checked = globalThis.UvURequestDiagnostics?.isEnabled() === true;
         requestReport.replaceChildren();const report=globalThis.UvURequestDiagnostics?.get(chat,'private');

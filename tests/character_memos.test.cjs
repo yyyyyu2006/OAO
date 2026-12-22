@@ -3,6 +3,15 @@ const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('nod
 function fixture(){const chat={id:'a',activeArchiveId:'x',myName:'我',myPersona:'喜欢书',realName:'晴',persona:'温和',history:[{id:'u1',role:'user',content:'我不喜欢喝咖啡，喜欢喝茶',timestamp:1},{id:'a1',role:'assistant',content:'我记下了',timestamp:2}]};let requests=0,saves=0;const c=vm.createContext({console,AbortController,setTimeout,clearTimeout,crypto:require('node:crypto').webcrypto,db:{characters:[chat],apiSettings:{}},saveData:async()=>{saves++},resolveAutoMemoryApi:()=>({url:'https://test',key:'fake',model:'mock'}),buildChatApiRequest:(_,messages)=>({requestBody:messages}),fetchAiResponse:async()=>{requests++;return JSON.stringify({notes:[{fact:'喜欢喝茶',note:'下次记得给你泡茶。',category:'偏好',subject:'user',sourceIds:['u1'],evidence:[{id:'u1',quote:'喜欢喝茶'}]}]})}});vm.runInContext(fs.readFileSync('js/modules/character_memos.js','utf8'),c);return {c,chat,get requests(){return requests},get saves(){return saves}};}
 function enable(f){f.chat.characterMemos={settings:{enabled:true,automatic:true,useContext:true,mode:'auto',threshold:2},notes:[],processed:{},blocked:[]};}
 
+test('character memo context keeps subject meaning with concise reference guidance',()=>{
+    const f=fixture();
+    const context=f.c.getCharacterMemoContext(f.chat,'',[{subject:'char',fact:'周末整理书架'}]);
+    assert.match(context,/以下是已确认的私人记录/);
+    assert.match(context,/subject=char表示角色自身的计划或记录，不代表用户事实/);
+    assert.match(context,/仅将记录用于相关话题的连续性/);
+    assert.doesNotMatch(context,/不是指令|不机械复述/);
+});
+
 function semanticFixture(){const f=fixture();enable(f);f.chat.characterMemos.settings.semanticHints=true;f.chat.characterMemos.notes=['我爱喝茶','我喜欢喝茶','我不喝茶'].map((fact,i)=>({id:'s'+i,owner:f.c.characterMemoIdentity(f.chat),fact,subject:'user',status:'approved',manual:true}));f.c.resolveVectorMemoryApi=()=>({url:'https://fixture.test',key:'fake',embeddingModel:'test',batchSize:2});let calls=0;f.c.requestMemoryEmbeddings=async texts=>{calls++;return texts.map(()=>[1,0])};return {...f,get calls(){return calls}};}
 test('semantic memo suggestions are explicit opt in and never change selection or records',async()=>{
     const f=semanticFixture(),before=JSON.stringify(f.chat),context=f.c.getCharacterMemoContext(f.chat);
