@@ -1240,7 +1240,11 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
         if (!sceneToken && replyDelivered && !patPatNoResponse && !generationController?.signal.aborted && chatType === 'private' && chat.activeArchiveId === generationRequest.archiveId && chat.history === generationRequest.history) {
             globalThis.UvULife?.afterReply(chat, generationRequest.archiveId, generationRequest.history);
         }
-        if (!relationshipChanged && !patPatNoResponse && (!patPatTrigger || replyDelivered) && typeof scheduleAutoMemory === 'function') scheduleAutoMemory(chatId, chatType);
+        if (replyDelivered && !patPatNoResponse && !generationController?.signal.aborted &&
+            chat.activeArchiveId === generationRequest.archiveId && chat.history === generationRequest.history &&
+            (chatType === 'private' ? db.characters : db.groups).includes(chat) && typeof scheduleAutoMemory === 'function') {
+            scheduleAutoMemory(chatId, chatType);
+        }
         if (replyDelivered && !patPatNoResponse && !generationController?.signal.aborted && chatType === 'private' && chat.activeArchiveId === generationRequest.archiveId && chat.history === generationRequest.history && typeof scheduleCharacterMemos === 'function') scheduleCharacterMemos(chat);
         if (replyDelivered && !patPatNoResponse && !generationController?.signal.aborted && chatType === 'private' && chat.activeArchiveId === generationRequest.archiveId && chat.history === generationRequest.history && typeof window !== 'undefined' && window.UvUAutonomousMemos) window.UvUAutonomousMemos.schedule(chat);
         if (autonomousMemoContextUsed && replyDelivered && chatType === 'private' && chat.activeArchiveId === generationRequest.archiveId && chat.history === generationRequest.history && typeof window !== 'undefined' && window.UvUAutonomousMemos) {

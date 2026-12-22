@@ -378,3 +378,24 @@ test('F-141 real-reply decisions strip role pat marks before the common delivery
     assert.deepEqual(f.errors, []);
     assert.deepEqual(delivered, [plain, raw]);
 });
+
+test('automatic summaries are scheduled only after delivery in the original reply scope', async () => {
+    for (const mode of ['delivered', 'group', 'undelivered', 'cancelled', 'archive', 'history', 'deleted']) {
+        const type = mode === 'group' ? 'group' : 'private';
+        const { c, chat, errors } = fixture('newapi', false, type, 'system');
+        const calls = [];
+        chat.activeArchiveId = 'original';
+        c.scheduleAutoMemory = (...args) => calls.push(args);
+        c.handleAiReplyContent = async () => {
+            if (mode === 'undelivered') return false;
+            if (mode === 'cancelled') c.getChatGeneration().controller.abort();
+            if (mode === 'archive') chat.activeArchiveId = 'new';
+            if (mode === 'history') chat.history = [...chat.history];
+            if (mode === 'deleted') c.db.characters = [];
+            return true;
+        };
+        await c.getAiReply(chat.id, type);
+        assert.deepEqual(errors, [], mode);
+        assert.deepEqual(calls, ['delivered', 'group'].includes(mode) ? [[chat.id, type]] : [], mode);
+    }
+});

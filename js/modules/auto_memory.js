@@ -3259,10 +3259,13 @@ function scheduleAutoMemory(chatId, type) {
     if (!getAutoMemorySettings(chat).enabled) return;
     const key = autoMemoryKey(chat, type);
     const archiveId = chat.activeArchiveId;
+    const history = chat.history;
     clearTimeout(autoMemoryTimers.get(key));
     autoMemoryTimers.set(key, setTimeout(() => {
         autoMemoryTimers.delete(key);
-        if (chat.activeArchiveId === archiveId) void runAutoMemory(chatId, type);
+        if (findAutoMemoryChat(chatId, type) === chat && chat.activeArchiveId === archiveId && chat.history === history) {
+            void runAutoMemory(chatId, type);
+        }
     }, 800));
 }
 

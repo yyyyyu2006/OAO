@@ -84,3 +84,36 @@ test('A and B remain independent, disabled requests preserve object and UTF8 byt
         assert.ok(withBackground.system_instruction.parts[0].text.startsWith('完整原文\n\n<secondary_life_context'));
     }
 });
+
+test('chat background only includes the current archive calendar fields explicitly shared', async t => {
+    const { chat, C, B, L } = await fixture(t);
+    const owner = C.owner(chat), day = C.today(C.timezone(chat));
+    await C.saveEvent({ owner, start: day, title: '共享日程' });
+    await C.saveMood({ owner, date: day, mood: 'happy', note: '本地心情备注' });
+    await B.saveSettings({ internal: true, chatContext: true });
+    await B.publish({ owner, type: 'music.together.started', source: 'music', payload: { title: '本地曲目', visibility: 'private' } });
+    await B.publish({ owner, type: 'call.completed', source: 'call', payload: { kind: 'voice', visibility: 'public' } });
+    await B.publish({ owner, type: 'battery.state.changed', source: 'battery', payload: { levelBand: 'low' } });
+    const observations = (await L.collect(chat, day)).observations;
+    for (const type of ['music.together.started', 'call.completed', 'battery.state.changed']) {
+        assert.equal(observations.some(item => item.type === type), true);
+    }
+    assert.equal(observations.some(item => item.visibility === 'public'), true);
+    const bodies = [
+        { messages: [{ role: 'system', content: '基线正文' }] },
+        { system_instruction: { parts: [{ text: '基线正文' }] } }
+    ];
+    for (const [shareSchedule, shareMood] of [[false, false], [true, false], [false, true], [true, true]]) {
+        await C.saveProfile(owner, { shareSchedule, shareMood });
+        for (const body of bodies) {
+            const next = await B.appendContext(body, chat);
+            if (!shareSchedule && !shareMood) assert.equal(next, body);
+            const text = next.messages?.[0].content || next.system_instruction.parts[0].text;
+            assert.equal(text.includes('日程：共享日程'), shareSchedule);
+            assert.equal(text.includes('心情：开心'), shareMood);
+            assert.doesNotMatch(text, /本地曲目|通话|电量|本地心情备注/);
+        }
+    }
+    chat.activeArchiveId = 'other-archive';
+    for (const body of bodies) assert.equal(await B.appendContext(body, chat), body);
+});

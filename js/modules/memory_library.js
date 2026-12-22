@@ -379,7 +379,7 @@ async function memoryLibraryMigrationPreview(chat, type) {
 function openMemoryLibrary() {
     const type = currentChatType;
     const chat = (type === 'private' ? db.characters : db.groups).find(item => item.id === currentChatId);
-    if (!chat) return;
+    if (!chat || document.querySelector('body > .feature-dialog.memory-library')) return;
     let isCurrent = memoryLibrarySnapshot(chat), closed = false;
     const jobs = new Set();
     const overlay = document.createElement('div'); overlay.className = 'feature-dialog memory-library';
@@ -1210,7 +1210,24 @@ function openMemoryLibrary() {
     for (const input of [filter, from, to, sourceFilter, stateFilter, decayFilter, effectiveFilter]) input.onchange = () => { page = 0; refresh(); };
     let searchTimer;
     search.oninput = () => { clearTimeout(searchTimer); searchTimer = setTimeout(() => { if (!closed) { page = 0; refresh(); } }, 180); };
-    overlay.querySelector('[data-action="close"]').onclick = () => { closed = true; for (const job of jobs) { job.cancelled = true; job.controller?.abort(); } overlay.remove(); };
+    const toast = document.getElementById('toast-notification');
+    const toastHome = toast?.parentNode, toastNext = toast?.nextSibling;
+    const restoreToast = () => {
+        if (toast?.parentNode === overlay) toastHome.insertBefore(toast, toastNext);
+    };
+    // The fixed phone shell has its own stacking context. Mount simple toasts with the open panel.
+    const placeToast = () => {
+        if (toast.classList.contains('simple')) overlay.append(toast);
+        else restoreToast();
+    };
+    const toastObserver = toastHome && new MutationObserver(placeToast);
+    overlay.querySelector('[data-action="close"]').onclick = () => {
+        closed = true;
+        for (const job of jobs) { job.cancelled = true; job.controller?.abort(); }
+        toastObserver?.disconnect();
+        restoreToast();
+        overlay.remove();
+    };
     overlay.querySelector('[data-action="pause"]').onclick = () => { if (indexJob) { indexJob.paused = true; status.textContent = '正在暂停；当前批次完成后保存进度。'; } };
     const index = async (event, rebuild = false) => {
         if (indexJob) return;
@@ -1289,7 +1306,12 @@ function openMemoryLibrary() {
         host.scrollIntoView({ block: 'start', behavior: 'smooth' });
     };
     overlay.querySelector('[data-action="integrate"]').onclick = () => integrateSelection();
-    document.body.append(overlay); refresh();
+    document.body.append(overlay);
+    if (toastObserver) {
+        toastObserver.observe(toast, { attributes: true, attributeFilter: ['class'] });
+        placeToast();
+    }
+    refresh();
 }
 function openMemoryDecaySettings() {
     const type = currentChatType, chat = (type === 'private' ? db.characters : db.groups).find(item => item.id === currentChatId);

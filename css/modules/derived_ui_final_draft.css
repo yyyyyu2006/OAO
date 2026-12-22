@@ -876,6 +876,10 @@ html .memory-library .memory-library-diagnostics :is(.memory-diag-actions > butt
 html .memory-library .memory-library-diagnostics .memory-diag-status-row > button { width: auto !important; flex: none; }
 html .memory-library .memory-library-diagnostics .memory-diag-cancel:disabled { display: none !important; }
 
+.feature-dialog.memory-library > #toast-notification.simple {
+  pointer-events: none;
+}
+
 html .memory-library .memory-continuity-editor form > button.memory-diag-primary {
   background: #CEE4F1 !important;
   color: #181818 !important;

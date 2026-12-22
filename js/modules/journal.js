@@ -30,6 +30,35 @@ async function saveGeneratedJournal(target, journal) {
     }
 }
 
+const pendingJournalDeletes = new WeakSet();
+
+async function deleteJournalEntries(target, ids) {
+    const { chat, archiveId, journals } = target;
+    if (pendingJournalDeletes.has(chat)) throw new Error('正在删除日记，请稍候。');
+    pendingJournalDeletes.add(chat);
+    try {
+        return await runDataPersistence(async () => {
+            assertJournalTarget(target);
+            const retain = journal => !ids.has(journal.id);
+            const remaining = journals.filter(retain);
+            if (remaining.length === journals.length) return false;
+
+            const table = target.chatType === 'private' ? dexieDB.characters : dexieDB.groups;
+            const pending = { ...chat, memoryJournals: remaining, archives: chat.archives?.map(archive => ({ ...archive })) };
+            syncChatActiveArchive(pending, chat.id === currentChatId);
+            await dexieDB.transaction('rw', table, () => putChangedRecords(table, [pending], 'id', 1));
+
+            // Apply only the committed deletion, including to the inactive archive if the user switched.
+            if (chat.activeArchiveId === archiveId) chat.memoryJournals = chat.memoryJournals.filter(retain);
+            const archived = chat.archives?.find(archive => archive.id === archiveId)?.data;
+            if (archived?.memoryJournals) archived.memoryJournals = archived.memoryJournals.filter(retain);
+            return true;
+        });
+    } finally {
+        pendingJournalDeletes.delete(chat);
+    }
+}
+
 function setupMemoryJournalScreen() {
     const generateNewJournalBtn = document.getElementById('generate-new-journal-btn');
     const generateJournalModal = document.getElementById('generate-journal-modal');
@@ -53,6 +82,28 @@ function setupMemoryJournalScreen() {
 
     let isMultiSelectMode = false;
     let selectedJournalIds = new Set();
+    let multiSelectTarget = null;
+    const journalScreen = document.getElementById('memory-journal-screen');
+    const isVisibleTarget = target => target && getCurrentChatEntity() === target.chat && currentChatType === target.chatType &&
+        target.chat.activeArchiveId === target.archiveId && target.chat.history === target.history && journalScreen.classList.contains('active');
+    new MutationObserver(() => {
+        if (isMultiSelectMode && !isVisibleTarget(multiSelectTarget)) toggleMultiSelectMode(false);
+    }).observe(journalScreen, { attributes: true, attributeFilter: ['class'] });
+
+    async function deleteFromJournalScreen(target, ids, selection = null) {
+        if (!isVisibleTarget(target)) return;
+        try {
+            if (!await deleteJournalEntries(target, ids) || !isVisibleTarget(target)) return;
+            renderMessages(false, false);
+            if (selection && selectedJournalIds === selection) toggleMultiSelectMode(false);
+            renderJournalList();
+            showToast(selection ? '已批量删除' : '日记已删除');
+        } catch (error) {
+            if (isVisibleTarget(target)) {
+                showToast(error?.name === 'DataConflictError' ? error.message : '日记未删除，请重试。');
+            }
+        }
+    }
 
     // 绑定按钮点击事件
     if (manageBtn) {
@@ -69,23 +120,28 @@ function setupMemoryJournalScreen() {
 
     if (batchDeleteBtn) {
         batchDeleteBtn.addEventListener('click', async () => {
-            if (selectedJournalIds.size === 0) return;
-            if (confirm(`确定要删除选中的 ${selectedJournalIds.size} 篇日记吗？此操作不可恢复。`)) {
-                const chat = (currentChatType === 'private') ? db.characters.find(c => c.id === currentChatId) : db.groups.find(g => g.id === currentChatId);
-                if (!chat) return;
-
-                chat.memoryJournals = chat.memoryJournals.filter(j => !selectedJournalIds.has(j.id));
-                await saveData();
-                renderMessages(false, false);
+            if (!selectedJournalIds.size) return;
+            if (!isVisibleTarget(multiSelectTarget)) {
                 toggleMultiSelectMode(false);
-                renderJournalList();
-                showToast('已批量删除');
+                showToast('角色或存档已切换，请重新选择日记。');
+                return;
+            }
+            const target = captureJournalTarget(multiSelectTarget.chat);
+            const selection = selectedJournalIds;
+            const ids = new Set(selection);
+            if (confirm('确定要删除选中的 ' + ids.size + ' 篇日记吗？此操作不可恢复。')) {
+                await deleteFromJournalScreen(target, ids, selection);
             }
         });
     }
 
     if (mergeBtn) {
         mergeBtn.addEventListener('click', async () => {
+            if (isMultiSelectMode && !isVisibleTarget(multiSelectTarget)) {
+                toggleMultiSelectMode(false);
+                showToast('角色或存档已切换，请重新选择日记。');
+                return;
+            }
             if (selectedJournalIds.size < 2) {
                 showToast('请至少选择 2 篇日记进行合并');
                 return;
@@ -95,14 +151,16 @@ function setupMemoryJournalScreen() {
     }
 
     function toggleMultiSelectMode(active) {
-        isMultiSelectMode = active;
-        selectedJournalIds.clear();
+        const chat = active ? getCurrentChatEntity() : null;
+        isMultiSelectMode = Boolean(chat);
+        multiSelectTarget = chat ? captureJournalTarget(chat) : null;
+        selectedJournalIds = new Set();
         updateSelectCount();
 
         const container = document.getElementById('journal-list-container');
         const cards = container.querySelectorAll('.journal-card');
         
-        if (active) {
+        if (isMultiSelectMode) {
             manageBtn.style.display = 'none';
             cancelManageBtn.style.display = 'flex';
             multiSelectBar.style.display = 'flex';
@@ -360,12 +418,9 @@ function setupMemoryJournalScreen() {
         if (!journal) return;
 
         if (target.closest('.delete-journal-btn')) {
+            const scope = captureJournalTarget(chat);
             if (confirm('确定要删除这篇日记吗？')) {
-                chat.memoryJournals = chat.memoryJournals.filter(j => j.id !== journalId);
-                await saveData();
-                renderMessages(false, false);
-                renderJournalList();
-                showToast('日记已删除');
+                await deleteFromJournalScreen(scope, new Set([journalId]));
             }
             return;
         }

@@ -71,6 +71,10 @@ async function fetchReleaseAsset(request, key, isShell) {
   const timeout = setTimeout(() => controller.abort(), 4000);
   try {
     const response = await fetch(request, { signal: controller.signal });
+    if (response.status >= 500 && response.status < 600) {
+      controller.abort();
+      return fallback;
+    }
     if (response.body) {
       // Headers can arrive while the shell body is still stalled. Keep the timeout until EOF.
       const reader = response.clone().body.getReader();

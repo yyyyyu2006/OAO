@@ -11,7 +11,12 @@ const testSource = path.resolve(process.env.OAO_PAGES_TEST_SOURCE || root);
         fs.readFileSync(path.join(testSource, 'index.html'), 'utf8'));
     const stalled = new Map();
     const aborted = new Set();
+    const serverErrors = new Map();
     const server = http.createServer((req, res) => {
+        if (serverErrors.has(req.url)) {
+            serverErrors.set(req.url, true);
+            return res.writeHead(503).end('Temporary origin failure');
+        }
         if (stalled.has(req.url)) {
             stalled.set(req.url, true);
             res.on('close', () => aborted.add(req.url));
@@ -165,6 +170,18 @@ const testSource = path.resolve(process.env.OAO_PAGES_TEST_SOURCE || root);
             console.log('PASS weak network falls back to cached HTML, JS and partial-response CSS and aborts all stalled fetches');
         } finally {
             stalled.clear();
+        }
+        for (const url of shell) serverErrors.set(url, false);
+        try {
+            const response = await weakPage.reload();
+            assert.equal(response.status(), 200, 'cached navigation must replace the origin error');
+            await ready(weakPage);
+            const screen = await openOtome(weakPage);
+            await screen.getByRole('button', { name: '打开作品 雨停以后' }).waitFor();
+            for (const url of shell) assert.equal(serverErrors.get(url), true, 'origin 503 attempted: ' + url);
+            console.log('PASS origin 503 falls back to the cached HTML, JS and CSS shell');
+        } finally {
+            serverErrors.clear();
         }
         await weakPage.reload();
         await ready(weakPage);

@@ -1038,3 +1038,20 @@ test('summary quality warnings retain negation, attribution and cancelled plans 
     for (const pattern of [/否定/, /时间/, /说话人/, /约定/, /多代/]) assert.ok(warnings.some(text => pattern.test(text)));
     assert.equal(JSON.stringify(result), before);
 });
+
+test('delayed automatic memory does not run against a replaced chat, history, or archive', () => {
+    for (const mode of ['same', 'archive', 'history', 'replacement', 'deleted']) {
+        const { context, chat } = fixture();
+        let fire;
+        const calls = [];
+        context.setTimeout = callback => { fire = callback; return 1; };
+        context.runAutoMemory = (...args) => calls.push(args);
+        context.scheduleAutoMemory(chat.id, 'private');
+        if (mode === 'archive') chat.activeArchiveId = 'a2';
+        if (mode === 'history') chat.history = [...chat.history];
+        if (mode === 'replacement') context.db.characters[0] = { ...chat };
+        if (mode === 'deleted') context.db.characters.length = 0;
+        fire();
+        assert.deepEqual(calls, mode === 'same' ? [[chat.id, 'private']] : [], mode);
+    }
+});
