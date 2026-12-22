@@ -19,6 +19,18 @@
         const known = /^speech-(?:2\.8|2\.6|02|01)-(?:hd|turbo)$/.test(model);
         return { known, emotions: known ? [...commonEmotions, ...(/^speech-2\.6-/.test(model) ? ['fluent', 'whisper'] : [])] : [], stream: known };
     }
+    function cleanSpeechText(value, model = '') {
+        const tagged = /^speech-2\.8-(?:hd|turbo)$/.test(model);
+        const action = /(?:低头|抬头|转头|转身|点头|摇头|皱眉|垂眸|移开目光|看向|望向|握紧|松开|走近|退后|靠近|坐下|站起|闭上眼|睁开眼|耸肩|伸手|拿起|放下|轻敲|打开|关上|停顿|沉默|咳嗽)/u;
+        const laugh = /(?:轻笑|笑了笑|笑了一声|笑出声|忍不住笑|笑着)/u;
+        const sigh = /(?:叹气|叹了口气|轻叹|长叹)/u;
+        return String(value || '').replace(/（([^（）\r\n]{1,48})）|\(([^()\r\n]{1,48})\)/gu, (whole, chinese, latin) => {
+            const cue = (chinese || latin || '').trim();
+            if (laugh.test(cue)) return tagged ? ' (laughs) ' : ' ';
+            if (sigh.test(cue)) return tagged ? ' (sighs) ' : ' ';
+            return action.test(cue) ? ' ' : whole;
+        }).replace(/[ \t]{2,}/g, ' ').replace(/\s+([，。！？；：、,.!?;:])/g, '$1').trim();
+    }
     function dictionary(value = []) {
         const entries = typeof value === 'string' ? value.split(/\r?\n/).map(s => s.trim()).filter(Boolean) : value;
         if (!Array.isArray(entries) || entries.length > 100 || entries.some(s => typeof s !== 'string' || s.length > 160 || !/^[^<>\r\n/]{1,60}\/[^<>\r\n]{1,100}$/.test(s))) {
@@ -341,7 +353,7 @@
             return voices;
         } finally { clearTimeout(timer); signal?.removeEventListener('abort', cancel); }
     }
-    window.MiniMaxSpeech = { options, capabilities, dictionary, resolveSettings, requestOptions, endpoint, region, readResponse, readSubtitles,
+    window.MiniMaxSpeech = { options, capabilities, cleanSpeechText, dictionary, resolveSettings, requestOptions, endpoint, region, readResponse, readSubtitles,
         usage, segments, createCache, persistent, streamPlayer, listVoices, setupSettings, refreshRoles, fromForm, inspect, openDirectorPreview };
 
     let formState = null;

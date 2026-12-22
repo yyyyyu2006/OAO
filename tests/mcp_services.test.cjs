@@ -17,6 +17,20 @@ function fixture({ loadSchema = true } = {}) {
 }
 const config = () => ({ enabled:true, services:[{ id:'s', name:'天气', url:'https://tools.test/mcp', enabled:true, auth:'bearer', tools:{} }], policies:[] });
 test('MCP planner defaults to secondary while preserving an explicit route',()=>{const f=fixture();assert.equal(f.api.settings().planner.source,'secondary');assert.equal(f.api.normalize({planner:{source:'primary'}}).planner.source,'primary');});
+test('MCP tool definition review reports added, removed, required and changed fields without saving remote schemas', () => {
+    const f = fixture();
+    const before = { description: 'Old description', inputSchema: { type: 'object', required: ['city'], properties: {
+        city: { type: 'string' }, legacy: { type: 'boolean' }, nested: { type: 'object', properties: { count: { type: 'number' } } }
+    } }, outputSchema: { type: 'object', properties: { forecast: { type: 'string' } } } };
+    const after = { description: 'New description', inputSchema: { type: 'object', required: ['city', 'count'], properties: {
+        city: { type: 'string' }, count: { type: 'integer' }, nested: { type: 'object', properties: { count: { type: 'string' } } }
+    } }, outputSchema: { type: 'object', properties: { forecast: { type: 'array' } } } };
+    assert.deepEqual(Array.from(f.api.definitionDiff(before, after)), [
+        '工具说明已修改', '输入 删除字段 legacy', '输入 字段 nested.count 类型 number → string', '输入 新增字段 count（必填）',
+        '输出 字段 forecast 类型 string → array'
+    ]);
+    assert.deepEqual(Array.from(f.api.definitionDiff(null, after)), []);
+});
 test('MCP schema bundle stays unloaded until discovery and is loaded before compiling tools', async()=>{
     const f=fixture({loadSchema:false});
     assert.equal(f.scripts.length,0);

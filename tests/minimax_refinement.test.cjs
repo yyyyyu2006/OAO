@@ -183,6 +183,14 @@ test('official optional speech controls are sent only when enabled and long text
     await assert.rejects(f.tts.synthesize('中'.repeat(10000), settings), /少于 10000/);
     assert.equal(bodies.length, 1, 'invalid request is rejected before contacting MiniMax');
 });
+test('MiniMax speech cleanup removes stage directions, keeps spoken parentheticals, and gates native voice tags by model', () => {
+    const s = fixture();
+    assert.equal(s.cleanSpeechText('（低头看手机）我晚点回你。', 'speech-2.8-hd'), '我晚点回你。');
+    assert.equal(s.cleanSpeechText('（轻笑了一声）真的吗？（叹了口气）', 'speech-2.8-hd'), '(laughs) 真的吗？ (sighs)');
+    assert.equal(s.cleanSpeechText('（轻笑了一声）我真的不知道。', 'speech-2.6-hd'), '我真的不知道。');
+    assert.equal(s.cleanSpeechText('（真的吗）你说什么？', 'speech-2.8-hd'), '（真的吗）你说什么？');
+    assert.equal(s.cleanSpeechText('（动作：把手机放下）我回来了。', 'speech-2.8-hd'), '我回来了。');
+});
 test('non-stream synthesis reads bounded provider subtitle files and retains their timeline with local audio details', async () => {
     const requests = [];
     const f = ttsFixture(async (url, init) => {

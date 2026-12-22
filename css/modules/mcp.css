@@ -39,6 +39,7 @@
 .mcp-settings .mcp-row { gap: 8px; margin-top: 12px; }
 .mcp-settings button { border-radius: 999px; padding: 5px 12px; background: #f5f7fa; }
 .mcp-settings .mcp-tool { padding: 12px 0; }
+.mcp-settings .mcp-definition-diff { padding: 8px 10px; border-left: 2px solid #7b9fc3; border-radius: 4px; background: #f5f8fb; color: #44556a; font-size: 12px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
 .mcp-settings .mcp-help { font-size: 12px; line-height: 1.6; }
 .mcp-settings :is(button,input,select,textarea):focus-visible { outline: 2px solid #7ba7da; outline-offset: 2px; }
 .mcp-settings [aria-invalid=true] { border-color: #ba4e47 !important; }

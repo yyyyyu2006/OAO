@@ -361,9 +361,11 @@ const MiniMaxTTS = (() => {
         if (signal?.aborted) throw cancelled();
         if (typeof VoiceDirector === 'undefined') throw new Error('语音导演尚未加载');
         text = spokenVoiceText(text);
-        if (typeof text !== 'string' || !text.trim() || text.length >= 10000) throw new Error('预览台词需少于10000字符');
         const read = () => { const saved = settings || getSettings(), role = !settings ? VoiceDirector.roleFor(bubble) : null; return speech ? speech.resolveSettings(saved, role) : saved; };
-        const ttsSettings = read(), snapshot = JSON.stringify(ttsSettings), director = VoiceDirector.settings(ttsSettings.director);
+        const ttsSettings = read();
+        text = speech?.cleanSpeechText?.(text, ttsSettings.model) ?? text;
+        if (typeof text !== 'string' || !text.trim() || text.length >= 10000) throw new Error('预览台词需少于10000字符');
+        const snapshot = JSON.stringify(ttsSettings), director = VoiceDirector.settings(ttsSettings.director);
         if (!director.enabled) throw new Error('请先开启语音导演；聊天使用已保存设置');
         const identity = VoiceDirector.capture(bubble, text, director);
         const guard = () => { if (signal?.aborted || !VoiceDirector.isCurrent(identity) || JSON.stringify(read()) !== snapshot) throw cancelled(); };
@@ -399,6 +401,8 @@ const MiniMaxTTS = (() => {
                 stop();
                 return;
             }
+            text = speech?.cleanSpeechText?.(text, ttsSettings.model) ?? text;
+            if (!text.trim()) return;
             ({ cacheKey } = describeRequest(text, ttsSettings));
             if (hasDirector) {
                 identity = VoiceDirector.identity(bubble, text);

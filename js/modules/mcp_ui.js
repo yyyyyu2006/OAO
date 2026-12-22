@@ -196,7 +196,11 @@
             if (!tool.validate(args)) throw new Error('参数与 Schema 不符，请检查必填项、类型和范围');
             let confirmed = false;
             if (!m().service(serviceId).tools[tool.name]?.readOnly) {
-                confirmed = await confirm('确认外部工具操作', svc.name + '\n' + svc.url + '\n' + tool.name + '\n' + JSON.stringify(args, null, 2), signal);
+                const permission = m().service(serviceId).tools[tool.name];
+                const definitionReview = permission?.signature && permission.signature !== tool.signature
+                    ? '\n\n定义变化\n' + (tool.definitionDiff?.length ? tool.definitionDiff.join('\n') : '当前定义与已保存授权不一致。旧版字段未保存在本机，无法精确比较，请核对当前 Schema。')
+                    : '';
+                confirmed = await confirm('确认外部工具操作', svc.name + '\n' + svc.url + '\n' + tool.name + definitionReview + '\n\n参数\n' + JSON.stringify(args, null, 2), signal);
                 if (!confirmed) { d.status.textContent = '未执行'; return; }
             }
             if (serviceSnapshot !== JSON.stringify(m().service(serviceId))) throw new Error('服务设置已变化，请重新打开工具面板');
@@ -333,7 +337,11 @@
                     serviceId = next.services[0]?.id || ''; tools = []; renderServices(); renderTools(); renderRoles();
                 })), button('测试 / 刷新', () => d.run(async signal => {
                     if (!serviceId) throw new Error('请先添加一个服务'); d.status.textContent = '正在连接并读取工具…';
-                    tools = await m().discover(serviceId, signal, true); page = 0; renderServices(); renderTools(); renderRoles();
+                    const previous = new Map(tools.map(tool => [tool.name, tool]));
+                    const refreshed = await m().discover(serviceId, signal, true);
+                    tools = refreshed.map(tool => ({ ...tool, definitionDiff: previous.has(tool.name) && previous.get(tool.name).signature !== tool.signature
+                        ? m().definitionDiff(previous.get(tool.name), tool) : [] }));
+                    page = 0; renderServices(); renderTools(); renderRoles();
                     d.status.textContent = '连接成功：' + tools.length + ' 个工具；请检查用途后保存授权';
                 })));
             row.lastElementChild.setAttribute('aria-label', '测试 / 刷新工具');
@@ -400,6 +408,9 @@
             for (const tool of tools.slice(page * size, (page + 1) * size)) {
                 const card = node('article', undefined, 'mcp-tool'); card.append(node('strong', tool.name), node('p', tool.unavailable || tool.description, 'mcp-help'));
                 const p = svc.tools[tool.name], matching = p?.signature === tool.signature;
+                if (!matching && !tool.unavailable) card.append(node('p', tool.definitionDiff?.length
+                    ? '与已保存授权的定义不同。复核本次变化后再决定是否重新授权。\n' + tool.definitionDiff.join('\n')
+                    : '与已保存授权的定义不同。旧版字段未保存在本机，请打开完整 Schema 核对。', 'mcp-definition-diff'));
                 const enable = check(card, '启用工具', matching && p?.enabled), readOnly = check(card, '我已核实为只读，允许自动调用／环境映射', matching && p?.readOnly);
                 const ttl = field(card, '只读结果缓存（秒，0 为关闭，最多 300）', 'input', 'number', String(p?.cacheSeconds || 0)); ttl.min = 0; ttl.max = 300;
                 const row = node('div', undefined, 'mcp-row');

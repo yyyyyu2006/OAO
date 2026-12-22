@@ -195,6 +195,45 @@
         const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(input));
         return Array.from(new Uint8Array(digest), n => n.toString(16).padStart(2, '0')).join('');
     }
+    function definitionDiff(previous, current) {
+        if (!previous || !current) return [];
+        const fields = schema => {
+            const result = new Map();
+            let capped = false;
+            const visit = (node, prefix = '', depth = 0) => {
+                if (!node || typeof node !== 'object' || depth > 6) return;
+                const properties = node.properties && typeof node.properties === 'object' && !Array.isArray(node.properties) ? node.properties : {};
+                const required = new Set(Array.isArray(node.required) ? node.required.filter(name => typeof name === 'string') : []);
+                for (const [name, child] of Object.entries(properties)) {
+                    if (result.size >= 100) { capped = true; return; }
+                    const path = prefix ? prefix + '.' + name : name;
+                    const type = Array.isArray(child?.type) ? child.type.slice().sort().join(' | ') : String(child?.type || 'any');
+                    result.set(path, { type, required: required.has(name), description: text(child?.description, 200) });
+                    visit(child, path, depth + 1);
+                }
+            };
+            visit(schema);
+            return { result, capped };
+        };
+        const rows = [];
+        const compareSchema = (label, before, after) => {
+            const left = fields(before), right = fields(after);
+            for (const [path, value] of left.result) {
+                const next = right.result.get(path);
+                if (!next) rows.push(`${label} 删除字段 ${path}`);
+                else if (value.type !== next.type) rows.push(`${label} 字段 ${path} 类型 ${value.type} → ${next.type}`);
+                else if (value.required !== next.required) rows.push(`${label} 字段 ${path} 改为${next.required ? '必填' : '选填'}`);
+                else if (value.description !== next.description) rows.push(`${label} 字段 ${path} 说明已修改`);
+            }
+            for (const path of right.result.keys()) if (!left.result.has(path)) rows.push(`${label} 新增字段 ${path}${right.result.get(path).required ? '（必填）' : ''}`);
+            if (left.capped || right.capped) rows.push(`${label} 超过 100 个字段，列表仅显示部分差异`);
+        };
+        if ((previous.description || '') !== (current.description || '')) rows.push('工具说明已修改');
+        compareSchema('输入', previous.inputSchema, current.inputSchema);
+        compareSchema('输出', previous.outputSchema, current.outputSchema);
+        if (!rows.length) rows.push('签名有变化，但字段结构未变，可能涉及 annotations 等其他定义');
+        return rows.slice(0, 30);
+    }
     function headerPaths(schema) {
         const paths = [], names = new Set();
         function walk(node, path, reachable) {
@@ -417,7 +456,7 @@
         for (let i = queueItems.length - 1; i >= 0; i--) if (queueItems[i].scope?.chat === s.chat) queueItems.splice(i, 1);
         return context(items);
     }
-    window.MCPServices = Object.freeze({ normalize, settings, save, service, vault, discover, cachedTools, browse, preview, call, authorized, scope, valid, policy, stamp,
+    window.MCPServices = Object.freeze({ normalize, settings, save, service, vault, discover, cachedTools, browse, preview, call, authorized, scope, valid, policy, stamp, definitionDiff,
         queue, pending, lease, take, context, health, clearRuntime, diagnostics, reviewable, logs: () => copy(logItems), log,
         pool, exportConfig: () => ({ kind: 'uvu-mcp-config', ...normalize(settings(), true) }) });
 }());
