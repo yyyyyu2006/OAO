@@ -1361,9 +1361,11 @@
             const body = q(root, '.mono-memory-body');
             if(q(body,'.memory-library-list')){
                 helpOnly(root, [make('p', 'feature-help', '收藏的记忆才会进入对话；手动、总结、酒馆和备忘录来源分别筛选。')]);
-                const helpBtn = make('button', 'mono-nav-help pa-ib'); helpBtn.type = 'button'; helpBtn.setAttribute('aria-label', '使用说明'); navIcon(helpBtn, 'circle-help');
+                const existingHelp = q(root, '.mono-page-nav .mono-nav-help');
+                const helpBtn = existingHelp || make('button', 'mono-nav-help pa-ib');
+                helpBtn.type = 'button'; helpBtn.setAttribute('aria-label', '使用说明'); navIcon(helpBtn, 'circle-help');
                 helpBtn.onclick = () => root.monoHelp?.();
-                q(root, '.mono-page-nav .mono-nav-spacer')?.replaceWith(helpBtn);
+                if (!existingHelp) q(root, '.mono-page-nav .mono-nav-spacer')?.replaceWith(helpBtn);
             }
             const filter = [...root.querySelectorAll('.memory-library-filters select')].find(el => [...el.options].some(o => o.value === 'sillytavern'));
             if (filter) { filter.setAttribute('aria-label', '记忆来源'); segment(filter, { '': '全部', sillytavern: '酒馆', summary: '总结', manual: '手动', 'character-memo':'备忘录' }); const choices = filter.closest('label').nextElementSibling; choices?.classList.add('memory-library-sources'); const search = q(body, '.panel-library-search'); if (search && choices) search.after(choices); }
@@ -1372,9 +1374,15 @@
             if (q(body, '.memory-library-list')) {
                 const options = [...body.children].filter(el => el.matches('.memory-library-tuning,.memory-library-cache,.memory-library-migration,.panel-library-more'));
                 const diagnostics = q(body, '.memory-library-diagnostics');
-                const main = [...body.children].filter(el => !options.includes(el) && el!==diagnostics);
+                const rolePreview = q(body, ':scope > .memory-library-role-preview');
+                const main = [...body.children].filter(el => !options.includes(el) && el !== diagnostics && el !== rolePreview);
                 const settingsGroup=make('div','fusion-memory-options'); settingsGroup.append(...options);
-                root.monoNavigate = subviews(root, body, [{id:'main',title:'记忆',nodes:main},{id:'retrieval',title:'检索诊断',nodes:[diagnostics]},{id:'options',title:'记忆设置',nodes:[settingsGroup]}]);
+                const views = [{id:'main',title:'记忆',nodes:main},{id:'retrieval',title:'检索诊断',nodes:[diagnostics]},{id:'options',title:'记忆设置',nodes:[settingsGroup]}];
+                if (rolePreview) {
+                    rolePreview.hidden = false;
+                    views.push({ id: 'role', title: '角色视角', nodes: [rolePreview] });
+                }
+                root.monoNavigate = subviews(root, body, views);
                 const footer=q(root,'.mono-page-footer'), tabs=make('nav','draft-bottom-nav draft-memory-nav');tabs.setAttribute('aria-label','记忆导航');
                 for(const [id,text] of [['main','记忆'],['retrieval','检索'],['options','设置']]) {const button=make('button','',text);button.type='button';button.classList.add('memory-tab-control');button.onclick=()=>root.monoNavigate(id);button.dataset.view=id;tabs.append(button);}
                 footer?.append(tabs);
@@ -1384,6 +1392,15 @@
                     addMem.classList.remove('panel-primary'); // Text-only footers hide primary button SVGs.
                     addMem.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
                     footer.append(addMem);
+                }
+                if (rolePreview) {
+                    root.addEventListener('mono-view-change', ({ detail }) => {
+                        const inRole = detail === 'role';
+                        footer.hidden = inRole;
+                        helpOnly(root, [make('p', 'feature-help', inRole
+                            ? '这里只展示当前角色、当前存档和当前用户身份下，标为「角色亲历」或「已明确告知」且原话仍可核对的便签。'
+                            : '收藏的记忆才会进入对话；手动、总结、酒馆和备忘录来源分别筛选。')]);
+                    });
                 }
                 root.addEventListener('mono-view-change',()=>{for(const tab of tabs.children) tab.setAttribute('aria-current',String(tab.dataset.view===root.dataset.monoView?'page':'false'));});root.monoNavigate('main',false);
             }

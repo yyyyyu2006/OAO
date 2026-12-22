@@ -80,6 +80,114 @@
         return items.filter(row => sameScope(row.scope, here));
     }
 
+    function rolePreview(chat, type) {
+        const unavailable = { status: 'unavailable', items: [], excluded: null };
+        if (type !== 'private' || !chat?.id || !Array.isArray(chat.history)) return unavailable;
+        try {
+            const rows = rowsFor(chat);
+            const items = [];
+            const excluded = { author: 0, belief: 0, source: 0 };
+            const referenced = new Set(rows.filter(row => row.knowledgeState === 'observed' ||
+                row.knowledgeState === 'delivered').map(row => row.sourceRefs[0].messageId));
+            const sources = new Map();
+            for (let index = 0; referenced.size && index < chat.history.length; index++) {
+                const message = chat.history[index];
+                if (!message?.id) continue;
+                const id = typeof message.id === 'string' ? message.id : String(message.id);
+                if (!referenced.has(id)) continue;
+                sources.set(id, sources.has(id) ? null : { floor: index + 1, message });
+            }
+            for (const row of rows) {
+                if (row.knowledgeState === 'author' || row.knowledgeState === 'belief') {
+                    excluded[row.knowledgeState]++;
+                    continue;
+                }
+                const ref = row.sourceRefs[0];
+                const source = sources.get(ref.messageId);
+                if (!row.viewers.includes(String(chat.id)) || messageRef(source?.message)?.revision !== ref.revision) {
+                    excluded.source++;
+                    continue;
+                }
+                items.push({
+                    id: row.id, kind: row.kind, note: row.note, knowledgeState: row.knowledgeState,
+                    effectiveAt: row.effectiveAt, transition: row.transition ? { ...row.transition } : null,
+                    source: { floor: source.floor, text: source.message.content }
+                });
+            }
+            return { status: 'ready', items, excluded };
+        } catch (_) {
+            return unavailable;
+        }
+    }
+
+    function renderRolePreview(view, result, chat, element) {
+        const expanded = new Map();
+        for (const card of view.querySelectorAll('.memory-role-card')) {
+            expanded.set(card.dataset.roleItemId,
+                Array.from(card.querySelectorAll('details[open]'), details => details.dataset.roleDisclosure));
+        }
+        const reasonsOpen = view.querySelector('.memory-role-excluded')?.open === true;
+        view.replaceChildren();
+        const empty = (title, detail) => {
+            const card = element('div', undefined, 'memory-role-empty');
+            card.append(element('strong', title), element('p', detail));
+            view.append(card);
+        };
+        if (result.status !== 'ready') {
+            empty('暂时无法核对便签', '可以返回记忆面板检查便签归属和来源。');
+            return;
+        }
+
+        const archive = chat.archives?.find(item => item.id === chat.activeArchiveId)?.name || '当前存档';
+        const header = element('div', undefined, 'memory-role-scope');
+        header.append(element('h3', `${chat.realName || '当前角色'} · ${archive}`),
+            element('p', '当前用户人设：' + (chat.myName || '当前用户')));
+        view.append(header);
+        if (!result.items.length) {
+            empty('当前角色没有符合条件的便签', result.excluded.source
+                ? '关联的原话已经失效，可回到作者便签重新核对。'
+                : '角色视角只读取当前存档和当前用户人设下的便签。');
+        }
+        for (const item of result.items) {
+            const card = element('article', undefined, 'memory-role-card');
+            card.dataset.roleItemId = item.id;
+            const expandedSections = expanded.get(item.id) || [];
+            const meta = element('div', undefined, 'memory-role-meta');
+            meta.append(element('span', states.get(item.knowledgeState), 'memory-role-pill'),
+                element('span', `第 ${item.source.floor} 楼` + (item.effectiveAt ? ` · ${item.effectiveAt}` : '')));
+            card.append(meta, element('p', item.note, 'memory-role-note'));
+            if (item.transition) {
+                const details = element('details');
+                details.dataset.roleDisclosure = 'transition';
+                details.open = expandedSections.includes('transition');
+                const fields = element('dl');
+                for (const [key, label] of transitionFields) {
+                    if (item.transition[key]) fields.append(element('dt', label), element('dd', item.transition[key]));
+                }
+                details.append(element('summary', '转折详情'), fields);
+                card.append(details);
+            }
+            const evidence = element('details');
+            evidence.dataset.roleDisclosure = 'source';
+            evidence.open = expandedSections.includes('source');
+            evidence.append(element('summary', '对照原话'), element('p', item.source.text));
+            card.append(evidence);
+            view.append(card);
+        }
+        const reasons = [['author', '仅作者可见'], ['belief', '角色判断未证实'], ['source', '原话失效']];
+        const count = Object.values(result.excluded).reduce((sum, amount) => sum + amount, 0);
+        if (count) {
+            const excluded = element('details', undefined, 'memory-role-excluded');
+            excluded.open = reasonsOpen;
+            const list = element('ul');
+            for (const [key, label] of reasons) {
+                if (result.excluded[key]) list.append(element('li', `${label} ${result.excluded[key]} 条`));
+            }
+            excluded.append(element('summary', `未展示 ${count} 条 · 查看原因`), list);
+            view.append(excluded);
+        }
+    }
+
     async function save(chat, row, previous, assertCurrent) {
         if (writes.has(chat)) throw new Error('正在保存角色便签');
         assertCurrent();
@@ -277,11 +385,65 @@
         };
         search.addEventListener('input', refresh);
         panel.addEventListener('toggle', () => { if (panel.open) refresh(); });
+        const dialog = host.parentElement;
+        const preview = element('div', undefined, 'memory-library-role-preview');
+        preview.hidden = true;
+        preview.setAttribute('aria-live', 'polite');
+        const stopped = { status: 'unavailable' };
+        const readRole = () => {
+            try { current(); } catch (_) { return stopped; }
+            return rolePreview(chat, currentChatType);
+        };
+        let displayed, watchPreview;
+        const syncPreview = result => {
+            const snapshot = JSON.stringify(result);
+            if (snapshot === displayed) return false;
+            displayed = snapshot;
+            const focused = preview.contains(document.activeElement) ? document.activeElement : null;
+            const focusedDisclosure = focused?.closest('details');
+            const focusedItem = focusedDisclosure?.closest('.memory-role-card')?.dataset.roleItemId;
+            renderRolePreview(preview, result, chat, element);
+            if (focusedDisclosure) {
+                const replacement = focusedItem
+                    ? [...preview.querySelectorAll('.memory-role-card')].find(card => card.dataset.roleItemId === focusedItem)
+                        ?.querySelector(`details[data-role-disclosure="${focusedDisclosure.dataset.roleDisclosure}"] > summary`)
+                    : preview.querySelector('.memory-role-excluded > summary');
+                (replacement || dialog.querySelector('.mono-page-title'))?.focus({ preventScroll: true });
+            }
+            return true;
+        };
+        const trigger = button('角色视角', () => dialog.monoNavigate?.('role'));
+        trigger.className = 'memory-role-trigger';
+        trigger.insertAdjacentHTML('afterbegin', '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>');
+        const actions = element('div', undefined, 'memory-continuity-actions');
+        actions.append(button('新增便签', () => edit()), trigger);
+        dialog.addEventListener('mono-view-change', ({ detail }) => {
+            clearInterval(watchPreview);
+            if (detail === 'role') {
+                const result = readRole();
+                syncPreview(result);
+                if (result !== stopped) watchPreview = setInterval(() => {
+                    if (dialog.isConnected) {
+                        const latest = readRole();
+                        syncPreview(latest);
+                        if (latest !== stopped) return;
+                    }
+                    clearInterval(watchPreview);
+                }, 500);
+            } else if (displayed !== undefined) {
+                displayed = undefined;
+                preview.replaceChildren();
+                if (detail === 'main') trigger.focus();
+            }
+        });
+        preview.addEventListener('click', event => {
+            if (event.target.closest('summary') && syncPreview(readRole())) event.preventDefault();
+        });
         panel.append(element('summary', '角色认知与转折线'),
-            element('p', '作者便签随当前存档保存，仅供自己查看。', 'feature-help'), button('新增便签', () => edit()),
+            element('p', '作者便签随当前存档保存，仅供自己查看。', 'feature-help'), actions,
             editor, status, search, list);
-        host.before(panel);
+        host.before(panel, preview);
     }
 
-    root.UvUMemoryContinuity = { validate, scope, messageRef, resolveSource, rowsFor, save, mount };
+    root.UvUMemoryContinuity = { validate, scope, messageRef, resolveSource, rowsFor, rolePreview, save, mount };
 })(globalThis);

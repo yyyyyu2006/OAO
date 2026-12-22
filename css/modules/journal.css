@@ -449,13 +449,134 @@
 
 .memory-library .memory-continuity-entry > summary {
     font-size: 14px;
-    font-weight: 600;
+    font-weight: 400;
 }
 
 .memory-library .memory-continuity-entry button {
     margin-top: 8px;
     white-space: nowrap;
 }
+
+.memory-library :is(.memory-library-continuity, .memory-library-role-preview) details > summary,
+.memory-library .memory-library-continuity > summary {
+    display: block;
+    list-style: none;
+    text-align: left;
+    cursor: pointer;
+}
+
+.memory-library :is(.memory-library-continuity, .memory-library-role-preview) details > summary::-webkit-details-marker,
+.memory-library .memory-library-continuity > summary::-webkit-details-marker {
+    display: none;
+}
+
+.memory-library :is(.memory-library-continuity, .memory-library-role-preview) details > summary::after,
+.memory-library .memory-library-continuity > summary::after {
+    content: none;
+}
+
+.memory-library :is(.memory-library-continuity, .memory-library-role-preview) details > summary::before,
+.memory-library .memory-library-continuity > summary::before {
+    content: "";
+    display: inline-block;
+    width: 14px;
+    height: 14px;
+    margin-inline-end: 4px;
+    vertical-align: -.16em;
+    background: #606770;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='m9 18 6-6-6-6' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+.memory-library :is(.memory-library-continuity, .memory-library-role-preview) details[open] > summary::before,
+.memory-library .memory-library-continuity[open] > summary::before {
+    transform: rotate(90deg);
+}
+
+.memory-library .memory-continuity-actions {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+    margin-block: 8px;
+}
+
+.memory-library .memory-continuity-actions > button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 36px;
+    padding: 5px 11px;
+    border-radius: 12px;
+    font-size: 13px;
+}
+
+.memory-library .memory-role-trigger svg { flex: none; }
+
+.memory-library > .feature-dialog-card[data-mono-view="role"] > .mono-page-footer[hidden] {
+    display: none !important;
+}
+
+.memory-library > .feature-dialog-card.uvu-lenso-panel.uvu-mono-panel[data-mono-view="role"] > .mono-page-nav {
+    gap: 8px !important;
+}
+
+.memory-library > .feature-dialog-card.uvu-lenso-panel[data-mono-view="role"] > .mono-page-nav > .sheet-back { order: -21; }
+.memory-library > .feature-dialog-card.uvu-lenso-panel[data-mono-view="role"] > .mono-page-nav > .sheet-close { order: 1; }
+.memory-library > .feature-dialog-card.uvu-lenso-panel[data-mono-view="role"] > .mono-page-nav > :is(.mono-nav-help, .sheet-guide) { order: 2; }
+.memory-library > .feature-dialog-card.uvu-lenso-panel[data-mono-view="role"] > .mono-page-nav > :is(.sheet-back, .sheet-close, .mono-nav-help, .sheet-guide) {
+    --uvu-panel-navigation-size: 32px !important;
+    padding: 0 !important;
+    margin: 0 !important;
+}
+
+.memory-library .memory-library-role-preview {
+    display: grid;
+    gap: 9px;
+    min-width: 0;
+    color: var(--draft-ink, #1D1D1F);
+    overflow-wrap: anywhere;
+}
+
+.memory-library .memory-role-scope { margin-bottom: 5px; }
+.memory-library .memory-role-scope h3 { margin: 0; font-size: 15px; font-weight: 600; }
+.memory-library .memory-role-scope p { margin: 3px 0 0; font-size: 12px; color: #606770; }
+
+.memory-library :is(.memory-role-card, .memory-role-excluded, .memory-role-empty) {
+    min-width: 0;
+    border: 1px solid #E1E5E8;
+    border-radius: 12px;
+    background: #FFF;
+    padding: 11px;
+}
+
+.memory-library .memory-role-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 9px;
+    font-size: 12px;
+    color: #606770;
+}
+
+.memory-library .memory-role-pill {
+    padding: 2px 7px;
+    border-radius: 7px;
+    color: #283F50;
+    background: #E8F0F6;
+}
+
+.memory-library .memory-role-note { margin: 7px 0 0; font-size: 14px; line-height: 1.55; }
+.memory-library .memory-role-card details { margin-top: 9px; font-size: 13px; }
+.memory-library .memory-library-role-preview details > summary { min-height: 25px; padding: 2px 0; font-size: 13px; }
+.memory-library .memory-role-card details p { margin: 6px 0 0; white-space: pre-wrap; }
+.memory-library .memory-role-card dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 8px; margin: 9px 0 0; font-size: 13px; }
+.memory-library .memory-role-card dt { color: #606770; }
+.memory-library .memory-role-card dd { margin: 0; }
+.memory-library .memory-role-excluded { margin-top: 4px; padding: 9px 10px; font-size: 13px; }
+.memory-library .memory-role-excluded summary { min-height: 25px; }
+.memory-library .memory-role-excluded ul { margin: 5px 0 0; padding-inline-start: 20px; color: #606770; }
+.memory-library .memory-role-empty { padding: 14px 12px; border-style: dashed; }
+.memory-library .memory-role-empty p { margin: 5px 0 0; font-size: 13px; color: #606770; }
 
 .memory-library .memory-cache-observation {
     padding: 11px;

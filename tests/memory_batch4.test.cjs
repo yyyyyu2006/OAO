@@ -59,6 +59,58 @@ test('author rows are scoped, linked by message revision, and isolated from atta
     assert.throws(() => continuity.validate([{ ...row, effectiveAt: '2026-02-30' }]));
 });
 
+test('role preview returns only matching, evidenced knowledge and no excluded text', () => {
+    const { chat, continuity, row } = continuityFixture();
+    const reference = row.sourceRefs[0];
+    const entries = [
+        { ...row, id: 'author', note: '仅限作者的设定' },
+        { ...row, id: 'belief', note: '尚未证实的误会', knowledgeState: 'belief', viewers: [chat.id] },
+        { ...row, id: 'observed', knowledgeState: 'observed', viewers: [chat.id] },
+        { ...row, id: 'delivered', knowledgeState: 'delivered', viewers: [chat.id],
+            transition: { before: '犹豫', after: '主动', direction: '晴 → 林' } },
+        { ...row, id: 'stale', note: '失效的便签', knowledgeState: 'observed', viewers: [chat.id],
+            sourceRefs: [{ ...reference, revision: 'old' }] },
+        ...['archiveId', 'persona'].map(key => ({ ...row, id: key, note: '其他身份或档案',
+            scope: { ...row.scope, [key]: 'elsewhere' } })),
+        { ...row, id: 'chat', note: '其他角色', scope: { ...row.scope, chatId: 'elsewhere' }, subjectId: 'elsewhere' }
+    ];
+    chat.memoryContinuity = entries;
+    const before = JSON.stringify(chat);
+    const preview = continuity.rolePreview(chat, 'private');
+    assert.equal(preview.status, 'ready');
+    assert.deepEqual(plain(preview.excluded), { author: 1, belief: 1, source: 1 });
+    assert.deepEqual(plain(preview.items.map(item => item.id)), ['observed', 'delivered']);
+    assert.deepEqual(plain(preview.items[0].source), { floor: 1, text: chat.history[0].content });
+    assert.doesNotMatch(JSON.stringify(preview), /仅限作者|尚未证实|其他角色|其他身份|失效的便签/);
+    preview.items[1].transition.after = '只修改预览副本';
+    assert.equal(JSON.stringify(chat), before);
+    const restoreCase = continuity.rolePreview({ ...chat, memoryContinuity: undefined }, 'private');
+    assert.deepEqual(plain(restoreCase), { status: 'ready', items: [], excluded: { author: 0, belief: 0, source: 0 } });
+    for (const type of ['group', 'scene', undefined]) assert.equal(continuity.rolePreview(chat, type).status, 'unavailable');
+    const malformed = { ...entries[2], viewers: ['elsewhere'] };
+    assert.deepEqual(plain(continuity.rolePreview({ ...chat, memoryContinuity: [entries[2], { ...malformed, id: 'bad' }] }, 'private')),
+        { status: 'unavailable', items: [], excluded: null });
+});
+
+test('role preview rechecks edit, withdrawal, duplicate sources, and active identity on every read', () => {
+    const { chat, continuity, row } = continuityFixture();
+    const [original] = chat.history;
+    chat.memoryContinuity = [{ ...row, knowledgeState: 'delivered', viewers: [chat.id] }];
+    assert.equal(continuity.rolePreview(chat, 'private').items.length, 1);
+    for (const history of [[], [original, original], [{ ...original, content: '改过的原话' }],
+        [{ ...original, isWithdrawn: true }], [{ ...original, isHidden: true }],
+        [{ ...original, isContextDisabled: true }], [{ ...original, parts: [{ type: 'image', data: 'fixture' }] }]]) {
+        const preview = continuity.rolePreview({ ...chat, history }, 'private');
+        assert.equal(preview.items.length, 0);
+        assert.equal(preview.excluded.source, 1);
+    }
+    for (const changes of [{ id: '另一角色' }, { activeArchiveId: '新存档' }, { myPersona: '新身份' }]) {
+        const preview = continuity.rolePreview({ ...chat, ...changes }, 'private');
+        assert.equal(preview.items.length, 0);
+        assert.deepEqual(plain(preview.excluded), { author: 0, belief: 0, source: 0 });
+    }
+});
+
 test('archives start independently and failed author writes roll back their original archive', async () => {
     const { c, chat, row, continuity } = continuityFixture();
     await continuity.save(chat, row, null, () => {});
@@ -149,6 +201,11 @@ for (const [provider, stream] of [['newapi', false], ['gemini', true]]) {
         chat.memoryContinuity = [{ id: 'note', scope: continuity.scope(chat), subjectId: chat.id, objectId: null,
             kind: 'knowledge', note: 'PRIVATE_NOTE', viewers: [], knowledgeState: 'author',
             sourceRefs: [], effectiveAt: null, revision: 1 }];
+        const evidence = chat.history.map(continuity.messageRef).find(Boolean);
+        assert.ok(evidence);
+        chat.memoryContinuity.push({ ...chat.memoryContinuity[0], id: 'evidenced', note: 'ROLE_VIEW_NOTE',
+            viewers: [chat.id], knowledgeState: 'delivered', sourceRefs: [evidence] });
+        assert.equal(continuity.rolePreview(chat, 'private').items[0].note, 'ROLE_VIEW_NOTE');
         diagnostic.setEnabled(true);
         await send();
         assert.equal((await cacheReady(c, chat)).state, 'first');
