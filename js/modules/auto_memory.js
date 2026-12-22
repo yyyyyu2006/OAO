@@ -2425,7 +2425,7 @@ async function retrieveVectorMemoryContext(chat, queryText, signal, options = {}
     const external = settings.vectorExternalIndex && typeof VectorIndexStore !== 'undefined' && tools;
     if (candidate && !external) throw new Error('独立向量索引不可用');
     const indexScope = external ? tools.indexScope(chat, apiFingerprint) : '';
-    const stored = external ? await VectorIndexStore.read(indexScope) : null;
+    const stored = external ? await VectorIndexStore.read(indexScope, false, { allowMissingOpfs: options.rebuild === true }) : null;
     let indexRevision = stored?.updatedAt;
     const reuseKey = reuse && autoMemoryFingerprint([reuse.turn, rawQuery, archive, apiSnapshot, retrievalMetadataSnapshot,
         factReplacementSnapshot, factReplacementState.signature, chat.autoMemorySettings, chat.statusPanel?.regexPattern,

@@ -3,13 +3,56 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
 const { IDBFactory, IDBKeyRange } = require('fake-indexeddb');
 const { IDBObjectStore } = require('fake-indexeddb');
-function fixture(indexedDB = new IDBFactory()) {
-    const c = vm.createContext({ indexedDB, IDBKeyRange, console, setTimeout, clearTimeout, structuredClone });
+function fixture(indexedDB = new IDBFactory(), opfs, pilotEnabled = Boolean(opfs)) {
+    const c = vm.createContext({ indexedDB, IDBKeyRange, console, setTimeout, clearTimeout, structuredClone,
+        ...(opfs ? { navigator: { storage: opfs.storage, locks: opfs.locks }, UvUVectorOpfsPilot: pilotEnabled } : {}) });
     const file = path.join(__dirname, '../js/modules/vector_index_store.js');
     if (fs.existsSync(file)) vm.runInContext(fs.readFileSync(file, 'utf8'), c);
     return c;
 }
 const index = (value = 1) => ({ source: { version: 2, chunks: [{ key: 'hash', start: 0, end: 10, vector: [value, 0] }] } });
+function fakeOpfs({ failWrite = false, beforeRead, beforeRemove } = {}) {
+    const files = new Map(), pendingLocks = new Map();
+    const locks = {
+        request(key, options, task) {
+            const pending = (pendingLocks.get(key) || Promise.resolve()).then(task);
+            pendingLocks.set(key, pending.catch(() => {}));
+            return pending;
+        }
+    };
+    return {
+        files, locks,
+        storage: { async getDirectory() { return { async getDirectoryHandle() { return {
+            async getFileHandle(name, options = {}) {
+                if (!files.has(name) && !options.create) throw Error('file missing');
+                if (!files.has(name)) files.set(name, new Uint8Array());
+                return {
+                    async createWritable() {
+                        let content = new Uint8Array();
+                        return {
+                            async write(value) {
+                                if (failWrite) throw Error('OPFS quota');
+                                const data = value instanceof ArrayBuffer ? new Uint8Array(value) : new Uint8Array(value.data);
+                                const position = value instanceof ArrayBuffer ? content.length : value.position;
+                                const next = new Uint8Array(Math.max(content.length, position + data.length));
+                                next.set(content); next.set(data, position); content = next;
+                            },
+                            async truncate(size) { const next = new Uint8Array(size); next.set(content.subarray(0, size)); content = next; },
+                            async close() { files.set(name, content); }
+                        };
+                    },
+                    async getFile() {
+                        await beforeRead?.();
+                        const content = files.get(name);
+                        if (!content) throw Error('file missing');
+                        return new Blob([content]);
+                    }
+                };
+            },
+            async removeEntry(name) { await beforeRemove?.(name); files.delete(name); }
+        }; } }; } }
+    };
+}
 test('manifest records processing versions and estimated vector bytes without copying configuration secrets', async () => {
     const store = fixture().VectorIndexStore;
     await store.commit('scope', index(), 'sources', undefined, 0, { model: 'fixed', cleanerVersion: '2', chunkerVersion: '2', taskMode: 'retrieval', key: 'PRIVATE', url: 'PRIVATE' });
@@ -19,6 +62,125 @@ test('manifest records processing versions and estimated vector bytes without co
     const mixed = index(); mixed.source.chunks.push({ key: 'mixed', start: 10, end: 20, vector: [1, 0, 0] });
     await assert.rejects(store.commit('scope', mixed, 'bad'), /维度/);
     assert.equal((await store.read('scope')).fingerprint, 'sources');
+});
+
+test('OPFS-backed vector generations round-trip and scope deletion removes their files', async () => {
+    const opfs = fakeOpfs(), store = fixture(new IDBFactory(), opfs).VectorIndexStore;
+    const input = { source: { version: 2, chunks: [
+        { key: 'one', start: 0, end: 10, vector: [0.25, -0.75] },
+        { key: 'two', start: 10, end: 20, vector: [0.5, 1] }
+    ] }, duplicateSource: { version: 2, chunks: [
+        { key: 'one', start: 20, end: 30, vector: [0.25, -0.75] }
+    ] } };
+    const committed = await store.commit('opfs-scope', input, 'fingerprint');
+    const loaded = await store.read('opfs-scope');
+    assert.deepEqual(JSON.parse(JSON.stringify(loaded.index)), input);
+    assert.equal(opfs.files.size, 1);
+    assert.equal((await store.listScopes())[0].chunkCount, 3);
+    await store.removeScope('opfs-scope', committed.updatedAt);
+    assert.equal(opfs.files.size, 0);
+});
+
+test('an existing IndexedDB generation is readable and replaced by OPFS on the next successful build', async () => {
+    const factory = new IDBFactory(), legacyStore = fixture(factory).VectorIndexStore, opfs = fakeOpfs();
+    await legacyStore.commit('legacy-scope', index(1), 'legacy');
+    const store = fixture(factory, opfs).VectorIndexStore;
+    await store.commit('legacy-scope', index(4), 'rebuilt');
+    assert.equal((await store.read('legacy-scope')).index.source.chunks[0].vector[0], 4);
+    assert.equal((await store.read('legacy-scope')).fingerprint, 'rebuilt');
+    assert.equal(opfs.files.size, 1);
+});
+
+test('storing an independent index uses IndexedDB by default even on a browser with OPFS', async () => {
+    const opfs = fakeOpfs(), store = fixture(new IDBFactory(), opfs, false).VectorIndexStore;
+    await store.commit('default', index(2), 'idb');
+    assert.equal((await store.read('default')).index.source.chunks[0].vector[0], 2);
+    assert.equal(opfs.files.size, 0);
+});
+
+test('missing OPFS cache preserves the revision for a confirmed rebuild back to IndexedDB', async () => {
+    const opfs = fakeOpfs(), context = fixture(new IDBFactory(), opfs);
+    const store = context.VectorIndexStore;
+    const committed = await store.commit('missing-opfs-scope', index(), 'cached');
+    opfs.files.clear();
+    await assert.rejects(store.read('missing-opfs-scope'), /OPFS.*缓存缺失/);
+    const missing = await store.read('missing-opfs-scope', false, { allowMissingOpfs: true });
+    assert.equal(missing.updatedAt, committed.updatedAt);
+    assert.equal(missing.fingerprint, '');
+    assert.deepEqual(Object.keys(missing.index), []);
+    context.UvUVectorOpfsPilot = false;
+    await store.commit('missing-opfs-scope', index(5), 'recovered', undefined, missing.updatedAt);
+    assert.equal((await store.read('missing-opfs-scope')).index.source.chunks[0].vector[0], 5);
+    assert.equal(opfs.files.size, 0);
+});
+
+test('scope removal waits for an in-flight OPFS read before removing its generation file', async () => {
+    let onReading, resumeRead;
+    const reading = new Promise(resolve => { onReading = resolve; });
+    const resume = new Promise(resolve => { resumeRead = resolve; });
+    const opfs = fakeOpfs({ beforeRead: () => { onReading(); return resume; } });
+    const factory = new IDBFactory();
+    const writer = fixture(factory, opfs).VectorIndexStore, reader = fixture(factory, opfs).VectorIndexStore;
+    const committed = await writer.commit('active-read-scope', index(7), 'read');
+    const pendingRead = reader.read('active-read-scope');
+    await reading;
+    const pendingRemoval = writer.removeScope('active-read-scope', committed.updatedAt);
+    assert.equal(opfs.files.size, 1);
+    resumeRead();
+    const loaded = await pendingRead;
+    await pendingRemoval;
+    assert.equal(loaded.index.source.chunks[0].vector[0], 7);
+    assert.equal(opfs.files.size, 0);
+});
+
+test('OPFS write failure falls back to the existing IndexedDB generation path', async () => {
+    const opfs = fakeOpfs({ failWrite: true }), store = fixture(new IDBFactory(), opfs).VectorIndexStore;
+    await store.commit('fallback-scope', index(3), 'fallback');
+    const loaded = await store.read('fallback-scope');
+    assert.equal(loaded.fingerprint, 'fallback');
+    assert.equal(loaded.index.source.chunks[0].vector[0], 3);
+    assert.equal(opfs.files.size, 0);
+});
+
+test('retired OPFS files remain retryable after a rebuild and a new page only removes retired generations', async () => {
+    let deny = true;
+    const opfs = fakeOpfs({ beforeRemove() { if (deny) throw new DOMException('denied', 'NotAllowedError'); } });
+    const factory = new IDBFactory(), store = fixture(factory, opfs).VectorIndexStore;
+    await store.commit('scope', index(1), 'old');
+    await store.commit('scope', index(2), 'new');
+    assert.equal(opfs.files.size, 2);
+    assert.equal(await store.retryOpfsCleanup(), 1);
+    deny = false;
+    const reopened = fixture(factory, opfs, false).VectorIndexStore;
+    assert.equal(await reopened.retryOpfsCleanup(), 0);
+    assert.equal(opfs.files.size, 1);
+    assert.equal((await reopened.read('scope')).index.source.chunks[0].vector[0], 2);
+    assert.equal(await reopened.retryOpfsCleanup(), 0);
+});
+
+test('rollback preserves OPFS when IndexedDB runs out of quota and can be retried without re-embedding', async () => {
+    const opfs = fakeOpfs(), context = fixture(new IDBFactory(), opfs);
+    const store = context.VectorIndexStore;
+    const committed = await store.commit('scope', index(9), 'before', undefined, 0, { model: 'test-model' });
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (...args) {
+        if (this.name === 'chunks') throw new DOMException('IndexedDB quota', 'QuotaExceededError');
+        return put.apply(this, args);
+    };
+    try { await assert.rejects(store.restoreToIndexedDB(), /quota/); }
+    finally { IDBObjectStore.prototype.put = put; }
+    const before = await store.read('scope');
+    assert.equal(before.updatedAt, committed.updatedAt);
+    assert.equal(before.storage, 'opfs');
+    assert.equal(opfs.files.size, 1);
+    assert.deepEqual({ ...await store.restoreToIndexedDB() }, { restored: 1, pendingCleanup: 0 });
+    const after = await store.read('scope');
+    assert.equal(after.fingerprint, before.fingerprint);
+    assert.equal(after.descriptor.model, 'test-model');
+    assert.equal(after.index.source.chunks[0].vector[0], 9);
+    assert.ok(after.updatedAt > before.updatedAt);
+    assert.equal(opfs.files.size, 0);
+    assert.deepEqual({ ...await store.restoreToIndexedDB() }, { restored: 0, pendingCleanup: 0 });
 });
 
 test('stale builders in separate pages cannot replace a newer committed scope, including first creation', async () => {

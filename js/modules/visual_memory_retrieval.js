@@ -154,7 +154,7 @@
         assertActive();
         for (const row of rows) row.textFingerprint = textFingerprint(row.text);
         const signature = sourceSignature(rows);
-        const existing = await root.VectorIndexStore.read(scope);
+        const existing = await root.VectorIndexStore.read(scope, false, { allowMissingOpfs: true });
         const expectedUpdatedAt = existing.updatedAt;
         const nextIndex = Object.create(null);
         const pending = [];

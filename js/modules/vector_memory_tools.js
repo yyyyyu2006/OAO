@@ -457,7 +457,7 @@ const VectorMemoryTools = (() => {
                     projection.statusPanel = { ...projection.statusPanel, regexPattern: target.statusPanel.regexPattern };
                 const fingerprint = vectorSourceFingerprint(projection);
                 if (fingerprint !== vectorSourceFingerprint(target)) return false;
-                const saved = await VectorIndexStore.read(indexScope(target, api, type));
+                const saved = await VectorIndexStore.read(indexScope(target, api, type), false, { allowMissingOpfs: true });
                 // Cache is reused only for exactly the exported sources/settings. Imported snapshots cannot pick up unrelated local vectors.
                 const latest = currentTarget();
                 if (db[key]?.find(item => item.id === chat.id) !== original || latest.activeArchiveId !== archiveId ||

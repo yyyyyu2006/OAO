@@ -7,7 +7,9 @@ const { fullApp, root, stableUI } = require('./helpers/full_app_browser.cjs');
         const { page, context, errors } = await app.page(), missing = [];
         page.setDefaultTimeout(7000);
         page.on('response', response => { if (response.url().startsWith(app.origin) && response.status() >= 400) missing.push(response.url()); });
-        await page.evaluate(async () => {
+        const pilot = process.env.UVU_TEST_OPFS === "1";
+        await page.evaluate(async pilot => {
+            globalThis.UvUVectorOpfsPilot = pilot;
             const avatar = 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg"/>';
             const chat = { id: 'maintenance', activeArchiveId: 'a', realName: '测试角色', remarkName: '测试角色', myName: '测试用户', avatar, myAvatar: avatar,
                 maxMemory: 2, history: [], memoryJournals: ['相关甲', '相关乙', '无关甲', '无关乙', '删除'].map((title, i) => ({ id: 's' + i, title,
@@ -25,7 +27,7 @@ const { fullApp, root, stableUI } = require('./helpers/full_app_browser.cjs');
             maintenanceCalls.length = 0; currentChatId = chat.id; currentChatType = 'private';
             await saveData(); openChatRoom(chat.id, 'private'); openMemoryLibrary();
             globalThis.maintenanceSourceBefore = JSON.stringify([chat.history, chat.memoryJournals, chat.autoMemorySettings]);
-        });
+        }, pilot);
         await stableUI(page, '.memory-library');
         await page.locator('.draft-memory-nav [data-view="retrieval"]').click();
         const calibration = page.locator('.memory-library-calibration'); await calibration.locator(':scope > summary').click();
@@ -85,6 +87,46 @@ const { fullApp, root, stableUI } = require('./helpers/full_app_browser.cjs');
         await page.waitForFunction(() => !document.querySelector('.memory-library-calibration button:nth-of-type(2)')?.disabled);
         await calibration.getByRole('button', { name: '取消采样', exact: true }).click();
         await page.waitForFunction(() => document.querySelector('.memory-library-calibration > pre')?.textContent.includes('采样已取消'));
+        if (pilot) {
+            const before = await page.evaluate(async () => {
+                const directory = await (await navigator.storage.getDirectory()).getDirectoryHandle('uvu-vector-index-v1');
+                const found = await new Promise((resolve, reject) => {
+                    const open = indexedDB.open('uvu-vector-index-v1');
+                    open.onerror = () => reject(open.error);
+                    open.onsuccess = () => {
+                        const database = open.result;
+                        const tx = database.transaction(['manifests', 'generations']);
+                        const manifest = tx.objectStore('manifests').get(maintenanceScope);
+                        manifest.onsuccess = () => {
+                            const generation = tx.objectStore('generations').get(manifest.result.activeGeneration);
+                            generation.onsuccess = () => resolve(generation.result);
+                        };
+                        tx.onabort = () => reject(tx.error);
+                        tx.oncomplete = () => database.close();
+                    };
+                });
+                if (found.storage !== 'opfs') throw Error('Fixture must use a real OPFS generation');
+                await directory.removeEntry(found.opfsFile);
+                maintenanceCalls.length = 0;
+                return found.updatedAt;
+            });
+            await page.locator('.draft-memory-nav [data-view="options"]').click();
+            await page.locator('.panel-library-more > summary').click();
+            await page.getByRole('button', { name: '继续建立记忆索引' }).click();
+            await page.waitForFunction(() => document.querySelector('.memory-library-status')?.textContent.includes('OPFS 向量缓存缺失'));
+            assert.deepEqual(await page.evaluate(() => maintenanceCalls), []);
+            await page.getByRole('button', { name: '重建记忆索引' }).click();
+            await page.waitForFunction(() => document.querySelector('.memory-library-status')?.textContent.includes('索引已更新'));
+            const recovered = await page.evaluate(async () => {
+                const index = await VectorIndexStore.read(maintenanceScope);
+                return { revision: index.updatedAt, count: Object.keys(index.index).length,
+                    unchanged: JSON.stringify([db.characters[0].history, db.characters[0].memoryJournals, db.characters[0].autoMemorySettings]) === maintenanceSourceBefore };
+            });
+            assert.ok(recovered.revision > before);
+            assert.equal(recovered.count, 4);
+            assert.equal(recovered.unchanged, true);
+            console.log('PASS OPFS cache loss and manual rebuild through the memory library with synthetic embeddings');
+        }
         assert.deepEqual(errors, []); assert.deepEqual(missing, []);
         console.log('PASS full app: pre-threshold sample labels+suggestion/no parameter writes, model invalidation, cancel, cleanup preview/dismiss/stale revision/confirm, source and other-scope preservation, read-only retrieval, 320/390/768, no page or local-resource errors.');
         await context.close();
