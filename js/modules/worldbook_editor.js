@@ -29,7 +29,51 @@ function setupWorldBookDocumentTools() {
         const placeholder = header.querySelector('.placeholder');
         if (placeholder) placeholder.replaceWith(help); else header.append(help);
     }
+    setupWorldBookTokenEstimate();
+}
 
+function worldBookTokenEstimate(value) {
+    let estimate = 0;
+    for (const match of String(value || '').matchAll(/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Extended_Pictographic}]|[A-Za-z0-9_]+|[^\s]/gu)) {
+        const part = match[0];
+        estimate += /^[A-Za-z0-9_]+$/.test(part) ? Math.ceil(part.length / 4) : 1;
+    }
+    return estimate;
+}
+
+function setupWorldBookTokenEstimate() {
+    const screen = document.getElementById('edit-world-book-screen');
+    const content = document.getElementById('world-book-content');
+    const entryId = document.getElementById('world-book-id');
+    const field = content?.closest('.form-group');
+    if (!screen || !content || !field || field.querySelector('.worldbook-token-estimate')) return;
+    const estimate = document.createElement('p');
+    estimate.className = 'worldbook-token-estimate';
+    estimate.setAttribute('role', 'status');
+    field.append(estimate);
+    const update = () => {
+        const current = currentChatType === 'private' ? db.characters.find(chat => chat.id === currentChatId) : null;
+        const single = worldBookTokenEstimate(content.value);
+        const boundIds = new Set(Array.isArray(current?.worldBookIds) ? current.worldBookIds : []);
+        const positions = ['limit_break', 'before', 'after', 'guidelines'];
+        const editingPosition = screen.querySelector('input[name="world-book-position"]:checked')?.value;
+        let total = 0;
+        for (const book of db.worldBooks || []) {
+            if (book.type === 'folder' || !boundIds.has(book.id)) continue;
+            const editing = String(book.id) === entryId?.value;
+            if (positions.includes(editing ? editingPosition : book.position)) {
+                total += editing ? single : worldBookTokenEstimate(book.content);
+            }
+        }
+        const percent24k = Math.round(total / 24576 * 100);
+        const percent32k = Math.round(total / 32768 * 100);
+        estimate.textContent = `本条约 ${String(content.value || '').length} 字 · ${single} Token；` +
+            (current ? `当前角色已绑定常驻条目约 ${total} Token（约占 24K 窗口 ${percent24k}% / 32K 窗口 ${percent32k}%）` : '当前未打开私聊角色，无法估算绑定世界书总量');
+    };
+    content.addEventListener('input', update);
+    screen.addEventListener('change', event => { if (event.target.name === 'world-book-position') update(); });
+    new MutationObserver(update).observe(screen, { attributes: true, attributeFilter: ['class', 'style'] });
+    update();
 }
 
 const pendingWorldBookRenames = new Set();

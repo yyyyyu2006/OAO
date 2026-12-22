@@ -1,4 +1,52 @@
 // Optional local relay for SillyTavern continuity memories.
+function storyBridgeDuplicateMatch(journals, content, excludedId = '', archiveId = 'default', chatId, timeline = '') {
+    const normalize = value => String(value || '').toLocaleLowerCase().replace(/[\s\p{P}\p{S}]+/gu, '');
+    const dates = value => new Set(Array.from(String(value || '').matchAll(/\b(\d{4})[-/年](\d{1,2})[-/月](\d{1,2})(?!\d)/g),
+        ([, year, month, day]) => year + '-' + month.padStart(2, '0') + '-' + day.padStart(2, '0')));
+    const candidate = normalize(content);
+    if (!candidate) return null;
+    const candidateDates = dates(timeline + '\n' + content);
+    const grams = (value, size) => new Set(Array.from({ length: Math.max(0, value.length - size + 1) },
+        (_, index) => value.slice(index, index + size)));
+    const minOverlapLength = 24;
+    const candidateGrams = grams(candidate, 3);
+    let candidateSpans;
+    let best = null;
+    for (const journal of journals || []) {
+        if (!journal || String(journal.id) === String(excludedId) || journal.qualityReview?.status === 'pending' ||
+            (chatId != null && journal.chatId != null && String(journal.chatId) !== String(chatId)) ||
+            (journal.bridgeReview || journal.source === 'sillytavern') &&
+                (journal.bridgeReview?.status !== 'approved' || String(journal.bridgeReview.archiveId || 'default') !== String(archiveId))) continue;
+        const text = journal.bridgeReview?.sourceText || journal.content;
+        const existing = normalize(text);
+        let score = 1, overlapOnly = false;
+        if (candidate !== existing) {
+            if (Math.min(candidate.length, existing.length) < minOverlapLength || best?.score === 1) continue;
+            const existingGrams = grams(existing, 3);
+            let shared = 0;
+            for (const gram of candidateGrams) if (existingGrams.has(gram)) shared++;
+            score = candidate.includes(existing) || existing.includes(candidate)
+                ? Math.min(candidate.length, existing.length) / Math.max(candidate.length, existing.length)
+                : shared / (candidateGrams.size + existingGrams.size - shared);
+            if (score < 0.72) {
+                if (shared === 0 || best && !best.overlapOnly) continue;
+                candidateSpans ??= grams(candidate, minOverlapLength);
+                for (let index = 0; index <= existing.length - minOverlapLength; index++) {
+                    if (!candidateSpans.has(existing.slice(index, index + minOverlapLength))) continue;
+                    overlapOnly = true;
+                    break;
+                }
+                if (!overlapOnly) continue;
+            }
+        }
+        if (best && overlapOnly === best.overlapOnly && score < best.score) continue;
+        const dateMatch = candidateDates.size > 0 && Array.from(dates((journal.timeline || '') + '\n' + text)).some(date => candidateDates.has(date));
+        if (!best || best.overlapOnly && !overlapOnly || score > best.score || score === best.score && dateMatch && !best.dateMatch) {
+            best = { journal, score, text, dateMatch, overlapOnly };
+        }
+    }
+    return best;
+}
 (function () {
     const STORAGE_KEY = 'uvu-story-bridge.v1';
     const DEFAULT_URL = 'http://127.0.0.1:8765/api/plugins/uvu-story-bridge';
@@ -905,6 +953,23 @@
         }
     }
 
+    function appendDuplicateHint(detail, chat, text, journal) {
+        const match = storyBridgeDuplicateMatch(chat.memoryJournals, text, journal?.id, chat.activeArchiveId || 'default', chat.id, journal?.timeline);
+        if (!match) return;
+        const warning = document.createElement('p');
+        warning.className = 'uvu-bridge-duplicate-warning';
+        warning.textContent = match.overlapOnly
+            ? '疑似与已有记忆重复（检测到连续重叠片段）'
+            : '疑似与已有记忆重复（词法相似度 ' + Math.round(match.score * 100) + '%）';
+        const compare = document.createElement('details');
+        const summary = document.createElement('summary');
+        const original = document.createElement('pre');
+        summary.textContent = '展开对比已有记忆：' + (match.journal.title || '未命名');
+        original.textContent = match.text;
+        compare.append(summary, original);
+        detail.append(warning, compare);
+    }
+
     function renderReview(force = false) {
         renderDiagnostics();
         if (reviewBusy) return;
@@ -957,6 +1022,8 @@
         const signature = JSON.stringify([
             current?.id, current?.activeArchiveId,
             entries.map(({ chat, journal, archived }) => [chat.id, chat.activeArchiveId, archived, journal.id, journal.isFavorited, journal.bridgeReview?.status, journal.bridgeReview?.items?.length, journal.content]),
+            current?.memoryJournals?.map(journal => [journal.id, journal.title, journal.content, journal.timeline, journal.chatId, journal.source,
+                journal.bridgeReview?.sourceText, journal.bridgeReview?.status, journal.bridgeReview?.archiveId, journal.qualityReview?.status]),
             pending.map(({key, scene}) => [key, scene.characterKey, scene.archiveId, scene.title, scene.partCount, scene.parts || {}])
         ]);
         if (!force && signature === reviewSignature) return;
@@ -1002,6 +1069,11 @@
                 title.textContent=`${chat?.realName || chat?.name || scene.characterKey} · ${archiveName} · ${scene.title || '酒馆线下剧情'} · ${state}`;
                 note.textContent=!complete?'剧情分段还没收齐，暂不能加入日记；请在酒馆完成导出后再点“恢复收取”。':!chat?'剧情已完整接收，但对应角色已不存在；请保留此项并核对角色或恢复备份。':String(archiveId)!==String(chat.activeArchiveId || 'default')?'剧情已完整接收，但目标存档不是当前打开的存档；切换到对应存档后再收取。':'剧情已完整接收，尚未加入当前角色日记；点下方按钮后仍须逐条审核。';
                 detail.append(title,note);
+                const isCurrentArchive = chat && chat === current &&
+                    String(archiveId) === String(current.activeArchiveId || 'default');
+                if (complete && isCurrentArchive) {
+                    appendDuplicateHint(detail, chat, Object.values(scene.parts || {}).join('\n'));
+                }
                 if(complete && chat){
                     const open=document.createElement('button');open.type='button';open.className='btn btn-secondary';open.textContent='打开目标存档并收取';
                     open.addEventListener('click', async () => {
@@ -1046,6 +1118,11 @@
                 detail.append(open); host.append(detail); continue;
             }
             const originalItems = journal.bridgeReview?.items || globalThis.UvUBridgeText.segments(journal.content);
+            const activeArchiveId = chat.activeArchiveId || 'default';
+            if (chat === current && String(journal.bridgeReview?.archiveId || archived || activeArchiveId) === String(activeArchiveId) &&
+                journal.bridgeReview?.status !== 'approved') {
+                appendDuplicateHint(detail, chat, journal.bridgeReview?.sourceText || journal.content, journal);
+            }
             const key = draftKey(chat, journal), sourceSignature = JSON.stringify(originalItems);
             let draft = reviewDrafts.get(key);
             if (!draft || draft.sourceSignature !== sourceSignature) {
@@ -1441,6 +1518,6 @@
         });
     }
 
-    window.UvUStoryBridge = { reconnect, connectionSnapshot, isEnabled, isConnected, changeChannel, getMode, cleanupCompleted, createCleanupRecovery, diagnosticsSnapshot, readReviewDraft, writeReviewDraft, publishTurn, messageRecords, turnStart, latestHandoffRange, refreshHandoffContext, readSelectedHandoffContext, saveHandoffCharacter, handoffCurrent, createHandoffFile, importSceneFile, importRecovery, publishCharacterDirectory, syncIncoming, syncInbox, allowedMemory, memoryState, persistReview, summarizeReview, confirmSummary, renderReview, flushOutbox };
+    window.UvUStoryBridge = { reconnect, connectionSnapshot, isEnabled, isConnected, changeChannel, getMode, cleanupCompleted, createCleanupRecovery, diagnosticsSnapshot, readReviewDraft, writeReviewDraft, publishTurn, messageRecords, turnStart, latestHandoffRange, refreshHandoffContext, readSelectedHandoffContext, saveHandoffCharacter, handoffCurrent, createHandoffFile, importSceneFile, importRecovery, publishCharacterDirectory, syncIncoming, syncInbox, allowedMemory, memoryState, persistReview, summarizeReview, confirmSummary, renderReview, flushOutbox, duplicateMatch: storyBridgeDuplicateMatch };
     window.setupUvUStoryBridge = setupUvUStoryBridge;
 })();

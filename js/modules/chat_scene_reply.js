@@ -228,6 +228,85 @@ function generateSceneSystemPrompt(character, sceneMode) {
         }
         scene.refresh?.();
     }
+    function draftPreview(raw) {
+        const input = String(raw || '');
+        try {
+            const parsed = scene.parse(input);
+            return { blocks: parsed.blocks, residual: '', complete: true };
+        } catch (_) {}
+        const unavailable = { blocks: [], residual: input, complete: false };
+        const body = input.trimStart()
+            .replace(/^(?:<thinking>[\s\S]*?|[^{<\x60][\s\S]*?)<\/thinking>\s*(?=\{|\x60{3})/, '')
+            .replace(/^\x60{3}(?:json)?[ \t]*\r?\n\s*/i, '');
+        const unwrapped = body.replace(/\r?\n\x60{3}\s*$/, '');
+        try {
+            const data = JSON.parse(unwrapped);
+            if (data?.version !== scene.VERSION) return unavailable;
+            const parsed = scene.parse(unwrapped);
+            return { blocks: parsed.blocks, residual: '', complete: true };
+        } catch (_) {}
+        // JSON key order is immaterial. A truncated blocks-first reply may end before the version field.
+        const prefix = body.match(/^\{\s*(?:"version"\s*:\s*1\s*,\s*)?"blocks"\s*:\s*\[/);
+        if (!prefix) return unavailable;
+        let index = prefix[0].length, residualStart = index, textLength = 0;
+        const blocks = [];
+        while (index < body.length && blocks.length < scene.MAX_BLOCKS) {
+            while (/\s/.test(body[index] || '')) index++;
+            residualStart = index;
+            if (blocks.length) {
+                if (body[index] !== ',') break;
+                index++;
+                while (/\s/.test(body[index] || '')) index++;
+                residualStart = index;
+            }
+            if (body[index] !== '{') break;
+            const start = index;
+            let depth = 0, quoted = false, escaped = false;
+            for (; index < body.length; index++) {
+                const char = body[index];
+                if (quoted) {
+                    if (escaped) escaped = false;
+                    else if (char === '\\') escaped = true;
+                    else if (char === '"') quoted = false;
+                } else if (char === '"') quoted = true;
+                else if (char === '{') depth++;
+                else if (char === '}' && --depth === 0) { index++; break; }
+            }
+            if (depth !== 0 || quoted) { residualStart = start; break; }
+            try {
+                const block = JSON.parse(body.slice(start, index));
+                scene.validateBlocks([block], false);
+                if (textLength + block.text.length > scene.MAX_TEXT) break;
+                textLength += block.text.length;
+                blocks.push(block);
+            } catch (_) { residualStart = start; break; }
+            residualStart = index;
+        }
+        if (!blocks.length) return unavailable;
+        const residual = body.slice(residualStart).trim();
+        const trailingVersion = residual.match(/^\]\s*,\s*"version"\s*:\s*([^,}\s]+)/);
+        if (trailingVersion && trailingVersion[1] !== '1') return unavailable;
+        return { blocks, residual, complete: false };
+    }
+    async function restoreDraft(target, expectedDraft) {
+        if (!isChatTargetVisible(target) || target.type !== 'private') throw new Error('聊天或存档已变化，请重新打开');
+        const chat = target.chat, draft = chat.sceneDraft;
+        if (!draft || draft !== expectedDraft || typeof draft.raw !== 'string') throw new Error('待恢复草稿已变化，请重新打开');
+        const preview = draftPreview(draft.raw);
+        if (!preview.blocks.length) throw new Error('没有可安全写入的完整剧情段落');
+        const timestamp = Date.now(), turnId = scene.id('msg');
+        const message = scene.sync({ id: turnId, role: 'assistant', senderId: chat.id, timestamp,
+            scene: { version: 1, sessionId: chat.sceneMode?.sessionId || draft.sessionId || scene.id('session'), turnId,
+                revision: 0, blocks: preview.blocks.map(block => ({ id: scene.id('segment'), kind: block.kind, text: block.text })) } });
+        const mutation = beginChatMutation(chat, 'private', [], ['sceneDraft']);
+        chat.history.push(message);
+        if (preview.residual) chat.sceneDraft = { ...draft, raw: preview.residual, reason: '完整段落已恢复，剩余原文可复制补全。' };
+        else delete chat.sceneDraft;
+        const saved = await saveChatMutation(mutation, '恢复段落未保存，原草稿仍保留');
+        if (!saved) throw new Error('恢复段落未保存，原草稿仍保留');
+        if (isChatTargetVisible(target)) { append(message, chat.id); scene.refresh?.(); }
+        return true;
+    }
     function append(message, chatId) {
         const chat = db.characters.find(item => item.id === chatId);
         if (!chat) return;
@@ -298,5 +377,5 @@ function generateSceneSystemPrompt(character, sceneMode) {
         }
         return true;
     }
-    Object.assign(scene, { prompt, instructions, outputRules, cot, responseText, retain, append, deliver });
+    Object.assign(scene, { prompt, instructions, outputRules, cot, responseText, retain, draftPreview, restoreDraft, append, deliver });
 })(globalThis);

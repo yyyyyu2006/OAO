@@ -229,7 +229,7 @@
             text.after(expand);
             expand.hidden = text.textContent.length <= 180;
             const read=make('button','panel-text-action','阅读记忆');read.type='button';
-            read.onclick=()=>{
+            const openReader=({showSource=false,focusPairKey}={})=>{
                 const edit=[...card.querySelectorAll(':scope > button')].find(button=>/编辑内容|编辑/.test(button.getAttribute('aria-label')||button.textContent));
                 const d=createMessageForwardDialog('记忆详情','draft-memory-reader');d.panel.classList.add('derived-settings');
                 const body=make('div','derived-body'),footer=make('footer'),title=q(card,'.memory-library-pick strong');
@@ -258,12 +258,30 @@
                 const feedback=make('p','panel-operation-status');feedback.setAttribute('role','status');
                 const actions=make('div','draft-columns draft-memory-reader-actions');
                 if(edit){const action=make('button','','编辑');action.type='button';action.dataset.icon='pencil';action.onclick=()=>{d.dismiss();if(provenance?.edit)provenance.edit();else if(edit.isConnected)edit.click();};actions.append(action);}
-                if(provenance?.source){const source=make('button','','查看原文');source.type='button';source.dataset.icon='book-open';source.onclick=()=>{source.disabled=true;try{const group=make('section','draft-memory-original');body.append(group);provenance.source(group);const details=q(group,'details');if(details)details.open=true;group.scrollIntoView({block:'nearest'});}catch(error){feedback.textContent=error.message;source.disabled=false;}};actions.append(source);}
+                const sourceButton=make('button','','查看原文');
+                const showOriginal=(pairKey)=>{
+                    sourceButton.disabled=true;
+                    const group=make('section','draft-memory-original');
+                    try{
+                        provenance.source(group,pairKey);
+                        body.append(group);
+                        group.scrollIntoView({block:'nearest'});
+                    }catch(error){feedback.textContent=error.message;sourceButton.disabled=false;}
+                };
+                if(provenance?.source){
+                    sourceButton.type='button';sourceButton.dataset.icon='book-open';
+                    sourceButton.onclick=()=>showOriginal();
+                    actions.append(sourceButton);
+                }
                 body.append(actions);
                 if(provenance?.remove){const remove=make('button','draft-memory-remove','删除记忆');remove.type='button';remove.dataset.icon='trash-2';remove.onclick=async()=>{remove.disabled=true;try{if(await provenance.remove())d.dismiss();}catch(error){feedback.textContent=error.message;}finally{remove.disabled=false;}};body.append(remove);}
                 body.append(feedback);
                 d.panel.append(body);
-            };text.after(read);
+                if(showSource&&provenance?.source)showOriginal(focusPairKey);
+            };
+            read.onclick=()=>openReader();
+            if(card.memoryPresentation)card.memoryPresentation.openReader=openReader;
+            text.after(read);
             const heading=q(card,'.memory-library-pick strong');if(heading){read.classList.add('draft-memory-title');heading.after(read);read.textContent=heading.textContent;read.setAttribute('aria-label','阅读记忆');heading.hidden=true;}
             const dateValue=Number(card.dataset.memoryCreatedAt);if(dateValue){const date=new Date(dateValue),day=make('time','draft-memory-date',date.toLocaleDateString([],{month:'long',day:'numeric'})),clock=make('time','draft-memory-clock',date.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',hour12:false}));day.dateTime=clock.dateTime=date.toISOString();card.prepend(day,clock);}
             card.append(make('span','draft-tag draft-memory-source',({manual:'手动记录',summary:'自动总结',sillytavern:'酒馆',moments:'动态','character-memo':'备忘录'})[card.dataset.memorySource]||'记忆'));

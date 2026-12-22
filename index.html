@@ -56,7 +56,7 @@
     <link rel="stylesheet" href="css/modules/cot_settings.css?v=20261106-model-picker">
     <link rel="stylesheet" href="css/modules/model_picker.css?v=oao-audit-controls">
     <link rel="stylesheet" href="css/modules/chat_thinking.css?v=20261115-tall-viewer">
-    <link rel="stylesheet" href="css/modules/chat_scene.css?v=20261202-narration-controls">
+    <link rel="stylesheet" href="css/modules/chat_scene.css?v=oao-second-core-v1">
     <link rel="stylesheet" href="css/modules/video_call.css">
     <link rel="stylesheet" href="css/modules/storage.css?v=20261103-storage-perf">
     <link rel="stylesheet" href="css/workshop.css?v=20261210-identity-full-frame">
@@ -1584,6 +1584,7 @@ node setup-server-plugin.js</code></pre>
                     <p id="scene-draft-error" role="status"></p>
                     <label class="scene-field" for="scene-draft-text">未完成回复原文<textarea id="scene-draft-text" rows="4" readonly data-expanded-editor="true"></textarea></label>
                     <button id="scene-copy-draft" type="button">复制原文</button>
+                    <div id="scene-draft-preview" aria-live="polite"></div>
                 </div>
                 <div class="scene-panel-footer"><button id="scene-panel-online" type="button">回到线上</button><button type="submit">保存场景</button></div>
             </form>
@@ -3217,7 +3218,7 @@ node setup-server-plugin.js</code></pre>
 <link rel="stylesheet" href="css/modules/link_shares.css?v=20261124-link-share-v1">
 <script src="js/modules/global_css_io.js?v=20261109-audit-repairs"></script>
 <script src="js/modules/text_editor.js?v=20261206-editor-magnifier"></script>
-<script src="js/modules/worldbook_editor.js?v=20261122-worldbook-1900"></script>
+<script src="js/modules/worldbook_editor.js?v=oao-second-core-v1"></script>
 <script src="js/modules/sticker_semantics.js?v=20261124-visual-knowledge-v1"></script>
 <script src="js/modules/sticker_semantics_ui.js?v=20261201-approved-v1"></script>
 <script src="js/modules/sticker_assist.js?v=20261127-avatar-crop-v1"></script>
@@ -3233,8 +3234,8 @@ node setup-server-plugin.js</code></pre>
 <link rel="stylesheet" href="css/modules/chat_pat_pat.css?v=20261208-pat-frequency">
 <script src="js/modules/chat_relationship.js?v=20261111-review-notification-guards"></script>
 <script src="js/modules/chat_scene.js?v=20261208-pat-frequency"></script>
-<script src="js/modules/chat_scene_ui.js?v=20261208-final-draft"></script>
-<script src="js/modules/chat_scene_reply.js?v=20261208-pat-frequency"></script>
+<script src="js/modules/chat_scene_ui.js?v=oao-second-core-v1"></script>
+<script src="js/modules/chat_scene_reply.js?v=oao-second-core-v2"></script>
 <script src="js/modules/chat_thinking.js?v=oao-audit-controls"></script>
 <script src="js/modules/chat_render.js?v=20261206-moment-chat-cards"></script>
 <script src="js/modules/chat_archives.js?v=20261206-moment-chat-cards"></script>
@@ -3420,9 +3421,9 @@ node setup-server-plugin.js</code></pre>
 <script src="js/modules/bridge_rule_ui.js?v=oao-audit-controls"></script>
 <script src="js/modules/bridge_summary.js?v=20261114-summary-cancel-v2"></script>
 <script src="js/modules/bridge_file.js?v=20261105-tt-summary"></script>
-<script src="js/modules/story_bridge.js?v=oao-audit-home-bridge-calendar"></script>
-<script src="js/modules/memory_fact_review.js?v=oao-memory-p1-v1"></script>
-<script src="js/modules/memory_library.js?v=oao-recall-batch2"></script>
+<script src="js/modules/story_bridge.js?v=oao-second-core-v2"></script>
+<script src="js/modules/memory_fact_review.js?v=oao-second-core-v2"></script>
+<script src="js/modules/memory_library.js?v=oao-second-core-v2"></script>
 <script src="js/modules/storage_html.js?v=20261116-panel-help-tabs"></script> <!-- 存储空间HTML注入 -->
 <script src="js/modules/backup_integrity.js?v=20261205-backup-recovery-v2"></script>
 <script src="js/modules/storage.js?v=oao-recall-batch2"></script>
@@ -3465,7 +3466,7 @@ node setup-server-plugin.js</code></pre>
 <script src="js/modules/feature_dialogs.js?v=20261206-weather-forecast"></script>
 <script src="js/modules/panel_artwork.js?v=oao-memo-cover"></script>
 <script src="js/modules/lenso_panels.js?v=20261208-final-draft"></script>
-<script src="js/modules/panel_layout.js?v=oao-location-confirm"></script>
+<script src="js/modules/panel_layout.js?v=oao-second-core-v2"></script>
 <link rel="stylesheet" href="css/modules/music.css?v=20261108-playlist-review-ui" media="print" onload="this.media='all';this.onload=null">
 <link rel="stylesheet" href="css/modules/music_apple.css?v=20261108-playlist-public" media="print" onload="this.media='all';this.onload=null">
 <link rel="stylesheet" href="css/modules/music_v2.css?v=20261210-lyrics-accent" media="print" onload="this.media='all';this.onload=null">

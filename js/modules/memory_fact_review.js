@@ -65,9 +65,9 @@ function memoryFactRelationRecords(chat) {
     }
     return records;
 }
-function memoryFactRows(chat, { keys, journalId } = {}) {
+function memoryFactRows(chat, { keys, journalId, allJournals = false } = {}) {
     const rows = [], journals = chat.memoryJournals || [];
-    const visibleJournals = keys ? journals : [...new Set([...journals.slice(-200), ...journals.filter(journal => journal.id === journalId)])];
+    const visibleJournals = keys || allJournals ? journals : [...new Set([...journals.slice(-200), ...journals.filter(journal => journal.id === journalId)])];
     for (const journal of visibleJournals) {
         for (const fact of (Array.isArray(journal.memoryFacts) ? journal.memoryFacts : []).slice(0, 20)) {
             const key = 'journal:' + journal.id + ':' + fact.id;
@@ -89,9 +89,8 @@ function memoryFactRows(chat, { keys, journalId } = {}) {
     }
     return rows;
 }
-function memoryFactSuggestions(chat, journalId) {
-    const relations = memoryFactRelationRecords(chat);
-    const rows = [...new Map([...memoryFactRows(chat, { journalId }), ...memoryFactRelationRows(chat, relations)].map(row => [row.key, row])).values()];
+function memoryFactSuggestions(chat, journalId, relations = memoryFactRelationRecords(chat), rows) {
+    rows ??= [...new Map([...memoryFactRows(chat, { journalId }), ...memoryFactRelationRows(chat, relations)].map(row => [row.key, row])).values()];
     const suggestions = [];
     for (const a of rows.filter(row => row.journalId === journalId)) for (const b of rows) {
         if (a.journalId === b.journalId) continue;
@@ -115,6 +114,28 @@ function memoryFactSuggestions(chat, journalId) {
         if (suggestions.length === 30) return suggestions;
     }
     return suggestions;
+}
+function memoryFactInspectionSuggestions(chat) {
+    const relations = memoryFactRelationRecords(chat);
+    const rows = [...new Map([...memoryFactRows(chat, { allJournals: true }), ...memoryFactRelationRows(chat, relations)].map(row => [row.key, row])).values()];
+    const journalIds = new Set(rows.filter(row => row.journalId !== undefined).map(row => row.journalId));
+    const unique = new Map();
+    for (const journal of chat.memoryJournals || []) {
+        if (!journalIds.has(journal.id)) continue;
+        for (const pair of memoryFactSuggestions(chat, journal.id, relations, rows)) {
+            if (pair.decision === 'coexist' || pair.decision === 'changed' && pair.directionConfirmed && pair.effectiveDate) continue;
+            if (!unique.has(pair.key)) unique.set(pair.key, { ...pair, journal });
+            if (unique.size === 30) return [...unique.values()];
+        }
+    }
+    return [...unique.values()];
+}
+function memoryFactReviewPair(chat, journalId, key) {
+    const keys = new Set(String(key || '').split('|'));
+    if (keys.size !== 2) return null;
+    const rows = memoryFactRows(chat, { keys });
+    return memoryFactSuggestions(chat, journalId, memoryFactRelationRecords(chat), rows)
+        .find(pair => pair.key === key) || null;
 }
 function memoryFactQueryMode(query) {
     const value = String(query || '');
@@ -245,8 +266,8 @@ async function saveMemoryFactReview(chat, journal, action, fields, isCurrent = m
         } else if (action === 'remove') next = entries.filter(item => item.id !== fields.id);
         else if (action === 'relation') {
             if (!['coexist', 'changed', 'unresolved', ''].includes(fields.decision)) throw Error('请选择有效的关系');
-            const pair = memoryFactSuggestions(chat, journal.id).find(item => item.key === fields.key && item.stamp === fields.stamp);
-            if (!pair) throw Error('关联来源已变化，请重新核对');
+            const pair = memoryFactReviewPair(chat, journal.id, fields.key);
+            if (!pair || pair.stamp !== fields.stamp) throw Error('关联来源已变化，请重新核对');
             next = entries.filter(item => item.key !== fields.key);
             const records = memoryFactRelationRecords(chat);
             const priorRelation = records.get(pair.key);
@@ -290,7 +311,7 @@ async function saveMemoryFactReview(chat, journal, action, fields, isCurrent = m
     task.then(cleanup, cleanup); return task;
 }
 
-function mountMemoryFactReview({ chat, journal, host, element, button, assertCurrent }) {
+function mountMemoryFactReview({ chat, journal, host, element, button, assertCurrent, focusPairKey }) {
     const panel = element('details', undefined, 'memory-fact-review'); panel.append(element('summary', '事实标签 / 新旧核对'));
     const body = element('div'); panel.append(body); host.append(panel);
     const render = () => {
@@ -333,7 +354,13 @@ function mountMemoryFactReview({ chat, journal, host, element, button, assertCur
         const submit = element('button', '确认事实标签'); submit.type = 'submit'; form.append(submit);
         form.onsubmit = event => { event.preventDefault(); run('add', Object.fromEntries(Object.entries(inputs).map(([key, field]) => [key, field.value])), submit); };
         body.append(form);
-        for (const pair of memoryFactSuggestions(chat, journal.id)) {
+        let suggestions = memoryFactSuggestions(chat, journal.id);
+        if (focusPairKey) {
+            const focused = memoryFactReviewPair(chat, journal.id, focusPairKey);
+            if (focused) suggestions = [focused, ...suggestions.filter(pair => pair.key !== focusPairKey)];
+            else body.append(element('p', '这对事实的来源已变化，请重新体检。'));
+        }
+        for (const pair of suggestions) {
             const row = element('section', undefined, 'memory-fact-pair'); row.append(element('p', pair.reason), element('pre', pair.a.fact + '\n↔\n' + pair.b.fact));
             const currentKey = pair.a.journalId === journal.id ? pair.a.key : pair.b.key;
             const status = pair.decision === 'changed' && !pair.directionConfirmed ? '方向未确认（旧记录）' :

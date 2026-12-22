@@ -70,6 +70,9 @@ test('legacy changed records keep unknown direction and are not inferred from jo
     assert.equal(c.memoryFactSuggestions(chat, a.id)[0].decision, 'changed');
     assert.equal(c.memoryFactSuggestions(chat, a.id)[0].directionConfirmed, false);
     assert.equal(c.memoryFactReplacementState(chat, '现在还喜欢喝茶吗').relations.length, 0);
+    const inspection = c.memoryFactInspectionSuggestions(chat);
+    assert.equal(inspection.length, 1, 'the undated legacy relation appears once in manual inspection');
+    assert.equal(inspection[0].effectiveDate, '');
 });
 test('library display uses confirmed dates and archive scope without writing journals', async () => {
     const { c, chat, a, b, fields } = fixture();

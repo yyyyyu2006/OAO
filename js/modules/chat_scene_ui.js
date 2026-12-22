@@ -18,6 +18,74 @@
         if (chat) $('scene-mode-title').textContent = chat.sceneMode?.scene?.name || '旁白';
         $('scene-failed-entry').hidden = !chat?.sceneDraft;
     }
+    function renderDraftPreview() {
+        const host = $('scene-draft-preview');
+        host.replaceChildren();
+        const target = panelTarget;
+        const draft = target?.chat.sceneDraft;
+        const raw = draft?.raw;
+        if (!raw) return;
+        const preview = scene.draftPreview(raw);
+        const heading = document.createElement('p');
+        heading.textContent = preview.blocks.length
+            ? '只读预览：' + preview.blocks.length + ' 段完整内容' + (preview.residual ? '；尾部原文未通过校验' : '')
+            : '只读预览：没有可安全恢复的完整段落';
+        host.append(heading);
+        for (const [index, block] of preview.blocks.entries()) {
+            const section = document.createElement('section');
+            const title = document.createElement('strong');
+            title.textContent = '完整段落 ' + (index + 1) + ' · ' + (block.kind === 'dialogue' ? '对白' : '旁白');
+            const text = document.createElement('pre');
+            text.textContent = block.text;
+            section.append(title, text);
+            host.append(section);
+        }
+        if (preview.residual) {
+            const residual = document.createElement('details');
+            const title = document.createElement('summary');
+            title.textContent = '查看未通过校验的尾部原文';
+            const text = document.createElement('pre');
+            text.textContent = preview.residual;
+            residual.append(title, text);
+            host.append(residual);
+        }
+        if (preview.blocks.length) {
+            const restore = document.createElement('button');
+            restore.type = 'button';
+            restore.textContent = '仅提取完整段落并写入';
+            restore.addEventListener('click', async () => {
+                restore.disabled = true;
+                try {
+                    await scene.restoreDraft(target, draft);
+                    if (panelTarget === target) close();
+                    showToast(preview.residual ? '完整段落已写入，尾部原文仍保存在草稿' : '完整段落已写入');
+                } catch (error) {
+                    heading.textContent = error.message;
+                    restore.disabled = false;
+                }
+            });
+            host.append(restore);
+        }
+        if (preview.residual) {
+            const copy = document.createElement('button');
+            copy.type = 'button';
+            copy.textContent = '复制残余原文手动补全';
+            copy.addEventListener('click', async () => {
+                try { await navigator.clipboard.writeText(preview.residual); showToast('残余原文已复制'); }
+                catch (_) {
+                    const details = host.querySelector('details');
+                    details.open = true;
+                    const range = document.createRange();
+                    range.selectNodeContents(details.querySelector('pre'));
+                    const selection = window.getSelection();
+                    selection?.removeAllRanges();
+                    selection?.addRange(range);
+                    showToast('请长按或按 Ctrl+C 复制残余原文');
+                }
+            });
+            host.append(copy);
+        }
+    }
     function close() {
         const visible = $('scene-mode-modal').classList.contains('visible');
         panelRevision++; $('scene-mode-modal').classList.remove('visible'); panelTarget = null;
@@ -40,6 +108,7 @@
         $('scene-draft-group').hidden = !target.chat.sceneDraft;
         $('scene-draft-text').value = target.chat.sceneDraft?.raw || '';
         $('scene-draft-error').textContent = target.chat.sceneDraft?.reason || '';
+        renderDraftPreview();
         showHelp(false, false);
         $('scene-mode-modal').classList.add('visible');
         $('scene-enabled').focus();

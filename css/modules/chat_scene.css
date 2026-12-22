@@ -30,5 +30,8 @@
 #scene-help-back { border: 0; border-radius: 18px; padding: 10px 16px; background: #cee4f1; color: inherit; font: inherit; cursor: pointer; }
 #scene-mode-modal #scene-draft-error { font-size: 12px; overflow-wrap: anywhere; }
 #scene-mode-modal #scene-draft-text { font-size: 12px; }
+#scene-draft-preview pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
+#scene-draft-preview button { border: 0; border-radius: 12px; padding: 8px 12px; margin: 8px 8px 8px 0; color: inherit; background: #f1f4f5; cursor: pointer; }
+#scene-draft-preview button:first-of-type { background: #cee4f1; }
 #scene-copy-draft { border: 0; border-radius: 12px; padding: 8px 12px; background: #f1f4f5; color: inherit; cursor: pointer; margin-bottom: 14px; }
 @supports not (height: 100dvh) { #scene-mode-modal .modal-window { max-height: calc(100vh - 32px); } }
