@@ -615,6 +615,76 @@
 }
 #edit-world-book-screen .worldbook-editor-help { display:flex;align-items:center;justify-content:center;width:36px;min-height:36px;padding:8px;border:0;border-radius:50%;background:#f5f5f9;color:#6e6e76; }
 #edit-world-book-screen .worldbook-editor-help svg { width:20px;height:20px; }
+#edit-world-book-screen .worldbook-token-estimate {
+  display: grid;
+  gap: 4px;
+  margin-top: 10px;
+  color: #6A6A6A;
+  font-size: 12px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+#edit-world-book-screen .worldbook-token-estimate > p { margin: 0; }
+#edit-world-book-screen .worldbook-token-estimate > p:nth-child(2) { color: #1B2430; }
+
+#private-worldbook-bindings .worldbook-binding-header,
+#private-worldbook-bindings .worldbook-binding-actions { display: flex; align-items: center; gap: 8px; }
+#private-worldbook-bindings .worldbook-binding-header { justify-content: space-between; padding-bottom: 12px; }
+#private-worldbook-bindings .worldbook-binding-actions { flex-shrink: 0; }
+#private-worldbook-bindings :is(.worldbook-binding-actions, #worldbook-presets-panel) > button,
+#private-worldbook-bindings .worldbook-preset-row > button { margin: 0; min-height: 32px; padding: 4px 8px; white-space: nowrap; }
+#private-worldbook-bindings #worldbook-presets-panel {
+  margin: 0 0 12px;
+  padding: 10px;
+  border: 1px solid #E1E5E8;
+  border-radius: 12px;
+}
+#worldbook-presets-panel[hidden] { display: none; }
+#worldbook-presets-panel .feature-help { margin: 0; overflow-wrap: anywhere; }
+#worldbook-presets-panel .feature-help:empty { display: none; }
+#worldbook-presets-panel .worldbook-preset-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px;
+  margin-block: 8px;
+}
+#worldbook-presets-panel .worldbook-preset-picker { grid-template-columns: minmax(0, 1fr) auto auto; }
+#worldbook-presets-panel .worldbook-preset-row > :is(input, select) {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 32px;
+  margin: 0;
+  padding: 4px 8px;
+  background: #F4F7F8;
+  border: 1px solid #E1E5E8;
+  border-radius: 8px;
+  color: #1B2430;
+}
+#private-bound-worldbooks-toggle {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  min-height: 28px;
+  border: 0;
+  background: none;
+  color: #6A6A6A;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+#private-bound-worldbooks-list .bound-wb-edit-btn {
+  flex: none;
+  padding: 2px 6px;
+  border: 0;
+  background: none;
+  color: #3E657E;
+  font-size: 12px;
+  cursor: pointer;
+}
 #mcp-services .uvu-lenso-panel.uvu-mono-panel .draft-service-actions { justify-content:flex-start;align-items:center;gap:8px; }
 #mcp-services .uvu-lenso-panel.uvu-mono-panel .draft-service-actions > button { position:relative;flex:0 0 auto;min-width:64px;min-height:30px;padding:5px 10px;font-size:var(--uvu-panel-caption);line-height:1.6;gap:6px; }
 #mcp-services .uvu-lenso-panel .draft-service-actions > button svg { width:14px;height:14px; }

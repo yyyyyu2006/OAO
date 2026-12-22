@@ -875,6 +875,30 @@ html .memory-library .memory-library-diagnostics :is(.memory-diag-actions > butt
 html .memory-library .memory-library-diagnostics :is(.memory-diag-actions > button.memory-diag-primary, button.memory-diag-primary) { background: #CEE4F1 !important; }
 html .memory-library .memory-library-diagnostics .memory-diag-status-row > button { width: auto !important; flex: none; }
 html .memory-library .memory-library-diagnostics .memory-diag-cancel:disabled { display: none !important; }
+
+html .memory-library .memory-continuity-editor form > button.memory-diag-primary {
+  background: #CEE4F1 !important;
+  color: #181818 !important;
+  border-color: transparent !important;
+}
+html .memory-library .memory-library-diagnostics .memory-diag-status-row > button.memory-visual-refresh {
+  display: inline-grid;
+  place-items: center;
+  width: 36px !important;
+  height: 36px !important;
+  padding: 0 !important;
+  border-radius: 50% !important;
+}
+.memory-library .memory-visual-refresh svg { width: 17px; height: 17px; }
+.memory-library .memory-visual-trial { display: grid; gap: 3px; }
+.memory-library .memory-visual-trial > .draft-search { min-height: 38px; margin-inline: 4px; }
+html .memory-library .memory-visual-trial input[type=search] {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 36px;
+  padding-block: 6px !important;
+}
+
 .memory-library .memory-diag-actions:has(> .memory-diag-cancel:disabled) { grid-template-columns: minmax(0, 1fr); }
 .memory-library .memory-library-diagnostics > details { margin-top: 8px; }
 .memory-library .memory-library-diagnostics > details[open] > :is(input, select, div, button, pre, ul) { margin-top: 8px; }

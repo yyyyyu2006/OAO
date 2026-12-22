@@ -130,6 +130,9 @@ function storageDescribeImport(selection, modules, metadata) {
             : key === 'wallpapers' ? `：恢复文件中提供的外观；表情整表替换 ${modules.myStickers?.length || 0} 项。`
             : key === 'other' ? '：恢复提供的缓存快照；未选择的类别保留。' : '：恢复文件中提供的字段；缺少的字段保留。'));
     }
+    if (selection.worldbooks && Array.isArray(modules.worldBookBindingPresets)) {
+        lines.push('世界书预设：替换为备份中的 ' + modules.worldBookBindingPresets.length + ' 个预设。');
+    }
     const otomeTables = modules.mediaCache?.tables;
     if (otomeTables && (selection.otome ?? selection.other)) {
         const labels = { otomeProjects: '作品', otomeSaves: '存档', otomePlayerData: '图鉴等游玩数据', otomeAssets: '素材' };

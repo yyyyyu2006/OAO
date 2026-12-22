@@ -715,8 +715,14 @@ function openMemoryLibrary() {
             } catch (error) { if (!closed && !signal.aborted) output.textContent = error.message; }
             finally { jobs.delete(job); job = null; search.disabled = false; }
         });
-        panel.append(element('summary', '图片记忆诊断'), actions('memory-diag-status-row', overview, button('刷新', load)),
-            states, query, primary(search), output);
+        const refresh = button('', load);
+        refresh.classList.add('memory-visual-refresh');
+        refresh.setAttribute('aria-label', '刷新');
+        refresh.title = '刷新图片记忆状态';
+        refresh.innerHTML = globalThis.UvULucide?.['refresh-cw'] || '';
+        refresh.firstElementChild?.setAttribute('aria-hidden', 'true');
+        panel.append(element('summary', '图片记忆诊断'), actions('memory-diag-status-row', overview, refresh),
+            states, actions('memory-visual-trial', query, primary(search)), output);
         panel.addEventListener('toggle', () => { if (panel.open) load(); });
         diagnostics.append(panel);
     }

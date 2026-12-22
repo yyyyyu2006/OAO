@@ -91,28 +91,50 @@ function setupWorldBookTokenEstimate() {
     const entryId = document.getElementById('world-book-id');
     const field = content?.closest('.form-group');
     if (!screen || !content || !field || field.querySelector('.worldbook-token-estimate')) return;
-    const estimate = document.createElement('p');
+    const estimate = document.createElement('div');
     estimate.className = 'worldbook-token-estimate';
     estimate.setAttribute('role', 'status');
+    const entry = document.createElement('p');
+    const scope = document.createElement('p');
+    const totalText = document.createElement('p');
+    const explanation = document.createElement('p');
+    const shared = document.createElement('p');
+    shared.textContent = '此条目在世界书中共享，保存修改后，其他绑定它的存档和角色也会用到新版。';
+    estimate.append(entry, scope, totalText, explanation, shared);
     field.append(estimate);
     const update = () => {
-        const current = currentChatType === 'private' ? db.characters.find(chat => chat.id === currentChatId) : null;
+        const editorScope = worldBookEditorBindingScope;
+        shared.hidden = !editorScope;
+        const current = editorScope
+            ? (isCurrentWorldBookBindingScope(editorScope) ? editorScope.chat : null)
+            : currentWorldBookBindingScope()?.chat;
         const single = worldBookTokenEstimate(content.value);
-        const boundIds = new Set(Array.isArray(current?.worldBookIds) ? current.worldBookIds : []);
+        entry.textContent = '本条约 ' + content.value.length + ' 字 · ' + single + ' Token';
+        totalText.hidden = !current;
+        if (!current) {
+            scope.textContent = editorScope ? '原角色或存档已切换。' : '暂无私聊角色可用于估算。';
+            explanation.textContent = '可从角色的「聊天设置 → 关联世界书」打开条目，查看该存档的估算。';
+            return;
+        }
+        scope.textContent = (editorScope ? '绑定对象：' : '最近打开的私聊：') + worldBookBindingScopeLabel(current);
         const positions = ['limit_break', 'before', 'after', 'guidelines'];
         const editingPosition = screen.querySelector('input[name="world-book-position"]:checked')?.value;
-        let total = 0;
-        for (const book of db.worldBooks || []) {
-            if (book.type === 'folder' || !boundIds.has(book.id)) continue;
-            const editing = String(book.id) === entryId?.value;
+        const books = new Map(db.worldBooks.map(book => [book.id, book]));
+        let total = 0, count = 0;
+        for (const id of current.worldBookIds || []) {
+            const book = books.get(id);
+            if (!book || book.type === 'folder') continue;
+            const editing = String(id) === entryId?.value;
             if (positions.includes(editing ? editingPosition : book.position)) {
                 total += editing ? single : worldBookTokenEstimate(book.content);
+                count++;
             }
         }
         const percent24k = Math.round(total / 24576 * 100);
         const percent32k = Math.round(total / 32768 * 100);
-        estimate.textContent = `本条约 ${String(content.value || '').length} 字 · ${single} Token；` +
-            (current ? `当前角色已绑定常驻条目约 ${total} Token（约占 24K 窗口 ${percent24k}% / 32K 窗口 ${percent32k}%）` : '当前未打开私聊角色，无法估算绑定世界书总量');
+        totalText.textContent = '此存档的 ' + count + ' 条随聊条目合计约 ' + total +
+            ' Token（24K 参考窗口 ' + percent24k + '% / 32K 参考窗口 ' + percent32k + '%）';
+        explanation.textContent = '随聊条目是已绑定且位置受支持的世界书，每次生成私聊回复时都会提供给模型。以上只估算条目正文（含当前修改），实际窗口和总用量取决于模型、聊天记录等。';
     };
     content.addEventListener('input', update);
     screen.addEventListener('change', event => { if (event.target.name === 'world-book-position') update(); });

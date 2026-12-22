@@ -3,7 +3,7 @@
 const STORAGE_CATEGORIES = [
     { key: 'chats', name: '聊天记录', desc: '所有对话历史' },
     { key: 'contacts', name: '角色设定', desc: '联系人及角色卡片' },
-    { key: 'worldbooks', name: '世界书', desc: '世界书条目数据' },
+    { key: 'worldbooks', name: '世界书', desc: '世界书条目与绑定预设' },
     { key: 'personas', name: '用户设定', desc: '用户人设数据' },
     { key: 'wallpapers', name: '壁纸与外观', desc: '自定义壁纸、主题、表情包' },
     { key: 'fonts', name: '字体', desc: '自定义字体文件' },
@@ -22,6 +22,7 @@ const STORAGE_IMPORT_SETTING_KEYS = [
     'backupReminderSettings', 'stUnlocked', 'uvuWallet', 'desktopPetSettings', 'desktopPetPlay'
 ];
 const STORAGE_IMPORT_CATEGORY_KEYS = {
+    worldbooks: ['worldBookBindingPresets'],
     personas: ['myPersonaPresets', 'homeSignature', 'activePersonaId'],
     wallpapers: ['wallpaper', 'bubbleCssPresets', 'globalCss', 'globalCssPresets', 'moreProfileCardBg', 'themeSettings', 'themePresets'],
     fonts: ['fontUrl', 'fontPresets'],
@@ -171,7 +172,7 @@ async function calculateStorageSize() {
     [...(db.characters || []), ...(db.groups || [])].forEach(chat => classifyChat(chat));
 
     // 2. worldbooks
-    sizes.worldbooks += stringifySize(db.worldBooks);
+    sizes.worldbooks += stringifySize(db.worldBooks) + stringifySize(db.worldBookBindingPresets);
 
     // 3. personas
     sizes.personas += stringifySize(db.myPersonaPresets);
@@ -1156,6 +1157,20 @@ function storageValidateModules(modules) {
             if (key === 'customFonts' && (typeof item.dataUrl !== 'string' || !/^data:[^,]*;base64,/.test(item.dataUrl))) throw new Error(path + '.dataUrl 字体数据无效');
         }, true);
     }
+    if (modules.worldBookBindingPresets !== undefined) {
+        const presets = modules.worldBookBindingPresets;
+        if (!Array.isArray(presets)) fail('worldBookBindingPresets', '预设列表');
+        const ids = new Set();
+        presets.forEach((preset, index) => {
+            const path = 'worldBookBindingPresets[' + index + ']';
+            object(preset, path);
+            if (typeof preset.id !== 'string' || !preset.id || ids.has(preset.id)) fail(path + '.id', '不重复的文本 ID');
+            ids.add(preset.id);
+            if (typeof preset.name !== 'string' || !preset.name.trim() || preset.name.length > 60) fail(path + '.name', '60 字以内的名称');
+            if (!Array.isArray(preset.worldBookIds) || !preset.worldBookIds.length ||
+                preset.worldBookIds.some(id => typeof id !== 'string' || !id)) fail(path + '.worldBookIds', '非空文本 ID 列表');
+        });
+    }
     if (modules.visualMemory !== undefined) {
         const visual = modules.visualMemory;
         object(visual, 'visualMemory');
@@ -1545,7 +1560,10 @@ async function storageBuildRecoveryBackup(selection) {
         modules.groups = db.groups.map((chat, index) => storageExportChat(chat, selection.contacts, selection.chats,
             { ...options, path: `groups[${index}]` }));
     }
-    if (selection.worldbooks) modules.worldBooks = storageClone(db.worldBooks);
+    if (selection.worldbooks) {
+        modules.worldBooks = storageClone(db.worldBooks);
+        modules.worldBookBindingPresets = storageClone(db.worldBookBindingPresets || []);
+    }
     if (selection.personas) for (const key of STORAGE_IMPORT_CATEGORY_KEYS.personas) modules[key] = storageClone(db[key]);
     if (selection.wallpapers) {
         for (const key of ['wallpaper', 'bubbleCssPresets', 'globalCss', 'globalCssPresets', 'myStickers', 'moreProfileCardBg', 'themeSettings', 'themePresets'])
@@ -1697,12 +1715,9 @@ async function storagePersistImportedSelection(selection, modules, pending) {
     const hasFonts = selection.fonts && Array.isArray(modules.customFonts) && (selection.replaceAll || modules.customFonts.length > 0);
     const hasVisualMemory = selection.visualMemory && modules.visualMemory && dexieDB.visualMedia && dexieDB.visualShares;
     const hasReferenceAlbum = hasVisualMemory && modules.visualMemory.referenceAlbum && dexieDB.visualReferenceAlbum;
-    const selectedSettingKeys = [
-        ...(selection.personas ? STORAGE_IMPORT_CATEGORY_KEYS.personas : []),
-        ...(selection.wallpapers ? STORAGE_IMPORT_CATEGORY_KEYS.wallpapers : []),
-        ...(selection.fonts ? STORAGE_IMPORT_CATEGORY_KEYS.fonts : []),
-        ...(selection.settings ? STORAGE_IMPORT_SETTING_KEYS : [])
-    ].filter(key => modules[key] !== undefined);
+    const selectedSettingKeys = Object.entries(STORAGE_IMPORT_CATEGORY_KEYS)
+        .flatMap(([category, keys]) => selection[category] ? keys : [])
+        .filter(key => modules[key] !== undefined);
 
     const lifeBackup = selection.other || selection.replaceAll ? modules.mediaCache?.life : null;
     const tables = [];
@@ -1859,6 +1874,7 @@ async function handleExport() {
         // 2. Worldbooks
         if (exportSelection.worldbooks) {
             exportData.modules.worldBooks = db.worldBooks;
+            exportData.modules.worldBookBindingPresets = db.worldBookBindingPresets || [];
         }
 
         // 3. Personas

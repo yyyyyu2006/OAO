@@ -18,6 +18,7 @@ function setupChatSettings() {
     }
     if (typeof setupRelationshipSettings === 'function') setupRelationshipSettings();
     window.UvUPatPat?.setupSettings?.();
+    setupWorldBookBindingPresets();
 
     const themeSelect = document.getElementById('setting-theme-color');
     themeSelect.innerHTML = '';
@@ -209,13 +210,15 @@ function setupChatSettings() {
         }
     });
     
+    let privateWorldBookSelectorScope;
     document.getElementById('link-world-book-btn').addEventListener('click', () => {
-        const character = db.characters.find(c => c.id === currentChatId);
-        if (!character) return;
-        openWorldBookSelector(character.worldBookIds || []);
+        privateWorldBookSelectorScope = currentWorldBookBindingScope();
+        if (!privateWorldBookSelectorScope) return;
+        openWorldBookSelector(privateWorldBookSelectorScope.chat.worldBookIds || []);
     });
 
     document.getElementById('link-group-world-book-btn').addEventListener('click', () => {
+        privateWorldBookSelectorScope = null;
         const group = db.groups.find(g => g.id === currentChatId);
         if (!group) return;
         openWorldBookSelector(group.worldBookIds || []);
@@ -223,16 +226,18 @@ function setupChatSettings() {
 
     document.getElementById('save-world-book-selection-btn').addEventListener('click', async () => {
         const selectedIds = Array.from(tempSelectedWbIds);
-        if (currentChatType === 'private') {
-            const character = db.characters.find(c => c.id === currentChatId);
-            if (character) character.worldBookIds = selectedIds;
-            renderBoundWorldBooks('private', character.worldBookIds);
+        if (privateWorldBookSelectorScope) {
+            const target = privateWorldBookSelectorScope;
+            if (!await savePrivateWorldBookBindings(target, selectedIds)) return;
+            if (!isCurrentWorldBookBindingScope(target) || privateWorldBookSelectorScope !== target) return;
+            privateWorldBookSelectorScope = null;
         } else if (currentChatType === 'group') {
             const group = db.groups.find(g => g.id === currentChatId);
-            if (group) group.worldBookIds = selectedIds;
+            if (!group) return;
+            group.worldBookIds = selectedIds;
             renderBoundWorldBooks('group', group.worldBookIds);
-        }
-        await saveData();
+            await saveData();
+        } else return;
         closeWorldBookSelector();
         showToast('世界书关联已更新');
     });
@@ -368,6 +373,7 @@ function renderBoundWorldBooks(type, worldBookIds) {
         toggle.addEventListener('click', () => {
             const isHidden = container.style.display === 'none';
             container.style.display = isHidden ? 'block' : 'none';
+            if (type === 'private') toggle.setAttribute('aria-expanded', String(isHidden));
             const svg = toggle.querySelector('svg');
             if (svg) {
                 svg.style.transform = isHidden ? 'rotate(180deg)' : 'rotate(0deg)';
@@ -375,7 +381,8 @@ function renderBoundWorldBooks(type, worldBookIds) {
         });
     }
 
-    const renderRow = (id, name, enabled = true) => {
+    const scope = type === 'private' ? currentWorldBookBindingScope() : null;
+    const renderRow = (id, name, enabled = true, canEdit = false) => {
             const card = document.createElement('div');
             // 使用内联样式实现下划线、紧凑、灰色文字
             card.style.cssText = 'display: flex; justify-content: space-between; align-items: center; padding: 4px 0; border-bottom: 1px solid #eee; font-size: 13px; color: #666;';
@@ -384,21 +391,35 @@ function renderBoundWorldBooks(type, worldBookIds) {
             nameSpan.textContent = name;
             if (!enabled) nameSpan.textContent += '（位置不受支持）';
             const unbindButton = document.createElement('button');
+            unbindButton.type = 'button';
             unbindButton.className = 'bound-wb-unbind-btn';
             unbindButton.dataset.id = id;
             unbindButton.textContent = '解绑';
             unbindButton.style.cssText = 'background: none; border: none; color: #999; font-size: 12px; padding: 2px 6px; cursor: pointer;';
-            card.append(nameSpan, unbindButton);
+            card.append(nameSpan);
+            if (scope && canEdit) {
+                const edit = document.createElement('button');
+                edit.type = 'button';
+                edit.className = 'bound-wb-edit-btn';
+                edit.textContent = '编辑';
+                edit.setAttribute('aria-label', '编辑世界书：' + name);
+                edit.addEventListener('click', () => {
+                    if (isCurrentWorldBookBindingScope(scope)) openWorldBookEntryEditor(id, scope);
+                    else showToast('角色或存档已切换，请重新操作');
+                });
+                card.append(edit);
+            }
+            card.append(unbindButton);
             
             unbindButton.addEventListener('click', async (e) => {
                 e.preventDefault();
                 const targetId = e.target.dataset.id;
                 if (type === 'private') {
-                    const char = db.characters.find(c => c.id === currentChatId);
-                    if (char) {
-                        char.worldBookIds = char.worldBookIds.filter(i => i !== targetId);
-                        renderBoundWorldBooks('private', char.worldBookIds);
+                    if (isCurrentWorldBookBindingScope(scope) &&
+                        await savePrivateWorldBookBindings(scope, (scope.chat.worldBookIds || []).filter(i => i !== targetId))) {
+                        showToast('已解绑世界书');
                     }
+                    return;
                 } else {
                     const group = db.groups.find(g => g.id === currentChatId);
                     if (group) {
@@ -412,7 +433,7 @@ function renderBoundWorldBooks(type, worldBookIds) {
             
             list.appendChild(card);
     };
-    bindingStats.entries.forEach(book => renderRow(book.id, book.name, ['limit_break', 'before', 'after', 'guidelines'].includes(book.position)));
+    bindingStats.entries.forEach(book => renderRow(book.id, book.name, ['limit_break', 'before', 'after', 'guidelines'].includes(book.position), true));
     bindingStats.missingIds.forEach(id => renderRow(id, '无效绑定：' + id, false));
 }
 

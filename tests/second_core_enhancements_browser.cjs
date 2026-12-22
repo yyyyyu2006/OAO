@@ -115,12 +115,12 @@ const { fullApp } = require('./helpers/full_app_browser.cjs');
         await page.evaluate(() => switchScreen('edit-world-book-screen'));
         const tokenEstimate = page.locator('.worldbook-token-estimate');
         await page.locator('#world-book-content').fill('OpenAI 与 中文设定');
-        await page.waitForFunction(() => document.querySelector('.worldbook-token-estimate')?.textContent.includes('当前角色已绑定常驻条目约 4 Token'));
+        await page.waitForFunction(() => document.querySelector('.worldbook-token-estimate')?.textContent.includes('1 条随聊条目合计约 4 Token'));
         assert.match(await tokenEstimate.innerText(), /本条约 13 字 · 7 Token/);
-        assert.match(await tokenEstimate.innerText(), /24K 窗口 0% \/ 32K 窗口 0%/);
+        assert.match(await tokenEstimate.innerText(), /24K 参考窗口 0% \/ 32K 参考窗口 0%/);
         await page.evaluate(() => { document.getElementById('world-book-id').value = 'bound-book'; });
         await page.locator('#world-book-content').fill('九个字的设定正文哦');
-        assert.match(await tokenEstimate.innerText(), /当前角色已绑定常驻条目约 9 Token/);
+        assert.match(await tokenEstimate.innerText(), /1 条随聊条目合计约 9 Token/);
         assert.deepEqual(errors, []);
         console.log('PASS second core enhancements: local memory inspection, validated scene recovery, archive-scoped Tavern duplicate hint, worldbook token estimate');
     } finally {

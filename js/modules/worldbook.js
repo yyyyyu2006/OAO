@@ -2,6 +2,35 @@
 
 let wbViewMode = 'grid'; // 'grid' 或 'list'
 let wbPathStack = [{ id: null, name: '世界书' }];
+let worldBookEditorBindingScope = null;
+
+function openWorldBookEntryEditor(id, bindingScope = null) {
+    const item = db.worldBooks.find(book => book.id === id && book.type !== 'folder');
+    if (!item) return showToast('世界书条目已不存在');
+    worldBookEditorBindingScope = bindingScope;
+    currentEditingWorldBookId = item.id;
+    document.getElementById('world-book-id').value = item.id;
+    document.getElementById('world-book-name').value = item.name;
+    document.getElementById('world-book-content').value = item.content;
+    document.getElementById('world-book-category').value = item.category || '';
+    document.getElementById('world-book-depth').value = item.depth ?? 100;
+    const unsupported = item.position === 'unsupported' || item.rules?.unsupportedPosition === true;
+    document.getElementById('world-book-position-unsupported').hidden = !unsupported;
+    const position = ['after', 'guidelines', 'limit_break'].includes(item.position) ? item.position : 'before';
+    for (const radio of document.querySelectorAll('#edit-world-book-form input[name="world-book-position"]')) {
+        radio.checked = !unsupported && radio.value === position;
+    }
+    switchScreen('edit-world-book-screen');
+}
+
+function closeWorldBookEntryEditor() {
+    const scope = worldBookEditorBindingScope;
+    worldBookEditorBindingScope = null;
+    if (isCurrentWorldBookBindingScope(scope)) {
+        renderBoundWorldBooks('private', scope.chat.worldBookIds);
+        switchScreen('chat-settings-screen');
+    } else switchScreen('world-book-screen');
+}
 
 async function saveWorldBookAddition(item) {
     const collection = db.worldBooks;
@@ -250,7 +279,6 @@ async function setupWorldBookApp() {
     const worldBookNameInput = document.getElementById('world-book-name');
     const worldBookContentInput = document.getElementById('world-book-content');
     const worldBookListContainer = document.getElementById('world-book-list-container');
-    const worldBookIdInput = document.getElementById('world-book-id');
 
     // 视图切换
     viewToggleBtn.addEventListener('click', () => {
@@ -281,7 +309,7 @@ async function setupWorldBookApp() {
         
         newEditBackBtn.addEventListener('click', (e) => {
             e.stopPropagation();
-            switchScreen('world-book-screen');
+            closeWorldBookEntryEditor();
         });
     }
 
@@ -314,6 +342,7 @@ async function setupWorldBookApp() {
     // 新建条目
     document.getElementById('wb-menu-new-entry').addEventListener('click', () => {
         currentEditingWorldBookId = null;
+        worldBookEditorBindingScope = null;
         editWorldBookForm.reset();
         document.getElementById('world-book-id').value = '';
         document.getElementById('world-book-category').value = '';
@@ -325,6 +354,10 @@ async function setupWorldBookApp() {
     
     editWorldBookForm.addEventListener('submit', async (e) => {
         e.preventDefault();
+        if (worldBookEditorBindingScope && !isCurrentWorldBookBindingScope(worldBookEditorBindingScope)) {
+            return showToast('角色或存档已切换，请重新打开条目');
+        }
+        const editorRequest = screenRequestId;
         const name = worldBookNameInput.value.trim();
         const content = worldBookContentInput.value.trim();
         const category = document.getElementById('world-book-category').value.trim();
@@ -354,8 +387,7 @@ async function setupWorldBookApp() {
             })) return;
         }
         showToast('世界书条目已保存');
-        renderWorldBookList();
-        switchScreen('world-book-screen');
+        if (screenRequestId === editorRequest) closeWorldBookEntryEditor();
     });
 
     worldBookListContainer.addEventListener('click', e => {
@@ -383,22 +415,7 @@ async function setupWorldBookApp() {
             wbPathStack.push({ id: item.id, name: item.name });
             renderWorldBookList();
         } else {
-            // 编辑条目
-            currentEditingWorldBookId = item.id;
-            worldBookIdInput.value = item.id;
-            worldBookNameInput.value = item.name;
-            worldBookContentInput.value = item.content;
-            document.getElementById('world-book-category').value = item.category || '';
-            document.getElementById('world-book-depth').value = item.depth !== undefined ? item.depth : 100;
-            
-            const unsupported = item.position === 'unsupported' || item.rules?.unsupportedPosition === true;
-            document.getElementById('world-book-position-unsupported').hidden = !unsupported;
-            const positionValue = ['after', 'guidelines', 'limit_break'].includes(item.position) ? item.position : 'before';
-            for (const radio of editWorldBookForm.querySelectorAll('input[name="world-book-position"]')) {
-                radio.checked = !unsupported && radio.value === positionValue;
-            }
-            
-            switchScreen('edit-world-book-screen');
+            openWorldBookEntryEditor(item.id);
         }
     });
 

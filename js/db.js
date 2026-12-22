@@ -161,7 +161,7 @@ const DEFAULT_COT_PRESETS = [
 
 const globalSettingKeys = [
     'apiSettings', 'wallpaper', 'homeScreenMode', 'fontUrl', 'customIcons',
-    'apiPresets', 'desktopPetSettings', 'desktopPetPlay', 'bubbleCssPresets', 'myPersonaPresets', 'globalCss',
+    'apiPresets', 'worldBookBindingPresets', 'desktopPetSettings', 'desktopPetPlay', 'bubbleCssPresets', 'myPersonaPresets', 'globalCss',
     'globalCssPresets', 'fontPresets', 'homeSignature', 'insWidgetSettings', 'homeWidgetSettings',
     'chatFolders', 'fontSizeScale', 'activePersonaId', 'moreProfileCardBg', 'statusBarPresets', 'themeSettings', 'themePresets', 'savedKeyboardHeight',
     'globalSendSound', 'globalReceiveSound', 'multiMsgSoundEnabled', 'soundPresets', 'galleryPresets',

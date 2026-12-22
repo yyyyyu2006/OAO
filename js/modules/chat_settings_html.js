@@ -62,19 +62,35 @@ const chatSettingsHtml = `
                         </div>
 
                         <!-- 关联世界书 (移到我的信息前) -->
-                        <div class="kkt-group" style="margin-top:15px;">
+                        <div class="kkt-group" id="private-worldbook-bindings" style="margin-top:15px;">
                             <div class="kkt-item" style="flex-direction: column; align-items: stretch; padding-bottom: 0;">
-                                <div style="display: flex; justify-content: space-between; align-items: center; padding-bottom: 15px;">
+                                <div class="worldbook-binding-header">
                                     <div class="kkt-item-label">关联世界书</div>
-                                    <div class="kkt-item-control">
+                                    <div class="worldbook-binding-actions">
+                                        <button type="button" id="worldbook-presets-toggle" class="btn btn-small btn-secondary" aria-controls="worldbook-presets-panel" aria-expanded="false">预设</button>
                                         <button type="button" id="link-world-book-btn" class="btn btn-small btn-secondary" style="margin: 0; padding: 4px 8px;">设置</button>
                                     </div>
                                 </div>
+                                <div id="worldbook-presets-panel" hidden>
+                                    <p id="worldbook-presets-scope" class="feature-help"></p>
+                                    <div class="worldbook-preset-row">
+                                        <input id="worldbook-preset-name" type="text" maxlength="60" placeholder="预设名称" aria-label="预设名称">
+                                        <button type="button" id="worldbook-preset-save" class="btn btn-small btn-secondary">保存当前绑定</button>
+                                    </div>
+                                    <div class="worldbook-preset-row worldbook-preset-picker">
+                                        <select id="worldbook-preset-picker" aria-label="世界书预设">
+                                            <option value="">选择预设</option>
+                                        </select>
+                                        <button type="button" id="worldbook-preset-apply" class="btn btn-small btn-secondary">套用</button>
+                                        <button type="button" id="worldbook-preset-delete" class="btn btn-small btn-secondary">删除</button>
+                                    </div>
+                                    <p id="worldbook-presets-status" class="feature-help" role="status"></p>
+                                </div>
                                 <div id="private-bound-worldbooks-wrapper" style="display: none; padding-bottom: 10px;">
-                                    <div id="private-bound-worldbooks-toggle" style="font-size: 12px; color: #999; cursor: pointer; display: flex; align-items: center; gap: 4px;">
+                                    <button type="button" id="private-bound-worldbooks-toggle" aria-expanded="false" aria-controls="private-bound-worldbooks-container">
                                         <span>已绑定世界书 (<span id="private-bound-count">0，开启 0</span>) <span id="private-bound-missing"></span></span>
                                         <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="transition: transform 0.3s;"><polyline points="6 9 12 15 18 9"></polyline></svg>
-                                    </div>
+                                    </button>
                                     <div id="private-bound-worldbooks-container" style="display: none; padding-top: 8px;">
                                         <div id="private-bound-worldbooks-list" style="display: flex; flex-direction: column; gap: 4px;"></div>
                                     </div>
