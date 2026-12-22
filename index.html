@@ -3243,9 +3243,9 @@ node setup-server-plugin.js</code></pre>
     <script src="js/modules/chat_ai_prompt.js?v=20261122-worldbook-1900"></script>
     <script src="js/modules/chat_ai_call.js?v=20261122-worldbook-1900"></script>
     <script src="js/modules/notifications.js?v=20261210-photo-panel"></script>
-    <script src="js/modules/request_memory_diagnostics.js?v=oao-recall-batch2"></script>
+    <script src="js/modules/request_memory_diagnostics.js?v=oao-recall-batch3"></script>
     <script src="js/modules/chat_pat_pat.js?v=oao-audit-compat"></script>
-    <script src="js/modules/chat_ai.js?v=oao-recall-batch2"></script>
+    <script src="js/modules/chat_ai.js?v=oao-recall-batch3-3"></script>
     <script src="js/modules/visual_memory_storage.js?v=oao-memory-audit-v3"></script>
     <script src="js/modules/visual_memory.js?v=oao-memory-audit-v3"></script>
 <script src="js/modules/visual_reference_album.js?v=oao-photo-refusal-v1"></script>
@@ -3374,6 +3374,9 @@ node setup-server-plugin.js</code></pre>
                     <div class="uvu-am-numbers"><label class="uvu-am-number-card">最多注入几篇<input name="vectorTopK" type="number" min="1" max="10" required></label><label class="uvu-am-number-card">相似度下限<input name="vectorThreshold" type="number" min="0" max="1" step="0.01" required></label></div>
                     <div class="uvu-am-settings"><details class="uvu-am-detail"><summary><span>向量 API</span><span class="uvu-am-detail-value">嵌入与重排</span></summary><div class="uvu-am-detail-body">
                         <label class="auto-memory-check"><input name="vectorRerankEnabled" type="checkbox">使用重排模型二次排序</label>
+                        <label class="auto-memory-check"><input name="vectorSelectionEnabled" type="checkbox" aria-describedby="vector-selection-help">启用小模型精挑</label>
+                        <p id="vector-selection-help" class="auto-memory-help">使用独立向量 API 的聊天重排模型，发送当前话题和最多 10 条已通过本地检索的文本片段。此模式替代二次重排，单轮最多选 3 条。</p>
+                        <label class="auto-memory-check"><input name="vectorSelectionEmptyOnFailure" type="checkbox">精挑失败时跳过记忆召回</label>
                         <details id="vector-api-panel"><summary>独立向量 API 配置</summary><details class="auto-memory-guide"><summary>接口说明</summary><p class="auto-memory-help">向量接口独立于聊天和总结 API；嵌入模型负责索引，重排模型用于二次排序。</p></details>
                             <label>接口类型<select id="vector-api-provider"><option value="newapi">OpenAI 兼容</option><option value="gemini">Gemini</option></select></label>
                             <label>接口地址<input id="vector-api-url" type="text" autocomplete="off" placeholder="https://example.com/v1"></label>
@@ -3409,12 +3412,12 @@ node setup-server-plugin.js</code></pre>
 <script src="js/modules/journal.js?v=20261122-summary-reading"></script>   <!-- 回忆日记生成 -->
 <script src="js/modules/vector_index_store.js?v=20261122-memory-maintenance"></script>
 <script src="js/modules/vector_memory_tools.js?v=oao-recall-batch2"></script>
-<script src="js/modules/auto_memory.js?v=oao-recall-batch2"></script>
+<script src="js/modules/auto_memory.js?v=oao-recall-batch3-3"></script>
 <script src="js/modules/visual_memory_retrieval.js?v=oao-memory-audit-v3"></script>
-<script src="js/modules/visual_memory_context.js?v=oao-photo-refusal-v1"></script>
+<script src="js/modules/visual_memory_context.js?v=oao-recall-batch3-3"></script>
 <script src="js/modules/autonomous_memos.js?v=oao-memory-audit-v1"></script>
 <script src="js/modules/vector_memory_maintenance.js?v=20261122-memory-maintenance"></script>
-<script src="js/modules/character_memos.js?v=oao-recall-batch2"></script>
+<script src="js/modules/character_memos.js?v=oao-recall-batch3-2"></script>
 <script src="js/modules/character_memos_tools_ui.js?v=20261112-memory20-v1"></script>
 <script src="js/modules/character_memos_ui.js?v=oao-recall-batch2"></script>
 <script src="js/modules/bridge_text.js?v=oao-audit-controls"></script>
@@ -3423,7 +3426,7 @@ node setup-server-plugin.js</code></pre>
 <script src="js/modules/bridge_file.js?v=20261105-tt-summary"></script>
 <script src="js/modules/story_bridge.js?v=oao-second-core-v2"></script>
 <script src="js/modules/memory_fact_review.js?v=oao-second-core-v2"></script>
-<script src="js/modules/memory_library.js?v=oao-second-core-v2"></script>
+<script src="js/modules/memory_library.js?v=oao-recall-batch3"></script>
 <script src="js/modules/storage_html.js?v=20261116-panel-help-tabs"></script> <!-- 存储空间HTML注入 -->
 <script src="js/modules/backup_integrity.js?v=20261205-backup-recovery-v2"></script>
 <script src="js/modules/storage.js?v=oao-recall-batch2"></script>

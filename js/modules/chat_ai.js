@@ -395,7 +395,7 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
                     observeRecall('skipped', 'greeting');
                 } else {
                     const options = { continuitySourceIds: followUpSourceIds, blockedSummaries, regenerationSelection, chatType,
-                        ...(recallSettings?.vectorEvidenceRefinementEnabled ? { effectiveMessages: historySlice } : {}),
+                        ...(recallSettings?.vectorEvidenceRefinementEnabled || recallSettings?.vectorSelectionEnabled ? { effectiveMessages: historySlice } : {}),
                         ...(recallSettings?.vectorFeedbackOrderEnabled ? {
                             passiveRecall: !isBackground && Boolean(latestUserMessage) && smartQueryPlan?.reason !== 'short-follow-up'
                         } : {}),
@@ -978,16 +978,31 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
         }
         // Recheck consent after async index, photo and other context reads.
         const recheckVisualPermissions = visualMemoryText || referenceAlbumText || visualAttachments || referenceImageAttached;
-        const summaryRecheck = blockedSummaries ? getBlockedSummaries() : null;
+        const recheckVectorSources = typeof needsFinalVectorMemoryValidation === 'function' && needsFinalVectorMemoryValidation(chat, vectorContext);
+        const readVisualSettings = Boolean(recheckVisualPermissions && recheckVectorSources && visualContext?.permissionsFromSaved);
+        const checkVisualSeparately = recheckVisualPermissions && !readVisualSettings;
+        const summaryRecheck = blockedSummaries && !recheckVectorSources ? getBlockedSummaries() : null;
         let finalVisualPermissions = null, latestBlockedSummaries = summaryRecheck;
-        const recheckReusedSelection = typeof isReusedVectorMemoryContext === 'function' && isReusedVectorMemoryContext(chat, vectorContext);
-        let reusedSelectionAllowed = true;
-        if (recheckVisualPermissions || summaryRecheck?.then || recheckReusedSelection) {
-            [finalVisualPermissions, latestBlockedSummaries, reusedSelectionAllowed] = await awaitChatPreparation(Promise.all([
-                recheckVisualPermissions ? visualContext?.readPermissions?.(apiConfig) : null,
-                summaryRecheck, recheckReusedSelection ? validateVectorMemoryContextForPrompt(chat, vectorContext) : true
+        if (checkVisualSeparately || summaryRecheck?.then) {
+            [finalVisualPermissions, latestBlockedSummaries] = await awaitChatPreparation(Promise.all([
+                checkVisualSeparately ? visualContext?.readPermissions?.(apiConfig) : null,
+                summaryRecheck
             ]), generationController?.signal);
             if (!requestIsCurrent()) return;
+        }
+        // Optional memory blocks share the final saved character/settings read.
+        let savedMemoryChat, savedVisualSettings, finalVectorSourcesAllowed = true;
+        if (recheckVectorSources) {
+            finalVectorSourcesAllowed = await awaitChatPreparation(
+                validateVectorMemoryContextForPrompt(chat, vectorContext, {
+                    readVisualSettings,
+                    onSavedChat: (saved, visual) => { savedMemoryChat = saved; savedVisualSettings = visual; }
+                }), generationController?.signal);
+            if (!requestIsCurrent()) return;
+            if (readVisualSettings) finalVisualPermissions = visualContext.permissionsFromSaved(apiConfig, savedVisualSettings);
+            if (blockedSummaries && typeof readBlockedRequestSummaries === 'function') {
+                latestBlockedSummaries = readBlockedRequestSummaries(chat, chatType, savedMemoryChat ?? null);
+            }
         }
         const visualStillEnabled = finalVisualPermissions?.visualEnabled;
         const albumStillEnabled = finalVisualPermissions?.albumEnabled;
@@ -1005,11 +1020,13 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
             if (requestDiagnostic?.blocks.visualMemory) requestDiagnostic.blocks.visualMemory.attached = 0;
             if (requestDiagnostic?.blocks.visualReferenceAlbum) requestDiagnostic.blocks.visualReferenceAlbum.attached = false;
         }
+        const includeShortNotes = chatType === 'private' && !sceneToken && latestUserMessage &&
+            chat.characterMemos?.notes?.some(note => note?.shortNote?.enabled === true && note.shortNote.allowPrimary === true);
         const systemBackground = primarySystem()[systemField].slice(legacySystem.length);
         // Optional context reads can yield after the prompt is built. Rebuild the memory
         // portions if another tab revoked permission while this request was preparing.
         const revokedSummary = latestBlockedSummaries && [...latestBlockedSummaries].some(id => !blockedSummaries.has(id));
-        if (revokedSummary || !reusedSelectionAllowed) {
+        if (revokedSummary || !finalVectorSourcesAllowed) {
             if (revokedSummary) blockedSummaries = new Set([...blockedSummaries, ...latestBlockedSummaries]);
             if (regenerationSelection) {
                 VectorMemoryTools.cachedRegeneration(chat, null);
@@ -1023,13 +1040,17 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
         }
         // Read the saved short-note consent last, leaving no awaited work before sending.
         let shortNoteContext = '';
-        if (chatType === 'private' && !sceneToken && latestUserMessage && typeof prepareCharacterShortNotes === 'function' &&
-            chat.characterMemos?.notes?.some(note => note?.shortNote?.enabled === true && note.shortNote.allowPrimary === true)) {
+        if (includeShortNotes) {
             const occupied = [promptWithMemory, memoContext, characterMemoReference, latestUserMessage.content].join('\n');
-            shortNoteContext = await awaitChatPreparation(
-                prepareCharacterShortNotes(chat, latestUserMessage, occupied, characterMemoReference.length, requestIsCurrent),
-                generationController?.signal);
-            if (!requestIsCurrent()) return;
+            if (recheckVectorSources && typeof buildCharacterShortNotesFromSaved === 'function') {
+                shortNoteContext = buildCharacterShortNotesFromSaved(
+                    chat, latestUserMessage, occupied, characterMemoReference.length, savedMemoryChat);
+            } else if (!recheckVectorSources && typeof prepareCharacterShortNotes === 'function') {
+                shortNoteContext = await awaitChatPreparation(
+                    prepareCharacterShortNotes(chat, latestUserMessage, occupied, characterMemoReference.length, requestIsCurrent),
+                    generationController?.signal);
+                if (!requestIsCurrent()) return;
+            }
         }
         if (requestDiagnostic && shortNoteContext) requestDiagnostic.blocks.shortNotes = shortNoteContext;
         const extensions = systemBackground + referenceAlbumText + memoContext + characterMemoReference + shortNoteContext + visualMemoryText +

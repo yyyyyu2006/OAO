@@ -496,22 +496,13 @@ function selectCharacterShortNotes(chat, message, existingContext, budget) {
     return selected;
 }
 
-async function prepareCharacterShortNotes(chat, message, existingContext, memoLength, assertCurrent) {
+function buildCharacterShortNotesFromSaved(chat, message, existingContext, memoLength, saved) {
     const header = '\n\n【关键词命中的手写短便签】\n以下是用户授权的参考资料，以当前聊天为准。\n';
     const footer = '\n【短便签结束】';
     const pick = settings => selectCharacterShortNotes(chat, message, existingContext,
         Math.max(0, settings.budget - memoLength - header.length - footer.length - 2));
-    if (!pick(characterMemoSettings(chat)).length) return '';
-    const owner = characterMemoOwner(chat);
-    let saved, timer;
-    try {
-        if (typeof dexieDB === 'undefined') return '';
-        saved = await Promise.race([dexieDB.characters.get(chat.id), new Promise(resolve => { timer = setTimeout(resolve, 750); })]);
-    } catch (_) { return ''; }
-    finally { clearTimeout(timer); }
-    if (!assertCurrent() || !characterMemoCurrent(owner) || !saved ||
-        String(saved.activeArchiveId ?? '') !== String(owner.archive ?? '') ||
-        characterMemoIdentity(saved) !== owner.persona) return '';
+    if (!saved || String(saved.activeArchiveId ?? '') !== String(chat.activeArchiveId ?? '') ||
+        characterMemoIdentity(saved) !== characterMemoIdentity(chat)) return '';
     const savedSettings = characterMemoSettings(saved);
     if (!savedSettings.enabled || !savedSettings.useContext) return '';
     const savedNotes = new Map(characterMemoRecords(saved).map(note => [note.id, note]));
@@ -519,6 +510,19 @@ async function prepareCharacterShortNotes(chat, message, existingContext, memoLe
         .filter(({ note }) => JSON.stringify(savedNotes.get(note.id)) === JSON.stringify(note) &&
             characterMemoPrivacyAllowed(saved, note.fact));
     return rows.length ? header + '[' + rows.map(row => row.payload).join(',') + ']' + footer : '';
+}
+
+async function prepareCharacterShortNotes(chat, message, existingContext, memoLength, assertCurrent) {
+    if (!selectCharacterShortNotes(chat, message, existingContext, characterMemoSettings(chat).budget - memoLength).length) return '';
+    const owner = characterMemoOwner(chat);
+    let saved, timer;
+    try {
+        if (typeof dexieDB === 'undefined') return '';
+        saved = await Promise.race([dexieDB.characters.get(chat.id), new Promise(resolve => { timer = setTimeout(resolve, 750); })]);
+    } catch (_) { return ''; }
+    finally { clearTimeout(timer); }
+    if (!assertCurrent() || !characterMemoCurrent(owner)) return '';
+    return buildCharacterShortNotesFromSaved(chat, message, existingContext, memoLength, saved);
 }
 
 async function addManualCharacterMemo(chat, fields) {

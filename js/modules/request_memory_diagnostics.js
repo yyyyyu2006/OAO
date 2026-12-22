@@ -14,6 +14,7 @@
     const recallReasons = new Set([
         'disabled', 'unavailable', 'greeting', 'empty-query', 'no-sources', 'configuration',
         'similarity', 'index-budget', 'index-incomplete', 'rerank-empty', 'rerank-threshold', 'context-budget',
+        'selection-empty', 'selection-fallback-empty',
         'pipeline-budget', 'timeout', 'lookup-error', 'cancelled', 'source-changed', 'cache',
         'prepared', 'excluded-at-assembly', 'scan-limit', 'not-matched', 'applied'
     ]);

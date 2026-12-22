@@ -37,14 +37,17 @@
         return permissions.visualMemoryEnabled === true && permissions.visualMemoryContextEnabled === true;
     }
 
+    function permissionsFromSaved(config, saved = {}) {
+        return {
+            visualEnabled: enabled() && enabled(saved),
+            albumEnabled: settings().visualReferenceAlbumEnabled === true && saved.visualReferenceAlbumEnabled === true,
+            imagesApproved: modelApproved(config) && modelApproved(config, saved)
+        };
+    }
+
     async function readPermissions(config) {
         try {
-            const saved = await root.UvUVisualMemoryStorage?.savedSettings?.() || {};
-            return {
-                visualEnabled: enabled() && enabled(saved),
-                albumEnabled: settings().visualReferenceAlbumEnabled === true && saved.visualReferenceAlbumEnabled === true,
-                imagesApproved: modelApproved(config) && modelApproved(config, saved)
-            };
+            return permissionsFromSaved(config, await root.UvUVisualMemoryStorage?.savedSettings?.());
         } catch {
             console.warn('无法核对视觉记忆权限，本轮继续普通聊天。');
             return {};
@@ -303,5 +306,5 @@
         return { requestBody: next, attached, attachedChars, block, count: results.length };
     }
 
-    root.UvUVisualMemoryContext = Object.freeze({ enabled, readPermissions, refusesImages, prepare, apply, tierFor, chooseTiers, formatBlock, queryFromHistory, modelApproved, modelIdentity, selectRequestImages, MAX_IMAGE_CHARS });
+    root.UvUVisualMemoryContext = Object.freeze({ enabled, readPermissions, permissionsFromSaved, refusesImages, prepare, apply, tierFor, chooseTiers, formatBlock, queryFromHistory, modelApproved, modelIdentity, selectRequestImages, MAX_IMAGE_CHARS });
 })(globalThis);

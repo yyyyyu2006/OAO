@@ -1039,7 +1039,13 @@ function openMemoryLibrary() {
         currentQuery.textContent = diag.query || '暂无';
         chunkCount.textContent = `${diag.totalChunks || 0} 块`;
         estimated.textContent = `待嵌入 ${indexPreview.newChunks} 块`;
-        rerank.textContent = diag.rerank?.succeeded ? '已完成' : diag.rerank?.executed ? '失败 · 使用原排序' : diag.rerank?.skipped || '暂无';
+        const ranking = diag.rerank;
+        const rankingState = ranking?.mode === 'selection'
+            ? ranking.succeeded ? (diag.afterRerank?.length ? '精挑已完成' : '精挑无合适候选')
+                : ranking.fallback === 'local' ? '精挑回退 · 本地候选'
+                    : ranking.fallback === 'empty' ? '精挑回退 · 跳过召回' : ranking.skipped
+            : ranking?.succeeded ? '已完成' : ranking?.executed ? '失败 · 使用原排序' : ranking?.skipped;
+        rerank.textContent = rankingState || '暂无';
         diagnosticText.textContent = [diag.cleaningWarning || '', diag.query ? `查询：${diag.query}` : '尚无本轮查询',
             diag.rankingComparison?`排序对照（不改变本轮结果）：加权 ${(diag.rankingComparison.weighted||[]).join(' → ')}；RRF ${(diag.rankingComparison.rrf||[]).join(' → ')}`:'',
             `续建预览：待嵌入 ${indexPreview.newChunks} 块；复用 ${indexPreview.reusedChunks} 块；更新 ${indexPreview.updatedSources} 个来源；移除 ${indexPreview.deletedChunks} 块。至少 ${indexPreview.minimumBatches} 批嵌入（Token 分批可能增加；不估算费用）。`,
@@ -1047,7 +1053,7 @@ function openMemoryLibrary() {
             `分块：${diag.totalChunks || 0}；待续建：${diag.pendingChunks || 0}；本次完成 ${diag.completedBatches || 0} 批`,
             `重排前：${(diag.beforeRerank || []).join(' → ') || '无'}；重排后：${(diag.afterRerank || []).join(' → ') || '无'}`,
             ...sourceStates.map(item => `${item.title}：${stateLabels[item.status]}（${item.chunks}/${item.totalChunks} 块）`),
-            diag.rerank ? `重排：${diag.rerank.succeeded ? '已完成' : diag.rerank.executed ? '请求失败，使用原排序' : diag.rerank.skipped}；分数不是事实正确率。` : '',
+            ranking ? [rankingState, ranking.error].filter(Boolean).join('；') : '',
             `上下文：${diag.injectionState || '未组装'}；${(diag.injectedIds || []).length} 个新增来源。检索命中不代表已发送请求。`,
             ...(diag.selected || []).map(item => `命中 ${item.title} · 检索分 ${item.score.toFixed(3)}${Number.isFinite(item.vectorScore) ? ` · 最高片段余弦 ${item.vectorScore.toFixed(3)}` : ''}${Number.isFinite(item.lexicalScore) ? ` · 最高片段词匹配 ${item.lexicalScore.toFixed(3)}` : ''}${Number.isFinite(item.rerankScore) ? ` · 重排分 ${item.rerankScore.toFixed(3)}` : ''} · ${diag.ranking} · ${item.timeline || '时间未指定'}\n${item.content}`),
             ...(diag.favoriteDeduplication || []).map(item => `${item.id}：${item.reason}`),
