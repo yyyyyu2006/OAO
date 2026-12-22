@@ -30,6 +30,50 @@ function setupWorldBookDocumentTools() {
         if (placeholder) placeholder.replaceWith(help); else header.append(help);
     }
     setupWorldBookTokenEstimate();
+    setupWorldBookEditorViewport();
+}
+
+function setupWorldBookEditorViewport() {
+    const screen = document.getElementById('edit-world-book-screen');
+    const content = screen?.querySelector(':scope > .content');
+    const viewport = window.visualViewport;
+    if (!content || !viewport) return;
+
+    let frame = 0;
+    let revealFocus = false;
+    const update = () => {
+        frame = 0;
+        const focused = document.activeElement;
+        const editing = focused?.matches('input[type="text"], input[type="number"], textarea') && content.contains(focused);
+        const wasAdjusted = screen.hasAttribute('data-wb-keyboard');
+        const height = Math.floor(viewport.height);
+        // Some mobile browsers shrink only the visual viewport when the keyboard opens.
+        const adjust = screen.classList.contains('active') && (editing || wasAdjusted) &&
+            Math.abs(viewport.scale - 1) < 0.05 && height > 0 &&
+            screen.parentElement.clientHeight - height > 120;
+
+        if (adjust) {
+            screen.style.setProperty('--wb-editor-height', height + 'px');
+            screen.style.setProperty('--wb-editor-top', Math.max(0, Math.round(viewport.offsetTop)) + 'px');
+            screen.setAttribute('data-wb-keyboard', '');
+            if (editing && (!wasAdjusted || revealFocus)) {
+                const field = focused.getBoundingClientRect();
+                const bounds = content.getBoundingClientRect();
+                if (field.top < bounds.top || field.height > bounds.height) content.scrollTop += field.top - bounds.top;
+                else if (field.bottom > bounds.bottom) content.scrollTop += field.bottom - bounds.bottom;
+            }
+        } else if (wasAdjusted) {
+            screen.removeAttribute('data-wb-keyboard');
+            screen.style.removeProperty('--wb-editor-height');
+            screen.style.removeProperty('--wb-editor-top');
+        }
+        revealFocus = false;
+    };
+    const schedule = () => { if (!frame) frame = requestAnimationFrame(update); };
+    viewport.addEventListener('resize', schedule);
+    viewport.addEventListener('scroll', schedule);
+    content.addEventListener('focusin', () => { revealFocus = true; schedule(); });
+    new MutationObserver(schedule).observe(screen, { attributes: true, attributeFilter: ['class'] });
 }
 
 function worldBookTokenEstimate(value) {

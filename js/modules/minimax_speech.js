@@ -21,15 +21,43 @@
     }
     function cleanSpeechText(value, model = '') {
         const tagged = /^speech-2\.8-(?:hd|turbo)$/.test(model);
-        const action = /(?:低头|抬头|转头|转身|点头|摇头|皱眉|垂眸|移开目光|看向|望向|握紧|松开|走近|退后|靠近|坐下|站起|闭上眼|睁开眼|耸肩|伸手|拿起|放下|轻敲|打开|关上|停顿|沉默|咳嗽)/u;
-        const laugh = /(?:轻笑|笑了笑|笑了一声|笑出声|忍不住笑|笑着)/u;
-        const sigh = /(?:叹气|叹了口气|轻叹|长叹)/u;
-        return String(value || '').replace(/（([^（）\r\n]{1,48})）|\(([^()\r\n]{1,48})\)/gu, (whole, chinese, latin) => {
-            const cue = (chinese || latin || '').trim();
-            if (laugh.test(cue)) return tagged ? ' (laughs) ' : ' ';
-            if (sigh.test(cue)) return tagged ? ' (sighs) ' : ' ';
-            return action.test(cue) ? ' ' : whole;
-        }).replace(/[ \t]{2,}/g, ' ').replace(/\s+([，。！？；：、,.!?;:])/g, '$1').trim();
+        const motion = /^(?:低头|抬头|转头|转身|点头|点了点头|摇头|摇了摇头|皱眉|皱了皱眉|垂眸|移开目光|耸肩|耸了耸肩|停顿|沉默|咳嗽)(?:片刻|一下|了一下)?$/u;
+        const gesture = /^(?:低头(?:看手机|系鞋带)|(?:低头|抬眼)?看(?:了眼|了一眼)(?:手机|表)|(?:闭上|睁开)眼睛?|(?:拿起|放下)(?:手机|杯子|雨伞)|把(?:手机|杯子|雨伞)放下|(?:打开|关上)(?:衣柜|房门|车门|窗户)|(?:握紧|松开)(?:伞柄|拳头)|(?:系好|解开)鞋带)$/u;
+        const laugh = /^(?:轻笑(?:了)?一声|轻笑|笑了笑|笑了一声|笑出声|忍不住笑(?:了)?|笑着)$/u;
+        const sigh = /^(?:叹气|叹了口气|叹了一口气|轻叹(?:一声)?|长叹(?:一声)?)$/u;
+        const actionLabel = /^\s*动作\s*[：:]/u;
+        const source = String(value || '');
+        const tokens = /“[^”\r\n]*”|‘[^’\r\n]*’|「[^」\r\n]*」|『[^』\r\n]*』|"(?:[^"\\\r\n]|\\[^\r\n])*"|[（）()]/gu;
+        const closers = { '（': '）', '(': ')' };
+        const stack = [];
+        const parts = [];
+        let start = 0, copied = 0, nested = false;
+        for (const { 0: token, index } of source.matchAll(tokens)) {
+            const closer = closers[token];
+            if (closer) {
+                if (!stack.length) { start = index; nested = false; }
+                else nested = true;
+                stack.push(closer);
+                continue;
+            }
+            if (token !== stack.at(-1)) continue;
+            stack.pop();
+            if (stack.length || nested) continue;
+
+            const content = source.slice(start + 1, index);
+            const cue = content.replace(actionLabel, '').trim().replace(/[。.]$/u, '')
+                .replace(/^(?:[他她]|角色)?(?:(?:轻轻|缓缓|慢慢|微微|默默|短暂)(?:地)?)?/u, '');
+            let replacement;
+            // A label alone cannot tell whether the parentheses contain dialogue.
+            if (laugh.test(cue)) replacement = tagged ? ' (laughs) ' : ' ';
+            else if (sigh.test(cue)) replacement = tagged ? ' (sighs) ' : ' ';
+            else if (motion.test(cue) || gesture.test(cue) || (actionLabel.test(content) && cue === '看一眼表')) replacement = ' ';
+            if (replacement === undefined) continue;
+            parts.push(source.slice(copied, start), replacement);
+            copied = index + 1;
+        }
+        parts.push(source.slice(copied));
+        return parts.join('').replace(/[ \t]{2,}/g, ' ').replace(/\s+([，。！？；：、,.!?;:])/g, '$1').trim();
     }
     function dictionary(value = []) {
         const entries = typeof value === 'string' ? value.split(/\r?\n/).map(s => s.trim()).filter(Boolean) : value;

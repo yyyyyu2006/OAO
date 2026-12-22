@@ -349,21 +349,18 @@ const MiniMaxTTS = (() => {
         return startPlayback(session);
     }
 
-    function spokenVoiceText(text) {
+    function spokenVoiceText(text, model) {
         if (typeof text !== 'string') return text;
-        // Only an explicit action label distinguishes directions from spoken parentheticals.
-        const spoken = text.replace(/（[ \t]*动作[ \t]*[：:][^（）\r\n]+）|\([ \t]*动作[ \t]*[：:][^()\r\n]+\)/g, '');
-        return spoken === text ? text : spoken.trim();
+        return speech?.cleanSpeechText?.(text, model) ?? text;
     }
 
     async function previewPlan(bubble, text, settings, signal) {
         const cancelled = () => Object.assign(new Error('预览已取消，或语音来源、设置已变化'), { name: 'AbortError' });
         if (signal?.aborted) throw cancelled();
         if (typeof VoiceDirector === 'undefined') throw new Error('语音导演尚未加载');
-        text = spokenVoiceText(text);
         const read = () => { const saved = settings || getSettings(), role = !settings ? VoiceDirector.roleFor(bubble) : null; return speech ? speech.resolveSettings(saved, role) : saved; };
         const ttsSettings = read();
-        text = speech?.cleanSpeechText?.(text, ttsSettings.model) ?? text;
+        text = spokenVoiceText(text, ttsSettings.model);
         if (typeof text !== 'string' || !text.trim() || text.length >= 10000) throw new Error('预览台词需少于10000字符');
         const snapshot = JSON.stringify(ttsSettings), director = VoiceDirector.settings(ttsSettings.director);
         if (!director.enabled) throw new Error('请先开启语音导演；聊天使用已保存设置');
@@ -385,7 +382,6 @@ const MiniMaxTTS = (() => {
 
     async function play(bubble, text, settings, override = {}) {
         if (!bubble) return;
-        text = spokenVoiceText(text);
         if (text === '') return;
         let ttsSettings, cacheKey, directorSettings, source, identity;
         try {
@@ -401,7 +397,7 @@ const MiniMaxTTS = (() => {
                 stop();
                 return;
             }
-            text = speech?.cleanSpeechText?.(text, ttsSettings.model) ?? text;
+            text = spokenVoiceText(text, ttsSettings.model);
             if (!text.trim()) return;
             ({ cacheKey } = describeRequest(text, ttsSettings));
             if (hasDirector) {

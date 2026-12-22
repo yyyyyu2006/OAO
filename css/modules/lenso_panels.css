@@ -607,6 +607,12 @@
 .uvu-lenso-panel.uvu-sheet-v2.draft-preset-workspace.mono-page:not(.screen) { height:auto !important;min-height:0; }
 .uvu-lenso-panel.draft-preset-workspace > .draft-scroll { flex:0 1 auto; }
 .panel-help-source[hidden] { display:none !important; }
+#edit-world-book-screen[data-wb-keyboard] {
+    position: absolute;
+    inset-inline: 0;
+    top: var(--wb-editor-top);
+    height: var(--wb-editor-height);
+}
 #edit-world-book-screen .worldbook-editor-help { display:flex;align-items:center;justify-content:center;width:36px;min-height:36px;padding:8px;border:0;border-radius:50%;background:#f5f5f9;color:#6e6e76; }
 #edit-world-book-screen .worldbook-editor-help svg { width:20px;height:20px; }
 #mcp-services .uvu-lenso-panel.uvu-mono-panel .draft-service-actions { justify-content:flex-start;align-items:center;gap:8px; }

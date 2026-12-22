@@ -5,8 +5,8 @@ const { fullApp } = require('./helpers/full_app_browser.cjs');
 
 (async () => {
     const app = await fullApp(), results = [];
-    const spoken = '周五见（记得带伞），我在东门 (Gate 2) 等你。';
-    const originalSpeech = '（动作：放下杯子）周五见（记得带伞），(动作:看一眼表)我在东门 (Gate 2) 等你。';
+    const spoken = '周五见（别低头看手机，路上当心），我在东门 (Gate 2) 等你。（动作：低头说记得带伞）（把别忘了（低头看手机）这几个字写下来）';
+    const originalSpeech = '（打开衣柜）周五见（别低头看手机，路上当心）(动作:看一眼表)，我在东门 (Gate 2) 等你。（动作：低头说记得带伞）（把别忘了（低头看手机）这几个字写下来）';
     try {
         const { page, context, errors } = await app.page({ hasTouch: false });
         page.on('pageerror', error => console.error('PAGE:', error.message));
@@ -26,11 +26,17 @@ const { fullApp } = require('./helpers/full_app_browser.cjs');
             window.textOnlyToasts = []; window.showToast = m => textOnlyToasts.push(m);
             window.textOnlyAudio = []; const NativeAudio = window.Audio;
             window.Audio = function (...args) { const audio = new NativeAudio(...args); textOnlyAudio.push(audio); return audio; };
-            window.textOnlyRequests = []; const originalFetch = window.fetch;
+            window.textOnlyRequests = []; window.directorLines = [];
+            const originalFetch = window.fetch;
             window.fetch = async (url, options) => {
                 if (String(url).startsWith('https://speech-fixture.invalid/')) {
                     textOnlyRequests.push(JSON.parse(options.body).text);
                     return new Response(JSON.stringify({ base_resp: { status_code: 0 }, data: { audio: ('fffb9064' + '00'.repeat(413)).repeat(70), status: 2 }, extra_info: { audio_format: 'mp3' } }), { headers: { 'content-type': 'application/json' } });
+                }
+                if (String(url).startsWith('https://director-fixture.invalid/')) {
+                    const input = JSON.parse(JSON.parse(options.body).messages[1].content);
+                    directorLines.push(input.line);
+                    return new Response(JSON.stringify({ choices: [{ message: { content: '{"emotion":"neutral"}' } }] }));
                 }
                 return originalFetch(url, options);
             };
@@ -83,6 +89,15 @@ const { fullApp } = require('./helpers/full_app_browser.cjs');
         assert.deepEqual(errors, []);
         results.push('configured native Audio: waves run during playback, pause on pause/end; cached resume needs no new synthesis; history unchanged');
         results.push('TTS payload drops explicit action markers and preserves full-width and ASCII parenthetical speech; transcript stays verbatim');
+        const plan = await page.evaluate(rawLine => MiniMaxTTS.previewPlan(null, rawLine, {
+            model: 'speech-2.8-hd',
+            director: { enabled: true, endpoint: 'https://director-fixture.invalid/v1', apiKey: 'fixture', model: 'fixture' }
+        }), originalSpeech);
+        assert.equal(plan.segments[0].text, spoken);
+        assert.deepEqual(await page.evaluate(() => directorLines), [spoken]);
+        assert.deepEqual(await page.evaluate(() => textOnlyRequests), [spoken], 'director preview does not synthesize audio');
+        assert.deepEqual(errors, []);
+        results.push('director preview sends the same preserved spoken text as playback and does not synthesize audio');
         if (process.env.UVU_VOICE_OUTPUT) {
             fs.mkdirSync(process.env.UVU_VOICE_OUTPUT, { recursive: true });
             await page.screenshot({ path: path.join(process.env.UVU_VOICE_OUTPUT, 'voice-text-only.png') });

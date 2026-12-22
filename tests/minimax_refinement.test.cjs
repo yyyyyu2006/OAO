@@ -191,6 +191,27 @@ test('MiniMax speech cleanup removes stage directions, keeps spoken parenthetica
     assert.equal(s.cleanSpeechText('（真的吗）你说什么？', 'speech-2.8-hd'), '（真的吗）你说什么？');
     assert.equal(s.cleanSpeechText('（动作：把手机放下）我回来了。', 'speech-2.8-hd'), '我回来了。');
 });
+test('MiniMax speech cleanup preserves instructions, quoted actions, and mixed remarks', () => {
+    const s = fixture();
+    for (const text of [
+        '记得带伞。（别低头看手机，路上当心。）',
+        '（低头看手机就会错过路标）记住了吗？',
+        '（笑着面对它吧）我陪你。',
+        '（轻笑，明天见。）',
+        '（动作：别低头看手机）',
+        '(动作:坐下吧)',
+        '他说：“我刚才写的是（低头看手机）。”',
+        '（动作：低头说“记得带伞”）',
+        '（动作：低头说记得带伞）我先走了。',
+        '（动作：这个地方很冷）记住了吗？',
+        '我刚才提醒他（把别忘了（低头看手机）这几个字写下来）。',
+        '他说 (上面写的是（低头看手机）几个字)。',
+        '这句括注没写完（看清楚（低头看手机）'
+    ]) assert.equal(s.cleanSpeechText(text, 'speech-2.8-hd'), text);
+    assert.equal(s.cleanSpeechText('（他轻轻点头）嗯。(动作:放下手机)', 'speech-2.8-hd'), '嗯。');
+    assert.equal(s.cleanSpeechText('（他轻轻打开衣柜）拿这件吧。（握紧伞柄）', 'speech-2.8-hd'), '拿这件吧。');
+    assert.equal(s.cleanSpeechText('（他低头系鞋带）我们走吧。', 'speech-2.8-hd'), '我们走吧。');
+});
 test('non-stream synthesis reads bounded provider subtitle files and retains their timeline with local audio details', async () => {
     const requests = [];
     const f = ttsFixture(async (url, init) => {

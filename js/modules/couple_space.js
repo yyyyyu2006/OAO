@@ -647,7 +647,12 @@
         if (document.documentElement.dataset.coupleSpaceBound) return;
         document.addEventListener('click', async event => {
             const entry = event.target.closest('#couple-space-action');
-            if (entry) { event.preventDefault(); await open(); document.getElementById('chat-expansion-panel')?.classList.remove('visible'); return; }
+            if (entry) {
+                event.preventDefault();
+                document.getElementById('chat-expansion-panel')?.classList.remove('visible');
+                await open();
+                return;
+            }
             if (!host || host.querySelector('.cs-overlay').hidden) return;
             if (event.target.matches('[data-cs-backdrop]')) { close(); return; }
             if (event.target.matches('.cs-form-shade')) { event.target.remove(); formKind = ''; return; }

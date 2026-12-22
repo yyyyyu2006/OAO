@@ -121,6 +121,8 @@ function checkForUpdates() {
 
 // --- Guide System (分步引导) ---
 const GuideSystem = {
+    visibilityObserver: null,
+
     check: function(guideId, nextCallback) {
         // 检查是否已显示过
         if (localStorage.getItem(guideId) === 'true') return;
@@ -168,14 +170,24 @@ const GuideSystem = {
         }
 
         if (config) {
+            const initialTarget = document.querySelector(config.target);
             // 稍微延迟以确保 DOM 渲染完成
             setTimeout(() => {
                 const targetEl = document.querySelector(config.target);
-                if (targetEl && targetEl.offsetParent !== null) { // 确保元素可见
+                if ((!initialTarget || initialTarget === targetEl) && this.canShow(targetEl, guideId)) {
                     this.show(targetEl, config, guideId, nextCallback);
                 }
             }, 500);
         }
+    },
+
+    canShow: function(targetEl, guideId) {
+        if (document.body.classList.contains('cs-open') || localStorage.getItem(guideId) === 'true') return false;
+        if (!targetEl?.isConnected || !targetEl.getClientRects().length ||
+            targetEl.closest('[hidden], [inert], .screen:not(.active)') ||
+            getComputedStyle(targetEl).visibility !== 'visible') return false;
+        const expansion = targetEl.closest('#chat-expansion-panel');
+        return !expansion || expansion.classList.contains('visible');
     },
 
     show: function(targetEl, config, guideId, nextCallback) {
@@ -198,6 +210,7 @@ const GuideSystem = {
 
         // 强制重置页面水平滚动，防止露出侧边栏
         const resetScroll = () => {
+            if (!this.canShow(targetEl, guideId)) return;
             document.documentElement.scrollLeft = 0;
             document.body.scrollLeft = 0;
         };
@@ -208,6 +221,7 @@ const GuideSystem = {
 
         // 2. 延迟显示引导（等待滚动完成）
         setTimeout(() => {
+            if (!this.canShow(targetEl, guideId)) return;
             // 再次重置滚动位置，确保万无一失
             resetScroll();
 
@@ -280,7 +294,10 @@ const GuideSystem = {
             tooltip.style.setProperty('--arrow-left', `${arrowRelX}px`);
 
             // 垂直位置
-            if (config.position === 'top') {
+            const position = guideId === 'guide_char_gallery' && rect.bottom + tooltipRect.height + 20 > window.innerHeight
+                ? 'top' : config.position;
+            if (position === 'top') {
+                tooltip.classList.replace('bottom', 'top');
                 tooltipTop = rect.top - 10; 
                 tooltip.style.transform = 'translateY(-100%) translateY(-10px)';
             } else {
@@ -291,9 +308,23 @@ const GuideSystem = {
             tooltip.style.top = `${tooltipTop}px`;
             tooltip.style.left = `${tooltipLeft}px`;
 
+            // Remove a displayed guide if navigation hides or replaces its target.
+            this.visibilityObserver = new MutationObserver(() => {
+                if (!this.canShow(targetEl, guideId)) this.cleanup();
+            });
+            for (let element = targetEl; element; element = element.parentElement) {
+                this.visibilityObserver.observe(element, {
+                    attributes: true,
+                    attributeFilter: ['class', 'style', 'hidden', 'inert'],
+                    childList: true
+                });
+            }
+
             // 绑定事件
             const closeGuide = () => {
+                const acknowledge = this.canShow(targetEl, guideId);
                 this.cleanup();
+                if (!acknowledge) return;
                 localStorage.setItem(guideId, 'true');
                 if (nextCallback) nextCallback();
             };
@@ -304,6 +335,8 @@ const GuideSystem = {
     },
 
     cleanup: function() {
+        this.visibilityObserver?.disconnect();
+        this.visibilityObserver = null;
         const overlay = document.querySelector('.guide-overlay');
         const highlight = document.querySelector('.guide-highlight-box');
         const tooltip = document.querySelector('.guide-tooltip');
