@@ -16,6 +16,43 @@ function memoryVectorSourcePreview(chat, hit, snapshot) {
         [`第 ${index + 1} 楼 · ${message.role}\n${getVectorMemoryMessageText(chat, message)}`] : []);
     return [...excerpts, ...originals].join('\n\n') || '没有可定位的来源片段。';
 }
+async function readMemoryRecallSource(chat, type, reference, assertCurrent) {
+    const archiveId = chat.activeArchiveId || 'default';
+    const table = type === 'group' ? dexieDB?.groups : dexieDB?.characters;
+    let timer;
+    let saved;
+    try {
+        saved = await Promise.race([table?.get(chat.id), new Promise(resolve => { timer = setTimeout(resolve, 1000); })]);
+    } finally { clearTimeout(timer); }
+    assertCurrent();
+    const savedArchive = (saved?.activeArchiveId || 'default') === archiveId ? saved :
+        saved?.archives?.find(item => item.id === archiveId)?.data;
+    if (!savedArchive) return null;
+    const persisted = { ...savedArchive, id: chat.id, activeArchiveId: archiveId };
+    const readableJournal = (owner, source) => source && !source.vectorSupersededBy && source.qualityReview?.status !== 'pending' &&
+        memoryJournalSourcesAllowed(owner, source) && (!source.autoMemory || getAutoMemoryState(owner).validIds.has(source.id));
+    const currentMessages = (history, hashes) => {
+        const messages = new Map((history || []).map(message => [message.id, message]));
+        return hashes.every(({ id, hash }) => {
+            const live = messages.get(id);
+            return live && isAutoMemoryFloor(live) && autoMemoryMessageHash(live) === hash;
+        });
+    };
+    let source;
+    if (reference.derivedHistory) {
+        const candidates = await getVectorMemoryCandidatesCooperative(chat, assertCurrent);
+        assertCurrent();
+        source = candidates.find(item => item.derivedHistory && String(item.id) === reference.id);
+        if (!source || !currentMessages(chat.history, source.sourceHashes) || !currentMessages(persisted.history, source.sourceHashes)) return null;
+    } else {
+        source = (chat.memoryJournals || []).find(item => String(item.id) === reference.id);
+        const savedSource = (persisted.memoryJournals || []).find(item => String(item.id) === reference.id);
+        if (!readableJournal(chat, source) || !readableJournal(persisted, savedSource) ||
+            memoryRecallSourceRevision(savedSource) !== reference.revision) return null;
+    }
+    return source && memoryRecallSourceRevision(source) === reference.revision ? source : null;
+}
+
 function memorySummaryDependencies(chat, start, end) {
     const ids = new Set((chat.history || []).slice(start - 1, end).map(message => message.id));
     const journals = (chat.memoryJournals || []).filter(journal => journal.autoMemory);
@@ -420,6 +457,148 @@ function openMemoryLibrary() {
             catch (_) { reportFallback.value = text; reportFallback.hidden = false; reportFallback.focus(); reportFallback.select(); diagnosticStatus.textContent = '浏览器不允许自动复制，请复制已选中的脱敏报告。'; }
         } catch (error) { diagnosticStatus.textContent = error.message; }
     }), reportFallback, diagnosticStatus);
+    const recallHistory = element('details', undefined, 'memory-recall-history');
+    recallHistory.append(element('summary', '最近召回记录'));
+    const recallSwitch = element('input');
+    recallSwitch.type = 'checkbox';
+    recallSwitch.className = 'panel-switch';
+    recallSwitch.setAttribute('role', 'switch');
+    const recallSwitchRow = element('label', undefined, 'panel-switch-row memory-setting-switch');
+    recallSwitchRow.append(element('span', '记录实际请求诊断'), recallSwitch);
+    const recallRows = element('div', undefined, 'memory-recall-rows');
+    const recallStatus = element('p', '', 'feature-help');
+    recallStatus.setAttribute('aria-live', 'polite');
+    const recallPanelEvents = new AbortController();
+    globalThis.addEventListener('uvu:request-diagnostics-changed', () => {
+        if (overlay.isConnected) refreshRecallHistory();
+        else recallPanelEvents.abort();
+    }, { signal: recallPanelEvents.signal });
+    const recallPhases = {
+        searching: '检索准备中', disabled: '未启用', skipped: '已跳过', 'no-sources': '无可用来源',
+        'no-pass': '无通过候选', prepared: '已准备', applied: '已随请求提交', 'not-applied': '未核实送出',
+        failed: '检索失败', cancelled: '已取消', stale: '本轮已失效'
+    };
+    const recallReasons = {
+        unavailable: '诊断未完成', greeting: '寒暄跳过', 'empty-query': '没有有效查询',
+        configuration: '向量 API 配置不完整', similarity: '没有相关项通过检索条件',
+        'index-budget': '建库限额内无有效索引', 'index-incomplete': '索引尚未建完',
+        'rerank-empty': '重排未选中候选', 'rerank-threshold': '未通过重排阈值', 'context-budget': '超出上下文预算',
+        'pipeline-budget': '整轮检索请求预算用尽', timeout: '检索超时', 'lookup-error': '检索报错', cache: '复用检索结果',
+        'source-changed': '会话或来源已变化', 'excluded-at-assembly': '最终组装未加入片段',
+        'scan-limit': '请求扫描达到上限', 'not-matched': '最终请求未匹配检索片段'
+    };
+    const deliveries = { dispatched: '等待回复', completed: '回复完成', failed: '回复未完成' };
+    const assertRecallContext = () => {
+        assertCurrent();
+        if (currentChatId !== chat.id || currentChatType !== type) throw new Error('当前角色已切换');
+    };
+    function refreshRecallHistory() {
+        const recorder = globalThis.UvURequestDiagnostics;
+        recallSwitch.checked = recorder?.isEnabled() === true;
+        recallRows.replaceChildren();
+        if (!recallHistory.open) return;
+        try { assertRecallContext(); } catch (error) { recallStatus.textContent = error.message; return; }
+        const rows = recorder?.getRecalls(chat, type) || [];
+        recallStatus.textContent = rows.length ? '最近 20 轮 · 仅在当前页面暂存' :
+            recallSwitch.checked ? '暂无记录，发送一轮聊天后刷新。' : '诊断记录已关闭。';
+        for (const row of rows) {
+            const item = element('details', undefined, 'memory-recall-round');
+            const label = [new Date(row.timestamp).toLocaleTimeString(), '第 ' + row.attemptId + ' 轮', recallPhases[row.phase]];
+            item.append(element('summary', label.join(' · ')));
+            const info = [recallReasons[row.reason], deliveries[row.delivery],
+                '可检索 ' + row.eligible + ' · 已准备 ' + row.prepared + ' · 已提交 ' + row.applied].filter(Boolean);
+            item.append(element('p', info.join(' · '), 'feature-help'));
+            for (const [index, reference] of row.sources.entries()) {
+                const entry = element('details', undefined, 'memory-recall-source');
+                const irrelevant = reference.irrelevant === true;
+                const summary = element('summary', '来源 ' + (index + 1) + (irrelevant ? ' · 本轮不相关' : ''));
+                const excerpt = element('div', undefined, 'memory-recall-excerpt');
+                entry.append(summary, excerpt);
+                const assertReference = () => {
+                    assertRecallContext();
+                    const live = recorder.getRecalls(chat, type).find(value => value.attemptId === row.attemptId);
+                    if (!recallHistory.open || !item.open || !entry.open || !entry.isConnected ||
+                        live?.phase !== 'applied' || !live.sources.some(source => source.id === reference.id && source.revision === reference.revision)) {
+                        throw new Error('本轮记录已失效');
+                    }
+                };
+                const requireSource = async () => {
+                    assertReference();
+                    const current = await readMemoryRecallSource(chat, type, reference, assertReference);
+                    assertReference();
+                    if (!current) throw new Error('来源已编辑、撤回或失去引用权限。');
+                    return current;
+                };
+                let version = 0, recheckTimer;
+                entry.addEventListener('toggle', async () => {
+                    const revision = ++version;
+                    clearTimeout(recheckTimer);
+                    excerpt.replaceChildren();
+                    if (!entry.open) return;
+                    try {
+                        const source = await requireSource();
+                        if (revision !== version) return;
+                        excerpt.append(element('strong', source.title || '记忆'), element('p', '当前来源正文', 'feature-help'), element('pre', source.content));
+                        const flag = button(irrelevant ? '撤销不相关' : '本轮不相关', async () => {
+                            try {
+                                await requireSource();
+                                if (revision !== version) return;
+                                const marked = recorder.flagRecall(chat, type, row.attemptId, reference.id, reference.revision);
+                                flag.textContent = marked ? '撤销不相关' : '本轮不相关';
+                                summary.textContent = '来源 ' + (index + 1) + (marked ? ' · 本轮不相关' : '');
+                                recallStatus.textContent = marked ? '已标记本轮不相关，下轮检索照常。' : '已撤销本轮标记。';
+                            } catch (error) { recallStatus.textContent = error.message; }
+                        });
+                        const controls = actions('memory-diag-actions', flag);
+                        if (!source.derivedHistory) {
+                            original(source, excerpt, requireSource);
+                            controls.append(button('更正内容', async () => {
+                                try {
+                                    const current = await requireSource();
+                                    if (revision === version) edit(current);
+                                } catch (error) { recallStatus.textContent = error.message; }
+                            }));
+                        }
+                        excerpt.append(controls);
+                        // In-place edits and permission changes need not emit a UI event.
+                        const recheck = async () => {
+                            if (revision !== version || !entry.isConnected) return;
+                            try { await requireSource(); }
+                            catch (error) {
+                                if (revision === version && entry.isConnected) excerpt.textContent = error.message;
+                                return;
+                            }
+                            if (revision === version && entry.isConnected) recheckTimer = setTimeout(recheck, 750);
+                        };
+                        recheckTimer = setTimeout(recheck, 750);
+                    } catch (error) {
+                        if (revision === version && entry.open && excerpt.isConnected) excerpt.textContent = error.message;
+                    }
+                });
+                item.append(entry);
+            }
+            item.addEventListener('toggle', () => {
+                if (!item.open) for (const entry of item.querySelectorAll('.memory-recall-source[open]')) entry.open = false;
+            });
+            recallRows.append(item);
+        }
+    }
+    recallSwitch.onchange = () => {
+        try {
+            assertRecallContext();
+            globalThis.UvURequestDiagnostics.setEnabled(recallSwitch.checked);
+        } catch (error) {
+            recallSwitch.checked = globalThis.UvURequestDiagnostics?.isEnabled() === true;
+            recallStatus.textContent = error.message;
+        }
+    };
+    recallHistory.append(recallSwitchRow, button('刷新记录', refreshRecallHistory), recallStatus, recallRows);
+    recallHistory.addEventListener('toggle', refreshRecallHistory);
+    panel.addEventListener('mono-view-change', event => {
+        if (event.detail === 'retrieval' && recallHistory.open) refreshRecallHistory();
+        else recallRows.replaceChildren();
+    });
+    diagnostics.append(recallHistory);
     const trial = element('details'), trialInput = element('input'), trialOutput = element('pre');
     trialInput.type = 'search'; trialInput.maxLength = 500; trialInput.setAttribute('aria-label', '试查记忆');
     trialOutput.setAttribute('aria-live', 'polite');
@@ -720,9 +899,22 @@ function openMemoryLibrary() {
     if (typeof mountVectorMemoryMaintenance === 'function') mountVectorMemoryMaintenance({ chat, diagnostics, caches: maintenanceCaches,
         refreshCaches: refreshMaintenanceCaches, element, button, assertCurrent, jobs, isBusy: () => Boolean(indexJob) });
     const describe = journal => `剧情时间：${journal.timeline || '未指定'} · 创建：${new Date(journal.createdAt || 0).toLocaleString()} · 分类：${journal.category || '未分类'}`;
-    const original = (journal, host) => {
+    const original = (journal, host, beforeRead) => {
         const details = element('details'), summary = element('summary', '对照原始聊天 / 合并来源'); details.append(summary);
-        details.addEventListener('toggle', () => {
+        let readVersion = 0;
+        details.addEventListener('toggle', async () => {
+            if (beforeRead) {
+                const version = ++readVersion;
+                details.replaceChildren(summary);
+                delete details.dataset.loaded;
+                if (!details.open) return;
+                try { await beforeRead(); }
+                catch (error) {
+                    if (details.open && version === readVersion) details.append(element('p', error.message, 'feature-help'));
+                    return;
+                }
+                if (!details.open || version !== readVersion) return;
+            }
             if (!details.open || details.dataset.loaded) return;
             if (closed || !isCurrent()) { status.textContent = '存档或记忆已变化，请重新打开记忆管理'; return; }
             details.dataset.loaded = 'true';
@@ -830,6 +1022,7 @@ function openMemoryLibrary() {
         pagination.replaceChildren(pagerButton('上一页', 'prev', () => { page--; refresh(); }), element('span', `${page + 1} / ${result.pages}`), pagerButton('下一页', 'next', () => { page++; refresh(); }));
         pagination.firstChild.disabled = page === 0; pagination.lastChild.disabled = page + 1 >= result.pages;
         const diag = getVectorMemoryDiagnostics(chat);
+        if (recallHistory.open) refreshRecallHistory();
         diagnosticLinks.replaceChildren();
         for (const hit of diag.selected || []) {
             const details = element('details'), excerpt = element('pre'); details.append(element('summary', '查看来源 · ' + (hit.title || '记忆')), excerpt);
@@ -964,7 +1157,12 @@ function openMemoryLibrary() {
     for (const input of [filter, from, to, sourceFilter, stateFilter, decayFilter, effectiveFilter]) input.onchange = () => { page = 0; refresh(); };
     let searchTimer;
     search.oninput = () => { clearTimeout(searchTimer); searchTimer = setTimeout(() => { if (!closed) { page = 0; refresh(); } }, 180); };
-    overlay.querySelector('[data-action="close"]').onclick = () => { closed = true; for (const job of jobs) { job.cancelled = true; job.controller?.abort(); } overlay.remove(); };
+    overlay.querySelector('[data-action="close"]').onclick = () => {
+        closed = true;
+        recallPanelEvents.abort();
+        for (const job of jobs) { job.cancelled = true; job.controller?.abort(); }
+        overlay.remove();
+    };
     overlay.querySelector('[data-action="pause"]').onclick = () => { if (indexJob) { indexJob.paused = true; status.textContent = '正在暂停；当前批次完成后保存进度。'; } };
     const index = async (event, rebuild = false) => {
         if (indexJob) return;

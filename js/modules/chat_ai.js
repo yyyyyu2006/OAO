@@ -253,6 +253,11 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
 
     let replyDelivered = false, mcpLease = null, requestDiagnosticTicket = null, patPatNoResponse = false, autonomousMemoContextUsed = false, requestHistory = null, requestHistoryMessageIds = null, requestMemoryRecallTracking = false;
     let vectorMemoryRecallSources = [];
+    let recallTicket = null, recallWasCurrent, recallAborted = false, recallVectorBlock, recallVectorSources;
+    const observeRecall = (phase, reason, counts) => {
+        if (!recallTicket) return;
+        try { globalThis.UvURequestDiagnostics?.updateRecall(recallTicket, phase, reason, counts); } catch (_) {}
+    };
     const relationshipRevision = chat.friendRelationship?.revision;
     const relationshipIsCurrent = () => chatType !== 'private' || typeof relationshipCanChat !== 'function' ||
         (relationshipCanChat(chat, chatType) && chat.friendRelationship?.revision === relationshipRevision);
@@ -261,6 +266,7 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
         // Only completed summaries are read here; new summaries are scheduled after delivery.
         if (generationController?.signal.aborted || chat.history !== generationRequest.history || chat.activeArchiveId !== memoryArchiveId || (!isBackground && (currentChatId !== chatId || currentChatType !== chatType))) return;
         requestHistory = chat.history;
+        try { recallTicket = globalThis.UvURequestDiagnostics?.startRecall?.(chat, chatType); } catch (_) {}
         const recallSettings = typeof getAutoMemorySettings === 'function' ? getAutoMemorySettings(chat) : null;
         const smartVectorQueryEnabled = recallSettings?.smartVectorQueryEnabled === true && recallSettings?.vectorSearchEnabled === true && chatType === 'private' && !sceneToken;
         requestMemoryRecallTracking = recallSettings?.memoryDecayEnabled === true && recallSettings.memoryRecallRefreshEnabled === true;
@@ -274,6 +280,7 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
             (!sceneToken || globalThis.UvUScene.current(sceneToken)) &&
             relationshipIsCurrent() &&
             (chatType === 'private' ? db.characters : db.groups).includes(chat);
+        if (recallTicket) recallWasCurrent = requestIsCurrent;
         let systemPrompt, requestBody;
         const contextHistory = regeneration ? chat.history.filter(message => !regeneration.messages.has(message)) : chat.history;
         let historySlice = typeof getAutoMemoryContextHistory === 'function'
@@ -369,8 +376,10 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
             try {
                 if (smartQueryPlan?.state === 'skipped') {
                     vectorContext = '';
+                    observeRecall('skipped', 'greeting');
                 } else {
                     const options = { continuitySourceIds: followUpSourceIds, blockedSummaries,
+                        ...(recallTicket ? { observeRecall } : {}),
                         temporalQuery: latestUserMessage && typeof getVectorMemoryQuery === 'function' ? getVectorMemoryQuery(chat, [latestUserMessage]) : undefined };
                     vectorContext = await awaitChatPreparation(getVectorMemoryContext(chat, query, generationController?.signal, options), generationController?.signal);
                     if (smartQueryPlan && typeof updateVectorMemoryDiagnostics === 'function') updateVectorMemoryDiagnostics(chat, {
@@ -383,7 +392,7 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
                 console.error('Vector memory lookup failed:', error.message);
                 if (!isBackground) showToast('向量记忆检索失败，本次继续使用原有记忆');
             }
-        }
+        } else observeRecall('skipped', 'unavailable');
         if (!requestIsCurrent()) return;
         if (typeof prepareMemoryCommitmentCue === 'function' &&
             (typeof hasMemoryCommitmentCueCandidates !== 'function' || hasMemoryCommitmentCueCandidates(chat))) {
@@ -411,7 +420,12 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
         const musicPlan = !isRealReplyDecision && !sceneToken && chatType === 'private' && typeof window !== 'undefined' && window.UvUMusicChat ? window.UvUMusicChat.requestPlan(historySlice, chat) : null;
         // Optional observer only: capture the sources while vector deduplication is still scoped to this build.
         let requestDiagnostic = null;
-        try { if (globalThis.UvURequestDiagnostics?.isEnabled()) requestDiagnostic = { blocks: {}, journals: [], worldBooks: [] }; } catch (_) {}
+        try {
+            const recorder = globalThis.UvURequestDiagnostics;
+            if (recorder?.isEnabled() && (recallTicket || typeof recorder.startRecall !== 'function')) {
+                requestDiagnostic = { blocks: {}, journals: [], worldBooks: [] };
+            }
+        } catch (_) {}
         let basePrompt;
         const buildBasePrompt = () => {
             if (chatType === 'private') {
@@ -446,6 +460,12 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
             promptWithMemory = typeof buildPromptWithVectorMemory === 'function'
                 ? buildPromptWithVectorMemory(chat, buildBasePrompt, vectorContext, replacementMemos)
                 : buildBasePrompt() + vectorContext;
+            if (recallTicket) {
+                try {
+                    recallVectorBlock = getInjectedVectorMemoryContext(chat, vectorContext);
+                    recallVectorSources = getPreparedVectorMemoryDiagnosticSources(chat, vectorContext);
+                } catch (_) {}
+            }
             if (typeof getPreparedVectorMemorySources === 'function') {
                 if ((requestMemoryRecallTracking || smartVectorQueryEnabled) && typeof getPreparedVectorMemoryRecallSnapshots === 'function') {
                     vectorMemoryRecallSources = getPreparedVectorMemoryRecallSnapshots(chat, promptWithMemory);
@@ -995,16 +1015,19 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
             Authorization: `Bearer ${key}`
         };
         if (!requestIsCurrent()) return;
+        if (patPatTrigger && !window.UvUPatPat.markImmediateRequest(chat, patPatEvent)) return;
         if (requestDiagnostic) {
             try {
-                Object.assign(requestDiagnostic.blocks, { vector: typeof getInjectedVectorMemoryContext === 'function' ? getInjectedVectorMemoryContext(chat, vectorContext) : vectorContext,
+                Object.assign(requestDiagnostic.blocks, { vector: recallTicket ? recallVectorBlock :
+                    typeof getInjectedVectorMemoryContext === 'function' ? getInjectedVectorMemoryContext(chat, vectorContext) : vectorContext,
                     environment: environmentContext, mcp: mcpContext, documents: documentPlan.instructions, music: musicPlan?.instructions });
                 requestDiagnostic.memoryFactReplacement = vectorContext && typeof getVectorMemoryDiagnostics === 'function'
                     ? getVectorMemoryDiagnostics(chat).factReplacement : null;
+                requestDiagnostic.recallTicket = recallTicket;
+                requestDiagnostic.vectorSources = recallVectorSources;
                 requestDiagnosticTicket = globalThis.UvURequestDiagnostics?.begin(chat, chatType, requestBody, requestDiagnostic);
             } catch (_) { /* Read-only diagnostics never suppress a normal reply. */ }
         }
-        if (patPatTrigger && !window.UvUPatPat.markImmediateRequest(chat, patPatEvent)) return;
         const response = await fetch(endpoint, {
             method: 'POST',
             headers: headers,
@@ -1109,6 +1132,7 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
         }
 
     } catch (error) {
+        recallAborted = error.name === 'AbortError';
         if (!isBackground && !generationController?.signal.aborted) showApiError(error);
         else console.error("Background Auto-Reply Error:", error);
     } finally {
@@ -1117,8 +1141,12 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
         if (relationshipChanged) replyDelivered = false;
         try {
             const stale = relationshipChanged || chat.activeArchiveId !== generationRequest.archiveId || chat.history !== generationRequest.history;
-            globalThis.UvURequestDiagnostics?.finish(requestDiagnosticTicket, generationController?.signal.aborted ? 'cancelled' :
-                replyDelivered ? 'completed' : stale ? 'stale' : 'failed');
+            const delivery = generationController?.signal.aborted ? 'cancelled' :
+                replyDelivered ? 'completed' : stale ? 'stale' : 'failed';
+            const recallDelivery = delivery === 'failed' && recallTicket && (recallAborted || recallWasCurrent?.() === false)
+                ? 'stale' : delivery;
+            globalThis.UvURequestDiagnostics?.finish(requestDiagnosticTicket, recallDelivery);
+            if (recallTicket) globalThis.UvURequestDiagnostics?.finishRecall?.(recallTicket, chat, chatType, recallDelivery);
         } catch (_) {}
         chatGenerationRequests.delete(generationRequest);
         refreshChatGenerationUI();

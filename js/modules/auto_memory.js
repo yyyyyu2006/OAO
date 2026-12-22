@@ -667,6 +667,19 @@ function getPreparedVectorMemorySources(chat, existingContext) {
     const ids = new Set(getVectorMemoryDiagnostics(chat).injectedIds || []);
     return (result.injectedEntries || result.entries).filter(item => ids.has(item.journal.id)).map(item => item.journal);
 }
+function memoryRecallSourceRevision(source) {
+    return autoMemoryFingerprint(source.derivedHistory ? source.sourceHashes :
+        [autoMemoryJournalHash(source), source.timeline, source.category, source.sourceMessageIds, source.manualMergeSources]);
+}
+function getPreparedVectorMemoryDiagnosticSources(chat, context) {
+    const result = vectorMemoryResults.get(chat);
+    if (!context || result?.context !== context || !result.injectedContext) return [];
+    const journals = new Map((chat.memoryJournals || []).map(journal => [journal.id, journal]));
+    return (result.injectedEntries || []).flatMap(({ journal }) => {
+        const source = journal.derivedHistory ? journal : journals.get(journal.id);
+        return source ? [{ id: String(source.id), revision: memoryRecallSourceRevision(source), derivedHistory: source.derivedHistory === true }] : [];
+    });
+}
 function getPreparedVectorMemoryRecallSnapshots(chat, existingContext) {
     return getPreparedVectorMemorySources(chat, existingContext).flatMap(source => {
         const journal = (chat.memoryJournals || []).find(item => item.id === source.id);
@@ -1424,7 +1437,7 @@ function consumeVectorRequestBudget(signal, stage) {
     budget.stage = stage;
     if (signal.aborted || Date.now() >= budget.deadline || budget.used >= budget.maxRequests) {
         const error = new Error(`整轮检索预算已用尽（${stage}）；本轮不注入未完成结果，主聊天可继续`);
-        error.name = 'TimeoutError'; throw error;
+        error.name = 'TimeoutError'; error.code = 'VECTOR_PIPELINE_BUDGET'; throw error;
     }
     budget.used++;
 }
@@ -1448,7 +1461,11 @@ async function requestVectorJson(endpoint, body, config, signal, stage, headers,
         catch (_) { if (controller.signal.aborted) throw _; throw new Error(`${stage} API 未返回有效 JSON`); }
     } catch (error) {
         if (signal?.aborted) { const cancelled = new Error('检索已取消'); cancelled.name = 'AbortError'; throw cancelled; }
-        if (timedOut) throw new Error(`${stage} API 超时，请检查接口或稍后重试`);
+        if (timedOut) {
+            const timeout = new Error(`${stage} API 超时，请检查接口或稍后重试`);
+            timeout.name = 'TimeoutError';
+            throw timeout;
+        }
         if (error.name === 'TypeError') throw new Error(`${stage} API 网络请求失败，请检查地址、网络及服务端跨域设置`);
         throw error;
     } finally { clearTimeout(timer); signal?.removeEventListener('abort', abort); }
@@ -1907,6 +1924,8 @@ function getVectorMemoryContext(chat, queryText, signal, options = {}) {
     next.then(clearQueue, clearQueue);
     return (interrupted ? Promise.race([next, interrupted]) : next).catch(error => {
         if (budget?.timedOut && !parentSignal?.aborted) { error = new Error(`整轮检索超时（${budget.stage}）；本轮未完成检索，主聊天可继续`); error.name = 'TimeoutError'; }
+        if (error.name !== 'AbortError' && error.code !== 'VECTOR_CONFIGURATION') options.observeRecall?.('failed', error.code === 'VECTOR_PIPELINE_BUDGET' ? 'pipeline-budget'
+            : error.name === 'TimeoutError' ? 'timeout' : 'lookup-error');
         if (!options.trial && !options.candidateModel && error.name !== 'AbortError' && chat.activeArchiveId === archive && chat.history === history) recordVectorMemoryStatus(chat, error.message, true);
         throw error;
     }).finally(() => {
@@ -2112,7 +2131,9 @@ async function retrieveVectorMemoryContext(chat, queryText, signal, options = {}
     const calibration = Boolean(trial && options.calibrateThresholds && typeof sampleVectorMemoryThresholds === 'function');
     const candidate = options.candidateModel;
     const diagnostic = fields => trial || candidate ? fields : updateVectorMemoryDiagnostics(chat, fields);
-    if (!settings.vectorSearchEnabled || !String(queryText || '').trim()) return '';
+    const observe = options.observeRecall;
+    if (!settings.vectorSearchEnabled) { observe?.('disabled', 'disabled'); return ''; }
+    if (!String(queryText || '').trim()) { observe?.('skipped', 'empty-query'); return ''; }
     const config = resolveVectorMemoryApi();
     if (candidate) {
         if ((!trial && !options.indexOnly) || !settings.vectorExternalIndex || !db.vectorMemoryApiSettings?.url ||
@@ -2121,7 +2142,12 @@ async function retrieveVectorMemoryContext(chat, queryText, signal, options = {}
         }
         config.embeddingModel = candidate;
     }
-    if (!config.url || !config.key || !config.embeddingModel) throw new Error('向量 API 的地址、密钥或嵌入模型尚未配置完整');
+    if (!config.url || !config.key || !config.embeddingModel) {
+        observe?.('failed', 'configuration');
+        const error = new Error('向量 API 的地址、密钥或嵌入模型尚未配置完整');
+        error.code = 'VECTOR_CONFIGURATION';
+        throw error;
+    }
     const archive = chat.activeArchiveId, history = chat.history, journals = chat.memoryJournals;
     const smartQueryEnabled = settings.smartVectorQueryEnabled && typeof VectorMemoryTools !== 'undefined';
     const apiSnapshot = autoMemoryFingerprint([db.memoryApiSettings, db.vectorMemoryApiSettings]);
@@ -2169,14 +2195,20 @@ async function retrieveVectorMemoryContext(chat, queryText, signal, options = {}
     assertCurrent();
     const candidates = await getVectorMemoryCandidatesCooperative(chat, assertCurrent, options.blockedSummaries);
     await assertCurrentAsync(true);
-    if (!candidates.length) { if (candidate && options.indexOnly) throw new Error('当前存档没有可建立索引的来源'); if (trial) trial({selected:[],excluded:[],pendingCount:0}); else recordVectorMemoryStatus(chat, getVectorMemoryDiagnostics(chat).cleaningWarning || '当前没有可索引的旧剧情或记忆', Boolean(getVectorMemoryDiagnostics(chat).cleaningWarning)); return ''; }
+    if (!candidates.length) {
+        observe?.('no-sources', 'no-sources');
+        if (candidate && options.indexOnly) throw new Error('当前存档没有可建立索引的来源');
+        if (trial) trial({ selected: [], excluded: [], pendingCount: 0 });
+        else recordVectorMemoryStatus(chat, getVectorMemoryDiagnostics(chat).cleaningWarning || '当前没有可索引的旧剧情或记忆', Boolean(getVectorMemoryDiagnostics(chat).cleaningWarning));
+        return '';
+    }
     const legacyIndex = chat.memoryVectorIndex || {};
     let oldIndex = legacyIndex;
     const nextIndex = {};
     const apiFingerprint = vectorMemoryApiFingerprint(config);
     if (typeof BLOCKED_API_DOMAINS !== 'undefined' && BLOCKED_API_DOMAINS.some(domain => config.url.includes(domain))) throw new Error('向量 API 站点已被屏蔽');
     const rawQuery = getVectorMemoryQuery(chat, queryText);
-    if (!rawQuery.trim() && !options.indexOnly) return '';
+    if (!rawQuery.trim() && !options.indexOnly) { observe?.('skipped', 'empty-query'); return ''; }
     const tools = typeof VectorMemoryTools !== 'undefined' ? VectorMemoryTools : null;
     const dateQuery = smartQueryEnabled ? tools.resolveDateQuery(rawQuery) : null;
     const factReplacementState = !trial && !options.indexOnly && typeof memoryFactReplacementState === 'function'
@@ -2191,7 +2223,9 @@ async function retrieveVectorMemoryContext(chat, queryText, signal, options = {}
         vectorPromptValidations.delete(chat);
         vectorMemoryResults.set(chat, { ...cachedResult.result, isCurrent: resultIsCurrent,
             validateCurrentAsync: () => assertCurrentAsync(true, false, true), injectedContext: undefined });
-        updateVectorMemoryDiagnostics(chat, { ...cachedResult.diagnostics, injectedIds: [], injectedContext: '', injectionState: '未组装', resultCacheHit: true }); return cachedResult.context;
+        updateVectorMemoryDiagnostics(chat, { ...cachedResult.diagnostics, injectedIds: [], injectedContext: '', injectionState: '未组装', resultCacheHit: true });
+        observe?.('prepared', 'cache', { eligible: candidates.length, prepared: cachedResult.result.entries.length });
+        return cachedResult.context;
     }
     const external = settings.vectorExternalIndex && typeof VectorIndexStore !== 'undefined' && tools;
     if (candidate && !external) throw new Error('独立向量索引不可用');
@@ -2504,6 +2538,17 @@ async function retrieveVectorMemoryContext(chat, queryText, signal, options = {}
     const fittedNotices = fitMemoryFactReplacementNotices(chat, context, replacementActions, settings, tools);
     context = fittedNotices.context;
     replacementActions.forEach(item => { item.oldAnnotated = fittedNotices.included.includes(item.key); });
+    if (observe) {
+        let reason = 'prepared';
+        if (!context) {
+            if (excluded.some(item => ['character-budget', 'token-budget', 'neighbor-budget'].includes(item.stage))) reason = 'context-budget';
+            else if (rerank.succeeded && beforeRerank.length && !afterRerank.length) reason = 'rerank-empty';
+            else if (needsScore && rerank.succeeded && afterRerank.length && !thresholdIds.size) reason = 'rerank-threshold';
+            else if (pendingCount && !chunkHits.length) reason = budgeted && !settings.vectorRetrievalOnly ? 'index-budget' : 'index-incomplete';
+            else reason = 'similarity';
+        }
+        observe(context ? 'prepared' : 'no-pass', reason, { eligible: candidates.length, prepared: ranked.length });
+    }
     if (!context) return '';
     const replacement = { queryMode: factReplacementState.queryMode, triggered: replacementActions.some(item => item.oldSuppressed || item.oldAnnotated),
         relations: replacementActions.map(item => ({ supersedingId: item.superseding.journalId || item.superseding.memoId,

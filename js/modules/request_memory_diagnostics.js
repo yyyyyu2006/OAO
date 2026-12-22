@@ -1,16 +1,107 @@
 // Read-only observation of the final provider body. No payload or credentials are retained.
 (function(root){
     'use strict';
-    const records=new Map(),SETTING='uvu-request-diagnostics.v1',MAX_FIELDS=256,MAX_CHARS=2*1024*1024,TTL=60*60*1000;
-    let enabled=false,sequence=0;
-    try{enabled=root.localStorage?.getItem(SETTING)==='true';}catch(_){}
+    const records=new Map(), recalls=new Map(), SETTING='uvu-request-diagnostics.v1',MAX_FIELDS=256,MAX_CHARS=2*1024*1024,TTL=60*60*1000;
+    let enabled=false,sequence=0,attemptSequence=0;
+    function readEnabled() {
+        try { return root.localStorage?.getItem(SETTING) === 'true'; } catch (_) { return false; }
+    }
+    enabled = readEnabled();
     const compact=(value,max=100)=>String(value??'').slice(0,max);
     function hash(text){let a=2166136261,b=5381;for(const c of String(text)){const n=c.codePointAt(0);a=Math.imul(a^n,16777619);b=Math.imul(b,33)^n;}return (a>>>0).toString(16)+(b>>>0).toString(16);}
-    function key(chat,type){return JSON.stringify([String(chat.id),type,String(chat.activeArchiveId??''),hash(JSON.stringify([chat.myName,chat.myPersona,chat.me?.persona]))]);}
+    function key(chat,type){return JSON.stringify([String(chat.id),type,String(chat.activeArchiveId??''),hash(JSON.stringify([chat.myName,chat.myPersona,chat.me?.persona,typeof db === 'undefined' ? null : db.activePersonaId]))]);}
     function prune(){for(const [id,r]of records)if(Date.now()-r.timestamp>TTL)records.delete(id);while(records.size>16)records.delete(records.keys().next().value);}
-    function setEnabled(value){const next=value===true;root.localStorage.setItem(SETTING,String(next));enabled=next;if(!enabled)records.clear();return enabled;}
+    const recallReasons = new Set([
+        'disabled', 'unavailable', 'greeting', 'empty-query', 'no-sources', 'configuration',
+        'similarity', 'index-budget', 'index-incomplete', 'rerank-empty', 'rerank-threshold', 'context-budget',
+        'pipeline-budget', 'timeout', 'lookup-error', 'cancelled', 'source-changed', 'cache',
+        'prepared', 'excluded-at-assembly', 'scan-limit', 'not-matched', 'applied'
+    ]);
+    const terminal = new Set(['completed', 'failed', 'cancelled', 'stale']);
+    function pruneRecalls() {
+        for (const [id, row] of recalls) if (Date.now() - row.timestamp > TTL) recalls.delete(id);
+        while (recalls.size > 20) recalls.delete(recalls.keys().next().value);
+    }
+    function applyEnabled(next) {
+        const changed = enabled !== next;
+        enabled = next;
+        if (!enabled) clear();
+        if (changed) root.dispatchEvent?.(new Event('uvu:request-diagnostics-changed'));
+    }
+    function setEnabled(value) {
+        const next = value === true;
+        root.localStorage.setItem(SETTING, String(next));
+        applyEnabled(next);
+        return enabled;
+    }
+    root.addEventListener?.('storage', event => {
+        if (event.key !== SETTING && event.key !== null) return;
+        try { if (event.storageArea !== root.localStorage) return; } catch (_) { applyEnabled(false); return; }
+        if (event.newValue !== 'true') applyEnabled(false);
+        applyEnabled(readEnabled());
+    });
+    function startRecall(chat, type) {
+        if (!enabled || !chat) return null;
+        const ticket = { key: key(chat, type), attemptId: ++attemptSequence, history: chat.history };
+        recalls.set(ticket.attemptId, {
+            key: ticket.key, attemptId: ticket.attemptId, timestamp: Date.now(),
+            phase: 'searching', reason: '', delivery: '', eligible: 0, prepared: 0, applied: 0, sources: []
+        });
+        pruneRecalls();
+        return ticket;
+    }
+    function pendingRecall(ticket) {
+        if (!enabled || !ticket) return null;
+        pruneRecalls();
+        const row = recalls.get(ticket.attemptId);
+        return row?.key === ticket.key && !terminal.has(row.delivery) ? row : null;
+    }
+    function sameRecallScope(chat, type, ticket) {
+        return key(chat, type) === ticket.key && chat.history === ticket.history;
+    }
+    function updateRecall(ticket, phase, reason, counts = {}) {
+        const row = pendingRecall(ticket);
+        if (!row || row.delivery || !recallReasons.has(reason) ||
+            !['disabled', 'skipped', 'no-sources', 'no-pass', 'prepared', 'failed'].includes(phase)) return;
+        row.phase = phase;
+        row.reason = reason;
+        if (Number.isSafeInteger(counts.eligible) && counts.eligible >= 0) row.eligible = counts.eligible;
+        if (Number.isSafeInteger(counts.prepared) && counts.prepared >= 0) row.prepared = counts.prepared;
+    }
+    function finishRecall(ticket, chat, type, status) {
+        const row = pendingRecall(ticket);
+        if (!row || !terminal.has(status)) return;
+        row.delivery = status === 'cancelled' || sameRecallScope(chat, type, ticket) ? status : 'stale';
+        if (row.delivery === 'cancelled' || row.delivery === 'stale') {
+            row.phase = row.delivery;
+            row.reason = row.delivery === 'cancelled' ? 'cancelled' : 'source-changed';
+            row.sources = [];
+        } else if (row.phase === 'searching' || row.phase === 'prepared' && status === 'failed') {
+            row.phase = 'failed';
+            row.reason = 'unavailable';
+        }
+    }
+    function getRecalls(chat, type = 'private') {
+        if (!enabled || !chat) return [];
+        pruneRecalls();
+        const id = key(chat, type);
+        return [...recalls.values()].reverse().filter(row => row.key === id).map(({ key: scope, ...row }) =>
+            ({ ...row, sources: row.sources.map(source => ({ ...source })) }));
+    }
+    function flagRecall(chat, type, attemptId, sourceId, revision) {
+        if (!enabled) return false;
+        pruneRecalls();
+        const row = recalls.get(attemptId);
+        const source = row?.key === key(chat, type) && row.phase === 'applied' &&
+            row.sources.find(item => item.id === sourceId && item.revision === revision);
+        if (!source) return false;
+        source.irrelevant = !source.irrelevant;
+        return source.irrelevant;
+    }
     function begin(chat,type,body,options={}){
         if(!enabled||!chat||!body)return null;
+        const recall = pendingRecall(options.recallTicket);
+        if (options.recallTicket && (!recall || recall.delivery || !sameRecallScope(chat, type, options.recallTicket))) return null;
         const fields=[],texts=[];let textChars=0,fieldCount=0,opaqueParts=0,scanned=0,truncated=false;
         const add=(text,path,role)=>{if(typeof text!=='string')return;textChars+=text.length;fieldCount++;
             if(fields.length<MAX_FIELDS)fields.push({path,role:['system','user','assistant','model','tool'].includes(role)?role:'other',chars:text.length});else truncated=true;
@@ -41,10 +132,35 @@
         const report={id:++sequence,timestamp:Date.now(),status:'dispatched',textChars,fieldCount,opaqueParts,fields,truncated,
             blocks,journals:sources(options.journals,true),worldBooks:sources(options.worldBooks,false),memoryFactReplacement,
             sourcesTruncated:(options.journals?.length>100||options.worldBooks?.length>100)===true};
-        const id=key(chat,type);records.delete(id);records.set(id,report);prune();return {key:id,id:report.id};
+        const id = key(chat, type);
+        if (recall) {
+            report.attemptId = recall.attemptId;
+            recall.delivery = 'dispatched';
+            const vector = blocks.find(block => block.kind === 'vector');
+            if (vector.matched === true && recall.phase === 'prepared') {
+                recall.phase = 'applied';
+                if (recall.reason !== 'cache') recall.reason = 'applied';
+                recall.applied = options.vectorSources?.length ?? 0;
+                recall.sources = (options.vectorSources || []).slice(0, 10)
+                    .filter(source => typeof source.id === 'string' && source.id.length <= 256 && typeof source.revision === 'string' && source.revision.length <= 80)
+                    .map(source => ({ id: source.id, revision: source.revision, derivedHistory: source.derivedHistory === true }));
+            } else if (recall.phase === 'prepared') {
+                recall.phase = 'not-applied';
+                recall.reason = vector.matched === null ? 'scan-limit' : vector.chars ? 'not-matched' : 'excluded-at-assembly';
+            }
+        }
+        if (report.attemptId && (records.get(id)?.attemptId ?? 0) > report.attemptId) return null;
+        records.delete(id); records.set(id, report); prune();
+        return { key: id, id: report.id };
     }
     function finish(ticket,status){if(!enabled||!ticket)return;prune();const report=records.get(ticket.key);if(report?.id===ticket.id&&['completed','failed','cancelled','stale'].includes(status))report.status=status;}
     function get(chat,type='private'){if(!enabled||!chat)return null;prune();const value=records.get(key(chat,type));return value?JSON.parse(JSON.stringify(value)):null;}
-    function clear(chat,type='private'){if(chat)records.delete(key(chat,type));else records.clear();}
-    root.UvURequestDiagnostics={isEnabled:()=>enabled,setEnabled,begin,finish,get,clear};
+    function clear(chat, type = 'private') {
+        if (!chat) { records.clear(); recalls.clear(); return; }
+        const id = key(chat, type);
+        records.delete(id);
+        for (const [attemptId, row] of recalls) if (row.key === id) recalls.delete(attemptId);
+    }
+    root.UvURequestDiagnostics = { isEnabled: () => enabled, setEnabled, begin, finish, get, clear,
+        startRecall, updateRecall, finishRecall, getRecalls, flagRecall };
 })(typeof globalThis!=='undefined'?globalThis:window);

@@ -46,3 +46,114 @@ test('diagnostic retention expires, bounds chat count, and limits scan without c
  const chat={id:'huge'},fragment='AFTER_LIMIT';d.begin(chat,'private',{messages:[{role:'system',content:'x'.repeat(2*1024*1024)+fragment}]},{blocks:{memo:fragment}});const r=d.get(chat);assert.equal(r.truncated,true);assert.equal(r.blocks[0].matched,null);
  const now=Date.now;try{Date.now=()=>now()+3600001;assert.equal(d.get(chat),null);}finally{Date.now=now;}
 });
+
+function prepareRecall(d, chat, source = 'book') {
+    const ticket = d.startRecall(chat, 'private');
+    d.updateRecall(ticket, 'prepared', 'prepared', { eligible: 2, prepared: 1 });
+    const body = { messages: [{ role: 'system', content: 'PRIVATE_CONTEXT' }] };
+    const options = { recallTicket: ticket, blocks: { vector: 'PRIVATE_CONTEXT' },
+        vectorSources: [{ id: source, revision: '1:2:3', content: 'PRIVATE_CONTENT' }] };
+    return { ticket, body, options };
+}
+
+test('recall attempt compares the actual provider text and keeps only bounded metadata', () => {
+    const d = fixture(), chat = { id: 'c', activeArchiveId: 'a', history: [] };
+    assert.equal(d.startRecall(chat, 'private'), null);
+    d.setEnabled(true);
+    const missing = prepareRecall(d, chat);
+    const missingBody = { messages: [{ role: 'user', content: 'PRIVATE_CONTEXT' }] };
+    d.begin(chat, 'private', missingBody, missing.options);
+    d.finishRecall(missing.ticket, chat, 'private', 'completed');
+    const applied = prepareRecall(d, chat);
+    const before = JSON.stringify(applied.body);
+    const dispatch = d.begin(chat, 'private', applied.body, applied.options);
+    d.finish(dispatch, 'completed');
+    d.finishRecall(applied.ticket, chat, 'private', 'completed');
+    const [row, noMatch] = d.getRecalls(chat);
+    assert.equal(JSON.stringify(applied.body), before);
+    assert.equal(row.attemptId, d.get(chat).attemptId);
+    assert.equal(row.phase, 'applied');
+    assert.equal(row.applied, 1);
+    assert.equal(row.delivery, 'completed');
+    assert.equal(noMatch.phase, 'not-applied');
+    assert.equal(noMatch.applied, 0);
+    assert.equal(noMatch.sources.length, 0);
+    assert.doesNotMatch(JSON.stringify(row), /PRIVATE_CONTEXT|PRIVATE_CONTENT/);
+    assert.equal(d.flagRecall(chat, 'private', row.attemptId, 'book', '1:2:4'), false);
+    assert.equal(d.flagRecall(chat, 'private', row.attemptId, 'book', '1:2:3'), true);
+    assert.equal(d.getRecalls(chat)[0].sources[0].irrelevant, true);
+    assert.equal(d.flagRecall(chat, 'private', row.attemptId, 'book', '1:2:3'), false);
+});
+
+test('older dispatch and late results stay on their own attempt and cannot replace a newer request report', () => {
+    const d = fixture(), chat = { id: 'c', activeArchiveId: 'a', history: [] };
+    d.setEnabled(true);
+    const older = prepareRecall(d, chat, 'older'), newer = prepareRecall(d, chat, 'newer');
+    const newestDispatch = d.begin(chat, 'private', newer.body, newer.options);
+    d.finish(newestDispatch, 'completed');
+    d.finishRecall(newer.ticket, chat, 'private', 'completed');
+    assert.equal(d.begin(chat, 'private', older.body, older.options), null);
+    d.finishRecall(older.ticket, chat, 'private', 'failed');
+    d.updateRecall(older.ticket, 'prepared', 'cache');
+    assert.equal(d.get(chat).attemptId, newer.ticket.attemptId);
+    const [latest, first] = d.getRecalls(chat);
+    assert.equal(latest.sources[0].id, 'newer');
+    assert.equal(latest.delivery, 'completed');
+    assert.equal(first.sources[0].id, 'older');
+    assert.equal(first.delivery, 'failed');
+});
+
+test('recall records expire, respect role and archive scope, and discard pending records when disabled', () => {
+    const d = fixture(), chat = { id: 'c', activeArchiveId: 'a', myPersona: 'one', history: [] };
+    d.setEnabled(true);
+    const wrongBranch = prepareRecall(d, chat);
+    chat.history = [];
+    assert.equal(d.begin(chat, 'private', wrongBranch.body, wrongBranch.options), null);
+    d.finishRecall(wrongBranch.ticket, chat, 'private', 'failed');
+    assert.equal(d.getRecalls(chat)[0].phase, 'stale');
+    for (let i = 0; i < 20; i++) {
+        const ticket = d.startRecall(chat, 'private');
+        d.finishRecall(ticket, chat, 'private', 'cancelled');
+    }
+    assert.equal(d.getRecalls(chat).length, 20);
+    assert.ok(d.getRecalls(chat).every(row => row.phase === 'cancelled'));
+    assert.equal(d.getRecalls(chat, 'group').length, 0);
+    assert.equal(d.getRecalls({ ...chat, id: 'other' }).length, 0);
+    assert.equal(d.getRecalls({ ...chat, activeArchiveId: 'b' }).length, 0);
+    assert.equal(d.getRecalls({ ...chat, myPersona: 'two' }).length, 0);
+    const pending = prepareRecall(d, chat);
+    d.setEnabled(false);
+    d.setEnabled(true);
+    assert.equal(d.begin(chat, 'private', pending.body, pending.options), null);
+    assert.equal(d.getRecalls(chat).length, 0);
+    prepareRecall(d, chat);
+    const now = Date.now;
+    try {
+        Date.now = () => now() + 3600001;
+        assert.equal(d.getRecalls(chat).length, 0);
+    } finally { Date.now = now; }
+});
+
+test('preserve empty outcomes and distinguish scan limits from confirmed absence', () => {
+    const d = fixture(), chat = { id: 'c' };
+    d.setEnabled(true);
+    for (const [phase, reason] of [
+        ['disabled', 'disabled'], ['skipped', 'greeting'], ['no-sources', 'no-sources'],
+        ['no-pass', 'index-budget'], ['no-pass', 'similarity'], ['no-pass', 'rerank-empty'],
+        ['failed', 'configuration'], ['failed', 'pipeline-budget'], ['failed', 'timeout']
+    ]) {
+        const ticket = d.startRecall(chat, 'private');
+        d.updateRecall(ticket, phase, reason);
+        d.begin(chat, 'private', { messages: [{ role: 'system', content: 'normal' }] }, { recallTicket: ticket });
+        d.finishRecall(ticket, chat, 'private', 'completed');
+        const [row] = d.getRecalls(chat);
+        assert.equal(row.phase, phase);
+        assert.equal(row.reason, reason);
+        assert.equal(row.applied, 0);
+    }
+    const { ticket, options } = prepareRecall(d, chat);
+    const body = { system_instruction: { parts: [{ text: 'x'.repeat(2 * 1024 * 1024) + 'PRIVATE_CONTEXT' }] }, contents: [] };
+    d.begin(chat, 'private', body, options);
+    d.finishRecall(ticket, chat, 'private', 'completed');
+    assert.equal(d.getRecalls(chat)[0].reason, 'scan-limit');
+});

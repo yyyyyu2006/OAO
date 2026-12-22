@@ -878,3 +878,9 @@ html .memory-library .memory-library-diagnostics .memory-diag-cancel:disabled { 
 .memory-library .memory-library-diagnostics > details { margin-top: 8px; }
 .memory-library .memory-library-diagnostics > details[open] > :is(input, select, div, button, pre, ul) { margin-top: 8px; }
 .memory-library .memory-library-diagnostics pre:empty { display: none; }
+.memory-library .memory-recall-history :is(.memory-recall-round, .memory-recall-source, .memory-recall-excerpt) {
+  min-width: 0;
+  margin-top: 8px;
+  overflow-wrap: anywhere;
+}
+.memory-library .memory-recall-history .memory-recall-excerpt pre { white-space: pre-wrap; }

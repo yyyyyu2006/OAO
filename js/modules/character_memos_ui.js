@@ -153,7 +153,8 @@ function openCharacterMemos(target) {
     const chat=target || (typeof currentChatType!=='undefined'&&currentChatType==='private' ? db.characters.find(c=>c.id===currentChatId) : null);
     if(!chat)return showToast('请先打开角色私聊');
     let semanticController,closeGlassMenu=()=>{};
-    const owner=characterMemoOwner(chat), d=createMessageForwardDialog('他的备忘录','character-memos-dialog',()=>{semanticController?.abort();closeGlassMenu();});
+    const diagnosticEvents = new AbortController();
+    const owner=characterMemoOwner(chat), d=createMessageForwardDialog('他的备忘录','character-memos-dialog',()=>{semanticController?.abort();diagnosticEvents.abort();closeGlassMenu();});
     d.panel.classList.add('derived-settings','character-memos-panel');
     d.panel.classList.add('uvu-memo-glass-enabled');
     d.panel.dataset.panelCharacterId=String(chat.id);
@@ -201,6 +202,7 @@ function openCharacterMemos(target) {
     const requestReport=node('div');requestReport.setAttribute('aria-live','polite');
     const requestLabels={memo:'备忘录',vector:'向量记忆',environment:'环境',mcp:'MCP',documents:'文件',music:'音乐',calendar:'日历',sticker:'表情描述',stickerKnowledge:'表情知识',visualMemory:'历史图片记忆',visualReferenceAlbum:'参考相册'};
     const refreshRequestReport=()=>{
+        requestToggle.checked = globalThis.UvURequestDiagnostics?.isEnabled() === true;
         requestReport.replaceChildren();const report=globalThis.UvURequestDiagnostics?.get(chat,'private');
         if(!report){requestReport.append(node('p','',requestToggle.checked?'暂无记录，开启后发送一轮聊天再刷新':'记录已关闭'));return;}
         const statuses={dispatched:'请求已发出',completed:'回复已完成',failed:'请求失败',cancelled:'已取消',stale:'会话已变化'};
@@ -214,6 +216,10 @@ function openCharacterMemos(target) {
     requestToggle.onchange=()=>{try{guard();globalThis.UvURequestDiagnostics.setEnabled(requestToggle.checked);refreshRequestReport();}catch(error){requestToggle.checked=globalThis.UvURequestDiagnostics?.isEnabled()===true;feedback.textContent='诊断设置保存失败：'+error.message;}};
     actualDiagnostic.append(button('刷新诊断',refreshRequestReport),button('清除诊断',()=>{globalThis.UvURequestDiagnostics?.clear(chat,'private');refreshRequestReport();}),requestReport,node('p','','仅核对最终请求中的文字和位置，不代表模型已采纳。不开额外API调用，不保存正文；本页临时保留1小时，最多16个会话，关闭记录即清除。'));
     actualDiagnostic.ontoggle=()=>{if(actualDiagnostic.open)refreshRequestReport();};
+    globalThis.addEventListener('uvu:request-diagnostics-changed', () => {
+        if (d.panel.isConnected) refreshRequestReport();
+        else diagnosticEvents.abort();
+    }, { signal: diagnosticEvents.signal });
     const capacity=node('p','memo-feedback'),similar=node('details','memo-diagnostics'),similarList=node('div');similar.append(node('summary','','相近记录'),node('p','','仅按文字相近提示，请核对否定、时间和人物。不会自动合并。'),button('检查相近记录',()=>{const hints=findSimilarCharacterMemos(chat);similarList.replaceChildren();for(const hint of hints){const row=node('section');row.append(node('p','',hint.first.fact+'\n'+hint.second.fact),button('查看第一条',()=>view(hint.first)),button('查看第二条',()=>view(hint.second)));similarList.append(row);}if(!hints.length)similarList.append(node('p','','未找到明显相近记录'));}),similarList);
     const semantic=node('details','memo-diagnostics'),semanticStatus=node('p'),semanticList=node('div'),semanticRun=node('button','','检查语义相近'),semanticCancel=node('button','','取消检查');
     semanticRun.type=semanticCancel.type='button';semanticCancel.hidden=true;semanticStatus.setAttribute('aria-live','polite');
