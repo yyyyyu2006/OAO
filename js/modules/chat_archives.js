@@ -121,6 +121,7 @@ function getActiveArchive(chat) {
 function resetArchiveRuntime(data) {
     delete data.sceneMode;
     delete data.sceneDraft;
+    delete data.memoryContinuity;
     data.history = [];
     data.memoryJournals = [];
     data.memoryCommitments = { version: 1, revision: 0, items: [] };
@@ -326,6 +327,7 @@ async function createBranchArchiveAtMessage(messageId) {
 
     const data = cloneArchiveValue(sourceArchive.data);
     data.history = data.history.slice(0, branchIndex + 1);
+    delete data.memoryContinuity;
     const includedMessageIds = new Set(data.history.map(message => message.id));
     const archiveId = createArchiveId();
     inheritBranchMemories(data, chat.id, sourceArchive.id, archiveId, includedMessageIds, branchIndex + 1);

@@ -578,6 +578,42 @@ function openMemoryLibrary() {
     const diagnosticDetails = element('details');
     diagnosticDetails.append(element('summary', '查看完整诊断'), diagnosticText, diagnosticLinks);
     diagnostics.append(diagnosticMetrics, diagnosticDetails);
+    const cacheDetails = element('details', undefined, 'memory-cache-observation');
+    const cacheResult = element('p', '', 'feature-help');
+    cacheResult.setAttribute('role', 'status');
+    const cacheToggle = element('input', undefined, 'panel-switch');
+    cacheToggle.type = 'checkbox'; cacheToggle.setAttribute('role', 'switch');
+    const cacheLabel = element('label', undefined, 'panel-switch-row memory-setting-switch');
+    cacheLabel.append(element('span', '记录实际请求诊断'), cacheToggle);
+    const assertCacheScope = () => {
+        assertCurrent();
+        if (currentChatId !== chat.id || currentChatType !== type) throw new Error('聊天已切换，请重新打开记忆管理');
+    };
+    const refreshCache = () => {
+        const recorder = globalThis.UvURequestDiagnostics;
+        cacheToggle.checked = recorder?.isEnabled() === true;
+        try {
+            assertCacheScope();
+            const report = recorder?.get(chat, type);
+            const row = report?.cache;
+            if (!row) {
+                cacheResult.textContent = cacheToggle.checked ? '尚无本页请求样本。' : '开启后发送聊天消息，再回到此处查看。';
+                return;
+            }
+            const prefix = { pending: '正在计算', unavailable: '浏览器不可用', first: '首个样本', 'route-changed': '模型、接口或凭据已变化' };
+            const shared = row.state === 'compared' ? `至少 ${row.sharedBytes.toLocaleString()} B${row.limited ? '（扫描至 64 KiB）' : ''}` : prefix[row.state];
+            const count = value => value === null ? '未报告' : String(value);
+            const delivery = { dispatched: '等待回复', completed: '已处理', failed: '未交付', cancelled: '已取消', stale: '已失效' };
+            cacheResult.textContent = `请求 JSON 共同前缀：${shared}。API 上报输入：${count(row.usage.totalInput)}，读取缓存：${count(row.usage.read)}，创建缓存：${count(row.usage.created)}。回复状态：${delivery[report.status]}。`;
+        } catch (error) { cacheResult.textContent = error.message; }
+    };
+    cacheToggle.addEventListener('change', () => {
+        try { assertCacheScope(); globalThis.UvURequestDiagnostics.setEnabled(cacheToggle.checked); refreshCache(); }
+        catch (error) { refreshCache(); cacheResult.textContent = error.message; }
+    });
+    cacheDetails.addEventListener('toggle', () => { if (cacheDetails.open) refreshCache(); });
+    cacheDetails.append(element('summary', '请求缓存观测'), cacheLabel, button('刷新观测', refreshCache),
+        cacheResult, element('p', '前缀按本页发送的 JSON 字节比较，用于定位变化。缓存用量以模型接口上报为准。', 'feature-help'));
     const diagnosticStatus = element('p', '', 'memory-diag-status');
     diagnosticStatus.setAttribute('aria-live', 'polite');
     const reportFallback = element('textarea'); reportFallback.readOnly = true; reportFallback.hidden = true; reportFallback.setAttribute('aria-label', '脱敏检索报告');
@@ -587,7 +623,7 @@ function openMemoryLibrary() {
             try { await navigator.clipboard.writeText(text); diagnosticStatus.textContent = '已复制，不含查询、正文、人名、接口地址或密钥；来源编号已转为校验标记。'; }
             catch (_) { reportFallback.value = text; reportFallback.hidden = false; reportFallback.focus(); reportFallback.select(); diagnosticStatus.textContent = '浏览器不允许自动复制，请复制已选中的脱敏报告。'; }
         } catch (error) { diagnosticStatus.textContent = error.message; }
-    }), reportFallback, diagnosticStatus);
+    }), reportFallback, diagnosticStatus, cacheDetails);
     const trial = element('details'), trialInput = element('input'), trialOutput = element('pre');
     trialInput.type = 'search'; trialInput.maxLength = 500; trialInput.setAttribute('aria-label', '试查记忆');
     trialOutput.setAttribute('aria-live', 'polite');
@@ -842,6 +878,7 @@ function openMemoryLibrary() {
     migration.addEventListener('toggle', () => { if (migration.open) loadMigration(); });
     const pagination = element('div', undefined, 'memory-library-toolbar memory-library-pager'); list.after(pagination);
     const pagerButton = (label, dir, action) => { const b = button('', action); b.setAttribute('aria-label', label); b.title = label; b.innerHTML = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${dir === 'prev' ? 'm15 18-6-6 6-6' : 'm9 18 6-6-6-6'}"/></svg>`; return b; };
+    if (type === 'private') globalThis.UvUMemoryContinuity?.mount({ chat, host: list, element, button, assertCurrent });
     overlay.querySelector('.feature-dialog-card').append(tuning, diagnostics, migration);
     let maintenanceCaches, refreshMaintenanceCaches;
     if (typeof VectorIndexStore !== 'undefined' && typeof VectorMemoryTools !== 'undefined') {

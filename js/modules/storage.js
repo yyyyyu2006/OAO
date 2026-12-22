@@ -461,7 +461,7 @@ function setupStorageAnalysisScreen() {
 }
 
 // 将设定和运行数据分开；存档也遵循同一勾选范围。
-const STORAGE_CHAT_KEYS = ['history', 'callHistory', 'memoryJournals', 'characterMemos', 'memoryCommitments', 'autonomousMemos', 'autonomousMemoContext', 'memoryVectorIndex', 'lastUserMessageTimestamp', 'realReply',
+const STORAGE_CHAT_KEYS = ['history', 'callHistory', 'memoryJournals', 'characterMemos', 'memoryCommitments', 'memoryContinuity', 'autonomousMemos', 'autonomousMemoContext', 'memoryVectorIndex', 'lastUserMessageTimestamp', 'realReply',
     'status', 'peekData', 'privateSessions', 'gossipSessions', 'friendRelationship', 'avatarAutonomy', 'environmentProfile', 'sceneMode', 'sceneDraft',
     'momentChatCardsEnabled', 'momentChatCards'];
 const STORAGE_STATUS_KEYS = ['currentStatusRaw', 'currentStatusHtml', 'history'];
@@ -805,6 +805,10 @@ function storageValidateModules(modules) {
             timestamp(draft.createdAt, path + '.sceneDraft.createdAt');
         }
         if (item.characterMemos !== undefined) memoState(item.characterMemos, path + '.characterMemos');
+        if (item.memoryContinuity !== undefined) {
+            try { globalThis.UvUMemoryContinuity.validate(item.memoryContinuity); }
+            catch (error) { throw new Error(path + '.memoryContinuity：' + error.message); }
+        }
         if (item.memoryCommitments !== undefined) {
             const state = item.memoryCommitments, prefix = path + '.memoryCommitments';
             object(state, prefix);
@@ -1392,6 +1396,7 @@ function storageMergeChats(targets, incoming, contacts, chats) {
             if (source.history !== undefined) {
                 if (source.sceneMode === undefined) delete destination.sceneMode;
                 if (source.sceneDraft === undefined) delete destination.sceneDraft;
+                if (source.memoryContinuity === undefined) delete destination.memoryContinuity;
                 if (data.momentChatCards === undefined) delete destination.momentChatCards;
                 if (data.momentChatCardsEnabled === undefined) delete destination.momentChatCardsEnabled;
             }

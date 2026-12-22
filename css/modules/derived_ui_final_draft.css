@@ -846,9 +846,10 @@ html .memory-library .memory-library-tuning > .memory-settings-save {
 .memory-library .memory-diag-metrics { margin: 0 0 12px; }
 .memory-library .memory-diag-metric {
   min-width: 0;
-  padding: 10px;
+  padding: 9px;
+  border: 1px solid #E1E5E8;
   border-radius: 12px;
-  background: #F4F7F8;
+  background: #FFF;
 }
 .memory-library .memory-diag-metric dt { color: #6A6A6A; font-size: 12px; }
 .memory-library .memory-diag-metric dd { margin: 4px 0 0; overflow-wrap: anywhere; }

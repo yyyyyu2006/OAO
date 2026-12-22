@@ -251,6 +251,7 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
         messageArea.scrollTop = messageArea.scrollHeight;
     }
 
+    let reportedUsage = null;
     let replyDelivered = false, mcpLease = null, requestDiagnosticTicket = null, patPatNoResponse = false, autonomousMemoContextUsed = false, requestHistory = null, requestHistoryMessageIds = null, requestMemoryRecallTracking = false;
     let vectorMemoryRecallSources = [], regenerationSelection = null;
     let recallTicket = null, recallWasCurrent, recallAborted = false, recallVectorBlock, recallVectorSources;
@@ -1087,10 +1088,17 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
                 requestDiagnosticTicket = globalThis.UvURequestDiagnostics?.begin(chat, chatType, requestBody, requestDiagnostic);
             } catch (_) { /* Read-only diagnostics never suppress a normal reply. */ }
         }
+        const wireBody = JSON.stringify(requestBody);
+        if (requestDiagnosticTicket) {
+            try {
+                globalThis.UvURequestDiagnostics?.observeCache?.(requestDiagnosticTicket, wireBody,
+                    [provider, endpoint, model, streamEnabled, headers.Authorization]);
+            } catch (_) { /* Observation stays independent of delivery. */ }
+        }
         const response = await fetch(endpoint, {
             method: 'POST',
             headers: headers,
-            body: JSON.stringify(requestBody),
+            body: wireBody,
             ...(generationController ? { signal: generationController.signal } : {})
         });
         if (!response.ok) {
@@ -1099,7 +1107,6 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
             throw error;
         }
         
-        let reportedUsage = null;
         if (streamEnabled) {
             replyDelivered = await processStream(response, chat, provider, chatId, chatType, isBackground, requestIsCurrent, generationController?.signal, usage => { reportedUsage = usage; }, documentPlan.sources, musicPlan, sceneToken, patPatRequestSettings, patPatTrigger, () => { patPatNoResponse = true; }, regeneration) === true;
         } else {
@@ -1209,7 +1216,7 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
                 replyDelivered ? 'completed' : stale ? 'stale' : 'failed';
             const recallDelivery = delivery === 'failed' && recallTicket && (recallAborted || recallWasCurrent?.() === false)
                 ? 'stale' : delivery;
-            globalThis.UvURequestDiagnostics?.finish(requestDiagnosticTicket, recallDelivery);
+            globalThis.UvURequestDiagnostics?.finish(requestDiagnosticTicket, recallDelivery, reportedUsage);
             if (recallTicket) globalThis.UvURequestDiagnostics?.finishRecall?.(recallTicket, chat, chatType, recallDelivery);
         } catch (_) {}
         chatGenerationRequests.delete(generationRequest);

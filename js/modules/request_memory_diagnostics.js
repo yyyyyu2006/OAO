@@ -1,7 +1,7 @@
 // Read-only observation of the final provider body. No payload or credentials are retained.
 (function(root){
     'use strict';
-    const records=new Map(), recalls=new Map(), SETTING='uvu-request-diagnostics.v1',MAX_FIELDS=256,MAX_CHARS=2*1024*1024,TTL=60*60*1000;
+    const records=new Map(), recalls=new Map(), cacheInputs=new Map(), SETTING='uvu-request-diagnostics.v1',MAX_FIELDS=256,MAX_CHARS=2*1024*1024,TTL=60*60*1000;
     let enabled=false,sequence=0,attemptSequence=0;
     function readEnabled() {
         try { return root.localStorage?.getItem(SETTING) === 'true'; } catch (_) { return false; }
@@ -10,7 +10,11 @@
     const compact=(value,max=100)=>String(value??'').slice(0,max);
     function hash(text){let a=2166136261,b=5381;for(const c of String(text)){const n=c.codePointAt(0);a=Math.imul(a^n,16777619);b=Math.imul(b,33)^n;}return (a>>>0).toString(16)+(b>>>0).toString(16);}
     function key(chat,type){return JSON.stringify([String(chat.id),type,String(chat.activeArchiveId??''),hash(JSON.stringify([chat.myName,chat.myPersona,chat.me?.persona,typeof db === 'undefined' ? null : db.activePersonaId]))]);}
-    function prune(){for(const [id,r]of records)if(Date.now()-r.timestamp>TTL)records.delete(id);while(records.size>16)records.delete(records.keys().next().value);}
+    function prune() {
+        for (const [id, record] of records) if (Date.now() - record.timestamp > TTL) records.delete(id);
+        while (records.size > 16) records.delete(records.keys().next().value);
+        for (const id of cacheInputs.keys()) if (!records.has(id)) cacheInputs.delete(id);
+    }
     const recallReasons = new Set([
         'disabled', 'unavailable', 'greeting', 'empty-query', 'no-sources', 'configuration',
         'similarity', 'index-budget', 'index-incomplete', 'rerank-empty', 'rerank-threshold', 'context-budget',
@@ -123,6 +127,7 @@
     }
     function begin(chat,type,body,options={}){
         if(!enabled||!chat||!body)return null;
+        prune();
         const recall = pendingRecall(options.recallTicket);
         if (options.recallTicket && (!recall || recall.delivery || !sameRecallScope(chat, type, options.recallTicket))) return null;
         const fields=[],texts=[];let textChars=0,fieldCount=0,opaqueParts=0,scanned=0,truncated=false;
@@ -176,14 +181,37 @@
         records.delete(id); records.set(id, report); prune();
         return { key: id, id: report.id };
     }
-    function finish(ticket,status){if(!enabled||!ticket)return;prune();const report=records.get(ticket.key);if(report?.id===ticket.id&&['completed','failed','cancelled','stale'].includes(status))report.status=status;}
+    function observeCache(ticket, wire, route) {
+        const observer = root.UvURequestCacheObservation;
+        if (!enabled || !ticket || !observer || typeof wire !== 'string') return;
+        prune();
+        const report = records.get(ticket.key);
+        if (report?.id !== ticket.id || report.cache) return;
+        report.cache = { state: 'pending', sharedBytes: null, usage: observer.usage(null) };
+        const previous = cacheInputs.get(ticket.key);
+        const next = observer.snapshot(wire, route).catch(() => null);
+        cacheInputs.set(ticket.key, next);
+        Promise.all([previous, next]).then(([a, b]) => {
+            if (records.get(ticket.key) !== report) return;
+            Object.assign(report.cache, observer.compare(a, b));
+        });
+    }
+    function finish(ticket, status, usage) {
+        if (!enabled || !ticket) return;
+        prune();
+        const report = records.get(ticket.key);
+        if (report?.id !== ticket.id || terminal.has(report.status) || !terminal.has(status)) return;
+        report.status = status;
+        if (report.cache && usage != null) report.cache.usage = root.UvURequestCacheObservation.usage(usage);
+    }
     function get(chat,type='private'){if(!enabled||!chat)return null;prune();const value=records.get(key(chat,type));return value?JSON.parse(JSON.stringify(value)):null;}
     function clear(chat, type = 'private') {
-        if (!chat) { records.clear(); recalls.clear(); return; }
+        if (!chat) { records.clear(); recalls.clear(); cacheInputs.clear(); return; }
         const id = key(chat, type);
         records.delete(id);
+        cacheInputs.delete(id);
         for (const [attemptId, row] of recalls) if (row.key === id) recalls.delete(attemptId);
     }
-    root.UvURequestDiagnostics = { isEnabled: () => enabled, setEnabled, begin, finish, get, clear,
+    root.UvURequestDiagnostics = { isEnabled: () => enabled, setEnabled, begin, observeCache, finish, get, clear,
         startRecall, updateRecall, finishRecall, getRecalls, flagRecall, setRecallFeedback, recallFeedback };
 })(typeof globalThis!=='undefined'?globalThis:window);

@@ -399,3 +399,71 @@
 .memory-library .memory-library-card pre { max-height: 170px; margin: 7px 0; }
 .memory-library .memory-library-tuning, .memory-library .memory-library-diagnostics { margin: 8px 0; padding: 8px 10px; }
 .memory-library .memory-library-status { margin: 7px 0; font-size: 12px; }
+.memory-library .memory-library-continuity {
+    min-width: 0;
+    padding: 11px;
+    border: 1px solid #E1E5E8;
+    border-radius: 12px;
+    background: #FFF;
+    overflow-wrap: anywhere;
+}
+
+.memory-library .memory-continuity-editor form,
+.memory-library .memory-continuity-editor label {
+    display: grid;
+    gap: 8px;
+    min-width: 0;
+}
+
+.memory-library .memory-continuity-editor form {
+    margin-block: 12px;
+}
+
+.memory-library .memory-continuity-transition {
+    min-inline-size: 0;
+    margin: 0;
+    padding: 8px 0 0;
+    border: 0;
+}
+
+.memory-library .memory-continuity-transition label + label {
+    margin-top: 8px;
+}
+
+.memory-library .memory-library-continuity :is(input, select, textarea) {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+}
+
+.memory-library .memory-continuity-list article,
+.memory-library .memory-continuity-list p {
+    white-space: pre-wrap;
+}
+.memory-library .memory-continuity-entry {
+    padding: 12px;
+    margin-top: 8px;
+    border-radius: 12px;
+    background: var(--draft-panel, #FFF);
+}
+
+.memory-library .memory-continuity-entry > summary {
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.memory-library .memory-continuity-entry button {
+    margin-top: 8px;
+    white-space: nowrap;
+}
+
+.memory-library .memory-cache-observation {
+    padding: 11px;
+    border: 1px solid #E1E5E8;
+    border-radius: 12px;
+    background: #FFF;
+}
+
+.memory-library .memory-cache-observation p:last-child {
+    margin-bottom: 0;
+}
