@@ -695,6 +695,14 @@ function storageValidateModules(modules) {
             for (const key of ['manual', 'userEdited', 'locked', 'useContext', 'pinned', 'localOnly']) optional(value[key], location + '.' + key, 'boolean');
             for (const key of ['createdAt', 'updatedAt', 'recordedAt', 'expiresAt', 'validFrom', 'validTo']) timestamp(value[key], location + '.' + key);
             if (value.validFrom != null && value.validTo != null && value.validTo <= value.validFrom) fail(location + '.validTo', '晚于生效时间的时间戳');
+            if (value.shortNote !== undefined) {
+                const short = value.shortNote, path = location + '.shortNote';
+                object(short, path);
+                if (value.manual !== true || value.external || value.sources?.length || [...value.fact].length > 50 ||
+                    typeof short.archiveKey !== 'string' || typeof short.enabled !== 'boolean' || typeof short.allowPrimary !== 'boolean' ||
+                    !Array.isArray(short.keywords) || !short.keywords.length || short.keywords.length > 10 ||
+                    short.keywords.some(term => typeof term !== 'string' || !term.trim() || [...term].length > 30)) fail(path, '有效手写短便签');
+            }
             bounded(value.sources, location + '.sources', 30, source, true);
             bounded(value.revisions, location + '.revisions', 10, revision);
             for (const key of ['topics', 'relatedPeople']) strings(value[key], location + '.' + key, 12);
@@ -1059,7 +1067,8 @@ function storageValidateModules(modules) {
             for (const [key, low, high] of [['memoryDecayGraceDays', 0, 3650], ['memoryDecayHalfLifeDays', 1, 3650], ['memoryDecayFloor', 0, 0.95]]) {
                 if (value[key] !== undefined && (!Number.isFinite(value[key]) || value[key] < low || value[key] > high)) fail(prefix + key, `${low} 到 ${high} 的有效数字`);
             }
-            for (const key of ['vectorStableSources', 'vectorRetrievalOnly', 'vectorQueryCache', 'vectorHybridEnabled', 'vectorDeduplicateSources', 'vectorRewriteEnabled', 'vectorRerankThresholdEnabled', 'vectorTokenBudgetEnabled', 'vectorExternalIndex', 'vectorChunkTokenBudgetEnabled']) optional(value[key], prefix + key, 'boolean');
+            for (const key of ['vectorStableSources', 'vectorRetrievalOnly', 'vectorQueryCache', 'vectorHybridEnabled', 'vectorDeduplicateSources', 'vectorRewriteEnabled', 'vectorRerankThresholdEnabled', 'vectorTokenBudgetEnabled', 'vectorExternalIndex', 'vectorChunkTokenBudgetEnabled',
+                'vectorEvidenceRefinementEnabled', 'vectorFeedbackOrderEnabled', 'vectorReuseRegeneration']) optional(value[key], prefix + key, 'boolean');
             for (const key of ['vectorBodyTags', 'vectorExcludeTags']) optional(value[key], prefix + key, 'string');
             for (const key of ['vectorChunkSize', 'vectorChunkOverlap', 'vectorChunkMaxTokens', 'vectorBatchMaxTokens', 'vectorContextMaxTokens', 'vectorRerankThreshold']) optional(value[key], prefix + key, 'number');
         }

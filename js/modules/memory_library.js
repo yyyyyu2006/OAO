@@ -510,8 +510,9 @@ function openMemoryLibrary() {
             item.append(element('p', info.join(' · '), 'feature-help'));
             for (const [index, reference] of row.sources.entries()) {
                 const entry = element('details', undefined, 'memory-recall-source');
-                const irrelevant = reference.irrelevant === true;
-                const summary = element('summary', '来源 ' + (index + 1) + (irrelevant ? ' · 本轮不相关' : ''));
+                let choice = reference.feedback || (reference.irrelevant ? 'irrelevant' : null);
+                const sourceLabel = () => '来源 ' + (index + 1) + (choice === 'irrelevant' ? ' · 本轮不相关' : choice === 'useful' ? ' · 有用' : '');
+                const summary = element('summary', sourceLabel());
                 const excerpt = element('div', undefined, 'memory-recall-excerpt');
                 entry.append(summary, excerpt);
                 const assertReference = () => {
@@ -539,17 +540,34 @@ function openMemoryLibrary() {
                         const source = await requireSource();
                         if (revision !== version) return;
                         excerpt.append(element('strong', source.title || '记忆'), element('p', '当前来源正文', 'feature-help'), element('pre', source.content));
-                        const flag = button(irrelevant ? '撤销不相关' : '本轮不相关', async () => {
+                        const refreshFeedback = () => {
+                            summary.textContent = sourceLabel();
+                            flag.textContent = choice === 'irrelevant' ? '撤销不相关' : '本轮不相关';
+                            useful.textContent = choice === 'useful' ? '撤销有用' : '有用';
+                            flag.setAttribute('aria-pressed', String(choice === 'irrelevant'));
+                            useful.setAttribute('aria-pressed', String(choice === 'useful'));
+                        };
+                        let savingFeedback = false;
+                        const updateFeedback = async kind => {
+                            if (savingFeedback) return;
+                            savingFeedback = true;
                             try {
                                 await requireSource();
                                 if (revision !== version) return;
-                                const marked = recorder.flagRecall(chat, type, row.attemptId, reference.id, reference.revision);
-                                flag.textContent = marked ? '撤销不相关' : '本轮不相关';
-                                summary.textContent = '来源 ' + (index + 1) + (marked ? ' · 本轮不相关' : '');
-                                recallStatus.textContent = marked ? '已标记本轮不相关，下轮检索照常。' : '已撤销本轮标记。';
+                                const next = choice === kind ? null : kind;
+                                if (!recorder.setRecallFeedback(chat, type, row.attemptId, reference.id, reference.revision, next)) return;
+                                choice = next;
+                                refreshFeedback();
+                                recallStatus.textContent = !choice ? '已撤销本轮标记。' :
+                                    choice === 'useful' ? '已标记有用。' : getAutoMemorySettings(chat).vectorFeedbackOrderEnabled ?
+                                        '已标记本轮不相关。被动召回时，仅在分数接近时略微下调。' : '已标记本轮不相关，下轮检索照常。';
                             } catch (error) { recallStatus.textContent = error.message; }
-                        });
-                        const controls = actions('memory-diag-actions', flag);
+                            finally { savingFeedback = false; }
+                        };
+                        const useful = button('有用', () => updateFeedback('useful'));
+                        const flag = button('本轮不相关', () => updateFeedback('irrelevant'));
+                        refreshFeedback();
+                        const controls = actions('memory-diag-actions', useful, flag);
                         if (!source.derivedHistory) {
                             original(source, excerpt, requireSource);
                             controls.append(button('更正内容', async () => {

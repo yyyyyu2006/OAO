@@ -252,7 +252,7 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
     }
 
     let replyDelivered = false, mcpLease = null, requestDiagnosticTicket = null, patPatNoResponse = false, autonomousMemoContextUsed = false, requestHistory = null, requestHistoryMessageIds = null, requestMemoryRecallTracking = false;
-    let vectorMemoryRecallSources = [];
+    let vectorMemoryRecallSources = [], regenerationSelection = null;
     let recallTicket = null, recallWasCurrent, recallAborted = false, recallVectorBlock, recallVectorSources;
     const observeRecall = (phase, reason, counts) => {
         if (!recallTicket) return;
@@ -355,6 +355,22 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
         }
         const withSummaryPermissions = run => typeof withBlockedRequestSummaries === 'function'
             ? withBlockedRequestSummaries(chat, blockedSummaries, run) : run();
+        if (recallSettings?.vectorSearchEnabled && recallSettings.vectorReuseRegeneration && typeof VectorMemoryTools !== 'undefined') {
+            const plainHistory = historySlice.every(message => !message.parts?.some(part => part.type !== 'text') &&
+                !message.image && !message.attachments?.length && !message.document);
+            const eligible = latestUserMessage?.id && plainHistory && !generationGuidance.trim() &&
+                !requestOptions.reselectMemory && !isBackground && !sceneToken && !patPatTrigger;
+            if (!regeneration || !eligible) VectorMemoryTools.cachedRegeneration(chat, null);
+            if (eligible) {
+                const now = new Date();
+                regenerationSelection = {
+                    mode: regeneration ? 'reuse' : 'record',
+                    turn: autoMemoryFingerprint([chatType, chat.id, memoryArchiveId, chat.myName, chat.myPersona, db.activePersonaId,
+                        provider, url, model, now.getFullYear(), now.getMonth(), now.getDate(), now.getTimezoneOffset(),
+                        latestUserMessage.id, historySlice.map(message => [message.id, ...sourceFields(message)])])
+                };
+            }
+        }
         let vectorContext = '', vectorMemoryRecallIds = [];
         let smartQueryPlan = null, followUpSourceIds = [];
         if (typeof getVectorMemoryContext === 'function') {
@@ -378,7 +394,11 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
                     vectorContext = '';
                     observeRecall('skipped', 'greeting');
                 } else {
-                    const options = { continuitySourceIds: followUpSourceIds, blockedSummaries,
+                    const options = { continuitySourceIds: followUpSourceIds, blockedSummaries, regenerationSelection, chatType,
+                        ...(recallSettings?.vectorEvidenceRefinementEnabled ? { effectiveMessages: historySlice } : {}),
+                        ...(recallSettings?.vectorFeedbackOrderEnabled ? {
+                            passiveRecall: !isBackground && Boolean(latestUserMessage) && smartQueryPlan?.reason !== 'short-follow-up'
+                        } : {}),
                         ...(recallTicket ? { observeRecall } : {}),
                         temporalQuery: latestUserMessage && typeof getVectorMemoryQuery === 'function' ? getVectorMemoryQuery(chat, [latestUserMessage]) : undefined };
                     vectorContext = await awaitChatPreparation(getVectorMemoryContext(chat, query, generationController?.signal, options), generationController?.signal);
@@ -960,10 +980,12 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
         const recheckVisualPermissions = visualMemoryText || referenceAlbumText || visualAttachments || referenceImageAttached;
         const summaryRecheck = blockedSummaries ? getBlockedSummaries() : null;
         let finalVisualPermissions = null, latestBlockedSummaries = summaryRecheck;
-        if (recheckVisualPermissions || summaryRecheck?.then) {
-            [finalVisualPermissions, latestBlockedSummaries] = await awaitChatPreparation(Promise.all([
+        const recheckReusedSelection = typeof isReusedVectorMemoryContext === 'function' && isReusedVectorMemoryContext(chat, vectorContext);
+        let reusedSelectionAllowed = true;
+        if (recheckVisualPermissions || summaryRecheck?.then || recheckReusedSelection) {
+            [finalVisualPermissions, latestBlockedSummaries, reusedSelectionAllowed] = await awaitChatPreparation(Promise.all([
                 recheckVisualPermissions ? visualContext?.readPermissions?.(apiConfig) : null,
-                summaryRecheck
+                summaryRecheck, recheckReusedSelection ? validateVectorMemoryContextForPrompt(chat, vectorContext) : true
             ]), generationController?.signal);
             if (!requestIsCurrent()) return;
         }
@@ -986,15 +1008,31 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
         const systemBackground = primarySystem()[systemField].slice(legacySystem.length);
         // Optional context reads can yield after the prompt is built. Rebuild the memory
         // portions if another tab revoked permission while this request was preparing.
-        if (latestBlockedSummaries && [...latestBlockedSummaries].some(id => !blockedSummaries.has(id))) {
-            blockedSummaries = new Set([...blockedSummaries, ...latestBlockedSummaries]);
+        const revokedSummary = latestBlockedSummaries && [...latestBlockedSummaries].some(id => !blockedSummaries.has(id));
+        if (revokedSummary || !reusedSelectionAllowed) {
+            if (revokedSummary) blockedSummaries = new Set([...blockedSummaries, ...latestBlockedSummaries]);
+            if (regenerationSelection) {
+                VectorMemoryTools.cachedRegeneration(chat, null);
+                regenerationSelection.stage = null;
+            }
             buildMemoryPrompt();
             characterMemoReference = buildCharacterMemoReference();
             legacySystem = hasHistoryPlaceholder
                 ? basePrompt.replace('【动态插入: 聊天记录】', () => historyForSystemPrompt)
                 : basePrompt + "\n\n以下为当前聊天记录：\n";
         }
-        const extensions = systemBackground + referenceAlbumText + memoContext + characterMemoReference + visualMemoryText +
+        // Read the saved short-note consent last, leaving no awaited work before sending.
+        let shortNoteContext = '';
+        if (chatType === 'private' && !sceneToken && latestUserMessage && typeof prepareCharacterShortNotes === 'function' &&
+            chat.characterMemos?.notes?.some(note => note?.shortNote?.enabled === true && note.shortNote.allowPrimary === true)) {
+            const occupied = [promptWithMemory, memoContext, characterMemoReference, latestUserMessage.content].join('\n');
+            shortNoteContext = await awaitChatPreparation(
+                prepareCharacterShortNotes(chat, latestUserMessage, occupied, characterMemoReference.length, requestIsCurrent),
+                generationController?.signal);
+            if (!requestIsCurrent()) return;
+        }
+        if (requestDiagnostic && shortNoteContext) requestDiagnostic.blocks.shortNotes = shortNoteContext;
+        const extensions = systemBackground + referenceAlbumText + memoContext + characterMemoReference + shortNoteContext + visualMemoryText +
             promptWithMemory.slice(basePrompt.length) + replyContext;
         const extensionPriority = extensions ? '\n\n【附加资料使用规则】\n沿用以上角色设定、世界书、聊天规范与输出格式。下列附加资料仅按本轮需要参考。如有冲突，以原有角色设定、世界书和聊天规则为准。' : '';
         systemPrompt = legacySystem + extensionPriority + extensions + legacySystemSuffix;
@@ -1095,6 +1133,7 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
         }
             }
         if (replyDelivered && requestIsCurrent()) {
+            if (!patPatNoResponse) regenerationSelection?.stage?.();
             if (smartVectorQueryEnabled && !patPatNoResponse && vectorMemoryRecallSources.length) {
                 const deliveredReply = chat.history.filter(message => message.role === 'assistant' && !message.isWithdrawn && !message.isHidden && !message.isContextDisabled).at(-1);
                 if (deliveredReply?.id) vectorMemoryFollowUpState.set(chat, {
@@ -1139,6 +1178,10 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
         if (typeof releaseMemoryCommitmentCue === 'function') releaseMemoryCommitmentCue(chat, requestHistory);
         const relationshipChanged = !relationshipIsCurrent();
         if (relationshipChanged) replyDelivered = false;
+        if (regenerationSelection && (!replyDelivered || generationController?.signal.aborted ||
+            regenerationSelection.mode === 'reuse' && !regenerationSelection.reused)) {
+            VectorMemoryTools.cachedRegeneration(chat, null);
+        }
         try {
             const stale = relationshipChanged || chat.activeArchiveId !== generationRequest.archiveId || chat.history !== generationRequest.history;
             const delivery = generationController?.signal.aborted ? 'cancelled' :
@@ -2031,7 +2074,11 @@ async function handleRegenerate() {
     const lastUserId = chat.history[lastUserMessageIndex].id;
     const sourceTurn = JSON.stringify(chat.history.slice(lastUserMessageIndex));
     const sourceLength = chat.history.length - lastUserMessageIndex;
-    const guidance = await showRegenerateGuidanceDialog();
+    let reselectMemory = false;
+    const memorySettings = typeof getAutoMemorySettings === 'function' ? getAutoMemorySettings(chat) : null;
+    const onReselect = memorySettings?.vectorSearchEnabled && memorySettings.vectorReuseRegeneration
+        ? () => { reselectMemory = true; } : undefined;
+    const guidance = await showRegenerateGuidanceDialog(onReselect);
     if (guidance === null) return;
     if (!isChatTargetVisible(target) || isGenerating || chat.history[lastUserMessageIndex]?.id !== lastUserId) return;
     if (JSON.stringify(chat.history.slice(lastUserMessageIndex)) !== sourceTurn) {
@@ -2051,23 +2098,35 @@ async function handleRegenerate() {
         isCurrent: () => regeneration.committed || (isChatSendTargetValid(target) &&
             JSON.stringify(chat.history.slice(lastUserMessageIndex, lastUserMessageIndex + sourceLength)) === sourceTurn)
     };
-    await getAiReply(target.chatId, target.type, false, guidance, { regeneration });
+    await getAiReply(target.chatId, target.type, false, guidance, { regeneration, ...(reselectMemory ? { reselectMemory } : {}) });
 }
 
-function showRegenerateGuidanceDialog() {
+function showRegenerateGuidanceDialog(onReselectMemory) {
     const overlay = document.createElement('div');
     overlay.className = 'feature-dialog regenerate-guidance-dialog';
     overlay.setAttribute('role', 'dialog'); overlay.setAttribute('aria-modal', 'true');
     overlay.setAttribute('aria-label', '重新生成回复');
     overlay.innerHTML = '<div class="feature-dialog-card regenerate-guidance-card"><textarea rows="6" placeholder="写下希望调整的方向；留空则直接重回。" aria-label="回复修改方向"></textarea><footer><button type="button" data-action="cancel">取消</button><button type="button" data-action="reroll">重回</button></footer></div>';
     const textarea = overlay.querySelector('textarea');
+    let reselect;
+    if (onReselectMemory) {
+        const label = document.createElement('label');
+        label.className = 'auto-memory-check';
+        reselect = document.createElement('input');
+        reselect.type = 'checkbox';
+        label.append(reselect, document.createTextNode('重新选择记忆'));
+        textarea.after(label);
+    }
     let resolve;
     const result = new Promise(done => { resolve = done; });
     const close = value => { overlay.remove(); resolve(value); };
     overlay.addEventListener('click', event => {
         const action = event.target.closest?.('[data-action]')?.dataset.action;
         if (action === 'cancel') close(null);
-        if (action === 'reroll') close(textarea.value.trim());
+        if (action === 'reroll') {
+            if (reselect?.checked) onReselectMemory();
+            close(textarea.value.trim());
+        }
         if (event.target === overlay) close(null);
     });
     overlay.addEventListener('keydown', event => {

@@ -185,12 +185,12 @@ function openCharacterMemos(target) {
     const tools=node('div','memo-toolbar'),search=node('input');search.type='search';search.placeholder='搜索记录';search.setAttribute('aria-label','搜索备忘录');
     const list=node('div','memo-list'),selection=new Set(),actions=node('div','memo-batch-actions');
     const add=button('添加',()=>edit()),run=button('整理聊天',async()=>{const result=await runCharacterMemos(chat,true);feedback.textContent=result?.skipped?'没有可整理的新消息，或当前未启用':`已整理，新增 ${result.added} 条`;});
-    tools.append(search);
+    tools.append(search, button('写短便签', () => edit(null, { shortNote: true })));
     if (window.UvULifeUI) tools.append(button('今日动态', () => window.UvULifeUI.open(chat)));
     window.UvULife?.collect(chat).catch(error => { if (d.panel.isConnected) feedback.textContent = error.message; });
     const selected=()=>characterMemoRecords(chat).filter(n=>selection.has(n.id)&&n.owner===owner.persona);
     actions.append(button('导出所选',()=>{const notes=selected();if(!notes.length)throw new Error('请先选择记录');const blob=new Blob([JSON.stringify({version:1,character:chat.remarkName||chat.realName,notes},null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='备忘录.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}),button('加入日记',async()=>{
-        const notes=selected().filter(n=>n.status==='approved'&&(!n.expiresAt||n.expiresAt>Date.now())&&characterMemoSourceValid(chat,n));if(!notes.length)throw new Error('请先选择已确认、未到期且来源有效的记录');
+        const notes=selected().filter(n=>!n.shortNote&&n.status==='approved'&&(!n.expiresAt||n.expiresAt>Date.now())&&characterMemoSourceValid(chat,n));if(!notes.length)throw new Error('请先选择已确认、未到期且来源有效的记录');
         const previous=chat.memoryJournals||[],journals=notes.filter(n=>!previous.some(j=>characterMemoJournalMatches(j,n))).map(n=>characterMemoToJournal(chat,n));
         const next=[...previous,...journals];chat.memoryJournals=next;try{await saveData();}catch(error){if(chat.activeArchiveId===owner.archive&&(chat.memoryJournals===next||JSON.stringify(chat.memoryJournals)===JSON.stringify(next)))chat.memoryJournals=previous;const archive=chat.archives?.find(a=>a.id===owner.archive);if(archive?.data?.memoryJournals?.some(j=>journals.some(n=>j.id===n.id)))archive.data.memoryJournals=previous;throw error;}feedback.textContent=`已加入 ${journals.length} 条日记，是否用于对话请在记忆面板设置`;
     }));
@@ -396,7 +396,7 @@ function openCharacterMemos(target) {
             if(listView===2&&sourceStatus.valid&&note.sources?.[0]?.quote){
                 card.append(node('blockquote','memo-review-quote',note.sources[0].quote));
             }
-            const recorded=new Date(note.createdAt||Date.now()),buttons=node('div','memo-card-actions'),date=node('time','',recorded.toDateString()===new Date().toDateString()?'今天':recorded.toLocaleDateString('zh-CN',{month:'numeric',day:'numeric'}));buttons.append(node('span','memo-category',note.subject==='char'?'角色计划':note.category),date,button(note.status==='pending'?'审核':'查看',()=>view(note)));
+            const recorded=new Date(note.createdAt||Date.now()),buttons=node('div','memo-card-actions'),date=node('time','',recorded.toDateString()===new Date().toDateString()?'今天':recorded.toLocaleDateString('zh-CN',{month:'numeric',day:'numeric'}));buttons.append(node('span','memo-category',note.shortNote?'手写短便签':note.subject==='char'?'角色计划':note.category),date,button(note.status==='pending'?'审核':'查看',()=>view(note)));
             const viewAction=buttons.querySelector('button');if(viewAction){viewAction.classList.add('memo-card-view');viewAction.setAttribute('aria-label',note.status==='pending'?'审核':'查看');const eye=window.DerivedIcons?.create('Eye');if(eye)viewAction.prepend(eye);}
             const more=node('details','memo-more'),menu=node('div','memo-more-menu'),caption=node('summary','','更多');caption.setAttribute('aria-label','更多操作');caption.setAttribute('aria-expanded','false');menu.id='memo-actions-'+String(note.id).replace(/[^a-zA-Z0-9_-]/g,'-');caption.setAttribute('aria-controls',menu.id);const moreIcon=node('span','','⋯');moreIcon.setAttribute('aria-hidden','true');caption.replaceChildren(moreIcon);more.append(caption,menu);right.append(viewAction,more);menu.append(button('编辑',()=>edit(note)));
             if(note.status==='approved')menu.append(button(note.pinned?'取消置顶':'置顶',()=>changeCharacterMemo(chat,note.id,{pinned:!note.pinned})),button(note.locked?'解锁':'锁定',()=>changeCharacterMemo(chat,note.id,{locked:!note.locked})),button(note.useContext===false?'用于对话':'暂停使用',()=>changeCharacterMemo(chat,note.id,{useContext:note.useContext===false})),button('完成',()=>changeCharacterMemo(chat,note.id,{status:'done'})));
@@ -529,21 +529,36 @@ function openCharacterMemos(target) {
         v.panel.append(content,footer);window.UvUGeminiPanels?.shell(v.panel,content,'记住的事情',{footer,kind:'memo-detail'});
     }
     function edit(note,seed){
-        guard();const e=createMessageForwardDialog(note?'编辑备忘录':'添加备忘录','character-memo-editor');e.panel.classList.add('derived-settings');const content=node('div','derived-body'),footer=node('footer'),error=node('p','memo-feedback');error.setAttribute('aria-live','polite');
+        guard();
+        const short = Boolean(note?.shortNote || seed?.shortNote);
+        const title = short ? (note ? '编辑短便签' : '写短便签') : (note ? '编辑备忘录' : '添加备忘录');
+        const e=createMessageForwardDialog(title,'character-memo-editor');e.panel.classList.add('derived-settings');const content=node('div','derived-body'),footer=node('footer'),error=node('p','memo-feedback');error.setAttribute('aria-live','polite');
         const field=(label,value,multiline=false)=>{const row=node('label','memo-editor-field',label),input=node(multiline?'textarea':'input');input.value=value||'';input.maxLength=multiline?600:400;input.setAttribute('aria-label',label);row.append(input);content.append(row);return input;};
-        const initial=note||seed;const fact=field('记住的事情',initial?.fact),text=field('角色的便签',initial?.content,true),expires=field('到期时间',characterMemoLocalInput(initial?.expiresAt));expires.type='datetime-local';
+        const initial=note||seed;
+        const fact=field(short ? '短便签正文（最多 50 字）' : '记住的事情',initial?.fact);
+        const text=short ? null : field('角色的便签',initial?.content,true);
+        const keywords=short ? field('关键词（最多 10 个，逗号分隔）', note?.shortNote?.keywords.join('，')) : null;
+        const option=(name,value)=>{
+            const label=node('label','memo-switch-row'), input=node('input','panel-switch');
+            input.type='checkbox';input.checked=value===true;input.setAttribute('role','switch');
+            label.append(node('span','',name),input);content.append(label);return input;
+        };
+        const shortEnabled=short ? option('启用关键词匹配',note ? note.shortNote.enabled : true) : null;
+        const primary=short ? option('允许命中时发送给当前聊天模型',note?.shortNote?.allowPrimary) : null;
+        const expires=field('到期时间',characterMemoLocalInput(initial?.expiresAt));expires.type='datetime-local';
         const extra=node('details','memo-options');extra.append(node('summary','','事实与隐私'));content.append(extra);
         const metadata={};for(const [key,label]of [['attribute','属性'],['value','取值'],['topics','主题'],['relatedPeople','关联人物'],['validFrom','生效时间'],['validTo','失效时间']]){const row=node('label','memo-editor-field',label),input=node('input');input.setAttribute('aria-label',label);input.value=Array.isArray(initial?.[key])?initial[key].join('、'):key.startsWith('valid')?characterMemoLocalInput(initial?.[key]):initial?.[key]||'';if(key.startsWith('valid'))input.type='datetime-local';row.append(input);extra.append(row);metadata[key]=input;}
         const localOnly=node('input');localOnly.type='checkbox';localOnly.checked=initial?.localOnly===true;localOnly.setAttribute('aria-label','仅本地查看');const localRow=node('label','memo-switch-row');localRow.append(node('span','','仅本地查看'),localOnly);if(note)extra.append(localRow);else extra.before(localRow);
         const polarity=node('select');polarity.setAttribute('aria-label','肯定或否定');for(const [value,label]of [['unknown','未标注'],['positive','肯定'],['negative','否定']]){const option=node('option','',label);option.value=value;polarity.append(option);}polarity.value=initial?.polarity||'unknown';extra.append(polarity);
         // Preserve unchanged absolute times, including seconds and the repeated DST hour.
         const parseTime=(value,key)=>value===characterMemoLocalInput(initial?.[key])?(initial?.[key]??null):value?Date.parse(value):null;
-        const save=node('button','panel-primary','保存');save.type='button';save.onclick=async()=>{save.disabled=true;e.setBusy(true);try{guard();if(!fact.value.trim())throw new Error('请填写记住的事情');if(characterMemoSecret(fact.value+text.value))throw new Error('请勿记录密钥、密码或验证码');const expiry=parseTime(expires.value,'expiresAt');if(expires.value&&!Number.isFinite(expiry))throw new Error('到期时间无效');
-            const fields={fact:fact.value.trim(),content:text.value.trim(),userEdited:true,locked:true,expiresAt:expiry,localOnly:localOnly.checked,polarity:polarity.value};for(const [key,input]of Object.entries(metadata))fields[key]=key.startsWith('valid')?parseTime(input.value,key):['topics','relatedPeople'].includes(key)?input.value.split(/[、,，\n]/):input.value.trim();
+        const save=node('button','panel-primary','保存');save.type='button';save.onclick=async()=>{save.disabled=true;e.setBusy(true);try{guard();if(!fact.value.trim())throw new Error('请填写记住的事情');if(characterMemoSecret(fact.value+(text?.value||'')))throw new Error('请勿记录密钥、密码或验证码');const expiry=parseTime(expires.value,'expiresAt');if(expires.value&&!Number.isFinite(expiry))throw new Error('到期时间无效');
+            const fields={fact:fact.value.trim(),content:text?.value.trim()||'',userEdited:true,locked:true,expiresAt:expiry,localOnly:localOnly.checked,polarity:polarity.value};for(const [key,input]of Object.entries(metadata))fields[key]=key.startsWith('valid')?parseTime(input.value,key):['topics','relatedPeople'].includes(key)?input.value.split(/[、,，\n]/):input.value.trim();
+            if (short) fields.shortNote = { keywords: keywords.value, enabled: shortEnabled.checked, allowPrimary: primary.checked };
             if(note)await changeCharacterMemo(chat,note.id,fields);
             else await addManualCharacterMemo(chat,{...fields,subject:seed?.subject,category:seed?.category});
             e.setBusy(false);e.dismiss();if(characterMemoCurrent(owner))render();
-        }catch(reason){error.textContent=reason.message;}finally{save.disabled=false;e.setBusy(false);}};content.append(error);footer.append(save);e.panel.append(content,footer);window.UvUGeminiPanels?.shell(e.panel,content,note?'编辑备忘录':'添加备忘录',{footer,kind:'memo-editor'});
+        }catch(reason){error.textContent=reason.message;}finally{save.disabled=false;e.setBusy(false);}};content.append(error);footer.append(save);e.panel.append(content,footer);window.UvUGeminiPanels?.shell(e.panel,content,title,{footer,kind:'memo-editor'});
     }
     search.oninput=()=>{selection.clear();render();};render();
 }

@@ -3242,9 +3242,9 @@ node setup-server-plugin.js</code></pre>
     <script src="js/modules/chat_ai_prompt.js?v=20261122-worldbook-1900"></script>
     <script src="js/modules/chat_ai_call.js?v=20261122-worldbook-1900"></script>
     <script src="js/modules/notifications.js?v=20261210-photo-panel"></script>
-    <script src="js/modules/request_memory_diagnostics.js?v=oao-recall-diagnostics-v2"></script>
+    <script src="js/modules/request_memory_diagnostics.js?v=oao-recall-batch2"></script>
     <script src="js/modules/chat_pat_pat.js?v=oao-audit-compat"></script>
-    <script src="js/modules/chat_ai.js?v=oao-recall-diagnostics-v2"></script>
+    <script src="js/modules/chat_ai.js?v=oao-recall-batch2"></script>
     <script src="js/modules/visual_memory_storage.js?v=oao-memory-audit-v3"></script>
     <script src="js/modules/visual_memory.js?v=oao-memory-audit-v3"></script>
 <script src="js/modules/visual_reference_album.js?v=oao-photo-refusal-v1"></script>
@@ -3392,6 +3392,9 @@ node setup-server-plugin.js</code></pre>
                         </details>
                     </div></details>
                     <details class="uvu-am-detail"><summary><span>检索质量</span></summary><div class="uvu-am-detail-body">
+                        <label class="auto-memory-check"><input name="vectorEvidenceRefinementEnabled" type="checkbox">精筛同来源的重复片段</label>
+                        <label class="auto-memory-check"><input name="vectorFeedbackOrderEnabled" type="checkbox">被动召回参考本页不相关标记</label>
+                        <label class="auto-memory-check"><input name="vectorReuseRegeneration" type="checkbox">重回时短时复用选材</label>
                         <label class="auto-memory-check"><input name="smartVectorQueryEnabled" type="checkbox">智能查询与寒暄预筛（含短句关联和连续追问）</label>
                         <label class="auto-memory-check"><input name="vectorChunkContextEnabled" type="checkbox">为记忆分块加入时间线与分类上下文（仅重嵌变更的记忆块）</label>
                         <p class="auto-memory-help">默认关闭。开启后，带时间线或分类的记忆会使用新增的嵌入文本，可能产生对应分块的嵌入请求。</p>
@@ -3404,25 +3407,25 @@ node setup-server-plugin.js</code></pre>
 </div>
 <script src="js/modules/journal.js?v=20261122-summary-reading"></script>   <!-- 回忆日记生成 -->
 <script src="js/modules/vector_index_store.js?v=20261122-memory-maintenance"></script>
-<script src="js/modules/vector_memory_tools.js?v=oao-memory-audit-v2"></script>
-<script src="js/modules/auto_memory.js?v=oao-recall-diagnostics-v1"></script>
+<script src="js/modules/vector_memory_tools.js?v=oao-recall-batch2"></script>
+<script src="js/modules/auto_memory.js?v=oao-recall-batch2"></script>
 <script src="js/modules/visual_memory_retrieval.js?v=oao-memory-audit-v3"></script>
 <script src="js/modules/visual_memory_context.js?v=oao-photo-refusal-v1"></script>
 <script src="js/modules/autonomous_memos.js?v=oao-memory-audit-v1"></script>
 <script src="js/modules/vector_memory_maintenance.js?v=20261122-memory-maintenance"></script>
-<script src="js/modules/character_memos.js?v=oao-audit-compat"></script>
+<script src="js/modules/character_memos.js?v=oao-recall-batch2"></script>
 <script src="js/modules/character_memos_tools_ui.js?v=20261112-memory20-v1"></script>
-<script src="js/modules/character_memos_ui.js?v=oao-recall-diagnostics-v2"></script>
+<script src="js/modules/character_memos_ui.js?v=oao-recall-batch2"></script>
 <script src="js/modules/bridge_text.js?v=oao-audit-controls"></script>
 <script src="js/modules/bridge_rule_ui.js?v=oao-audit-controls"></script>
 <script src="js/modules/bridge_summary.js?v=20261114-summary-cancel-v2"></script>
 <script src="js/modules/bridge_file.js?v=20261105-tt-summary"></script>
 <script src="js/modules/story_bridge.js?v=oao-audit-home-bridge-calendar"></script>
 <script src="js/modules/memory_fact_review.js?v=oao-memory-p1-v1"></script>
-<script src="js/modules/memory_library.js?v=oao-recall-diagnostics-v2"></script>
+<script src="js/modules/memory_library.js?v=oao-recall-batch2"></script>
 <script src="js/modules/storage_html.js?v=20261116-panel-help-tabs"></script> <!-- 存储空间HTML注入 -->
 <script src="js/modules/backup_integrity.js?v=20261205-backup-recovery-v2"></script>
-<script src="js/modules/storage.js?v=20261217-backup-visual-ids"></script>
+<script src="js/modules/storage.js?v=oao-recall-batch2"></script>
 <script src="js/modules/storage_features.js?v=20261120-backup-social"></script>   <!-- 存储空间分析图表 -->
 <script src="js/modules/widgets.js"></script>   <!-- 桌面小组件设置 -->
 <script src="js/modules/widget_market.js?v=oao-audit-controls"></script> <!-- 小组件市场 -->

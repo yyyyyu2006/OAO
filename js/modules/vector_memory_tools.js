@@ -414,9 +414,23 @@ const VectorMemoryTools = (() => {
     function cachedResult(chat, key, value) {
         if (!getAutoMemorySettings(chat).vectorQueryCache) return null;
         let cache = resultCache.get(chat); if (!cache) resultCache.set(chat, cache = new Map());
-        if (value) { cache.set(key, { ...value, index: chat.memoryVectorIndex, until: Date.now() + 30000 }); while (cache.size > 8) cache.delete(cache.keys().next().value); return value; }
+        if (value) { cache.set(key, { ...value, index: chat.memoryVectorIndex, until: Date.now() + 30000 }); while (cache.size > (cache.has(regenerationSlot) ? 9 : 8)) cache.delete(cache.keys().next().value); return value; }
         const old = cache.get(key);
         return old && old.index === chat.memoryVectorIndex && old.until > Date.now() ? old : null;
+    }
+    const regenerationSlot = Symbol('regeneration');
+    function cachedRegeneration(chat, key, value) {
+        const cache = resultCache.get(chat);
+        if (key === null) { cache?.delete(regenerationSlot); return null; }
+        if (!getAutoMemorySettings(chat).vectorReuseRegeneration) return null;
+        if (value) {
+            const target = cache || new Map();
+            target.set(regenerationSlot, { key, ...value, history: chat.history, until: Date.now() + 30000 });
+            if (!cache) resultCache.set(chat, target);
+            return null;
+        }
+        const saved = cache?.get(regenerationSlot);
+        return saved?.key === key && saved.history === chat.history && saved.until > Date.now() ? saved : null;
     }
     function invalidateResultCache(chat) { resultCache.delete(chat); }
     function indexScope(chat, api, type) {
@@ -521,5 +535,5 @@ const VectorMemoryTools = (() => {
         text.textContent = '先保存向量设置，在记忆库点击“续建索引”。暂停后可续建；“只检索已有索引”不会在回复前补建。正文预览不修改聊天。修改正文标签、分块或模型后再次续建即可。混合检索偏重精确词，重排最低分仅适用于返回分数的专用接口。Token 是本机估算，按所用模型留出余量；重叠也计入用量。独立索引先保留旧数据，完整备份会带上有效缓存；关闭后下一次建库改回原保存方式。查询整理失败会用原查询。';
         help.append(text);
     }
-    return Object.freeze({ clean, tags, sentenceBudget, tokens, tokenBudget, lexical, vocabulary, weightedLexical, fuseRanks, diversify, expandRange, queryEmbedding, rewrite, sourceIds, coveredBy, chunkSettings, chunkEmbeddingText, chunks, topK, cachedResult, invalidateResultCache, indexScope, portableExport, setupForm, planRecallQuery, resolveDateQuery, matchQueryHints, validFollowUpSources });
+    return Object.freeze({ clean, tags, sentenceBudget, tokens, tokenBudget, lexical, vocabulary, weightedLexical, fuseRanks, diversify, expandRange, queryEmbedding, rewrite, sourceIds, coveredBy, chunkSettings, chunkEmbeddingText, chunks, topK, cachedResult, cachedRegeneration, invalidateResultCache, indexScope, portableExport, setupForm, planRecallQuery, resolveDateQuery, matchQueryHints, validFollowUpSources });
 })();

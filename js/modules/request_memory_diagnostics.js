@@ -88,6 +88,28 @@
         return [...recalls.values()].reverse().filter(row => row.key === id).map(({ key: scope, ...row }) =>
             ({ ...row, sources: row.sources.map(source => ({ ...source })) }));
     }
+    function setRecallFeedback(chat, type, attemptId, sourceId, revision, feedback) {
+        if (!enabled || !['useful', 'irrelevant', null].includes(feedback)) return false;
+        pruneRecalls();
+        const row = recalls.get(attemptId);
+        const source = row?.key === key(chat, type) && row.phase === 'applied' &&
+            row.sources.find(item => item.id === sourceId && item.revision === revision);
+        if (!source) return false;
+        source.feedback = feedback;
+        source.irrelevant = feedback === 'irrelevant';
+        return true;
+    }
+    function recallFeedback(chat, type = 'private') {
+        const choices = new Map();
+        for (const row of getRecalls(chat, type)) {
+            if (row.delivery !== 'completed') continue;
+            for (const source of row.sources) {
+                const identity = JSON.stringify([source.id, source.revision]);
+                if (!choices.has(identity) && source.feedback) choices.set(identity, source.feedback);
+            }
+        }
+        return choices;
+    }
     function flagRecall(chat, type, attemptId, sourceId, revision) {
         if (!enabled) return false;
         pruneRecalls();
@@ -95,8 +117,8 @@
         const source = row?.key === key(chat, type) && row.phase === 'applied' &&
             row.sources.find(item => item.id === sourceId && item.revision === revision);
         if (!source) return false;
-        source.irrelevant = !source.irrelevant;
-        return source.irrelevant;
+        const next = source.irrelevant ? null : 'irrelevant';
+        return setRecallFeedback(chat, type, attemptId, sourceId, revision, next) && next === 'irrelevant';
     }
     function begin(chat,type,body,options={}){
         if(!enabled||!chat||!body)return null;
@@ -113,7 +135,7 @@
         }
         const match=(fragment,systemOnly=false)=>{if(typeof fragment!=='string'||!fragment)return {chars:0,matched:false,paths:[]};const paths=texts.filter(f=>(!systemOnly||f.system)&&f.text.includes(fragment)).map(f=>f.path);return {chars:fragment.length,matched:paths.length?true:truncated?null:false,paths:paths.slice(0,8)};};
         const blocks=[];
-        for(const kind of ['memo','vector','environment','mcp','documents','music','calendar','sticker','stickerKnowledge'])blocks.push({kind,...match(options.blocks?.[kind],true)});
+        for(const kind of ['memo','vector','environment','mcp','documents','music','calendar','sticker','stickerKnowledge', ...(options.blocks?.shortNotes ? ['shortNotes'] : [])])blocks.push({kind,...match(options.blocks?.[kind],true)});
         for(const kind of ['visualMemory','visualReferenceAlbum']){
             const block=options.blocks?.[kind];
             const attached=block?.attached===true?1:Number(block?.attached)||0;
@@ -162,5 +184,5 @@
         for (const [attemptId, row] of recalls) if (row.key === id) recalls.delete(attemptId);
     }
     root.UvURequestDiagnostics = { isEnabled: () => enabled, setEnabled, begin, finish, get, clear,
-        startRecall, updateRecall, finishRecall, getRecalls, flagRecall };
+        startRecall, updateRecall, finishRecall, getRecalls, flagRecall, setRecallFeedback, recallFeedback };
 })(typeof globalThis!=='undefined'?globalThis:window);
