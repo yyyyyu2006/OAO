@@ -77,7 +77,7 @@ function memoryFactRows(chat, { keys, journalId, allJournals = false } = {}) {
     const memos = typeof queryCharacterMemoRecords === 'function' ? queryCharacterMemoRecords(chat) : [];
     for (const note of keys ? memos : memos.slice(-200)) {
         if (keys && !keys.has('memo:' + note.id)) continue;
-        if (!(typeof characterMemoApprovedAt === 'function' ? characterMemoApprovedAt(note) : note.status === 'approved' && characterMemoAt(note)) ||
+        if (!(typeof characterMemoApprovedAt === 'function' ? characterMemoApprovedAt(note, Date.now(), chat) : note.status === 'approved' && characterMemoAt(note)) ||
             note.localOnly || note.useContext === false ||
             !characterMemoSourceValid(chat, note) || !characterMemoPrivacyAllowed(chat, note.fact + ' ' + (note.content || ''))) continue;
         const range = Number.isFinite(note.validFrom) && Number.isFinite(note.validTo);

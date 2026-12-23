@@ -20,6 +20,27 @@ function fixture() {
     return { c, api: c.UvUMusicChat, chat, plays };
 }
 const command = (id, action = 'accept') => '<uvu_music>' + JSON.stringify({ invitationId: id, action }) + '</uvu_music>';
+test('invitation prompt examples match the invitation scope and can be consumed by the real parser', async () => {
+    const { api, c, chat } = fixture();
+    c.UvUMusicCharacter = { candidates: () => [track()] };
+    const offer = api.requestPlan([], chat);
+    await api.share(track(), { invite: true });
+    const incoming = api.requestPlan(chat.history, chat);
+    for (const [plan, action] of [[offer, 'invite'], [incoming, 'accept']]) {
+        const tags = plan.instructions.match(/<uvu_music>.*?<\/uvu_music>/g);
+        assert.equal(tags.length, 1);
+        const tag = tags[0].replace(/候选ID|邀请ID/, plan.invitations[0].id);
+        const result = api.extractActions('正文' + tag, plan.invitations);
+        assert.equal(result.text, '正文');
+        assert.equal(result.actions.length, 1);
+        assert.equal(result.actions[0].action, action);
+        if (action === 'accept') {
+            assert.match(plan.instructions, /decline/);
+            assert.equal(api.extractActions(tag.replace('accept', 'decline'), plan.invitations).actions[0].action, 'decline');
+        }
+    }
+});
+
 test('an unclosed music control preserves the remaining reply without applying actions', () => {
     const {api} = fixture(), reply = '前文<uvu_music>{bad}\n后面的普通回复';
     assert.equal(api.extractActions(reply,[{id:'pending'}]).text,reply);

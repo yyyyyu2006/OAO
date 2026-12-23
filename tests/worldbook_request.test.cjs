@@ -86,7 +86,7 @@ for (const provider of ['newapi', 'gemini']) for (const internal of [false, true
     assert.equal(Buffer.from(JSON.stringify(current.requests[0])).compare(Buffer.from(JSON.stringify(baseline.requests[0]))), 0);
 });
 
-for (const provider of ['newapi', 'gemini']) test(`real ${provider} request appends B only after the complete 1900 system prompt`, async () => {
+for (const provider of ['newapi', 'gemini']) test(`real ${provider} request sends shared schedule once after the complete 1900 system prompt`, async () => {
     const baseline = fixture(provider, false, 'private', 'system');
     const current = fixture(provider, false, 'private', 'system');
     class DetailEvent extends Event { constructor(type, options = {}) { super(type); this.detail = options.detail; } }
@@ -117,17 +117,18 @@ for (const provider of ['newapi', 'gemini']) test(`real ${provider} request appe
     const system = provider === 'gemini' ? body.system_instruction.parts.map(item => item.text).join('\n') : body.messages.find(item => item.role === 'system').content;
     const baselineBody = baseline.requests[0];
     const baselineSystem = provider === 'gemini' ? baselineBody.system_instruction.parts.map(item => item.text).join('\n') : baselineBody.messages.find(item => item.role === 'system').content;
-    assert.match(system, /已授权约定/);
-    assert.match(system, /<secondary_life_context priority="low">/);
+    assert.equal(system.split('已授权约定').length - 1, 1);
+    assert.doesNotMatch(system, /<secondary_life_context/);
     assert.ok(system.startsWith('ORIGINAL_RULES'));
-    assert.ok(system.endsWith('</secondary_life_context>'));
     const rule = '\n\n【附加资料使用规则】';
     assert.equal((system.match(/【附加资料使用规则】/g) || []).length, 1);
-    assert.match(system, /仅在与当前话题相关时自然参考，并沿用角色设定、世界书、聊天规则和角色原有的表达方式/);
+    assert.match(system, /沿用角色设定、世界书、聊天规则和原有口吻/);
+    assert.match(system, /仅在与当前话题相关时供参考，不必特意提起/);
+    assert.match(system, /同一件事的近况以对话中明确的新进展为准/);
+    assert.match(system, /日程表示安排，心情反映记录时的感受，预测日期为估计/);
     const prefix = baselineSystem.slice(0, baselineSystem.indexOf(rule));
     assert.equal(system.slice(0, system.indexOf(rule)), prefix);
-    assert.ok(system.startsWith(baselineSystem));
-    assert.ok(system.indexOf('【已授权日历资料】') < system.indexOf('<secondary_life_context'));
+    assert.equal(system, baselineSystem);
     const history = provider === 'gemini' ? body.contents : body.messages.filter(item => item.role !== 'system');
     assert.ok(!JSON.stringify(history).includes('secondary_life_context'));
 });

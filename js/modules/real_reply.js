@@ -59,11 +59,11 @@
         const config = normalize(settings);
         const initiative = ['非常克制', '偏克制', '适中', '偏主动', '较主动'][config.initiative - 1];
         return [
-            '【真人主动联系】这是一条由角色自主决定是否主动联系的请求，不是对用户新消息的回复。先结合角色原有人设、关系、近期聊天和时间间隔判断此刻是否自然合适。',
-            `主动倾向：${initiative}。每日主动联系上限为 ${config.dailyFrequency} 次；这是上限，不是发送目标。`,
-            `内容倾向：恋爱互动约 ${config.romanceRatio}%，日常分享约 ${100 - config.romanceRatio}%；只作为选题倾向，不能覆盖角色人设。`,
-            '若现在不想联系、缺少自然话题、刚聊过、情绪或关系不合适，必须只输出 [[UVU_REAL_REPLY_SILENT]]。',
-            '若决定联系，只输出一条自然、简短、像角色本人发出的聊天消息。不要解释判断过程，不要输出思维链、工具指令、链接解析请求、音乐控制标记、日程操作或其他结构化指令。'
+            '【真人主动联系】此刻没有新消息。依照角色的性格、双方关系、上次聊到的事和间隔，判断此刻是否有话想说。',
+            `主动倾向：${initiative}。每天最多 ${config.dailyFrequency} 次，可以一次也不发。`,
+            `有话想说时才参考内容倾向，恋爱互动约 ${config.romanceRatio}%，日常分享约 ${100 - config.romanceRatio}%，以人设为准。`,
+            '时机不合适或没有自然的话题时，只输出 [[UVU_REAL_REPLY_SILENT]]。',
+            '决定联系时，从已有对话或明确的近况接起，只发一条符合角色口吻的简短纯文字消息，省略分析和互动标记。'
         ].join('\n');
     }
     function isSilentDecision(text) {

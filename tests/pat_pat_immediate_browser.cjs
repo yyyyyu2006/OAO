@@ -81,7 +81,7 @@ const { fullApp } = require('./helpers/full_app_browser.cjs');
         reply = JSON.stringify({ version: 1, decision: 'defer', blocks: [] });
         await pat(); await finish();
         const scenePrompt = JSON.stringify(requests.at(-1));
-        assert.ok(scenePrompt.includes('若只拍回'));
+        assert.match(scenePrompt, /只拍回[\s\S]*patPatAction[\s\S]*blocks/);
         assert.ok(!scenePrompt.includes('uvu_pat_pat_control'));
         assert.equal((await assistantMessages()).length, ordinaryPatBack.length);
 

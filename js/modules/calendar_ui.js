@@ -449,7 +449,22 @@ function calendarDayWatcher(readDay, changed) {
             }
         }
         async function share(target, kind, text, date = selected) { try { if (!valid()) throw new Error('请重新打开日历'); if (!confirm('将' + kind + '卡片发送给“' + (target.remarkName || target.realName) + '”？')) return; const sent = await root.UvUCalendarChat.share(target, { title: kind, date, text }); feedback.textContent = sent ? '已分享' : '当前关系状态下无法分享'; } catch (e) { feedback.textContent = e.message; } }
-        async function generate(auto) { if (!chat || !valid() || !root.UvUCalendarAI) return; const target = chat, owner = key; feedback.textContent = '正在安排…'; try { const proposal = await root.UvUCalendarAI.generate(target, auto ? currentDay() : selected, life.signal); if (!valid() || owner !== key) return; if (auto) { if (C().profile(owner).reviewChanges) { root.UvUCalendarAI.defer(target, proposal); paint(); } else await root.UvUCalendarAI.apply(target, proposal); feedback.textContent = root.UvUCalendarAI.status(owner); } else showProposal(target, proposal); } catch (e) { if (valid() && e.name !== 'AbortError') feedback.textContent = e.message; } }
+        async function generate(auto) {
+            if (!chat || !valid() || !root.UvUCalendarAI) return;
+            const target = chat, owner = key;
+            const isCurrent = () => valid() && owner === key && chat === target;
+            feedback.textContent = '正在安排…';
+            try {
+                const proposal = await root.UvUCalendarAI.generate(target, auto ? currentDay() : selected, life.signal, { automatic: auto, isCurrent });
+                if (!isCurrent()) return;
+                if (auto) {
+                    paint();
+                    feedback.textContent = root.UvUCalendarAI.status(owner);
+                } else showProposal(target, proposal);
+            } catch (e) {
+                if (isCurrent() && e.name !== 'AbortError') feedback.textContent = e.message;
+            }
+        }
         function maybeGenerate() { if (chat && C().profile(key).autoGenerate && !C().profile(key).generatedDates.includes(currentDay()) && !root.UvUCalendarAI?.pending(chat).length) generate(true); }
         function showProposal(target, proposal) {
             const dialog = editor('行程预览', 'calendar-plan-preview'), targetOwner = C().owner(target);

@@ -76,13 +76,58 @@ test('A and B remain independent, disabled requests preserve object and UTF8 byt
         const next = await B.appendContext(body, chat);
         assert.ok(next.messages[0].content.startsWith(body.messages[0].content));
         assert.ok(next.messages[0].content.endsWith('</secondary_life_context>'));
-        assert.match(next.messages[0].content, /【生活背景记录】[\s\S]*仅在当前话题相关时用于衔接/);
+        assert.match(next.messages[0].content, /【生活背景记录】\n日程是安排，心情是当时的感受。\n日程：测试日程/);
         assert.deepEqual(Buffer.from(JSON.stringify(body)), bytes);
         assert.deepEqual(next.messages.slice(1), body.messages.slice(1));
         const gemini = { contents: [{ role: 'user', parts: [{ text: '你好' }] }], system_instruction: { parts: [{ text: '完整原文' }] } };
         const withBackground = await B.appendContext(gemini, chat);
         assert.ok(withBackground.system_instruction.parts[0].text.startsWith('完整原文\n\n<secondary_life_context'));
+        assert.equal(withBackground.system_instruction.parts[0].text.slice('完整原文'.length),
+            next.messages[0].content.slice(body.messages[0].content.length));
     }
+});
+
+test('only calendar entries missing from this request can reappear in the life background', async t => {
+    const { chat, C, B } = await fixture(t), owner = C.owner(chat), day = C.today();
+    await B.saveSettings({ chatContext: true });
+    await C.saveProfile(owner, { shareSchedule: true, shareMood: true, shareUserSchedule: true });
+    await C.saveEvent({ owner, start: day, kind: 'birthday', title: '私人生日' });
+    for (const time of ['09:00', '16:00']) await C.saveEvent({ owner, start: day, title: '同名安排', time });
+    await C.saveEvent({ owner: 'user', start: day, title: '同名安排', time: '09:00' });
+    await C.saveMood({ owner, date: day, mood: 'happy', note: '片刻的感受' });
+    const covered = {};
+    const calendar = C.context(chat, day, covered);
+    assert.equal(calendar.match(/同名安排/g).length, 3);
+    const body = { messages: [{ role: 'system', content: '原文' + calendar }] };
+    assert.equal(B.appendContext(body, chat, covered), body);
+    const standalone = B.appendContext({ messages: [{ role: 'system', content: '原文' }] }, chat);
+    assert.doesNotMatch(standalone.messages[0].content, /私人生日/);
+    assert.match(standalone.messages[0].content, /09:00 同名安排[\s\S]*16:00 同名安排/);
+    const other = { ...covered, owner: 'user' };
+    assert.match(B.appendContext(body, chat, other).messages[0].content, /日程：09:00 同名安排/);
+});
+
+test('calendar budget keeps complete records and life can still supply an omitted mood', async t => {
+    const { chat, C, B } = await fixture(t), owner = C.owner(chat), day = C.today();
+    await B.saveSettings({ chatContext: true });
+    await C.saveProfile(owner, { shareSchedule: true, shareUserSchedule: true, shareMood: true });
+    for (const who of [owner, 'user']) {
+        for (let i = 0; i < 12; i++) {
+            await C.saveEvent({ owner: who, start: day, title: '长标题' + i + '天'.repeat(100), location: '地'.repeat(200) });
+        }
+    }
+    await C.saveMood({ owner, date: day, mood: 'happy', note: '日历备注' });
+    const covered = {};
+    const calendar = C.context(chat, day, covered);
+    const json = calendar.split('\n').at(-1);
+    assert.ok(json.length <= 6500);
+    const facts = JSON.parse(json);
+    assert.equal(facts.charSchedule.length, 12);
+    assert.ok(facts.userSchedule.length < 12);
+    const body = { system_instruction: { parts: [{ text: '原文' + calendar }] } };
+    const text = B.appendContext(body, chat, covered).system_instruction.parts[0].text;
+    assert.match(text, /心情：开心/);
+    assert.doesNotMatch(text, /日程：长标题|日历备注/);
 });
 
 test('chat background only includes the current archive calendar fields explicitly shared', async t => {

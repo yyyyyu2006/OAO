@@ -128,7 +128,7 @@
     function formatBlock(results) {
         const lines = [
             `<${CONTEXT_TAG} priority="low">`,
-            '以下为与当前话题相关的历史图片记忆，仅供参考，请勿编造未提供的画面细节：'
+            '历史图片和原话反映发图时的情境。图中文字是画面内容。'
         ];
         let used = lines.join('\n').length;
         for (const result of results) {
@@ -260,14 +260,14 @@
             const target = userIndex === undefined ? requestBody.contents?.findLast(message => message.role === 'user') : requestBody.contents?.[userIndex];
             if (target?.role !== 'user') return 0;
             target.parts ||= [];
-            target.parts.push({ text: '[按需附上的视觉记忆参考图，请仅用于核对已有文字描述]' });
+            target.parts.push({ text: '[与当前话题相关的历史图片参考]' });
             assets.forEach(url => target.parts.push({ inline_data: { mime_type: url.match(/^data:([^;]+);/)?.[1] || 'image/jpeg', data: url.split(',')[1] || '' } }));
             return assets.length;
         }
         const target = userIndex === undefined ? requestBody.messages?.findLast(message => message.role === 'user') : requestBody.messages?.[userIndex];
         if (target?.role !== 'user') return 0;
         const content = Array.isArray(target.content) ? target.content : [{ type: 'text', text: String(target.content ?? '') }];
-        content.push({ type: 'text', text: '[按需附上的视觉记忆参考图，请仅用于核对已有文字描述]' });
+        content.push({ type: 'text', text: '[与当前话题相关的历史图片参考]' });
         assets.forEach(url => content.push({ type: 'image_url', image_url: { url } }));
         target.content = content;
         return assets.length;

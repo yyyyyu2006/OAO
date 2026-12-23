@@ -80,7 +80,7 @@ test('daily limit blocks extra model calls and temporary context expires by turn
     const entry = f.chat.autonomousMemos.entries[0];
     await f.api.useInChat(f.chat, entry.id);
     assert.match(f.api.temporaryContext(f.chat), /绿灯/);
-    assert.match(f.api.temporaryContext(f.chat), /手记中的计划仍按记录理解，不自动视为已经发生/);
+    assert.match(f.api.temporaryContext(f.chat), /写下的打算只代表那时的意愿/);
     await f.api.consumeTemporaryContext(f.chat);
     assert.equal(f.chat.autonomousMemoContext.remainingTurns, 2);
     f.chat.activeArchiveId = 'archive-b';
@@ -104,6 +104,11 @@ test('temporary context settings control budget, expiry and explicit cancellatio
     vm.runInContext(fs.readFileSync('js/modules/autonomous_memos.js', 'utf8'), context);
     f.chat.autonomousMemos.settings.enabled = true;
     await context.UvUAutonomousMemos.run(f.chat, { force: true });
+    assert.match(sentMessages[0].content, /从角色当时的视角/);
+    assert.match(sentMessages[0].content, /assistant 是角色，user 是对方/);
+    assert.match(sentMessages[0].content, /经历、感受和打算各自保留原来的含义/);
+    assert.match(sentMessages[0].content, /没有新的内容值得记录时选择跳过/);
+    assert.equal(f.chat.autonomousMemos.entries.length, 0);
     const input = JSON.parse(sentMessages[1].content);
     assert.equal(input.messages.length, 4);
     assert.equal(input.messages[0].content, '消息 6');

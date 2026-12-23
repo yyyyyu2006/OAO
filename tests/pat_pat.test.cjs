@@ -147,8 +147,8 @@ test('character prompt is absent unless enabled and never includes user suffix c
     assert.match(pat.rolePrompt(settings), /\"action\"/);
     assert.match(pat.rolePrompt(settings), /角色是发起者，用户是接收者/);
     assert.doesNotMatch(pat.rolePrompt(settings), /的头/);
-    assert.match(pat.rolePrompt(settings), /不限定为/);
-    assert.match(pat.rolePrompt(settings), /不要复用用户配置的后缀/);
+    assert.match(pat.rolePrompt(settings), /动作.*自拟/);
+    assert.match(pat.rolePrompt(settings), /用户.*后缀.*仅供用户/);
     assert.doesNotMatch(pat.rolePrompt(settings), /的后缀秘密/);
 });
 
@@ -176,6 +176,24 @@ test('immediate response prompt lets roleplay choose naturally and excludes pat-
     const noPatBack = pat.immediateResponsePrompt({ immediateResponseEnabled: true, characterEnabled: false });
     assert.doesNotMatch(noPatBack, /<uvu_pat_pat>/);
     assert.equal(pat.immediateResponsePrompt({ immediateResponseEnabled: true, characterEnabled: true }, false, false).includes('<uvu_pat_pat>'), false);
+});
+
+test('both pat options share a single usable action format and keep separate defer protocols', () => {
+    const options = { characterEnabled: true, immediateResponseEnabled: true };
+    const text = pat.rolePrompt(options) + pat.immediateResponsePrompt(options);
+    const actions = [...text.matchAll(/<uvu_pat_pat>(.*?)<\/uvu_pat_pat>/g)];
+    assert.equal(actions.length, 1);
+    assert.doesNotMatch(text, /戳了戳你的脸|拉袖子|捏、轻敲/);
+    const action = JSON.parse(actions[0][1]);
+    assert.equal(typeof action.action, 'string');
+    assert.equal(pat.extractRoleAction('收到' + actions[0][0], true).content, '收到');
+    const control = text.match(/<uvu_pat_pat_control>.*?<\/uvu_pat_pat_control>/)[0];
+    assert.equal(pat.extractImmediateResponse(control, true).defer, true);
+    const scene = pat.immediateResponsePrompt(options, true);
+    assert.doesNotMatch(scene, /<uvu_pat_pat/);
+    assert.match(scene, /patPatAction/);
+    assert.deepEqual(JSON.parse(scene.match(/\{.*?\}/)[0]), {version: 1, decision: 'defer', blocks: []});
+    assert.doesNotMatch(pat.immediateResponsePrompt(options, true, false), /patPatAction/);
 });
 
 test('defer marker is consumed without creating an empty reply; malformed marker remains an ordinary reply', () => {
@@ -217,8 +235,8 @@ test('direction metadata repairs inconsistent display text in model context', ()
 
 test('immediate response permission can produce a natural reply, defer marker, or no message', () => {
     const enabled = { immediateResponseEnabled: true, characterEnabled: false };
-    assert.match(pat.immediateResponsePrompt(enabled), /不要求每次都回复/);
-    assert.match(pat.immediateResponsePrompt(enabled), /立即回应、暂不回应或不回应/);
+    assert.match(pat.immediateResponsePrompt(enabled), /自行决定是否回应/);
+    assert.match(pat.immediateResponsePrompt(enabled), /暂缓或沉默时只输出/);
     assert.deepEqual(JSON.parse(JSON.stringify(pat.extractImmediateResponse('<uvu_pat_pat_control>{"decision":"defer"}</uvu_pat_pat_control>', true))), { content: '', defer: true });
     assert.deepEqual(JSON.parse(JSON.stringify(pat.extractImmediateResponse('我听见了，抬头看向你。', true))), { content: '我听见了，抬头看向你。', defer: false });
     assert.deepEqual(JSON.parse(JSON.stringify(pat.extractImmediateResponse('', true))), { content: '', defer: false });

@@ -139,7 +139,7 @@
         channel?.postMessage({ schema: VERSION, eventId: event.eventId, owner: event.owner, type: event.type });
     }
 
-    function appendContext(requestBody, chat) {
+    function appendContext(requestBody, chat, coverage) {
         if (!settingsCache.chatContext || !requestBody || chat?.id == null) return requestBody;
         const calendar = root.UvUCalendar;
         if (typeof calendar?.profile !== 'function') return requestBody;
@@ -150,14 +150,21 @@
         const today = calendar.today(calendar.timezone(chat));
         const snapshot = calendar.dailySnapshot?.(ownerKey, today);
         if (!snapshot) return requestBody;
+        const covered = coverage?.owner === ownerKey && coverage.date === today && coverage.revision === snapshot.revision;
         const facts = [];
         if (profile.shareSchedule) {
-            const entries = snapshot.events.filter(item => item.status !== 'cancelled').slice(0, 3);
-            for (const item of entries) facts.push('日程：' + (item.time ? item.time + ' ' : '') + item.title);
+            const entries = snapshot.events.filter(item => !calendar.isImportant(item) && item.status !== 'cancelled').slice(0, 3);
+            for (const item of entries) {
+                if (covered && coverage.schedule.includes(item.id)) continue;
+                facts.push('日程：' + (item.time ? item.time + ' ' : '') + item.title);
+            }
         }
-        if (profile.shareMood && snapshot.moods.length) facts.push('心情：' + (calendar.moods[snapshot.moods.at(-1).mood] || '有记录'));
+        const latestMood = snapshot.moods.at(-1);
+        if (profile.shareMood && latestMood && !(covered && coverage.mood === latestMood.id)) {
+            facts.push('心情：' + (calendar.moods[latestMood.mood] || '有记录'));
+        }
         if (!facts.length) return requestBody;
-        const context = '\n\n<secondary_life_context priority="low">\n【生活背景记录】\n以下是记录到的近期生活事件，仅在当前话题相关时用于衔接。\n' + facts.join('\n') + '\n</secondary_life_context>';
+        const context = '\n\n<secondary_life_context priority="low">\n【生活背景记录】\n日程是安排，心情是当时的感受。\n' + facts.join('\n') + '\n</secondary_life_context>';
         const body = structuredClone(requestBody);
         const systemText = body.messages?.find(message => message.role === 'system');
         if (systemText) {

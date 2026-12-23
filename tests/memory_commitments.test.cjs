@@ -148,6 +148,25 @@ test('A, B, and C commitment intake respects their repetition limits', () => {
     assert.equal(create('A', '生日一起庆祝', now + 86400000, 'recurring', 'yearly:04-02').id, birthday.id);
 });
 
+test('relative cues use the user message date in the agreement timezone, even when confirmed later', () => {
+    for (const [timezone, expected] of [['Asia/Shanghai', '2026-12-22'], ['UTC', '2026-12-21'], ['invalid', null]]) {
+        const { context, chat } = fixture();
+        const now = Date.parse('2026-12-22T17:30:00Z');
+        chat.history[0].timestamp = now - 86400000;
+        chat.history[0].content = '我们约好明天一起看花。';
+        chat.history[1].timestamp = now;
+        context.createMemoryCommitment(chat, {
+            kind: 'prep', category: 'B', title: '一起看花', note: chat.history[0].content,
+            agreement: { status: 'mutual', sourceMessageIds: ['u1', 'a1'] },
+            time: { type: 'relative', startAt: now, endAt: now + 86400000, timezone }
+        }, now - 100);
+        const block = context.memoryCommitmentCueBlock(chat, now);
+        assert.match(block, /明天一起看花/);
+        if (expected) assert.ok(block.includes(expected), block);
+        else assert.doesNotMatch(block, /2026-|Invalid Date|NaN/);
+    }
+});
+
 test('commitment cue is appended only for eligible context and advances after a current delivered reply', async () => {
     const { context, chat } = fixture();
     assert.equal(context.buildPromptWithVectorMemory(chat, () => 'BASE', ''), 'BASE');
@@ -160,7 +179,8 @@ test('commitment cue is appended only for eligible context and advances after a 
     const prompt = context.buildPromptWithVectorMemory(chat, () => 'BASE', 'VECTOR');
     assert.ok(prompt.indexOf('VECTOR') < prompt.indexOf('[记忆契机]'));
     assert.match(prompt, /\[记忆契机\]/);
-    assert.match(prompt, /若当下话题自然关联，角色可以按自己的方式想起并回应/);
+    assert.match(prompt, /相对时间从当时算起，具体日期以明确记录为准/);
+    assert.ok(prompt.includes(JSON.stringify(record.note)));
     assert.doesNotMatch(prompt, /遇到严肃、冲突|不要催促、追问/);
     assert.equal(await context.recordMemoryCommitmentCue(chat, 'archive-1', chat.history), true);
     assert.equal(record.state, 'mentioned');

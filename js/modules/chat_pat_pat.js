@@ -97,7 +97,7 @@
 
     function rolePrompt(value) {
         if (!normalizeSettings(value).characterEnabled) return '';
-        return `\n\n<角色主动互动>你可以根据角色人设、当前情绪、双方关系和对话语境，自主决定是否对用户发起一次轻量自然的身体互动，也可以完全不互动。动作不限定为“拍了拍”，可以即兴写戳、碰、摸、捏、轻敲、拉袖子或其他合适动作，表达要自然、避免重复。若决定互动，在回复末尾附加机器标记：<${TAG}>{"action":"轻轻戳了戳你的脸"}</${TAG}>。action 只写从角色立场描述的动作短语：角色是发起者，用户是接收者；用“你”指用户，不写含糊的双方身份，不要把动作归给用户。不要复用用户配置的后缀或候选列表，也不要为了输出标记而强行互动。标记会从正文移除，另存为独立互动事件。</角色主动互动>`;
+        return `\n\n<角色主动互动>普通聊天中，按人设和当下关系自主决定是否互动。角色是发起者，用户是接收者，用“你”指用户。动作短语按情境自拟，用户配置的后缀仅供用户使用。互动时在回复末尾附一次 <${TAG}>{"action":"动作短语"}</${TAG}>。</角色主动互动>`;
     }
 
     function eventText({ direction, mode, userName, charName, suffix, action }) {
@@ -157,7 +157,7 @@
         const roleText = direction === 'user-to-char'
             ? `发起者：用户（${initiatorName}）；接收者：角色（${targetName}）。`
             : direction === 'char-to-user' ? `发起者：角色（${initiatorName}）；接收者：用户（${targetName}）。` : '';
-        return { ...message, content: `【拍一拍互动事件】${roleText}事件描述：${canonicalDisplay}。这是互动动作事件，不是用户输入的文字；请按明确的发起者和接收者理解，并可依角色设定稍后回应或不回应。` };
+        return { ...message, content: `【拍一拍互动事件】${roleText}事件描述：${canonicalDisplay}。这是聊天中的动作记录。` };
     }
 
     function immediateResponsePrompt(value, sceneMode = false, allowPatBack = true) {
@@ -165,9 +165,9 @@
         if (!settings.immediateResponseEnabled) return '';
         const canPatBack = allowPatBack && settings.characterEnabled;
         if (sceneMode) {
-            return `【刚刚收到的互动事件】以标为「本次拍一拍」的互动为准，用户发起、角色接收。按人设、情绪、关系和聊天语境自行决定现在回应、暂缓或沉默。暂缓或沉默时只输出完整JSON：{"version":1,"decision":"defer","blocks":[]}。正常回应沿用旁白JSON格式；${canPatBack ? '可以附加patPatAction，填角色对用户即兴做出的动作短语，不限于拍了拍。若只拍回，保留version:1、patPatAction，并将blocks设为[]。' : ''}不要附加解释。`;
+            return `【刚刚收到的互动事件】「本次拍一拍」由用户发起、角色接收。按当下关系和语境自行决定是否回应。暂缓或沉默时只输出 {"version":1,"decision":"defer","blocks":[]}。回应沿用旁白 JSON 格式。${canPatBack ? '拍回时用 patPatAction 写角色对用户的动作短语。只拍回时保留 version:1 和 patPatAction，blocks 为空数组。' : ''}`;
         }
-        return `【刚刚收到的互动事件】以标为「本次拍一拍」的互动为准，由用户发起、角色接收。即时回应开关只允许你现在回应，不要求每次都回复；请根据角色人设、情绪、关系和语境，自行决定立即回应、暂不回应或不回应。若选择回应，按角色当下的自然方式表达，不用统一模板；${canPatBack ? `可以拍回，在回复末尾附加 <${TAG}>{"action":"轻轻戳了戳你的脸"}</${TAG}>；如果只想拍回，可以只输出这个标记。action 只描述角色发起、用户接收的自然动作短语，不限于“拍了拍”。` : ''}不要解释判断。若选择暂缓或沉默，请只输出 <uvu_pat_pat_control>{"decision":"defer"}</uvu_pat_pat_control>，不要附加其他文字。该标记会被系统隐藏，事件仍留在聊天记录中，之后可以再按上下文决定是否回应。`;
+        return `【刚刚收到的互动事件】「本次拍一拍」由用户发起、角色接收。按当下关系和语境自行决定是否回应。回应时沿用原有口吻。${canPatBack ? '拍回沿用角色主动互动的动作标记，只拍回时仅输出该标记。' : ''}暂缓或沉默时只输出 <uvu_pat_pat_control>{"decision":"defer"}</uvu_pat_pat_control>。`;
     }
 
     function extractImmediateResponse(response, enabled) {
@@ -350,7 +350,7 @@
             `你为角色“${String(chat.realName || '').slice(0, 80)}”拟写聊天软件里的“拍一拍”后缀。`,
             `角色设定：${String(chat.persona || '').slice(0, 1200)}`,
             `对方称呼：${String(chat.myName || '').slice(0, 40)}`,
-            '只生成5个简短、彼此不同、自然且贴合角色的中文后缀。每项以“的”开头，适合接在“拍了拍对方”后面。不要生成整句、引号、序号或解释。只返回 JSON 数组，例如：["的头","的肩膀"]。'
+            '只返回由5个不同的中文短语组成的 JSON 字符串数组。每个短语以“的”开头，能直接接在“拍了拍对方”后面，简短且符合角色习惯。'
         ].join('\n');
         const request = buildChatApiRequest(apiConfig, [{ role: 'user', content: prompt }], { temperature: 0.8 });
         request.requestBody.stream = false;

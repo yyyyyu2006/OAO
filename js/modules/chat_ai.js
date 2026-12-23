@@ -499,6 +499,7 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
         buildMemoryPrompt();
 
         let backgroundContext = '';
+        const calendarCoverage = {};
         if (!sceneToken && typeof getStickerDescriptionContext === 'function') {
             const context = getStickerDescriptionContext(chat);
             backgroundContext += context;
@@ -518,7 +519,7 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
         backgroundContext += environmentContext || '';
         if (chatType === 'private' && globalThis.window?.UvUCalendar) {
             try {
-                const context = window.UvUCalendar.context(chat);
+                const context = window.UvUCalendar.context(chat, undefined, calendarCoverage);
                 backgroundContext += context;
                 if (requestDiagnostic) requestDiagnostic.blocks.calendar = context;
             } catch (_) { console.warn('Calendar reference unavailable; continuing ordinary reply'); }
@@ -932,7 +933,7 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
         let legacySystem = primarySystem()[systemField];
         primarySystem()[systemField] += backgroundContext;
         if (!sceneToken && chatType === 'private' && globalThis.UvULifeBus?.chatContextEnabled()) {
-            try { requestBody = await globalThis.UvULifeBus.appendContext(requestBody, chat); }
+            try { requestBody = await globalThis.UvULifeBus.appendContext(requestBody, chat, calendarCoverage); }
             catch (error) { console.warn('跨 App 背景读取失败，本次继续聊天:', error.message); }
             if (!requestIsCurrent()) return;
         }
@@ -1072,7 +1073,7 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
         }
         const extensions = systemBackground + referenceAlbumText + memoContext + characterMemoReference + shortNoteContext + visualMemoryText +
             promptWithMemory.slice(basePrompt.length) + replyContext;
-        const extensionPriority = extensions ? '\n\n【附加资料使用规则】\n下列内容是本轮的补充背景。仅在与当前话题相关时自然参考，并沿用角色设定、世界书、聊天规则和角色原有的表达方式。当前聊天中明确的新信息优先用于理解当下情境。' : '';
+        const extensionPriority = extensions ? '\n\n【附加资料使用规则】\n沿用角色设定、世界书、聊天规则和原有口吻。背景资料仅在与当前话题相关时供参考，不必特意提起。同一件事的近况以对话中明确的新进展为准。' : '';
         systemPrompt = legacySystem + extensionPriority + extensions + legacySystemSuffix;
         primarySystem()[systemField] = systemPrompt;
         let tokenEstimate = null;

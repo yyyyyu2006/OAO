@@ -18,22 +18,24 @@ try{
   await addManualCharacterMemo(c,{fact:'喜欢喝绿茶'});await addManualCharacterMemo(c,{fact:'喜欢喝绿茶，少放糖'});
   await saveData();openChatRoom(c.id,'private');openCharacterMemos(c);
  });
- await page.getByRole('button',{name:'备忘录设置',exact:true}).tap();
- const memo=page.locator('#character-memos-dialog');assert.match(await memo.locator('.memo-settings-page').textContent(),/本存档 2\/500/);
+ await page.getByRole('tab',{name:'整理设置',exact:true}).tap();
+ const memo=page.locator('#character-memos-dialog');assert.match(await memo.locator('.memo-management-settings').textContent(),/本存档 2\/500/);
  await memo.getByText('本轮可用记忆',{exact:true}).tap();assert.match(await memo.locator('.memo-diagnostics').first().textContent(),/备忘录未启用/);
- await memo.getByText('相近记录',{exact:true}).tap();await memo.getByRole('button',{name:'检查相近记录',exact:true}).tap();assert.equal(await memo.getByRole('button',{name:'查看第一条',exact:true}).count(),1);
+ await memo.locator('summary').filter({hasText:/^相近记录$/}).tap();
+ await memo.getByRole('button',{name:'检查相近记录',exact:true}).tap();
+ assert.equal(await memo.getByRole('button',{name:'查看第一条',exact:true}).count(),1);
  await memo.getByRole('switch',{name:'启用备忘录',exact:true}).check();await page.waitForFunction(()=>db.characters[0].characterMemos.settings.enabled===true);
  await memo.getByText('语义相近检查',{exact:true}).tap();await memo.getByRole('switch',{name:'允许语义相近检查',exact:true}).check();await page.waitForFunction(()=>db.characters[0].characterMemos.settings.semanticHints===true);
  await page.evaluate(()=>{window.semanticCalls=0;resolveVectorMemoryApi=()=>({url:'https://fixture.invalid',key:'fake',embeddingModel:'test'});requestMemoryEmbeddings=async texts=>{semanticCalls++;return texts.map(()=>[1,0]);};});
  await memo.getByRole('button',{name:'检查语义相近',exact:true}).tap();await memo.getByText('已检查2条最近有效记录 · 1组相近提示',{exact:true}).waitFor();assert.equal(await page.evaluate(()=>semanticCalls),1);
  await memo.screenshot({path:path.join(out,'memo-semantic.png')});
  await page.evaluate(()=>{requestMemoryEmbeddings=()=>new Promise(resolve=>window.semanticRelease=resolve);});await memo.getByRole('button',{name:'检查语义相近',exact:true}).tap();await memo.getByRole('button',{name:'取消检查',exact:true}).tap();await memo.getByText('检查已取消或来源、配置已变化',{exact:true}).waitFor();await page.evaluate(()=>semanticRelease([[1,0],[1,0]]));
- await memo.screenshot({path:path.join(out,'memo-diagnostics.png')});await memo.locator('.sheet-close').tap();
+ await memo.screenshot({path:path.join(out,'memo-diagnostics.png')});await memo.getByRole('button',{name:'返回',exact:true}).tap();
  await page.evaluate(()=>{setupMemoryLibrary();setupMemoryLibrary();openMemoryLibrary();});assert.equal(await page.locator('#memory-library-open').count(),1);
- await page.getByRole('button',{name:'阅读记忆',exact:true}).tap();const reader=page.locator('#draft-memory-reader');await reader.getByRole('button',{name:'查看原文',exact:true}).tap();await reader.getByText('逐句核对',{exact:true}).tap();
+ await page.locator('.memory-library-card[data-memory-id="j"]').getByRole('button',{name:'阅读记忆',exact:true}).tap();const reader=page.locator('#draft-memory-reader');await reader.getByRole('button',{name:'查看原文',exact:true}).tap();await reader.getByText('逐句核对',{exact:true}).tap();
  await reader.getByRole('button',{name:'第 1 楼',exact:true}).tap();assert.match(await reader.locator('.draft-memory-original').textContent(),/无逐字匹配/);
  await page.evaluate(()=>db.characters[0].history[0].content='我现在改过这句话');await reader.getByRole('button',{name:'第 1 楼',exact:true}).tap();assert.match(await reader.locator('.draft-memory-original').textContent(),/原消息已变化/);
- await reader.screenshot({path:path.join(out,'summary-sources.png')});await reader.locator('.sheet-close').tap();await page.locator('.memory-library [data-action=close]').tap();
+ await reader.screenshot({path:path.join(out,'summary-sources.png')});await reader.getByRole('button',{name:'关闭',exact:true}).tap();await page.locator('.memory-library [data-action=close]').tap();
  await page.evaluate(async()=>{
   const c=db.characters[0],C=UvUCalendar,key=C.owner(c),date=C.addDays(C.today(),1);await C.saveProfile(key,{autonomy:true,reviewChanges:true});
   const a=await C.saveEvent({owner:key,title:'原备课',start:date,time:'09:00',endTime:'10:00'}),b=await C.saveEvent({owner:key,title:'保留散步',start:date,time:'18:00',endTime:'19:00'});
@@ -49,8 +51,14 @@ try{
  await plan.getByLabel(/^删除 ·/).uncheck();await plan.screenshot({path:path.join(out,'calendar-review.png')});await plan.getByRole('button',{name:'保存',exact:true}).tap();await plan.waitFor({state:'detached'});
  assert.deepEqual(await page.evaluate(()=>UvUCalendar.state().events.map(e=>e.title)),['调整备课','保留散步']);assert.equal(await page.evaluate(()=>UvUCalendar.state().moods.length),0);
  await cal.getByRole('button',{name:'日历设置',exact:true}).tap();assert.equal(await page.locator('#calendar-preferences').getByLabel('自动安排先审核',{exact:true}).isChecked(),true);await page.locator('#calendar-preferences .sheet-close').tap();await cal.locator('.sheet-close').tap();
- await page.evaluate(async()=>{const c=db.characters[0];await UvUMoments.configure(c,{enabled:true,charReplies:true,cooldown:5});fetchAiResponse=async()=>JSON.stringify({action:'comment',content:'结束了一天的课。',replyToCommentId:null});await UvUMomentsAI.generate(c,'post');UvUMomentsUI.settings(c);});
- await page.locator('.ms-dialog').getByText('本次互动',{exact:true}).tap();assert.match(await page.locator('.ms-dialog').textContent(),/请求 1\/1 次/);await page.locator('.ms-dialog .sheet-close').tap();
+ await page.evaluate(async()=>{
+  db.apiSettings.secondary = {enabled:true, provider:'newapi', url:'https://fixture.invalid', key:'fixture', model:'fixture'};
+  const c=db.characters[0];await UvUMoments.configure(c,{enabled:true,charReplies:true,cooldown:5});fetchAiResponse=async()=>JSON.stringify({action:'comment',content:'结束了一天的课。',replyToCommentId:null});await UvUMomentsAI.generate(c,'post');UvUMomentsUI.settings(c);});
+ const social = page.locator('[data-gemini-panel=social]');
+ await social.locator('summary').filter({hasText:/^互动设置$/}).tap();
+ await social.getByText('本次互动',{exact:true}).tap();
+ assert.match(await social.textContent(),/请求 1\/1 次/);
+ await social.getByRole('button',{name:'返回',exact:true}).tap();
  await page.evaluate(()=>{
   openChatRoom(db.characters[0].id,'private');const bubble=document.createElement('button');bubble.textContent='本地语音诊断样本';document.getElementById('message-area').append(bubble);
   MiniMaxSpeech.inspect(bubble,{emotion:'happy',speed:1.1,pauseCount:1,segmentDetails:[{text:'明天一起去看书。',emotion:'happy',speed:1.1,pauses:[{after:'明天',seconds:.4}],usageCharacters:8,cacheHit:false},{text:'就这样约定了。',emotion:'calm',speed:1,pauses:[],usageCharacters:0,cacheHit:true}]});
@@ -69,8 +77,8 @@ try{
  await preview.getByLabel('预览语音来源',{exact:true}).selectOption('0');assert.equal(await preview.getByLabel('预览台词',{exact:true}).getAttribute('readonly'),'');await preview.getByRole('button',{name:'分析语气',exact:true}).tap();await preview.getByText('分析完成，尚未合成语音',{exact:true}).waitFor();assert.match(await preview.textContent(),/第 1 段 · calm/);assert.equal(directorCalls,2);assert.equal(ttsCalls,0);
  await page.evaluate(()=>{db.characters[0].history=db.characters[0].history.filter(m=>m.id!=='preview-voice');});await preview.getByRole('button',{name:'播放语音',exact:true}).tap();await preview.getByText('来源或设置已变化，请重新分析',{exact:true}).waitFor();assert.equal(ttsCalls,0);assert.equal(directorCalls,2);
  await preview.locator('.sheet-close').tap();await page.setViewportSize({width:390,height:844});
- await page.evaluate(()=>switchScreen('storage-analysis-screen'));await page.getByLabel('添加完整性校验',{exact:false}).waitFor({state:'visible'});assert.equal(await page.getByLabel('添加完整性校验',{exact:false}).isChecked(),false);
- await page.getByLabel('添加完整性校验',{exact:false}).check();
+ await page.evaluate(()=>switchScreen('storage-analysis-screen'));await page.getByRole('checkbox',{name:/添加分块完整性校验/}).waitFor({state:'visible'});assert.equal(await page.getByRole('checkbox',{name:/添加分块完整性校验/}).isChecked(),false);
+ await page.getByRole('checkbox',{name:/添加分块完整性校验/}).check();
  const checksum=await page.evaluate(async()=>{Object.keys(selectedModules).forEach(key=>selectedModules[key]=key==='chats');let blob;const old=URL.createObjectURL;URL.createObjectURL=value=>{blob=value;return old(value)};try{await handleExport();}finally{URL.createObjectURL=old;}const json=JSON.parse(await new Response(blob.stream().pipeThrough(new DecompressionStream('gzip'))).text());const selected=await storageReadBackup(new File([blob],'test.ee'),{chats:true});const before=JSON.stringify(db.characters);json.modules.characters[0].history[0].content='corrupted';let error='';try{await storageReadBackup(new File([JSON.stringify(json)],'bad.json'),{chats:true});}catch(e){error=e.message;}return {has:json.backupManifest.integrity.algorithm,restored:selected.characters[0].id,error,unchanged:before===JSON.stringify(db.characters)};});
  assert.equal(checksum.has,'SHA-256');assert.equal(checksum.restored,'audit-role');assert.match(checksum.error,/characters/);assert.equal(checksum.unchanged,true);
  await page.evaluate(()=>switchScreen('uvu-story-bridge-screen'));await page.getByRole('button',{name:'剧情审核',exact:true}).tap();
@@ -85,11 +93,27 @@ try{
  for(const [width,height]of [[320,740],[390,844],[402,420]]){await page.setViewportSize({width,height});assert.equal(await rules.evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);await rules.screenshot({path:path.join(out,'rule-preview-'+width+'.png')});}
  await page.setViewportSize({width:390,height:844});let mainCalls=0;
  await page.route('https://request-fixture.test/**',r=>{mainCalls++;return r.fulfill({json:{choices:[{message:{content:'[陆沉：好的，我记下了。]'}}]}});});
- await page.evaluate(()=>{const c=db.characters[0];c.history=[{id:'test-question',role:'user',content:'我不吃花生。',timestamp:Date.now()}];c.autoMemorySettings={};c.characterMemos.settings={...c.characterMemos.settings,enabled:false,automatic:false};db.apiSettings={provider:'newapi',url:'https://request-fixture.test',key:'LOCAL_KEY',model:'fixture',streamEnabled:false};db.cotSettings.enabled=false;openChatRoom(c.id,'private');openCharacterMemos(c);});
- await page.getByRole('button',{name:'备忘录设置',exact:true}).tap();await memo.getByText('实际请求诊断',{exact:true}).tap();assert.equal(await memo.getByRole('switch',{name:'记录实际请求诊断',exact:true}).isChecked(),false);await memo.getByRole('switch',{name:'记录实际请求诊断',exact:true}).check();await memo.locator('.sheet-close').tap();
- await page.evaluate(()=>getAiReply(db.characters[0].id,'private',true));assert.equal(mainCalls,1);const report=await page.evaluate(()=>UvURequestDiagnostics.get(db.characters[0],'private'));assert.equal(report.status,'completed');assert.equal(report.journals[0].matched,true);assert.doesNotMatch(JSON.stringify(report),/LOCAL_KEY|我不吃花生/);
- await page.evaluate(()=>openCharacterMemos(db.characters[0]));await page.getByRole('button',{name:'备忘录设置',exact:true}).tap();await memo.getByText('实际请求诊断',{exact:true}).tap();await memo.getByText(/回复已完成/).waitFor();await memo.getByText('日记来源 1',{exact:true}).tap();assert.match(await memo.textContent(),/已匹配/);
+ await page.evaluate(async () => {
+  const c = db.characters[0];
+  // The earlier calendar review enabled a separate post-reply request on this same endpoint.
+  await UvUCalendar.saveProfile(UvUCalendar.owner(c), { autonomy: false, autoGenerate: false });
+  c.history = [{id:'test-question',role:'user',content:'我不吃花生。',timestamp:Date.now()}];
+  c.autoMemorySettings = {};
+  c.characterMemos.settings = {...c.characterMemos.settings,enabled:false,automatic:false};
+  db.apiSettings = {provider:'newapi',url:'https://request-fixture.test',key:'LOCAL_KEY',model:'fixture',streamEnabled:false};
+  db.cotSettings.enabled = false;
+  openChatRoom(c.id,'private');
+  openCharacterMemos(c);
+ });
+ await page.getByRole('tab',{name:'整理设置',exact:true}).tap();await memo.getByText('实际请求诊断',{exact:true}).tap();assert.equal(await memo.getByRole('switch',{name:'记录实际请求诊断',exact:true}).isChecked(),false);await memo.getByRole('switch',{name:'记录实际请求诊断',exact:true}).check();await memo.getByRole('button',{name:'返回',exact:true}).tap();
+ await page.evaluate(() => getAiReply(db.characters[0].id,'private',true));
+ const report = await page.evaluate(() => UvURequestDiagnostics.get(db.characters[0],'private'));
+ assert.equal(report.status,'completed');
+ assert.equal(report.journals[0].matched,true);
+ assert.doesNotMatch(JSON.stringify(report),/LOCAL_KEY|我不吃花生/);
+ await page.evaluate(()=>openCharacterMemos(db.characters[0]));await page.getByRole('tab',{name:'整理设置',exact:true}).tap();await memo.getByText('实际请求诊断',{exact:true}).tap();await memo.getByText(/回复已完成/).waitFor();await memo.getByText('日记来源 1',{exact:true}).tap();assert.match(await memo.textContent(),/已匹配/);
  for(const [width,height]of [[320,740],[390,420]]){await page.setViewportSize({width,height});assert.equal(await memo.evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);await memo.screenshot({path:path.join(out,'request-diagnostic-'+width+'.png')});}
  await memo.getByRole('button',{name:'清除诊断',exact:true}).tap();await memo.getByText('暂无记录，开启后发送一轮聊天再刷新',{exact:true}).waitFor();await memo.getByRole('switch',{name:'记录实际请求诊断',exact:true}).uncheck();
+ assert.equal(mainCalls, 1, 'recording and viewing diagnostics should issue only the chat request');
  assert.deepEqual(errors,[]);console.log('PASS memo semantic opt-in/cancel, refreshed calendar review/apply, director-only preview/no TTS/narrow-screen, optional backup integrity entry, existing diagnostic and Tavern controls');
 }finally{await browser.close();server.closeAllConnections();await new Promise(r=>server.close(r));}})().catch(e=>{console.error(e);process.exitCode=1;server.closeAllConnections();server.close();});

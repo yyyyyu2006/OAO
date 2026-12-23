@@ -121,7 +121,7 @@
         if (!details) return '';
         return [
             '<user_reference_context priority="low">',
-            '以下是用户手动保存的外貌参考资料，仅用于本轮明确相关话题。以当前消息为准，不推断照片未提供的信息。',
+            '用户保存的外貌与穿搭参考，反映拍照时的样子。当前状态以本轮描述为准。',
             details,
             '</user_reference_context>'
         ].join('\n');

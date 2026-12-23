@@ -474,7 +474,11 @@ function memoryCommitmentCueBlock(chat, now = Date.now(), existingContext = '') 
     activeMemoryCommitmentCueHistory = chat.history;
     memoryCommitmentCueReservations.set(chat.history, reservation);
     const { item } = reservation;
-    return `\n\n[记忆契机]\n这件事是双方确认过的约定或计划。若当下话题自然关联，角色可以按自己的方式想起并回应；是否提起以及如何回应由当前情境决定。\n事项内容：${JSON.stringify(item.note)}`;
+    const source = chat.history.find(message => message.id === item.agreement.sourceMessageIds[0]);
+    const timestamp = memoryCommitmentTimestamp(source?.timestamp);
+    const date = timestamp && memoryCommitmentLocalDate(timestamp, item.time.timezone);
+    const anchor = date ? '原话日期为' + [date.year, String(date.month).padStart(2, '0'), String(date.day).padStart(2, '0')].join('-') : '原话日期不详';
+    return `\n\n[记忆契机]\n双方当时的约定，${anchor}。相对时间从当时算起，具体日期以明确记录为准。\n事项内容：${JSON.stringify(item.note)}`;
 }
 async function recordMemoryCommitmentCue(chat, expectedArchive, expectedHistory, current = () => true, requestedAt = Date.now()) {
     const reservation = memoryCommitmentCueReservations.get(expectedHistory);
@@ -2268,7 +2272,7 @@ function budgetVectorMemoryEntries(ranked, chat, settings, tools, factRelations,
             return [{ ...item, journal: { ...item.journal, content } }];
         });
     }
-    const header = `\n\n【与当前话题相关的过往记忆】\n以下记录用于补充已发生的经历。留意记录中的时间和限定，不将其扩展成未记录的新事件。\n`;
+    const header = `\n\n【与当前话题相关的过往记忆】\n过往记录反映当时的情况。计划和约定是否落实要看明确的后续记录。\n`;
     const format = (item, index) => `${index + 1}. ${item.journal.title || '记忆'}（时间线：${item.journal.timeline || '未指定'}；分类：${item.journal.category || '未分类'}）\n${item.journal.content}`;
     if (!factRelations.length && settings.vectorTokenBudgetEnabled && tools) {
         const selected = [];

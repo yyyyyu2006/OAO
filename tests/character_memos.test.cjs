@@ -3,13 +3,160 @@ const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('nod
 function fixture(){const chat={id:'a',activeArchiveId:'x',myName:'我',myPersona:'喜欢书',realName:'晴',persona:'温和',history:[{id:'u1',role:'user',content:'我不喜欢喝咖啡，喜欢喝茶',timestamp:1},{id:'a1',role:'assistant',content:'我记下了',timestamp:2}]};let requests=0,saves=0;const c=vm.createContext({console,AbortController,setTimeout,clearTimeout,crypto:require('node:crypto').webcrypto,db:{characters:[chat],apiSettings:{}},saveData:async()=>{saves++},resolveAutoMemoryApi:()=>({url:'https://test',key:'fake',model:'mock'}),buildChatApiRequest:(_,messages)=>({requestBody:messages}),fetchAiResponse:async()=>{requests++;return JSON.stringify({notes:[{fact:'喜欢喝茶',note:'下次记得给你泡茶。',category:'偏好',subject:'user',sourceIds:['u1'],evidence:[{id:'u1',quote:'喜欢喝茶'}]}]})}});vm.runInContext(fs.readFileSync('js/modules/character_memos.js','utf8'),c);return {c,chat,get requests(){return requests},get saves(){return saves}};}
 function enable(f){f.chat.characterMemos={settings:{enabled:true,automatic:true,useContext:true,mode:'auto',threshold:2},notes:[],processed:{},blocked:[]};}
 
+test('pinned temporary states use the original evidence time throughout recall and preview', () => {
+    const f = fixture(), { c, chat } = f;
+    enable(f);
+    const now = Date.now(), weekAgo = now - 7 * 86400000;
+    const message = chat.history[0];
+    message.timestamp = weekAgo;
+    message.content = '我现在有点累';
+    const old = { owner: c.characterMemoIdentity(chat), id: 'old', status: 'approved', subject: 'user', category: '临时',
+        pinned: true, fact: '当时有点累', sources: [{ id: message.id, fingerprint: c.characterMemoFingerprint(message) }],
+        expiresAt: null, createdAt: now, recordedAt: now };
+    const manual = { ...old, manual: true, sources: [], createdAt: weekAgo, recordedAt: weekAgo };
+    chat.characterMemos.notes = [
+        old, { ...manual, id: 'dated', fact: '短期状态', validTo: now + 3600000 },
+        { ...manual, id: 'expired', fact: '已失效', expiresAt: now - 100 },
+        { ...manual, id: 'unknown', fact: '时间未知', createdAt: null, recordedAt: null },
+        { ...manual, id: 'recent', fact: '刚才休息', recordedAt: now - 60000 },
+        { ...manual, id: 'pref', category: '偏好', fact: '喜欢蓝色' },
+        { ...manual, id: 'plan', category: '计划', fact: '明天要去看画', subject: 'char' },
+        { ...manual, id: 'fact', category: '事实', fact: '家里有猫' }
+    ];
+    const before = JSON.stringify(chat);
+    const selected = ['dated', 'recent', 'pref', 'plan', 'fact'];
+    const preview = c.inspectCharacterMemos(chat);
+    assert.deepEqual(Array.from(preview.preview.selectedIds), selected);
+    assert.equal(preview.rows.find(r => r.id === 'old').code, 'stale-temporary');
+    assert.equal(preview.rows.find(r => r.id === 'expired').code, 'expired');
+    const context = c.getCharacterMemoContext(chat);
+    assert.doesNotMatch(context, /当时有点累|已失效|时间未知/);
+    assert.equal(c.getCharacterMemoContext(chat, '', [old]), '');
+    const entries = JSON.parse(context.split('\n').find(line => line.startsWith('[')));
+    assert.equal(entries.length, selected.length);
+    assert.match(JSON.stringify(entries[1]), /\d{4}-\d\d-\d\d \d\d:\d\d/);
+    assert.match(JSON.stringify(entries[3]), /\d{4}-\d\d-\d\d/);
+    assert.deepEqual(entries[2], { subject: 'user', fact: '喜欢蓝色' });
+    assert.equal(preview.preview.memoChars, entries.reduce((size, entry) => size + JSON.stringify(entry).length, 0));
+    assert.equal(JSON.stringify(chat), before);
+});
+
+test('an explicit period wins, and record edits cannot refresh an unbounded temporary state', () => {
+    const f = fixture(), { c, chat } = f;
+    enable(f);
+    const now = Date.now(), start = now - 86400000;
+    const note = { id: 't', owner: c.characterMemoIdentity(chat), subject: 'user', fact: '临时情况', manual: true, pinned: true,
+        status: 'approved', category: '临时', createdAt: start, updatedAt: now, expiresAt: null };
+    chat.characterMemos.notes = [note];
+    assert.equal(c.selectCharacterMemos(chat).length, 0);
+    note.expiresAt = now + 100000;
+    assert.equal(c.selectCharacterMemos(chat).length, 1);
+    note.validFrom = now + 1000;
+    assert.equal(c.selectCharacterMemos(chat).length, 0);
+    note.validFrom = now - 5000;
+    note.validTo = now - 1;
+    assert.equal(c.selectCharacterMemos(chat).length, 0);
+    note.expiresAt = note.validTo = null;
+    assert.equal(c.selectCharacterMemos(chat).length, 1);
+    note.validFrom = null;
+    note.createdAt = now - 1000;
+    note.fact = '仅'.repeat(165);
+    chat.characterMemos.settings.budget = 200;
+    assert.equal(c.getCharacterMemoContext(chat), '');
+    assert.equal(c.inspectCharacterMemos(chat).preview.memoChars, 0);
+});
+
+test('editing, approving and pinning undated temporary notes preserve their unknown age', async () => {
+    const f = fixture(), { c, chat } = f;
+    enable(f);
+    const old = { id: 'legacy', owner: c.characterMemoIdentity(chat), manual: true, status: 'pending',
+        category: '临时', subject: 'user', fact: '当时有点累', sources: [] };
+    chat.characterMemos.notes = [old];
+    for (const patch of [{ status: 'approved' }, { pinned: true }, { fact: '当时刚下班有点累' }, { useContext: false }, { useContext: true }]) {
+        await c.changeCharacterMemo(chat, old.id, patch);
+        assert.equal(c.characterMemoSourceTime(chat, chat.characterMemos.notes[0]), 0);
+        assert.equal(c.getCharacterMemoContext(chat), '');
+    }
+    await c.changeCharacterMemo(chat, old.id, { validTo: Date.now() + 3600000 });
+    assert.match(c.getCharacterMemoContext(chat), /当时刚下班有点累/);
+    await c.changeCharacterMemo(chat, old.id, { validTo: null });
+    assert.equal(c.getCharacterMemoContext(chat), '');
+    const fresh = await c.addManualCharacterMemo(chat, { category: '临时', fact: '刚刚到家' });
+    await c.changeCharacterMemo(chat, fresh.id, { pinned: true });
+    assert.match(c.getCharacterMemoContext(chat), /刚刚到家/);
+});
+
+test('undated plans and agreements do not acquire a new reference date when pinned', async () => {
+    const f = fixture(), { c, chat } = f;
+    enable(f);
+    for (const category of ['计划', '约定']) {
+        const note = { id: 'manual', owner: c.characterMemoIdentity(chat), manual: true, status: 'approved',
+            category, subject: 'char', fact: '明天想去看展', sources: [] };
+        chat.characterMemos.notes = [note];
+        await c.changeCharacterMemo(chat, note.id, { pinned: true });
+        const context = c.getCharacterMemoContext(chat);
+        assert.match(context, /明天想去看展/);
+        assert.doesNotMatch(context, /记录于/);
+        assert.match(context, /"记录时间":"不详"/);
+    }
+});
+
+test('invalid original timestamps fall back to evidence before recent extraction time', () => {
+    const f = fixture(), { c, chat } = f;
+    enable(f);
+    const now = Date.now(), past = now - 7 * 86400000, message = chat.history[0];
+    const source = { id: message.id, timestamp: new Date(past).toISOString(), fingerprint: c.characterMemoFingerprint(message) };
+    const note = { id: 'old', owner: c.characterMemoIdentity(chat), status: 'approved', subject: 'user', category: '临时',
+        pinned: true, fact: '当时在回家的路上', sources: [source], createdAt: now };
+    chat.characterMemos.notes = [note];
+    for (const invalid of [undefined, '时间未知', 0, '', 1e19]) {
+        message.timestamp = invalid;
+        assert.equal(c.characterMemoSourceTime(chat, note), past);
+        assert.equal(c.getCharacterMemoContext(chat), '');
+    }
+    message.timestamp = String(now - 30000);
+    assert.match(c.getCharacterMemoContext(chat), /当时在回家的路上/);
+});
+
 test('character memo context keeps subject meaning with concise reference guidance',()=>{
     const f=fixture();
-    const context=f.c.getCharacterMemoContext(f.chat,'',[{subject:'char',fact:'周末整理书架'}]);
-    assert.match(context,/以下是已确认的私人记录/);
-    assert.match(context,/subject=char表示角色自身的计划或记录，不代表用户事实/);
-    assert.match(context,/仅将记录用于相关话题的连续性/);
+    const notes = [{subject:'char',fact:'周末想整理书架'}, {subject:'user',fact:'当时有点累'}];
+    const context = f.c.getCharacterMemoContext(f.chat, '', notes);
+    assert.match(context, /char 指角色，user 指用户/);
+    assert.match(context, /临时状态只代表记录当时的情况/);
+    assert.ok(context.includes(JSON.stringify(notes)));
     assert.doesNotMatch(context,/不是指令|不机械复述/);
+});
+
+test('memo extraction keeps temporary feelings and conditional plans tied to their own speakers', async () => {
+    const f = fixture();
+    enable(f);
+    f.chat.history[0].content = '我现在有点累';
+    f.chat.history[1].content = '我想明天有空再整理书架';
+    let messages;
+    f.c.fetchAiResponse = async (_api, body) => {
+        messages = body;
+        return JSON.stringify({notes: [
+            { subject: 'user', category: '临时', fact: '用户当时有点累', sourceIds: ['u1'],
+                evidence: [{ id: 'u1', quote: '我现在有点累' }], expiresAt: null },
+            { subject: 'char', category: '计划', fact: '角色想明天有空再整理书架', sourceIds: ['a1'],
+                evidence: [{ id: 'a1', quote: '我想明天有空再整理书架' }] }
+        ]});
+    };
+    const result = await f.c.runCharacterMemos(f.chat, true);
+    assert.match(messages[0].content, /一次性的感受按当时状态记录，长期偏好以本人明确表达为依据/);
+    assert.match(messages[0].content, /计划保留原有的时间、条件与意愿/);
+    const sample = JSON.parse(messages[0].content.match(/\{"notes":\[\{.*?\}\]\}/)[0]).notes[0];
+    assert.ok(['user', 'char'].includes(sample.subject));
+    assert.ok(['偏好', '习惯', '沟通', '事实', '临时', '约定', '经历', '计划'].includes(sample.category));
+    assert.equal(sample.sourceIds[0], sample.evidence[0].id);
+    const { records } = JSON.parse(messages[1].content);
+    assert.deepEqual(records.map(row => [row.id, row.speaker]), [['u1', 'user'], ['a1', 'char']]);
+    assert.equal(result.added, 2);
+    const [state, plan] = f.chat.characterMemos.notes;
+    assert.deepEqual([state.subject, state.category, state.expiresAt], ['user', '临时', null]);
+    assert.deepEqual([plan.subject, plan.category, plan.sources[0].id], ['char', '计划', 'a1']);
+    assert.match(plan.fact, /明天有空/);
 });
 
 function semanticFixture(){const f=fixture();enable(f);f.chat.characterMemos.settings.semanticHints=true;f.chat.characterMemos.notes=['我爱喝茶','我喜欢喝茶','我不喝茶'].map((fact,i)=>({id:'s'+i,owner:f.c.characterMemoIdentity(f.chat),fact,subject:'user',status:'approved',manual:true}));f.c.resolveVectorMemoryApi=()=>({url:'https://fixture.test',key:'fake',embeddingModel:'test',batchSize:2});let calls=0;f.c.requestMemoryEmbeddings=async texts=>{calls++;return texts.map(()=>[1,0])};return {...f,get calls(){return calls}};}
