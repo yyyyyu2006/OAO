@@ -1,5 +1,35 @@
 /* --- 记忆日记 (Memory Journal) 样式 --- */
 
+.smart-memory-control:not(:empty) {
+    margin-block-end: var(--oao-space-3);
+    padding: var(--oao-space-1) var(--oao-space-3) var(--oao-space-3);
+    border: 1px solid var(--oao-line);
+    border-radius: var(--oao-radius-card);
+    background-color: var(--oao-surface);
+}
+.smart-memory-control > label {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--oao-space-3);
+    min-height: var(--oao-control-h);
+    margin: 0;
+    cursor: pointer;
+}
+.smart-memory-control > label > span {
+    font-size: var(--oao-fs-body);
+    font-weight: var(--oao-fw-strong);
+    color: var(--oao-ink);
+}
+.smart-memory-control > p[role=status] {
+    margin: 0;
+    font-size: var(--oao-fs-micro);
+    line-height: var(--oao-lh-body);
+    color: var(--oao-ink-2);
+    text-wrap: balance;
+    overflow-wrap: anywhere;
+}
+
 :where(#memory-journal-screen .auto-memory-entry) { font-size: var(--oao-fs-sub); }
 #memory-journal-screen .auto-memory-entry {
     display: grid;

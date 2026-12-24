@@ -4,6 +4,96 @@ function memoryLibrarySnapshot(chat) {
     return () => chat.activeArchiveId === archive && chat.history === history && chat.memoryJournals === journals &&
         [...(db.characters || []), ...(db.groups || [])].includes(chat);
 }
+
+const memoryOptionSaves = new WeakSet();
+async function saveMemoryOptions(chat, next) {
+    if (memoryOptionSaves.has(chat)) throw new Error('记忆设置正在保存，请稍后再试。');
+    if (getCurrentAutoMemoryChat() !== chat) throw new Error('聊天已切换，请重新打开。');
+    const before = chat.autoMemorySettings, archiveId = chat.activeArchiveId;
+    const history = chat.history, type = currentChatType;
+    memoryOptionSaves.add(chat);
+    if (next === undefined) delete chat.autoMemorySettings;
+    else chat.autoMemorySettings = next;
+    try {
+        await saveData();
+    } catch (error) {
+        // saveData mirrors the live settings into the archive before its transaction.
+        // Only undo our own write, never an intervening edit or a newly opened archive.
+        const restore = target => {
+            if (!target || (target.autoMemorySettings !== next &&
+                JSON.stringify(target.autoMemorySettings) !== JSON.stringify(next))) return;
+            if (before === undefined) delete target.autoMemorySettings;
+            else target.autoMemorySettings = before;
+        };
+        if (chat.activeArchiveId === archiveId) restore(chat);
+        restore(chat.archives?.find(item => item.id === archiveId)?.data);
+        if (error?.name === 'DataConflictError') throw error;
+        throw new Error('记忆设置未保存，请检查存储空间后重试。');
+    } finally {
+        memoryOptionSaves.delete(chat);
+    }
+    if (currentChatType !== type || getCurrentAutoMemoryChat() !== chat ||
+        chat.activeArchiveId !== archiveId || chat.history !== history || chat.autoMemorySettings !== next) return false;
+    renderAutoMemoryStatus();
+    return true;
+}
+
+// Journal and memory settings expose the same archive preference. No form
+// submission, indexing job or model request is made by the switch itself.
+function mountSmartMemoryControl(root, onSaved) {
+    const label = document.createElement('label'), title = document.createElement('span');
+    const input = document.createElement('input'), hint = document.createElement('p');
+    label.className = 'panel-switch-row memory-setting-switch';
+    title.textContent = '智能记忆';
+    input.className = 'panel-switch'; input.type = 'checkbox';
+    input.setAttribute('role', 'switch');
+    hint.id = root.id + '-status'; hint.setAttribute('role', 'status');
+    input.setAttribute('aria-describedby', hint.id);
+    label.append(title, input); root.append(label, hint);
+    let target, current;
+    root.sync = chat => {
+        target = chat;
+        current = memoryLibrarySnapshot(chat);
+        const active = smartMemoryActive(chat.autoMemorySettings);
+        input.checked = active;
+        if (!active) {
+            const raw = chat.autoMemorySettings;
+            const existing = [raw?.eventRecallMode === 'on' && '事件记忆', raw?.enabled === true && '自动总结',
+                raw?.vectorSearchEnabled === true && '向量检索'].filter(Boolean);
+            hint.textContent = '按需把本存档的相关原话和日记发给模型。自动总结、向量检索使用已配置的接口，可能计费。' +
+                (existing.length ? ' 手动已开：' + existing.join('、') + '。' : '');
+            return;
+        }
+        const settings = getAutoMemorySettings(chat);
+        const manual = Array.isArray(settings.smartMemory.manual) ? settings.smartMemory.manual : [];
+        const state = (key, name) => settings[key] ? name : name + (manual.includes(key) && !chat.autoMemorySettings[key] ? '已关闭' : '待配置');
+        hint.textContent = ['事件记忆', state('enabled', '自动总结'), state('vectorSearchEnabled', '向量检索')].join(' · ');
+    };
+    input.addEventListener('change', async () => {
+        const chat = target, isCurrent = current, on = input.checked;
+        if (!chat || !isCurrent() || getCurrentAutoMemoryChat() !== chat) {
+            input.checked = !on; hint.textContent = '聊天或存档已切换，请重新打开。'; return;
+        }
+        const focused = input.matches(':focus-visible');
+        input.disabled = true;
+        try {
+            const before = getAutoMemorySettings(chat);
+            if (!await saveMemoryOptions(chat, smartMemorySettings(chat.autoMemorySettings, on)) ||
+                !root.isConnected || target !== chat || !isCurrent()) return;
+            root.sync(chat);
+            onSaved?.(before, getAutoMemorySettings(chat));
+        } catch (error) {
+            if (target === chat && isCurrent()) {
+                root.sync(chat);
+                showToast(error.message);
+            }
+        } finally {
+            input.disabled = false;
+            if (focused && document.activeElement === document.body && target === chat && isCurrent()) input.focus({ preventScroll: true });
+        }
+    });
+}
+
 function memoryVectorSourcePreview(chat, hit, snapshot) {
     if (!snapshot || snapshot !== vectorSourceFingerprint(chat)) return '来源或设置已变化，请重新检索；此处不展示旧正文。';
     const source = getVectorMemoryCandidates(chat).find(item => item.id === hit.id);
@@ -581,17 +671,36 @@ function openMemoryLibrary() {
     const tuningStatus = element('p', '', 'feature-help memory-settings-status');
     tuningStatus.setAttribute('aria-live', 'polite');
     const saveTuning = button('保存设置', async () => {
+        saveTuning.disabled = true;
         try {
             assertCurrent(); const before = chat.autoMemorySettings;
             const changes = Object.fromEntries(Object.entries(tuningInputs).map(([key, input]) =>
                 [key, input === mode ? mode.value : input.type === 'checkbox' ? input.checked : Number(input.value)]));
-            const next = mergeAutoMemorySettings(before, changes); chat.autoMemorySettings = next;
-            try { await saveData(); } catch (error) { if (chat.autoMemorySettings === next) chat.autoMemorySettings = before; throw error; }
-            isCurrent = memoryLibrarySnapshot(chat); tuningStatus.textContent = '记忆选项已保存。';
+            const next = mergeAutoMemorySettings(before, changes);
+            if (!await saveMemoryOptions(chat, next) || closed) return;
+            syncTuning(changes, getAutoMemorySettings(chat));
+            master.sync(chat);
+            tuningStatus.textContent = smartMemoryActive(before) && !smartMemoryActive(next)
+                ? '已退出智能记忆，恢复手动设置。' : '记忆选项已保存。';
         } catch (error) { tuningStatus.textContent = error.message; }
+        finally { saveTuning.disabled = false; }
     });
     saveTuning.classList.add('memory-settings-save');
     tuning.append(saveTuning, tuningStatus);
+    const master = element('section', undefined, 'smart-memory-control');
+    master.id = 'library-smart-memory';
+    const syncTuning = (before, after) => {
+        // Synchronise the changed options without erasing an unfinished limit edit.
+        for (const [key, input] of Object.entries(tuningInputs)) {
+            const field = input.type === 'checkbox' ? 'checked' : 'value';
+            if (before[key] === after[key] || String(input[field]) !== String(before[key])) continue;
+            input[field] = after[key];
+            input.dispatchEvent(new Event('change'));
+        }
+        tuningStatus.textContent = '';
+    };
+    mountSmartMemoryControl(master, syncTuning);
+    master.sync(chat);
     const diagnostics = element('div', undefined, 'memory-library-diagnostics');
     const diagnosticMetrics = element('dl', undefined, 'memory-diag-metrics');
     const metricValues = ['本轮查询', '索引分块', '续建预计', '重排状态'].map(label => {
@@ -915,7 +1024,7 @@ function openMemoryLibrary() {
     const pagination = element('div', undefined, 'memory-library-toolbar memory-library-pager'); list.after(pagination);
     const pagerButton = (label, dir, action) => { const b = button('', action); b.setAttribute('aria-label', label); b.title = label; b.innerHTML = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${dir === 'prev' ? 'm15 18-6-6 6-6' : 'm9 18 6-6-6-6'}"/></svg>`; return b; };
     if (type === 'private') globalThis.UvUMemoryContinuity?.mount({ chat, host: list, element, button, assertCurrent });
-    overlay.querySelector('.feature-dialog-card').append(tuning, diagnostics, migration);
+    overlay.querySelector('.feature-dialog-card').append(master, tuning, diagnostics, migration);
     let maintenanceCaches, refreshMaintenanceCaches;
     if (typeof VectorIndexStore !== 'undefined' && typeof VectorMemoryTools !== 'undefined') {
         const caches = element('details', undefined, 'memory-library-cache'); maintenanceCaches = caches;
@@ -1412,6 +1521,8 @@ function openMemoryDecaySettings() {
 function setupMemoryLibrary() {
     const entry = document.querySelector('#memory-journal-screen .auto-memory-entry');
     if (!entry) return;
+    const master = document.getElementById('journal-smart-memory');
+    if (master && !master.sync) mountSmartMemoryControl(master);
     if (!document.getElementById('memory-decay-open')) {
         const button = document.createElement('button'); button.type = 'button'; button.className = 'btn btn-secondary';
         button.id = 'memory-decay-open'; button.textContent = '记忆淡化'; button.title = '记忆自然淡化设置'; button.setAttribute('aria-label', button.title); button.onclick = openMemoryDecaySettings;

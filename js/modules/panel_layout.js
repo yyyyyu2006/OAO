@@ -1388,7 +1388,7 @@
             if (body && typeof db !== 'undefined') { const chat = (currentChatType === 'private' ? db.characters : db.groups).find(c => c.id === currentChatId); if (chat) body.prepend(identityRow(chat)); }
             if (body && !q(body, '.memory-library-list')) { const footer = q(root, '.mono-page-footer'), actions = q(body, '.memory-library-toolbar'); if (footer && actions) { footer.append(actions); [...actions.querySelectorAll('button')].at(-1)?.classList.add('panel-primary'); } }
             if (q(body, '.memory-library-list')) {
-                const options = [...body.children].filter(el => el.matches('.memory-library-tuning,.memory-library-cache,.memory-library-migration,.panel-library-more'));
+                const options = [...body.children].filter(el => el.matches('.smart-memory-control,.memory-library-tuning,.memory-library-cache,.memory-library-migration,.panel-library-more'));
                 const diagnostics = q(body, '.memory-library-diagnostics');
                 const rolePreview = q(body, ':scope > .memory-library-role-preview');
                 const main = [...body.children].filter(el => !options.includes(el) && el !== diagnostics && el !== rolePreview);

@@ -31,9 +31,44 @@ const { fullApp, stableUI } = require('./helpers/full_app_browser.cjs');
                 return Response.json({ choices: [{ message: { content: '[晴的消息：知道了]' } }] });
             };
             UvURequestDiagnostics.setEnabled(false);
-            openMemoryLibrary();
+            renderJournalList();
+            switchScreen('memory-journal-screen');
         });
         const library = page.locator('.memory-library:not(.memory-decay-overlay)');
+        const journalSwitch = page.locator('#journal-smart-memory').getByRole('switch', { name: '智能记忆' });
+        const master = library.getByRole('switch', { name: '智能记忆' });
+        async function checkControl(selector, width, file) {
+            await page.setViewportSize({ width, height: 812 });
+            await stableUI(page, selector === '#journal-smart-memory' ? '#memory-journal-screen' : '.memory-library > .feature-dialog-card');
+            const info = await page.locator(selector).evaluate(el => {
+                const input = el.querySelector('input'), label = el.querySelector('label').getBoundingClientRect();
+                const rect = input.getBoundingClientRect(), title = el.querySelector('span').getBoundingClientRect();
+                return { fits: [el,...el.querySelectorAll('label,p,span')].every(n => n.scrollWidth <= n.clientWidth + 1 &&
+                    n.getBoundingClientRect().left >= 0 && n.getBoundingClientRect().right <= innerWidth),
+                    target: label.height, aligned: Math.abs((title.top + title.bottom - rect.top - rect.bottom) / 2) < 1.5,
+                    track: getComputedStyle(input).backgroundColor, height: rect.height };
+            });
+            assert.ok(info.fits && info.aligned && info.target >= 44 && info.height >= 24, JSON.stringify(info));
+            if (out) await page.screenshot({ path: path.join(out, file + '-' + width + '.png'), animations: 'disabled' });
+            return info;
+        }
+        assert.equal(await journalSwitch.isChecked(), false);
+        await checkControl('#journal-smart-memory', 360, 'smart-memory-off');
+        const storedSwitch = page.locator('#journal-smart-memory input'); // Behind an inert modal, not exposed in the accessibility tree.
+        await journalSwitch.focus();
+        await page.keyboard.press('Space');
+        await page.locator('#journal-smart-memory').getByText(/向量检索待配置/).waitFor();
+        assert.deepEqual(await page.evaluate(async () => {
+            const stored = await dexieDB.characters.get('event-test'), s = getAutoMemorySettings(stored);
+            return [smartMemoryActive(stored.autoMemorySettings), s.eventRecallMode, s.enabled,
+                s.vectorSearchEnabled, s.vectorIndexBudgetEnabled, eventWire.length, UvURequestDiagnostics.isEnabled()];
+        }), [true, 'on', true, false, true, 0, false]);
+        await checkControl('#journal-smart-memory', 375, 'smart-memory-on');
+        await page.locator('#auto-memory-settings-btn').click();
+        assert.ok(await page.locator('#auto-memory-enabled').isChecked());
+        assert.ok(await page.locator('#auto-memory-form [name=summarySmartBatchEnabled]').isChecked());
+        await page.locator('#auto-memory-close').click();
+        await page.locator('#memory-library-open').click();
         const optionView = async () => {
             await library.locator('.draft-memory-nav button[data-view="options"]').click();
             const section = library.locator('.memory-library-tuning');
@@ -41,10 +76,25 @@ const { fullApp, stableUI } = require('./helpers/full_app_browser.cjs');
             await stableUI(page, '.memory-library-tuning select[aria-label="事件记忆"]');
         };
         const mode = library.getByLabel('事件记忆', { exact: true }), limit = library.getByLabel('事件上限（Token）', { exact: true });
+        await library.locator('.draft-memory-nav button[data-view="options"]').click();
+        assert.ok(await master.isChecked());
+        await checkControl('#library-smart-memory', 375, 'smart-memory-options');
+        const theme = await page.addStyleTag({content: ':root{--oao-switch-on:rgb(124,90,141);--app-font-scale:1.18}'});
+        assert.equal((await checkControl('#library-smart-memory', 360, 'smart-memory-theme')).track, 'rgb(124, 90, 141)');
+        await theme.evaluate(node => node.remove());
+        await page.setViewportSize({ width: 375, height: 812 });
         await optionView();
-        assert.equal(await mode.inputValue(), 'off');
-        await mode.selectOption('on');
+        assert.equal(await mode.inputValue(), 'on');
         await limit.fill('220');
+        await master.uncheck();
+        await page.waitForFunction(() => !document.querySelector('#library-smart-memory input').disabled);
+        assert.equal(await mode.inputValue(), 'off');
+        assert.equal(await storedSwitch.isChecked(), false);
+        assert.equal(await limit.inputValue(), '220');
+        await master.check();
+        await page.waitForFunction(() => !document.querySelector('#library-smart-memory input').disabled);
+        assert.equal(await mode.inputValue(), 'on');
+        assert.equal(await storedSwitch.isChecked(), true);
         await library.locator('.memory-library-tuning .memory-settings-save').click();
         await library.getByText('记忆选项已保存。', { exact: true }).waitFor();
         await page.evaluate(() => {
@@ -104,7 +154,15 @@ const { fullApp, stableUI } = require('./helpers/full_app_browser.cjs');
         }
         await library.getByRole('switch', { name: '记录实际请求诊断' }).uncheck();
         assert.equal(await page.evaluate(() => UvURequestDiagnostics.get(db.characters[0], 'private') == null), true);
+        await optionView();
+        assert.ok(await master.isChecked());
+        await mode.selectOption('preview');
+        await library.locator('.memory-library-tuning .memory-settings-save').click();
+        await library.getByText('已退出智能记忆，恢复手动设置。', { exact: true }).waitFor();
+        assert.equal(await master.isChecked(), false);
+        assert.equal(await storedSwitch.isChecked(), false);
+        assert.equal(await page.evaluate(async () => (await dexieDB.characters.get('event-test')).autoMemorySettings.eventRecallMode), 'preview');
         assert.deepEqual(errors, []);
-        console.log('Event settings, actual message envelopes, stored permissions and final request diagnostics passed.');
+        console.log('Smart memory, journal, advanced controls, stored permissions, actual message envelopes and request diagnostics passed.');
     } finally { await app.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

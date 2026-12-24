@@ -177,7 +177,8 @@ function hasMemoryCommitmentCueCandidates(chat) {
         item.kind === 'milestone' && item.time?.type === 'recurring');
 }
 function memoryCommitmentFeatureEnabled(chat) {
-    return getAutoMemorySettings(chat).enabled === true;
+    // 已有约定的本地核对不需要总结接口。
+    return smartMemoryActive(chat?.autoMemorySettings) || getAutoMemorySettings(chat).enabled === true;
 }
 
 // Only normalize for local matching. Never rewrite the stored message or its fingerprint.
@@ -1002,8 +1003,72 @@ function buildPromptWithVectorMemory(chat, build, context, memos = [], eventPlan
 }
 
 
+// One opt-in per archive. The archive/branch readers need the actual event mode.
+// Other recommendations are a read-time layer; never copy API settings, notes or
+// a second version of the user's preferences into the archive.
+const SMART_MEMORY_FLAGS = Object.freeze([
+    'summarySmartBatchEnabled', 'smartVectorQueryEnabled', 'vectorDeduplicateSources',
+    'vectorHybridEnabled', 'vectorRRFEnabled', 'vectorWeightedLexicalEnabled',
+    'vectorDiversityEnabled', 'vectorEvidenceRefinementEnabled', 'vectorFeedbackOrderEnabled',
+    'vectorIndexBudgetEnabled', 'vectorContextBudgetEnabled', 'vectorTokenBudgetEnabled',
+    'vectorPipelineBudgetEnabled', 'vectorQueryCache', 'vectorReuseRegeneration'
+]);
+const SMART_MEMORY_OPTIONAL = ['vectorRerankEnabled', 'vectorSelectionEnabled', 'vectorRewriteEnabled'];
+const SMART_MEMORY_KEYS = [...SMART_MEMORY_FLAGS, 'enabled', 'vectorSearchEnabled', ...SMART_MEMORY_OPTIONAL];
+
+function smartMemoryActive(raw) {
+    return raw?.smartMemory?.version === 1 && raw.eventRecallMode === 'on';
+}
+
+function smartMemorySettings(raw, on) {
+    if (smartMemoryActive(raw) === on) return raw;
+    const next = { ...raw };
+    if (on) {
+        next.smartMemory = { version: 1, manual: [] };
+        if (raw?.eventRecallMode !== undefined) next.smartMemory.previousMode = raw.eventRecallMode;
+        if (raw == null) next.smartMemory.original = raw === null ? 'null' : 'unset';
+        next.eventRecallMode = 'on';
+    } else {
+        const mode = raw.smartMemory.previousMode;
+        if (mode === undefined) delete next.eventRecallMode;
+        else next.eventRecallMode = mode;
+        delete next.smartMemory;
+        if (!Object.keys(next).length && raw.smartMemory.original === 'unset') return undefined;
+        if (!Object.keys(next).length && raw.smartMemory.original === 'null') return null;
+    }
+    return next;
+}
+
+function smartMemoryApiReady(config, model) {
+    if (!['url', 'key', model].every(key => typeof config?.[key] === 'string' && config[key].trim())) return false;
+    if (typeof BLOCKED_API_DOMAINS !== 'undefined' && BLOCKED_API_DOMAINS.some(domain => config.url.includes(domain))) return false;
+    try { return ['https:', 'http:'].includes(new URL(config.url).protocol); }
+    catch (_) { return false; }
+}
+
 function getAutoMemorySettings(chat) {
-    const savedSettings = chat?.autoMemorySettings || {};
+    const raw = chat?.autoMemorySettings || {};
+    const settings = normalizeAutoMemorySettings(raw);
+    if (!smartMemoryActive(raw)) return settings;
+    const manual = Array.isArray(raw.smartMemory.manual) ? raw.smartMemory.manual : [];
+    const recommend = (key, value) => { if (!manual.includes(key)) settings[key] = value; };
+    for (const key of SMART_MEMORY_FLAGS) recommend(key, true);
+    // Use only the existing routes. Never test a key or fall back to an unrelated
+    // service. Missing configuration leaves local event recall usable.
+    try {
+        settings.enabled = (!manual.includes('enabled') || settings.enabled) &&
+            smartMemoryApiReady(resolveAutoMemoryApi(settings), 'model');
+    }
+    catch (_) { settings.enabled = false; }
+    const vectorWasOn = settings.vectorSearchEnabled;
+    settings.vectorSearchEnabled = smartMemoryApiReady(resolveVectorMemoryApi(), 'embeddingModel') &&
+        (!manual.includes('vectorSearchEnabled') || vectorWasOn);
+    // A dormant extra model must not start billing just because embeddings became available.
+    if (!vectorWasOn) for (const key of SMART_MEMORY_OPTIONAL) recommend(key, false);
+    return settings;
+}
+
+function normalizeAutoMemorySettings(savedSettings) {
     const settings = { ...AUTO_MEMORY_DEFAULTS, ...savedSettings };
     if (!['off', 'preview', 'on'].includes(settings.eventRecallMode)) settings.eventRecallMode = 'off';
     const bounds = { keepRecent: [0, 10000], threshold: [1, 10000], batchSize: [1, 500], eventRecallMaxTokens: [100, 2400],
@@ -1106,7 +1171,25 @@ async function recordVectorMemoryRecall(chat, ids, expectedArchive, expectedHist
 }
 
 function mergeAutoMemorySettings(current, updates) {
-    const next = getAutoMemorySettings({ autoMemorySettings: { ...current, ...updates } });
+    const next = normalizeAutoMemorySettings({ ...current, ...updates });
+    if (smartMemoryActive(current)) {
+        const effective = getAutoMemorySettings({ autoMemorySettings: current });
+        const manual = new Set(Array.isArray(current.smartMemory.manual) ? current.smartMemory.manual : []);
+        const enablingVector = !effective.vectorSearchEnabled && updates.vectorSearchEnabled === true;
+        // Advanced forms submit every field, including untouched recommended values.
+        // Keep just deliberate edits, so disabling the preset recovers the prior choices.
+        for (const key of SMART_MEMORY_KEYS) {
+            if (enablingVector && SMART_MEMORY_OPTIONAL.includes(key)) {
+                // Never resurrect previously dormant paid models when saving the vector form.
+                if (!Object.hasOwn(updates, key)) next[key] = effective[key];
+                manual.add(key);
+            } else if (Object.hasOwn(updates, key) && next[key] !== effective[key]) manual.add(key);
+            else if (Object.hasOwn(current, key)) next[key] = current[key];
+            else delete next[key];
+        }
+        if (next.eventRecallMode !== 'on') delete next.smartMemory;
+        else next.smartMemory = { ...current.smartMemory, manual: SMART_MEMORY_KEYS.filter(key => manual.has(key)) };
+    }
     for (const key of ['useMemory', 'hideSummarized', 'contextInjectionOptIn']) {
         if (Object.hasOwn(current || {}, key)) next[key] = current[key]; else delete next[key];
     }
@@ -3480,6 +3563,7 @@ function renderAutoMemoryStatus() {
     const element = document.getElementById('auto-memory-status');
     const chat = getCurrentAutoMemoryChat();
     if (!element || !chat) return;
+    document.getElementById('journal-smart-memory')?.sync?.(chat);
     const settings = getAutoMemorySettings(chat);
     const plan = getAutoMemoryPlan(chat);
     const status = autoMemoryStatus.get(autoMemoryKey(chat, currentChatType));
