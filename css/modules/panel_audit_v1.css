@@ -36,7 +36,7 @@
     --draft-paper: var(--oao-surface);
     --draft-soft: var(--oao-fill);
     --lenso-blue: var(--oao-accent-fill);
-    --lenso-switch: var(--oao-accent);
+    --lenso-switch: var(--oao-switch-on, var(--oao-accent-fill));
     font-family: UvUGeist, 'Microsoft YaHei', sans-serif !important;
     font-size: 16px;
     line-height: 1.6;
@@ -507,20 +507,21 @@
 }
 #auto-memory-modal .uvu-am-settings {
     display: grid !important;
-    gap: 4px !important;
+    gap: 0;
     margin: 0 0 24px !important;
-    border: 0 !important;
-    border-radius: 0 !important;
+    padding: var(--oao-space-1) var(--oao-space-3);
+    border: 1px solid var(--oao-settings-edge);
+    border-radius: var(--oao-radius-card);
     background: transparent !important;
 }
 #auto-memory-modal .uvu-am-detail,
 #auto-memory-modal .uvu-am-range-details {
-    border: 0 !important;
+    border: 0;
     border-radius: 0 !important;
     background: transparent !important;
 }
 #auto-memory-modal .uvu-am-detail + .uvu-am-detail {
-    border-top: 0 !important;
+    border-top: 1px solid var(--oao-group-rule);
 }
 #auto-memory-modal .uvu-am-detail > summary {
     display: flex !important;
@@ -1755,9 +1756,11 @@
     flex-basis: var(--uvu-panel-navigation-size, 40px);
 }
 
-#uvu-feature-workspace .uvu-lenso-panel .derived-body,
+#uvu-feature-workspace .uvu-lenso-panel .derived-body {
+    gap: var(--oao-space-2) !important;
+}
 #uvu-feature-workspace .uvu-lenso-panel .draft-hub-group {
-    gap: 0 !important;
+    gap: 0;
 }
 #uvu-feature-workspace .derived-body > input[type=search] {
     margin-bottom: 8px !important;

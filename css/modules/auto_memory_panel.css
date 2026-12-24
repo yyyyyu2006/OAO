@@ -2,7 +2,7 @@
 #auto-memory-modal .uvu-am-dialog {
     --uvu-am-blue: var(--oao-accent-fill);
     --uvu-am-blue-ink: var(--oao-ink);
-    --uvu-am-switch: var(--oao-accent);
+    --uvu-am-switch: var(--oao-switch-on, var(--oao-accent-fill));
     --uvu-am-line: #c4e6f0;
     --uvu-am-muted: var(--oao-ink-2);
     position: relative;

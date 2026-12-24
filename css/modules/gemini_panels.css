@@ -32,8 +32,13 @@ dialog.gp-panel:not([open]){display:none!important}dialog.gp-panel::backdrop{bac
 .gp-panel textarea{resize:vertical;line-height:1.6!important;min-height:96px}
 .gp-panel :is(label,.mcp-body>section,.gp-page-body>section){min-width:0}
 .gp-panel label:has(>input:not([type=checkbox]):not([type=radio]):not([type=range])),.gp-panel label:has(>select),.gp-panel label:has(>textarea){display:grid!important;grid-template-columns:minmax(0,1fr)!important;gap:8px!important;margin:16px 0!important;padding:0!important;color:var(--gp-muted)!important}
-.gp-panel label.gp-switch-row{display:flex!important;align-items:center!important;gap:12px!important;padding:12px 0!important;min-height:52px!important;border:0!important;margin:0!important;line-height:1.6!important;font-size:14px!important}
+.gp-panel label.gp-switch-row{display:flex!important;align-items:center!important;gap:12px!important;padding:12px 0!important;min-height:52px!important;margin:0!important;line-height:1.6!important;font-size:14px!important}
 .gp-panel .gp-switch-row>input[type=checkbox]{order:2!important;margin:0 0 0 auto!important}
+:where(.gp-panel:not(.uvu-music-sheet, .uvu-music-sheet *)) .gp-switch-row:where(:not([hidden])) + label.gp-switch-row,
+:where(.gp-panel .memo-settings) .memo-switch-row + details > summary,
+:where(.gp-panel .memo-settings-page) details + details > summary {
+    border-block-start:1px solid var(--oao-group-rule);
+}
 .gp-panel :is(fieldset,details,.memo-settings,.sticker-semantic-card,.um-section,.mcp-tool,.mcp-service-item,.mcp-workspace-summary,.mcp-service-detail-area,.ms-npcs,.ms-npc-row){border:0!important;box-shadow:none!important;background:transparent!important;border-radius:0!important;min-width:0;padding:0!important}
 .gp-panel fieldset{margin:24px 0!important}.gp-panel legend{font-size:16px;font-weight:600;margin-bottom:12px;padding:0}
 .gp-panel details:where(:not(.memo-settings-page details)){margin:16px 0!important}.gp-panel summary{font:500 14px/1.6 UvUGeist,'Microsoft YaHei',sans-serif;cursor:pointer;padding:8px 0}
@@ -442,7 +447,7 @@ dialog.gp-panel:not([open]){display:none!important}dialog.gp-panel::backdrop{bac
 .uvu-lenso-panel.uvu-mono-panel:not(.screen) :is(.panel-card,.draft-card,.draft-section){border:0!important;box-shadow:none!important}
 .uvu-lenso-panel.uvu-mono-panel:not(.screen):not(.panel-artwork-dialog) .lenso-title{font-family:UvUGeist,'Microsoft YaHei',sans-serif!important;font-size:18px!important;font-weight:600!important;color:var(--oao-ink)!important}
 #auto-memory-modal .uvu-am-dialog,#auto-memory-modal .uvu-am-dialog.uvu-lenso-panel.uvu-sheet-v2.mono-page{height:min(704px,83dvh)!important;box-shadow:none!important;outline:none!important}
-#auto-memory-modal :is(.uvu-am-coverage,.uvu-am-number-card,.uvu-am-range-details,.uvu-am-detail,.uvu-am-settings,.uvu-am-enable,.uvu-am-switch-row,.uvu-am-number-card input,.uvu-am-archive,.uvu-am-avatar,.uvu-am-help-card,.uvu-am-detail-body input:not([type=checkbox]),.uvu-am-detail-body select,.uvu-am-detail-body textarea,.auto-memory-range){border:0!important;box-shadow:none!important}
+#auto-memory-modal :is(.uvu-am-coverage,.uvu-am-number-card,.uvu-am-range-details,.uvu-am-enable,.uvu-am-switch-row,.uvu-am-number-card input,.uvu-am-archive,.uvu-am-avatar,.uvu-am-help-card,.uvu-am-detail-body input:not([type=checkbox]),.uvu-am-detail-body select,.uvu-am-detail-body textarea,.auto-memory-range){border:0!important;box-shadow:none!important}
 .uvu-music-sheet.um-tools .um-sheet-card{width:var(--uvu-derivative-panel-width)!important;height:var(--uvu-derivative-panel-height)!important;max-height:calc(100dvh - 32px)!important;border:0!important;border-radius:28px!important;box-shadow:none!important;background:white!important;font-family:UvUGeist,'Microsoft YaHei',sans-serif!important}
 .uvu-music-sheet.um-tools .um-sheet-head h2{font-size:18px!important;font-weight:600!important;color:var(--oao-ink)!important}
 .uvu-music-sheet.um-tools .um-button{font-size:14px!important;min-height:36px!important;border-radius:8px!important}
@@ -470,7 +475,6 @@ dialog.gp-panel:not([open]){display:none!important}dialog.gp-panel::backdrop{bac
 #auto-memory-modal .uvu-am-header h1{font-size:18px!important;font-weight:700!important;color:var(--oao-ink)!important;letter-spacing:normal}
 #auto-memory-modal .uvu-am-number-card{ gap:var(--oao-space-2); }
 #auto-memory-modal .uvu-am-footer{gap:12px!important;box-shadow:none!important}
-#auto-memory-modal .uvu-am-settings{border-radius:0!important}
 #auto-memory-modal .uvu-am-detail>summary{padding-block:12px!important}
 .gp-panel.gp-panel .gp-cache-row>label{color:var(--oao-ink)!important}
 .uvu-music-sheet.um-tools :is(.umt-audio-batch,.umt-audio-migration)>input[type=file],.uvu-music-sheet.um-tools :is(.umt-audio-batch,.umt-audio-migration)>input[type=file]+.um-button{margin-top:8px!important}

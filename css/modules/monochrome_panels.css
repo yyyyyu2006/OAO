@@ -1351,7 +1351,7 @@ html[data-uvu-derived-motion=false] .uvu-mono-panel *,html[data-uvu-derived-moti
 body:has(.feature-dialog .mono-page,.message-forward-overlay .mono-page,.draft-workspace-overlay,#auto-memory-modal.visible) { overflow:hidden;overscroll-behavior:none; }
 .character-memos-panel .memo-settings { gap:0; }
 .character-memos-panel .memo-switch-row { display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:44px; }
-.character-memos-panel .memo-switch-row + .memo-switch-row { border-top:1px solid var(--draft-line); }
+.character-memos-panel .memo-switch-row + .memo-switch-row { border-top:1px solid var(--draft-line, var(--oao-group-rule)); }
 .character-memos-panel .memo-options { margin-top:8px; }
 .character-memos-panel .memo-options > summary { min-height:40px;padding:8px 0;cursor:pointer; }
 .character-memos-panel .memo-setting { display:grid;grid-template-columns:1fr minmax(0,160px);align-items:center;gap:12px;padding:8px 0; }

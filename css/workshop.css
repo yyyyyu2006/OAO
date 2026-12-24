@@ -273,7 +273,7 @@ select:where(.workshop-prompt-edit .role-select) { flex: none; width: 8em; }
 .identity-lock-crop-zoom input { flex: 1; min-width: 60px; accent-color: var(--oao-accent); }
 .identity-lock-crop-zoom output { min-width: 42px; text-align: right; font-variant-numeric: tabular-nums; }
 .identity-lock-crop-modal p { margin: 0; color: var(--oao-ink-2); font-size: var(--oao-fs-micro); }
-.identity-lock-crop-modal [data-crop-confirm] { min-height: var(--oao-skin-min, var(--oao-control-h)); border: 0; border-radius: 8px; background: var(--oao-accent); color: var(--oao-surface); font-weight: 600; }
+.identity-lock-crop-modal [data-crop-confirm] { min-height: var(--oao-skin-min, var(--oao-control-h)); border: 0; border-radius: 8px; background: var(--oao-action-fill, var(--primary-color)); color: var(--white-color); font-weight: 600; }
 
 .identity-lock-panel {
     margin-top: 14px;

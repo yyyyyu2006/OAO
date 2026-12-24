@@ -346,7 +346,7 @@
     box-shadow: var(--oao-switch-shadow);
     transition: transform var(--oao-dur-slow) var(--oao-ease);
 }
-input:checked + .kkt-slider { background: var(--oao-accent); }
+input:checked + .kkt-slider { background: var(--oao-switch-on, var(--oao-accent-fill)); }
 input:checked + .kkt-slider::before { transform: translateX(var(--oao-switch-travel)); }
 input:focus-visible + .kkt-slider { box-shadow: var(--oao-focus-ring); }
 input:disabled + .kkt-slider { opacity: 0.45; cursor: not-allowed; }

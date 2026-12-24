@@ -17,9 +17,11 @@
     --oao-editor-title: #6e6e76;    /* quiet world book title on white */
     --oao-ink-3: #646c74;           /* placeholder and quiet status text; readable on white and soft fills */
     --oao-line: #eceef1;            /* only where a boundary carries meaning */
+    --oao-group-rule: #f0f0f0;      /* inset divider between peer settings */
+    --oao-settings-edge: rgb(18 26 38 / 6%);
 
     /* Colour · accent (one per screen) */
-    --oao-accent: #356b91;          /* switch on, focus, selected icons */
+    --oao-accent: #356b91;          /* focus, selected icons, data marks */
     --oao-accent-fill: #cee4f1;     /* light selection surface; always paired with ink */
     --oao-accent-soft: #e6f7ff;     /* quiet selected background */
     --oao-accent-ink: #20496b;      /* text on accent-soft */
@@ -82,6 +84,7 @@
     --oao-section-gap: 28px;
 
     /* Elevation */
+    --oao-group-shadow: 0 0 0 1px rgb(18 26 38 / 5%), 0 1px 4px rgb(18 26 38 / 2%);
     --oao-shadow-panel: 0 18px 48px rgba(18, 26, 38, 0.10), 0 2px 8px rgba(18, 26, 38, 0.04);
     --oao-shadow-float: 0 6px 18px rgba(18, 26, 38, 0.08);
 

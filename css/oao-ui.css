@@ -215,6 +215,85 @@
     background: var(--oao-surface);
 }
 
+/* Keep the scope weightless: unrelated custom CSS (e.g. a font) shouldn't
+ * remove the grouping, but a skin's own .kkt-group or .kkt-item must win. */
+:where(#api-settings-screen, #cot-settings-screen, #chat-settings-screen, #group-settings-screen,
+       #customize-screen, #drawing-workshop-screen, #uvu-story-bridge-screen) > :where(.content),
+:where(#world-book-selection-modal) {
+    :is(.kkt-group, .feature-grid, .mcp-entry, .visual-reference-panel) {
+        border-radius: var(--oao-radius-card);
+        box-shadow: var(--oao-group-shadow);
+    }
+    .kkt-group:where(:not(.home-preset-card, .uvu-bridge-guide)), .feature-grid {
+        padding: var(--oao-space-1) var(--oao-space-2);
+    }
+    .home-preset-card { margin-block-end: var(--oao-space-4); }
+    .mcp-entry, .visual-reference-panel { padding: var(--oao-space-3); }
+
+    /* The flex container already has a gap; the form and tabs don't. */
+    :where(#api-form, .settings-tab-content) > :where(.kkt-group) + .kkt-group {
+        margin-block-start: var(--oao-space-4);
+    }
+    #cot-settings-tabs { margin-block-end: 0; }
+    .kkt-group:where(#private-worldbook-bindings, :has(> #cot-items-list)) {
+        padding-block-end: var(--oao-space-3);
+    }
+
+    /* Inset rules between peers, not between a setting and its own details. */
+    :where(.kkt-group > :is(.kkt-item, .keep-alive-details)) + .kkt-item,
+    :where(#secondary-api-panel) > .kkt-item,
+    :where(.feature-card) + .feature-card,
+    :where(.wb-selector-row) + .wb-selector-row,
+    :where(.cot-item-card) + .cot-item-card:where(:not(.dragging)) {
+        border-block-start: 1px solid var(--oao-group-rule);
+        border-start-start-radius: 0;
+        border-start-end-radius: 0;
+    }
+
+    :where(.derived-entry-group) .derived-compact {
+        border: 1px solid var(--oao-settings-edge);
+        border-radius: var(--oao-radius-sm);
+    }
+}
+
+/* Other grouped settings use the same edge. Keep free-standing fields,
+ * the sheet itself and nested content out of the card treatment. */
+:where(.storage-content-scroll) > .ios6-grouped-card,
+:where(.pat-pat-dialog) .pat-pat-section,
+:where(.uvu-life-panel .life-body) > .panel-card {
+    padding: var(--oao-space-3);
+    border-radius: var(--oao-radius-card);
+    box-shadow: var(--oao-group-shadow);
+}
+:where(.storage-checklist) > :where(label) + label,
+:where(.pat-pat-row) + .pat-pat-row,
+:where(.oao-icon-list, #sound-settings-modal) :where(.kkt-item) + .kkt-item {
+    border-block-start: 1px solid var(--oao-group-rule);
+}
+
+/* Where the control rows already have a gap, split that gap around a
+ * divider rather than adding height or reducing their tap area. */
+:where(.reader-settings-content) > :where(.reader-setting-row) + .reader-setting-row,
+:where(#uvu-pet-settings form) > :is(.uvu-pet-shape, .uvu-pet-background, .uvu-pet-position) {
+    margin-block-start: calc(-1 * var(--oao-space-2));
+    border-block-start: 1px solid var(--oao-group-rule);
+    padding-block-start: var(--oao-space-2);
+}
+:where(#edit-world-book-form) > .form-group:where(:has(> .radio-group)),
+:where(.calendar-editor-fields) > :where(section) + section {
+    border-block-start: 1px solid var(--oao-group-rule);
+    padding-block-start: var(--oao-space-3);
+}
+
+/* Inset edges preserve the original button widths and focus outlines. */
+:where(.kkt-group, .mcp-entry, .visual-reference-panel, .storage-content-scroll,
+       .pat-pat-dialog, #sound-settings-modal, .oao-icon-list)
+:is(.btn-small, .btn-secondary, .btn-neutral, .cot-icon-btn, .cot-help-btn):where(:not(:focus-visible)),
+:where(.reader-setting-row) .reader-btn-small:where(:not(:focus-visible)),
+:where(#uvu-pet-settings :is(.uvu-pet-shapes, .uvu-pet-corners)) button:where(:not(:focus-visible, [aria-pressed=true])) {
+    box-shadow: inset 0 0 0 1px var(--oao-settings-edge);
+}
+
 /* ── Buttons ────────────────────────────────────────────────── */
 /* Do not out-rank plain button {} rules for properties absent in 1900. */
 :where(.oao-ui-surface, .modal-window, .action-sheet, .feature-dialog-card, .uvu-panel-layout, .gp-panel) :where(.btn) {
@@ -417,7 +496,7 @@ input[type=checkbox]:is(.panel-switch, .uvu-am-switch, .gp-switch, .pat-pat-swit
     transition: transform var(--oao-dur-slow) var(--oao-ease);
 }
 input[type=checkbox]:is(.panel-switch, .uvu-am-switch, .gp-switch, .pat-pat-switch, .pa-sw, .identity-lock-toggle input):checked {
-    background: var(--oao-switch-on, var(--oao-accent));
+    background: var(--oao-switch-on, var(--oao-accent-fill));
 }
 input[type=checkbox]:is(.panel-switch, .uvu-am-switch, .gp-switch, .pat-pat-switch, .pa-sw, .identity-lock-toggle input):checked::after {
     transform: translateX(var(--oao-switch-travel));

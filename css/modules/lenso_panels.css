@@ -24,7 +24,7 @@
 .uvu-lenso-panel.uvu-mono-panel {
     --draft-ink:var(--oao-ink);--draft-muted:var(--oao-ink-2);--draft-line:var(--oao-line);
     --draft-canvas:var(--oao-surface);--draft-paper:var(--oao-surface);--draft-soft:var(--oao-fill);
-    --lenso-blue:var(--oao-accent-fill);--lenso-blue-ink:var(--oao-ink);--lenso-action-ink:var(--oao-ink);--lenso-switch:var(--oao-accent);
+    --lenso-blue:var(--oao-accent-fill);--lenso-blue-ink:var(--oao-ink);--lenso-action-ink:var(--oao-ink);--lenso-switch:var(--oao-switch-on, var(--oao-accent-fill));
     color:var(--draft-ink);font-size:var(--uvu-panel-body);
     font-family:UvUGeist,"Microsoft YaHei",sans-serif;line-height:1.6;letter-spacing:normal;
 }
@@ -98,7 +98,6 @@
 .uvu-lenso-panel button:disabled { opacity:.45; }
 .uvu-lenso-panel :is(input[type=checkbox],input[type=radio],input[type=range]) { accent-color:var(--lenso-blue-ink); }
 .uvu-lenso-panel :is(.panel-switch-row,.memo-switch-row) { min-height:52px;gap:12px; }
-.uvu-lenso-panel :is(.panel-card,.draft-card,.memo-settings) > :is(label,.mono-route,.draft-setting-row) + :is(label,.mono-route,.draft-setting-row) { border-top:.5px solid var(--draft-line); }
 .uvu-lenso-panel.uvu-mono-panel :is(.panel-segment,.draft-segment,.memo-tabs,.calendar-tabs) {
     display:flex;gap:0;padding:3px;background:#f0f0f5 !important;border:0;border-radius:18px;
 }
@@ -993,7 +992,7 @@
     --draft-paper:var(--oao-surface);
     --draft-soft:var(--oao-fill);
     --lenso-blue:var(--oao-accent-fill);
-    --lenso-switch:var(--oao-accent);
+    --lenso-switch:var(--oao-switch-on, var(--oao-accent-fill));
     color:var(--draft-ink);
     font-family:UvUGeist,"Microsoft YaHei",sans-serif;
 }
@@ -1001,7 +1000,14 @@
 .uvu-lenso-panel.uvu-mono-panel :is(.lenso-title,.mono-page-title) { color:var(--oao-ink);font-size:18px;font-weight:600;line-height:1.4; }
 .uvu-lenso-panel.uvu-mono-panel :is(.draft-notice,.feature-help,.shared-link-help,.shared-link-note,.shared-link-status,.archive-help,.relationship-help,.environment-help) { color:var(--oao-ink-2);font-size:14px;line-height:1.6; }
 .uvu-lenso-panel.uvu-mono-panel :is(.draft-card,.panel-card,.relationship-section,.draft-relationship-rule,.sticker-description-options,.draft-export-includes,.memo-settings) { box-shadow:none; }
-.uvu-lenso-panel.uvu-mono-panel :is(.panel-card,.draft-card,.memo-settings) > :is(label,.mono-route,.draft-setting-row) + :is(label,.mono-route,.draft-setting-row) { border-top:0; }
+/* Keep long sheets flat; only separate peer rows within each section. */
+:where(.uvu-lenso-panel, .uvu-panel-layout):where(:not(.uvu-music-sheet, .uvu-music-sheet *))
+    :is(.panel-switch-row, .memo-switch-row, .draft-setting-row):where(:not([hidden]))
+    + :is(.panel-switch-row, .memo-switch-row, .draft-setting-row:where(:not(.uvu-calendar *))),
+:where(.uvu-lenso-panel :is(.panel-card, .draft-card, .memo-settings)) > .mono-route:where(:not([hidden])) + button.mono-route,
+:where(.uvu-lenso-panel :is(.panel-card, .draft-card, .memo-settings)) > :where(details:not([hidden])) + details > summary {
+    border-block-start:1px solid var(--oao-group-rule);
+}
 .uvu-lenso-panel.uvu-mono-panel :is(.derived-body,.relationship-dialog-body,.shared-link-body,.cc-body,.mono-memory-body,.calendar-body) { color:var(--oao-ink); }
 
 /* Summary: remove decorative lines/shadows and keep all controls on the shared scale. */

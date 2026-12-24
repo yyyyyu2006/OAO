@@ -43,7 +43,7 @@ export async function createCinema(root, options) {
     if (!options.isActive()) return null;
     const style = element('link');
     style.rel = 'stylesheet';
-    style.href = new URL('../../../css/modules/cinema.css?v=20261223-oao-ui-system', import.meta.url);
+    style.href = new URL('../../../css/modules/cinema.css?v=20261224-soft-groups', import.meta.url);
     const styled = new Promise((resolve, reject) => {
         style.addEventListener('load', resolve, { once: true });
         style.addEventListener('error', () => {

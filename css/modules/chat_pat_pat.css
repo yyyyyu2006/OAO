@@ -17,7 +17,7 @@
 .pat-pat-remove > .derived-icon { width:18px; height:18px; stroke-width:1.5; }
 .pat-pat-scroll { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 16px 24px 8px; scrollbar-width: thin; scrollbar-color: #d5dfe2 transparent; }
 .pat-pat-title { margin: 0 0 24px; color: var(--oao-ink); font-size: 18px; font-weight: 650; line-height: 1.4; }
-.pat-pat-dialog .pat-pat-section { margin: 0 0 24px; padding: 0; border: 0; border-radius: 0; background: transparent; }
+.pat-pat-dialog .pat-pat-section { margin: 0 0 var(--oao-space-4); border: 0; background: transparent; }
 .pat-pat-dialog .pat-pat-section > * { margin-bottom: 0; }
 .pat-pat-dialog .pat-pat-section .pat-pat-section-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: 0 0 16px; }
 .pat-pat-section-head h3 { margin: 0; color: var(--oao-ink); font-size: 16px; font-weight: 600; line-height: 1.4; }

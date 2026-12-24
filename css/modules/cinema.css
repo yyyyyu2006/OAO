@@ -536,7 +536,7 @@
       box-shadow: var(--oao-switch-shadow);
       transition: transform var(--oao-dur) var(--ease-out);
     }
-    .switch-btn[aria-checked="true"] { background: var(--oao-accent); }
+    .switch-btn[aria-checked="true"] { background: var(--oao-switch-on, var(--oao-accent-fill)); }
     .switch-btn[aria-checked="true"]::after { transform: translateX(var(--oao-switch-travel)); }
 
     /* Live Comment Feed */

@@ -18,7 +18,9 @@
 | ink / ink-2 / ink-3 | #181818 / #5D636B / #646C74 | 正文、次级状态、提示，浅色不承担关键动作 |
 | editor-title / line | #6E6E76 / #ECEEF1 | 世界书编辑标题、确有意义的边界 |
 | fill / fill-strong | #F3F5F7 / #E8ECF0 | 输入区域、次操作、分段底轨及按下反馈；不用作整屏灰底 |
-| accent / accent-fill | #356B91 / #CEE4F1 | 焦点、开启、主按钮；浅填充配深色字 |
+| accent / accent-fill | #356B91 / #CEE4F1 | 深蓝用于焦点和图标；主按钮与开启轨道用 1900 浅蓝，按钮配深色字。轨道可单独覆盖 `--oao-switch-on` |
+| group-rule / settings-edge | #F0F0F0 / 黑蓝 6% | 同组相邻行的内缩分隔、次按钮轮廓。附属字段和父项之间不加线 |
+| group-shadow | 黑蓝 5% 边缘 + 2% 柔影 | 白底只在独立分组外用一层；紧凑抽屉以行线代替嵌套卡片 |
 | accent-soft / accent-ink | #E6F7FF / #20496B | 当前项、选中细节与语义链接 |
 | danger / danger-fill | #B83B3B / #FCECEC | 删除或不可撤销操作，保留确认流程 |
 | success / success-fill | #276C4A / #E6F4EC | 有效、保存成功 |
