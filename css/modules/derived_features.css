@@ -27,8 +27,9 @@
 .derived-settings input[type=checkbox] { width: 16px; height: 16px; flex: 0 0 16px; margin: 0; }
 .derived-settings button, .derived-entry-group .derived-compact { flex: 0 0 auto; width: auto; margin: 0; font-size: var(--oao-fs-sub, 14px); line-height: var(--oao-lh-tight, 1.3); color: var(--oao-ink-2, #5d636b); background: var(--oao-fill, #f3f5f7); cursor: pointer; }
 .derived-entry-group .derived-compact {
-    min-height: var(--oao-skin-min, var(--oao-inline-h));
-    padding: var(--oao-inline-pad);
+    min-height: var(--oao-skin-min, 28px);
+    padding: var(--oao-space-1) 7px;
+    font-size: calc(13px * var(--app-font-scale, 1));
 }
 .derived-settings button { min-height: var(--oao-control-h-sm, 36px); padding: 0 var(--oao-space-3, 12px); border: 1px solid var(--oao-line, #eceef1); border-radius: var(--oao-radius-sm, 10px); }
 .derived-settings button:disabled { opacity: .5; cursor: wait; }

@@ -307,6 +307,10 @@ html #auto-memory-modal :is(.uvu-am-footer,.draft-fixed-actions) > #auto-memory-
 
 
 
+#environment-settings :is(.derived-search > button, button[data-locate]) {
+  --env-action-h: var(--oao-inline-h);
+  --env-action-pad: var(--oao-inline-pad);
+}
 html :is(
   #auto-memory-modal :is(#vector-api-fetch-models,#vector-api-test),
   #environment-settings :is(.derived-search > button,button[data-locate])
@@ -315,7 +319,8 @@ html :is(
   align-items:center!important; justify-content:center!important;
   flex:0 0 auto!important; width:max-content!important;
   min-width:max-content!important; max-width:none!important;
-  height:auto!important; min-height:var(--oao-control-h)!important; padding:0 12px!important; gap:4px;
+  height:auto!important; min-height:var(--env-action-h,var(--oao-control-h))!important;
+  padding:var(--env-action-pad,0 12px)!important; gap:4px;
   writing-mode:horizontal-tb!important; white-space:nowrap!important;
   overflow-wrap:normal!important; word-break:normal!important;
 }

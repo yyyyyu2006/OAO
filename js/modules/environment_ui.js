@@ -137,7 +137,9 @@ function openEnvironmentSettings(forChat = false, selectedChat = null) {
         input.oninput = () => { clearTimeout(searchTimer); searchController?.abort(); results.replaceChildren(); if (input.value.trim().length < 2) return; searchTimer = setTimeout(() => search().catch(error => { if (valid() && error.name !== 'AbortError') status.textContent = error.message; }), 350); };
         input.onkeydown = event => { if (event.isComposing || event.keyCode === 229) return; if (event.key === 'Enter') { event.preventDefault(); button.click(); } };
         if (who === 'user') {
-            const locate = environmentNode('button', '定位并获取天气'); locate.type = 'button'; locate.dataset.locate = '';
+            const locate = environmentNode('button', '定位'); locate.type = 'button'; locate.dataset.locate = '';
+            locate.dataset.icon = 'map-pin';
+            locate.setAttribute('aria-label', '定位并获取天气');
             const confirm = environmentNode('div', undefined, 'environment-location-confirm'); confirm.dataset.locationConfirm = ''; confirm.hidden = true;
             const candidate = environmentNode('p', '', 'derived-help'); candidate.dataset.locationCandidate = '';
             const accept = environmentNode('button', '使用此城市'); accept.type = 'button';

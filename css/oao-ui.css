@@ -428,7 +428,7 @@
 }
 :where(html:has(head > #global-css-style:not(:empty)))
 :where(.modal-window:not(.peek-settings-window), #chat-settings-screen, #group-settings-screen, #customize-screen)
-    :is(input:where(:not([type=checkbox], [type=radio], [type=range], [type=file], [type=color], [type=hidden], [type=button], [type=submit])), select):where(:not([style*="background"])) {
+    :is(input:where(:not([type=checkbox], [type=radio], [type=range], [type=file], [type=color], [type=hidden], [type=button], [type=submit])), select):where(:not([style*="background"], #setting-status-history-limit, #setting-auto-reply-interval)) {
     height: var(--oao-control-h);
 }
 :is(.modal-window, .kkt-item, .gp-panel, .uvu-mono-panel,
@@ -856,6 +856,11 @@ span.oao-value:where(#font-size-value, #temperature-value, #setting-avatar-radiu
     font-variant-numeric: tabular-nums;
 }
 .kkt-item-control:has(.oao-number + *) .oao-number { width: calc(3ch + 40px); }
+input.oao-number:where(#setting-status-history-limit, #setting-auto-reply-interval) {
+    width: calc(4ch + 26px);
+    min-height: var(--oao-skin-min, 26px);
+    padding: 3px 4.5px;
+}
 .oao-preset-grid {
     display: grid;
     grid-template-columns: repeat(5, minmax(0, 1fr));

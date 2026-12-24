@@ -36,7 +36,9 @@
 :where(.visual-reference-upload input) { color: var(--oao-ink-2); }
 .visual-reference-upload input {
     min-width: 0;
-    max-width: 70%;
+    max-width: min(70%, 14em);
+    margin-inline-start: auto;
+    field-sizing: content;
     font-size: var(--oao-fs-sub);
 }
 .visual-reference-upload input::file-selector-button,
