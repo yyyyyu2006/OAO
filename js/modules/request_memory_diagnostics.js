@@ -160,6 +160,13 @@
         const report={id:++sequence,timestamp:Date.now(),status:'dispatched',textChars,fieldCount,opaqueParts,fields,truncated,
             blocks,journals:sources(options.journals,true),worldBooks:sources(options.worldBooks,false),memoryFactReplacement,
             sourcesTruncated:(options.journals?.length>100||options.worldBooks?.length>100)===true};
+        if (options.eventRecall) {
+            const events = root.UvUMemoryEventRecall?.diagnostic(options.eventRecall);
+            if (events) {
+                report.eventRecall = events;
+                if (events.mode === 'on') blocks.push({ kind: 'eventMemory', ...match(options.blocks?.eventMemory, true) });
+            }
+        }
         const id = key(chat, type);
         if (recall) {
             report.attemptId = recall.attemptId;

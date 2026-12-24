@@ -317,6 +317,13 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
         const referenceAlbum = globalThis.UvUVisualReferenceAlbum;
         const latestHistoryMessage = historySlice[historySlice.length - 1];
         const latestUserMessage = latestHistoryMessage?.role === 'user' ? latestHistoryMessage : null;
+        let eventPlan = null;
+        const eventRecall = globalThis.UvUMemoryEventRecall;
+        if (!sceneToken && !isBackground && !patPatTrigger && !isRealReplyDecision && latestUserMessage &&
+            (recallSettings?.eventRecallMode === 'on' || recallSettings?.eventRecallMode === 'preview' && globalThis.UvURequestDiagnostics?.isEnabled())) {
+            try { eventPlan = eventRecall?.start(chat, chatType, latestUserMessage, historySlice, recallSettings); }
+            catch (_) { console.warn('事件记忆本轮不可用'); }
+        }
         const referenceCandidate = chatType === 'private' && latestUserMessage && referenceAlbum?.enabled?.();
         const visualPermissions = visualContext?.enabled?.() || referenceCandidate
             ? await awaitChatPreparation(visualContext?.readPermissions?.(apiConfig), generationController?.signal)
@@ -377,7 +384,11 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
         if (typeof getVectorMemoryContext === 'function') {
             let query = typeof getVectorMemoryQuery === 'function' ? getVectorMemoryQuery(chat, historySlice.slice(-4))
                 : historySlice.slice(-4).map(message => `${message.role}: ${message.content || ''}`).join('\n');
-            if (smartVectorQueryEnabled && typeof VectorMemoryTools !== 'undefined') {
+            if (recallSettings?.vectorSearchEnabled && !sceneToken && latestUserMessage &&
+                typeof VectorMemoryTools !== 'undefined' && VectorMemoryTools.isPlainGreeting?.(latestUserMessage)) {
+                smartQueryPlan = { state: 'skipped', reason: 'plain-greeting-or-symbol', query: '' };
+                clearPreparedVectorMemoryRecall(chat, smartQueryPlan.reason);
+            } else if (smartVectorQueryEnabled && typeof VectorMemoryTools !== 'undefined') {
                 const continuationSources = withSummaryPermissions(() =>
                     VectorMemoryTools.validFollowUpSources?.(chat, vectorMemoryFollowUpState.get(chat), memoryArchiveId,
                         requestHistory, autoMemoryJournalHash, autoMemoryMessageHash) || []);
@@ -396,7 +407,7 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
                     observeRecall('skipped', 'greeting');
                 } else {
                     const options = { continuitySourceIds: followUpSourceIds, blockedSummaries, regenerationSelection, chatType,
-                        ...(recallSettings?.vectorEvidenceRefinementEnabled || recallSettings?.vectorSelectionEnabled ? { effectiveMessages: historySlice } : {}),
+                        effectiveMessages: historySlice, excludedMessages: regeneration?.messages,
                         ...(recallSettings?.vectorFeedbackOrderEnabled ? {
                             passiveRecall: !isBackground && Boolean(latestUserMessage) && smartQueryPlan?.reason !== 'short-follow-up'
                         } : {}),
@@ -418,7 +429,7 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
         if (typeof prepareMemoryCommitmentCue === 'function' &&
             (typeof hasMemoryCommitmentCueCandidates !== 'function' || hasMemoryCommitmentCueCandidates(chat))) {
             await awaitChatPreparation(withSummaryPermissions(() =>
-                prepareMemoryCommitmentCue(chat, vectorContext, generationController?.signal)), generationController?.signal);
+                prepareMemoryCommitmentCue(chat, eventPlan?.on ? '' : vectorContext, generationController?.signal)), generationController?.signal);
             if (!requestIsCurrent()) return;
         }
         let environmentContext = '';
@@ -476,10 +487,10 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
         }
         let replacementMemos, promptWithMemory;
         const buildMemoryPrompt = () => withSummaryPermissions(() => {
-            replacementMemos = chatType === 'private' && typeof getVectorReplacementMemoNotes === 'function'
+            replacementMemos = !eventPlan?.on && chatType === 'private' && typeof getVectorReplacementMemoNotes === 'function'
                 ? getVectorReplacementMemoNotes(chat, vectorContext) : undefined;
             promptWithMemory = typeof buildPromptWithVectorMemory === 'function'
-                ? buildPromptWithVectorMemory(chat, buildBasePrompt, vectorContext, replacementMemos)
+                ? buildPromptWithVectorMemory(chat, buildBasePrompt, vectorContext, replacementMemos, eventPlan)
                 : buildBasePrompt() + vectorContext;
             if (recallTicket) {
                 try {
@@ -535,7 +546,8 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
         const buildCharacterMemoReference = () => withSummaryPermissions(() => {
             if (chatType !== 'private' || typeof getCharacterMemoContext !== 'function') return '';
             try {
-                const context = getCharacterMemoContext(chat, promptWithMemory, replacementMemos?.filter(note =>
+                const context = getCharacterMemoContext(chat, promptWithMemory, eventPlan?.on ?
+                    selectCharacterMemos(chat, promptWithMemory).filter(note => note.pinned) : replacementMemos?.filter(note =>
                     !getVectorMemoryDiagnostics(chat).factReplacement?.relations?.some(relation =>
                         relation.oldSuppressed && relation.superseded?.memoId === note.id)));
                 if (requestDiagnostic) requestDiagnostic.blocks.memo = context;
@@ -978,22 +990,34 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
             }
             if (!requestIsCurrent()) return;
         }
+        if (eventPlan && eventPlan.intent !== 'greeting' && contextHistory.length >= 512) {
+            try {
+                await awaitChatPreparation(globalThis.UvUMemoryEventIndex.warm(chat, chatType, contextHistory, requestIsCurrent),
+                    generationController?.signal);
+            } catch (error) {
+                if (generationController?.signal.aborted || error.name === 'AbortError') throw error;
+            }
+            if (!requestIsCurrent()) return;
+        }
         // Recheck consent after async index, photo and other context reads.
         const recheckVisualPermissions = visualMemoryText || referenceAlbumText || visualAttachments || referenceImageAttached;
         const recheckVectorSources = typeof needsFinalVectorMemoryValidation === 'function' && needsFinalVectorMemoryValidation(chat, vectorContext);
         const readVisualSettings = Boolean(recheckVisualPermissions && recheckVectorSources && visualContext?.permissionsFromSaved);
         const checkVisualSeparately = recheckVisualPermissions && !readVisualSettings;
-        const summaryRecheck = blockedSummaries && !recheckVectorSources ? getBlockedSummaries() : null;
+        const checkEventSources = eventPlan?.on && eventPlan.intent !== 'greeting' && !recheckVectorSources;
+        const summaryRecheck = blockedSummaries && !recheckVectorSources && !checkEventSources ? getBlockedSummaries() : null;
+        let savedMemoryChat, savedVisualSettings, finalVectorSourcesAllowed = true;
         let finalVisualPermissions = null, latestBlockedSummaries = summaryRecheck;
-        if (checkVisualSeparately || summaryRecheck?.then) {
-            [finalVisualPermissions, latestBlockedSummaries] = await awaitChatPreparation(Promise.all([
+        if (checkVisualSeparately || summaryRecheck?.then || checkEventSources) {
+            [finalVisualPermissions, latestBlockedSummaries, savedMemoryChat] = await awaitChatPreparation(Promise.all([
                 checkVisualSeparately ? visualContext?.readPermissions?.(apiConfig) : null,
-                summaryRecheck
+                summaryRecheck,
+                checkEventSources ? eventRecall.readSaved(chat, chatType) : null
             ]), generationController?.signal);
             if (!requestIsCurrent()) return;
+            if (checkEventSources && blockedSummaries) latestBlockedSummaries = readBlockedRequestSummaries(chat, chatType, savedMemoryChat ?? null);
         }
         // Optional memory blocks share the final saved character/settings read.
-        let savedMemoryChat, savedVisualSettings, finalVectorSourcesAllowed = true;
         if (recheckVectorSources) {
             finalVectorSourcesAllowed = await awaitChatPreparation(
                 validateVectorMemoryContextForPrompt(chat, vectorContext, {
@@ -1044,7 +1068,7 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
         let shortNoteContext = '';
         if (includeShortNotes) {
             const occupied = [promptWithMemory, memoContext, characterMemoReference, latestUserMessage.content].join('\n');
-            if (recheckVectorSources && typeof buildCharacterShortNotesFromSaved === 'function') {
+            if ((recheckVectorSources || checkEventSources) && typeof buildCharacterShortNotesFromSaved === 'function') {
                 shortNoteContext = buildCharacterShortNotesFromSaved(
                     chat, latestUserMessage, occupied, characterMemoReference.length, savedMemoryChat);
             } else if (!recheckVectorSources && typeof prepareCharacterShortNotes === 'function') {
@@ -1055,6 +1079,26 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
             }
         }
         if (requestDiagnostic && shortNoteContext) requestDiagnostic.blocks.shortNotes = shortNoteContext;
+        const extensionRule = '\n\n【附加资料使用规则】\n沿用角色设定、世界书、聊天规则和原有口吻。背景资料仅在与当前话题相关时供参考，不必特意提起。同一件事的近况以对话中明确的新进展为准。';
+        let eventContext = '';
+        if (eventPlan) {
+            const occupied = [basePrompt, memoContext, characterMemoReference, shortNoteContext].join('\n');
+            // Charge the shared framing only when this block would introduce it.
+            const overhead = systemBackground || referenceAlbumText || memoContext || characterMemoReference ||
+                shortNoteContext || visualMemoryText || replyContext ? '' : extensionRule;
+            const result = withSummaryPermissions(() => eventRecall.assemble(chat, chatType, eventPlan, contextHistory,
+                historySlice, occupied, savedMemoryChat, finalVectorSourcesAllowed, overhead));
+            eventContext = result.context;
+            if (eventPlan.on && promptWithMemory.startsWith('\n\n[记忆契机]', basePrompt.length) &&
+                memoryEventCoversCue(chat, result.selectedIds)) {
+                releaseMemoryCommitmentCue(chat, requestHistory);
+                promptWithMemory = basePrompt;
+            }
+            if (requestDiagnostic) {
+                requestDiagnostic.eventRecall = result.report;
+                if (eventContext) requestDiagnostic.blocks.eventMemory = eventContext;
+            }
+        }
         if (requestDiagnostic) {
             requestDiagnostic.blocks.autonomousMemo = memoContext;
             const cueStart = promptWithMemory.lastIndexOf('\n\n[记忆契机]');
@@ -1072,13 +1116,13 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
             }).find(Boolean) || '';
         }
         const extensions = systemBackground + referenceAlbumText + memoContext + characterMemoReference + shortNoteContext + visualMemoryText +
-            promptWithMemory.slice(basePrompt.length) + replyContext;
-        const extensionPriority = extensions ? '\n\n【附加资料使用规则】\n沿用角色设定、世界书、聊天规则和原有口吻。背景资料仅在与当前话题相关时供参考，不必特意提起。同一件事的近况以对话中明确的新进展为准。' : '';
+            eventContext + promptWithMemory.slice(basePrompt.length) + replyContext;
+        const extensionPriority = extensions ? extensionRule : '';
         systemPrompt = legacySystem + extensionPriority + extensions + legacySystemSuffix;
         primarySystem()[systemField] = systemPrompt;
         let tokenEstimate = null;
         try {
-            if (typeof estimateChatTokenUsage === 'function') tokenEstimate = estimateChatTokenUsage(chat, chatType, systemPrompt, historySlice, vectorContext, requestBody, environmentContext, mcpContext);
+            if (typeof estimateChatTokenUsage === 'function') tokenEstimate = estimateChatTokenUsage(chat, chatType, systemPrompt, historySlice, eventPlan?.on ? eventContext : vectorContext, requestBody, environmentContext, mcpContext);
         } catch (error) { console.warn('Token 分类估算失败，不影响本轮聊天:', error.message); }
         // Log metadata only; prompts, memories and reply text stay out of routine diagnostics.
         console.log('[聊天请求 / MCP 状态]', { provider, stream: streamEnabled,
@@ -1098,7 +1142,7 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
                 Object.assign(requestDiagnostic.blocks, { vector: recallTicket ? recallVectorBlock :
                     typeof getInjectedVectorMemoryContext === 'function' ? getInjectedVectorMemoryContext(chat, vectorContext) : vectorContext,
                     environment: environmentContext, mcp: mcpContext, documents: documentPlan.instructions, music: musicPlan?.instructions });
-                requestDiagnostic.memoryFactReplacement = vectorContext && typeof getVectorMemoryDiagnostics === 'function'
+                requestDiagnostic.memoryFactReplacement = !eventPlan?.on && vectorContext && typeof getVectorMemoryDiagnostics === 'function'
                     ? getVectorMemoryDiagnostics(chat).factReplacement : null;
                 requestDiagnostic.recallTicket = recallTicket;
                 requestDiagnostic.vectorSources = recallVectorSources;

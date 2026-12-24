@@ -99,13 +99,15 @@ function characterMemoId() { return 'memo_' + (typeof crypto !== 'undefined' && 
 function characterMemoNormalize(text) { return String(text || '').replace(/[\s，。！？、,.!?]/g, '').toLowerCase(); }
 function characterMemoEvidenceKey(evidence) { return characterMemoHash(JSON.stringify(evidence.map(e=>[String(e.id),String(e.quote)]).sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b))))); }
 function characterMemoDirectAssertion(chat,message,quote,fact) {
-    const text=message.content;
+    const text=typeof memoryMessageBody === 'function' ? memoryMessageBody(message) : message.content;
     const reported=/(?:朋友|同事|室友|NPC|妈妈|爸爸|母亲|父亲|家人|姐姐|妹妹|哥哥|弟弟|爷爷|奶奶|同学|他说|她说|说过|说[：:]|问[：:]|引用|假如|假设|以前|曾经|过去|才怪|反话|[？?]|friend|mother|father|sister|brother|said|says)/i.test(text);
     const npc=(chat.momentsSocial?.npcs||[]).some(n=>n.name&&text.includes(n.name));
     const firstPerson=/(?:^|[，。！？；：\n\s「『“"（(\[])(?:我|本人|咱|俺)(?:自己)?(?:不|没|很|最|更|比较|一直|平时|通常|每天|每周|从不|只|爱|喜欢|讨厌|习惯|觉得|希望|想|要|会|能|有|是|在|的(?:习惯|生日|偏好|口味|名字)|最近|现在|以后|曾经|以前|计划|答应|已经|跟你|和你|俩|们)|\bI (?:am|like|love|prefer|want|need|hate|will|have|do|don.t|usually|always|never)\b/i.test(text);
     const clause=text.split(/[，。！？；\n]/).find(part=>part.includes(quote))||text;
     const negative=value=>/(?:不|没|别|戒|讨厌|拒绝|never|not|don.t)/i.test(value);
-    return !message.quote&&!/[“”「」『』"]/u.test(text)&&!reported&&!npc&&firstPerson&&(negative(clause)===negative(fact));
+    const intent = /(?:计划|打算|想去|想要|如果|要是|准备|希望|假设|明天|下周|约定|可能|开玩笑)/;
+    return !message.quote&&!/[“”「」『』"]/u.test(text)&&!reported&&!npc&&firstPerson&&(negative(clause)===negative(fact)) &&
+        !(intent.test(clause) && !intent.test(fact));
 }
 function characterMemoSecret(text) { return /(?:sk-[a-z0-9_-]{12,}|(?:api.?key|密钥|密码|验证码|access.?token|authorization)\s*[:：=]\s*\S+)/i.test(text); }
 function characterMemoPrivacyAllowed(chat,text) {
@@ -421,7 +423,8 @@ async function runCharacterMemos(chat, force = false, retryInputs = null) {
             if (next.blocked.some(b=>b.owner===owner.persona && (b.fact===normalized || b.factHash===characterMemoHash(normalized) || b.evidence===characterMemoEvidenceKey(quotes) || b.sourceIds?.some(id=>ids.includes(id))))) continue;
             if (next.notes.some(n=>!n.shortNote && n.owner===owner.persona && characterMemoNormalize(n.fact)===normalized && n.status!=='deleted')) continue;
             const replaces = next.notes.find(n=>!n.shortNote && n.id===entry.replacesId && n.owner===owner.persona && n.status==='approved');
-            const ambiguous = matched.some((m,i)=>!characterMemoDirectAssertion(chat,m,quotes[i].quote,fact)) || quotes.some(e=>e.quote.length<3);
+            const ambiguous = matched.some((m,i)=>!characterMemoDirectAssertion(chat,m,quotes[i].quote,fact)) || quotes.some(e=>e.quote.length<3) ||
+                Boolean(typeof memoryEvidenceRisk === 'function' && memoryEvidenceRisk(matched, fact));
             const expires = Date.parse(entry.expiresAt);
             next.notes.push({ id:characterMemoId(), owner:owner.persona, fact, content, subject,
                 category:['偏好','习惯','沟通','事实','临时','约定','经历','计划'].includes(entry.category) ? entry.category : subject==='char' ? '计划' : '事实',

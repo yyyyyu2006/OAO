@@ -565,15 +565,17 @@ test('partial replacement keeps other facts and both facts remain available for 
     assert.equal(old.content, '我喜欢喝茶。我还喜欢骑车。');
 });
 
-test('an over-budget successor cannot suppress a usable predecessor', async () => {
+test('an over-budget successor title is dropped instead of resurrecting an obsolete fact', async () => {
     const { c, chat } = fixture({ vectorTopK: 1, vectorContextBudgetEnabled: true, vectorContextMaxChars: 200 });
     chat.memoryJournals = [{ id: 'old', title: '旧偏好', content: '我喜欢喝茶。' },
         { id: 'new', title: '很长的新偏好标题'.repeat(30), content: '我不喜欢喝茶。' }];
     await addFactRelation(c, chat);
     const context = await c.getVectorMemoryContext(chat, '现在喜欢茶吗');
-    assert.match(context, /我喜欢喝茶/);
-    assert.doesNotMatch(context, /我不喜欢喝茶/);
-    assert.equal(c.getVectorMemoryDiagnostics(chat).factReplacement.triggered, false);
+    assert.doesNotMatch(context, /我喜欢喝茶/);
+    assert.match(context, /我不喜欢喝茶/);
+    assert.ok(context.length <= 200);
+    assert.equal(c.getVectorMemoryDiagnostics(chat).factReplacement.triggered, true);
+    assert.equal(chat.memoryJournals[1].title, '很长的新偏好标题'.repeat(30));
 });
 
 test('replacement follows three facts even with reversed relation order and keeps cycles conservative', () => {

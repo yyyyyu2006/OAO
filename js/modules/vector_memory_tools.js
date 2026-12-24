@@ -128,10 +128,11 @@ const VectorMemoryTools = (() => {
     }
     function isPlainGreeting(message) {
         if (!message || message.quote || message.imageDescription || message.audioTranscript || message.attachments?.length || message.image || message.audio || message.file || message.parts?.some(part => part?.type !== 'text')) return false;
-        const text = String(message.content || '').trim();
+        const text = typeof memoryMessageBody === 'function' ? memoryMessageBody(message) : String(message.content || '').trim();
         if (!text) return false;
         const normalized = text.toLocaleLowerCase().replace(/[\s\p{P}\p{S}\p{M}]+/gu, '');
-        const greetings = new Set(['早安', '早上好', '早', '午安', '晚上好', '晚安', '抱抱', '抱一下', '贴贴', '亲亲', '嗯', '嗯嗯', '哦', '好', '好呀', '好的', '收到']);
+        const greetings = new Set(['早安', '早上好', '早', '午安', '中午好', '下午好', '晚上好', '晚安', '你好', '你好呀', '嗨', '哈喽', '哈啰',
+            'hello', 'hi', 'hey', '抱抱', '抱一下', '贴贴', '亲亲', '嗯', '嗯嗯', '哦', '好', '好呀', '好的', '收到']);
         return greetings.has(normalized) || /^[\p{P}\p{S}\p{M}\s]+$/u.test(text);
     }
     function planRecallQuery(chat, messages, continuationSources = []) {
@@ -142,7 +143,7 @@ const VectorMemoryTools = (() => {
         }
         if (!latestUser) return { state: 'search', reason: 'no-user-message', query: getVectorMemoryQuery(chat, rows.slice(-4)) };
         if (isPlainGreeting(latestUser)) return { state: 'skipped', reason: 'plain-greeting-or-symbol', query: '' };
-        const query = getVectorMemoryMessageText(chat, latestUser);
+        const query = getVectorMemoryMessageText(chat, latestUser, true);
         if (query.length >= 20) return { state: 'search', reason: 'latest-user-message', query };
         const refersToRecentContext = /(?:刚才|刚刚|你(?:刚才|刚刚)?(?:提到|说|讲)|之前(?:说|提过)|上次|那次|那件|那个|那段|那后来|后来呢|之后呢|还记得|提过|说过)/u.test(query);
         if (!refersToRecentContext) return { state: 'search', reason: 'short-user-message', query };
@@ -218,12 +219,15 @@ const VectorMemoryTools = (() => {
     function normalizedHintText(value) {
         return String(value || '').normalize('NFKC').toLocaleLowerCase().replace(/[\s\p{P}\p{S}\p{M}]+/gu, '');
     }
-    function journalDateMatch(journal, dateQuery, factIsValid) {
+    function journalDateMatch(journal, dateQuery, factIsValid, byCreation, bareDate) {
         if (!dateQuery) return false;
         const dates = [];
         const timeline = String(journal.timeline || '');
         for (const match of timeline.matchAll(/(?<!\d)(\d{4}-\d{2}-\d{2})(?!\d)/gu)) dates.push(match[1]);
-        if (Number.isFinite(journal.createdAt)) {
+        // Never turn a diary's writing day into an occurrence date. A bare date
+        // may also locate otherwise undated records in the archive.
+        if (byCreation) dates.length = 0;
+        if ((byCreation || bareDate && !dates.length && !journal.memoryFacts?.length) && Number.isFinite(journal.createdAt)) {
             const created = new Date(journal.createdAt);
             if (Number.isFinite(created.getTime())) dates.push(localDateParts(created));
         }
@@ -241,6 +245,7 @@ const VectorMemoryTools = (() => {
             return false;
         };
         if (dates.some(matchesDate)) return true;
+        if (byCreation) return false;
         return (Array.isArray(journal.memoryFacts) ? journal.memoryFacts : []).some(fact => fact?.confirmed === true && fact.period === 'range' &&
             validIsoDate(fact.from) && validIsoDate(fact.to) && fact.to >= fact.from &&
             (!factIsValid || factIsValid(fact)) && (dateQuery.kind === 'month-day' ? monthDayInRange(fact.from, fact.to) :
@@ -250,7 +255,14 @@ const VectorMemoryTools = (() => {
         const normalizedQuery = normalizedHintText(query);
         const normalizedTitle = normalizedHintText(journal?.title);
         const titleMatch = normalizedTitle.length >= 4 && normalizedQuery.includes(normalizedTitle);
-        return { dateMatch: journalDateMatch(journal || {}, dateQuery, factIsValid), titleMatch };
+        if (!dateQuery) return { dateMatch: false, titleMatch };
+        const byCreation = /(?:写的|写了|写过|记录的|创建|入库|建档|保存的|写下)/.test(query);
+        const rest = String(query).normalize('NFKC').replace(/(?:\d{4}[-/.年])?(?:\d{1,2}|[一二两三四五六七八九十]{1,3})[-/.月](?:\d{1,2}|[一二两三四五六七八九十]{1,3})[日号]?|(?:下下|上|本|这|下)(?:周|星期)[一二三四五六日天]|大前天|前天|昨天|今天|明天|后天|[\s\p{P}]/gu, '');
+        const topic = rest.replace(/(?:那天|当时|什么|发生|哪[里天儿]|怎么|我们|我的|记得|日记|记忆|事情|哪些|写了|写的|记录的|创建|入库|保存的|写下|[我你去了的呢吗还])/g, '');
+        const subjectMatch = !topic || titleMatch || terms(topic).some(word =>
+            normalizedHintText(String(journal?.content || '') + ' ' + normalizedTitle).includes(word));
+        const dateMatch = journalDateMatch(journal || {}, dateQuery, factIsValid, byCreation, !rest);
+        return { dateMatch: dateMatch && subjectMatch, titleMatch: titleMatch && dateMatch };
     }
     function validFollowUpSources(chat, state, archiveId, history, fingerprint, messageFingerprint) {
         if (!state || state.archiveId !== archiveId || state.history !== history || !Array.isArray(history) || history.length < 2 ||
@@ -535,5 +547,5 @@ const VectorMemoryTools = (() => {
         text.textContent = '先保存向量设置，在记忆库点击“续建索引”。暂停后可续建；“只检索已有索引”不会在回复前补建。正文预览不修改聊天。修改正文标签、分块或模型后再次续建即可。混合检索偏重精确词，重排最低分仅适用于返回分数的专用接口。Token 是本机估算，按所用模型留出余量；重叠也计入用量。独立索引先保留旧数据，完整备份会带上有效缓存；关闭后下一次建库改回原保存方式。查询整理失败会用原查询。';
         help.append(text);
     }
-    return Object.freeze({ clean, tags, sentenceBudget, tokens, tokenBudget, lexical, vocabulary, weightedLexical, fuseRanks, diversify, expandRange, queryEmbedding, rewrite, sourceIds, coveredBy, chunkSettings, chunkEmbeddingText, chunks, topK, cachedResult, cachedRegeneration, invalidateResultCache, indexScope, portableExport, setupForm, planRecallQuery, resolveDateQuery, matchQueryHints, validFollowUpSources });
+    return Object.freeze({ clean, tags, sentenceBudget, tokens, tokenBudget, lexical, vocabulary, vocabularyFor, weightedLexical, fuseRanks, diversify, expandRange, queryEmbedding, rewrite, sourceIds, coveredBy, chunkSettings, chunkEmbeddingText, chunks, topK, cachedResult, cachedRegeneration, invalidateResultCache, indexScope, portableExport, setupForm, isPlainGreeting, planRecallQuery, resolveDateQuery, matchQueryHints, validFollowUpSources });
 })();

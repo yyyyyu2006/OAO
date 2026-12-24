@@ -234,7 +234,19 @@ function journalBelongsToBranch(journal, includedMessageIds, cutoff) {
 }
 
 function inheritBranchMemories(data, chatId, sourceArchiveId, archiveId, includedMessageIds, cutoff) {
+    // A zero-floor manual entry has no proof it existed at the fork. This only
+    // affects a new opt-in branch's copy; never edit the source archive or old saves.
+    const isolate = data.autoMemorySettings?.eventRecallMode === 'on';
+    const forkTime = Number(data.history?.[cutoff - 1]?.timestamp);
+    const beforeFork = journal => {
+        if (!isolate) return true;
+        if (journal.sourceMessageIds?.some(id => !includedMessageIds.has(id))) return false;
+        if (!journal.manualMemory) return true;
+        const written = Math.max(Number(journal.createdAt || 0), Number(journal.updatedAt || 0));
+        return written > 0 && written <= forkTime;
+    };
     const retained = (journal, depth = 0) => depth < 64 &&
+        beforeFork(journal) &&
         journalBelongsToBranch(journal, includedMessageIds, cutoff) &&
         (!journal.autoMemory?.sources || journal.autoMemory.sources.every(source => includedMessageIds.has(source.id))) &&
         (!journal.manualMergeSources || Array.isArray(journal.manualMergeSources) && journal.manualMergeSources.every(source => retained(source, depth + 1)));
@@ -250,6 +262,19 @@ function inheritBranchMemories(data, chatId, sourceArchiveId, archiveId, include
         remap(journal);
         if (journal.vectorSupersededBy && !ids.has(journal.vectorSupersededBy)) delete journal.vectorSupersededBy;
     }
+}
+
+// Older branches may already contain a copy of a later handwritten memory.
+// Quarantine it on read only. A note written/edited inside the new branch
+// (after creation) and the parent archive's original are left alone.
+function memoryBranchSourceAllowed(chat, journal) {
+    if (!journal.manualMemory) return true;
+    const origin = chat.archives?.find(a => a.id === chat.activeArchiveId)?.origin;
+    if (!origin?.messageId) return true;
+    const written = Math.max(Number(journal.createdAt || 0), Number(journal.updatedAt || 0));
+    if (written > Number(origin.createdAt)) return true;
+    const anchor = chat.history?.find(m => m.id === origin.messageId);
+    return written > 0 && written <= Number(anchor?.timestamp);
 }
 
 function inheritBranchMemoryCommitments(data, chatId, sourceArchiveId, archiveId, includedMessageIds, cutoff) {

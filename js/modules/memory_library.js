@@ -546,11 +546,36 @@ function openMemoryLibrary() {
     };
     dimWhenOff(tuningInputs.vectorIndexBudgetEnabled, limits);
     dimWhenOff(tuningInputs.vectorContextBudgetEnabled, tuningInputs.vectorContextMaxChars.closest('label'));
+    const mode = element('select'), eventLimit = element('input');
+    for (const [value, label] of [['off', '关闭'], ['preview', '仅诊断'], ['on', '启用']]) {
+        const option = element('option', label); option.value = value; mode.append(option);
+    }
+    mode.value = settings.eventRecallMode;
+    mode.setAttribute('aria-label', '事件记忆');
+    eventLimit.type = 'number'; eventLimit.min = 100; eventLimit.max = 2400;
+    eventLimit.value = settings.eventRecallMaxTokens;
+    eventLimit.setAttribute('aria-label', '事件上限（Token）');
+    const modeField = element('label'), limitField = element('label', undefined, 'memory-number-field');
+    modeField.append(element('span', '事件记忆'), mode);
+    limitField.append(element('span', '事件上限（Token）'), eventLimit);
+    tuning.append(actions('memory-field-pair', modeField, limitField));
+    const consent = element('p', '', 'memory-diag-status');
+    consent.setAttribute('aria-live', 'polite');
+    const explainMode = () => {
+        consent.textContent = mode.value === 'on'
+            ? '相关聊天原句、日记和允许引用的备忘录可发给聊天模型，替代整篇向量命中。'
+            : mode.value === 'preview' ? '请在「检索 → 请求缓存观测」开启诊断。仅在本机预览，不改变请求。' : '';
+        consent.hidden = !consent.textContent;
+    };
+    mode.addEventListener('change', explainMode); explainMode();
+    tuning.append(consent);
+    tuningInputs.eventRecallMode = mode;
+    tuningInputs.eventRecallMaxTokens = eventLimit;
     const tuningHelp = element('details', undefined, 'memory-settings-help');
     tuningHelp.append(element('summary', '限额与审阅说明'));
     tuningHelp.append(element('p', '总结先存为草稿的设置不影响自动引用的大总结。每轮嵌入批次为 0 时仅查已有索引。建库等待预算的单请求计时精度为 1 秒。正文上限不含标题，也不是精确 Token 数。', 'feature-help'));
-    tuningHelp.append(element('p', '限额仅作用于向量派生内容；原收藏与自动总结注入继续使用原规则。手动续建不受每轮批次限额约束，可随时暂停。', 'feature-help'));
-    tuningHelp.append(element('p', '新生成的大总结可直接用于聊天。关闭此开关或取消单篇收藏，会暂停相应大总结的引用和向量召回。旧待审稿保留在待审列表。', 'feature-help'));
+    tuningHelp.append(element('p', '事件索引在本机临时建立，无需新接口。每轮最多 3 件，上限按整个证据块估算，不计原收藏、短期聊天与置顶备忘录。打开实际请求诊断可看取舍。', 'feature-help'));
+    tuningHelp.append(element('p', '原收藏沿用原规则。手动续建不受每轮批次限额约束。高风险总结一律待审。关闭自动引用或取消单篇收藏，将暂停相应自动大总结的引用和向量召回。', 'feature-help'));
     tuningHelp.append(element('p', '待审总结可编辑确认、重试或放弃。保存报错时先检查存储，不要直接刷新；待审稿可能仅保留在当前页面，原文继续保留。', 'feature-help'));
     tuning.append(tuningHelp);
     const tuningStatus = element('p', '', 'feature-help memory-settings-status');
@@ -558,7 +583,8 @@ function openMemoryLibrary() {
     const saveTuning = button('保存设置', async () => {
         try {
             assertCurrent(); const before = chat.autoMemorySettings;
-            const changes = Object.fromEntries(Object.entries(tuningInputs).map(([key, input]) => [key, input.type === 'checkbox' ? input.checked : Number(input.value)]));
+            const changes = Object.fromEntries(Object.entries(tuningInputs).map(([key, input]) =>
+                [key, input === mode ? mode.value : input.type === 'checkbox' ? input.checked : Number(input.value)]));
             const next = mergeAutoMemorySettings(before, changes); chat.autoMemorySettings = next;
             try { await saveData(); } catch (error) { if (chat.autoMemorySettings === next) chat.autoMemorySettings = before; throw error; }
             isCurrent = memoryLibrarySnapshot(chat); tuningStatus.textContent = '记忆选项已保存。';
@@ -580,6 +606,8 @@ function openMemoryLibrary() {
     diagnostics.append(diagnosticMetrics, diagnosticDetails);
     const cacheDetails = element('details', undefined, 'memory-cache-observation');
     const cacheResult = element('p', '', 'feature-help');
+    const eventResult = element('p', '', 'feature-help');
+    eventResult.setAttribute('role', 'status');
     cacheResult.setAttribute('role', 'status');
     const cacheToggle = element('input', undefined, 'panel-switch');
     cacheToggle.type = 'checkbox'; cacheToggle.setAttribute('role', 'switch');
@@ -591,10 +619,12 @@ function openMemoryLibrary() {
     };
     const refreshCache = () => {
         const recorder = globalThis.UvURequestDiagnostics;
+        eventResult.textContent = '';
         cacheToggle.checked = recorder?.isEnabled() === true;
         try {
             assertCacheScope();
             const report = recorder?.get(chat, type);
+            eventResult.textContent = globalThis.UvUMemoryEventRecall?.describe(report) || '';
             const row = report?.cache;
             if (!row) {
                 cacheResult.textContent = cacheToggle.checked ? '尚无本页请求样本。' : '开启后发送聊天消息，再回到此处查看。';
@@ -613,7 +643,7 @@ function openMemoryLibrary() {
     });
     cacheDetails.addEventListener('toggle', () => { if (cacheDetails.open) refreshCache(); });
     cacheDetails.append(element('summary', '请求缓存观测'), cacheLabel, button('刷新观测', refreshCache),
-        cacheResult, element('p', '前缀按本页发送的 JSON 字节比较，用于定位变化。缓存用量以模型接口上报为准。', 'feature-help'));
+        eventResult, cacheResult, element('p', '前缀按本页发送的 JSON 字节比较，用于定位变化。缓存用量以模型接口上报为准。', 'feature-help'));
     const diagnosticStatus = element('p', '', 'memory-diag-status');
     diagnosticStatus.setAttribute('aria-live', 'polite');
     const reportFallback = element('textarea'); reportFallback.readOnly = true; reportFallback.hidden = true; reportFallback.setAttribute('aria-label', '脱敏检索报告');

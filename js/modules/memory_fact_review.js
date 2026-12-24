@@ -140,7 +140,7 @@ function memoryFactReviewPair(chat, journalId, key) {
 function memoryFactQueryMode(query) {
     const value = String(query || '');
     const explicitDate = value.match(/\b\d{4}[-/]\d{1,2}[-/]\d{1,2}\b|(?<!\d)\d{4}年\d{1,2}月\d{1,2}日?|(?<!\d)\d{1,2}月\d{1,2}[日号]?/);
-    const historical = /当时|那时|那时候|那天|当初|以前|过去|之前|从前|曾经|原来|旧时|旧日期|历史上/.test(value);
+    const historical = /当时|那时|那时候|那天|当初|以前|过去|之前|从前|曾经|原来|旧时|旧日期|历史上|昨天|昨日|前天|上周|上星期|上个月|上月|去年|上次|[一二三四五六七八九十\d]+天前/.test(value);
     const current = /现在|目前|如今|当前|这会儿|现阶段|现今|今天|\b(?:now|currently|today)\b/i.test(value);
     const previous = historical || Boolean(explicitDate) || /\b(?:previously|back then|in the past)\b/i.test(value);
     return { mode: previous ? current ? 'mixed' : 'historical' : 'current', explicitDate: Boolean(explicitDate) };
@@ -153,8 +153,8 @@ function memoryFactRelationRows(chat, records = memoryFactRelationRecords(chat))
     }
     return keys.size ? memoryFactRows(chat, { keys }) : [];
 }
-function memoryFactValidReplacementRelations(chat, records = memoryFactRelationRecords(chat)) {
-    const byKey = new Map(memoryFactRelationRows(chat, records).map(row => [row.key, row]));
+function memoryFactValidReplacementRelations(chat, records = memoryFactRelationRecords(chat), rows = memoryFactRelationRows(chat, records)) {
+    const byKey = new Map(rows.map(row => [row.key, row]));
     const relations = [];
     for (const relation of records.values()) {
         if (relation?.decision !== 'changed') continue;
@@ -237,11 +237,26 @@ function memoryFactReplacementConflicts(targets, { superseded, superseding }) {
 function memoryFactReplacementState(chat, query, now = Date.now()) {
     const temporal = memoryFactQueryMode(query), todayDate = new Date(now);
     const today = `${todayDate.getFullYear()}-${String(todayDate.getMonth() + 1).padStart(2, '0')}-${String(todayDate.getDate()).padStart(2, '0')}`;
-    let relations = temporal.mode === 'historical' ? [] : memoryFactValidReplacementRelations(chat)
+    const records = temporal.mode === 'historical' ? new Map() : memoryFactRelationRecords(chat);
+    const rows = memoryFactRelationRows(chat, records);
+    let relations = memoryFactValidReplacementRelations(chat, records, rows)
         .filter(relation => !relation.effectiveDate || relation.effectiveDate <= today);
     const targets = memoryFactReplacementTargets(relations);
     relations = relations.filter(relation => !memoryFactReplacementConflicts(targets, relation));
-    return { queryMode: temporal.mode, relations, today, signature: autoMemoryFingerprint([temporal.mode, today,
+    // Losing access to the correction does not make the old claim true again.
+    // This is a veto only; never read an unavailable successor, even for its title.
+    const unavailable = [];
+    if (temporal.mode === 'current') {
+        const byKey = new Map(rows.map(row => [row.key, row]));
+        for (const edge of records.values()) {
+            const old = byKey.get(edge.supersededKey);
+            if (edge.decision !== 'changed' || !old || !edge.supersedingKey || byKey.has(edge.supersedingKey) ||
+                edge.effectiveDate && edge.effectiveDate > today ||
+                [edge.supersedingKey, edge.supersededKey].sort().join('|') !== edge.key) continue;
+            unavailable.push(old);
+        }
+    }
+    return { queryMode: temporal.mode, relations, unavailable, today, signature: autoMemoryFingerprint([temporal.mode, today, unavailable.map(row => row.key),
         relations.map(item => [item.key, item.superseding.key, item.superseded.key, item.effectiveDate, item.oldFavorited])]) };
 }
 function memoryFactSnapshot(chat, journal) {

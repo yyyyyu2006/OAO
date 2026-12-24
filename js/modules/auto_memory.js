@@ -1,6 +1,7 @@
 // 分层自动总结。生成与读取分开：原文始终保留，收藏或向量检索独立选择资料。
 const AUTO_MEMORY_DEFAULTS = Object.freeze({
     enabled: false, useTargetLength: false, summaryQualityReviewEnabled: false, summaryAutoUseMerged: true,
+    eventRecallMode: 'off', eventRecallMaxTokens: 480,
     summarySmartBatchEnabled: false, summaryInputMaxTokens: 6000,
     keepRecent: 20, threshold: 30, batchSize: 30, targetLength: 800,
     mergeEnabled: true, mergeThreshold: 6, mergeBatchSize: 6, mergeTargetLength: 1500,
@@ -179,11 +180,16 @@ function memoryCommitmentFeatureEnabled(chat) {
     return getAutoMemorySettings(chat).enabled === true;
 }
 
-function memoryCommitmentMessageBody(message) {
-    const text = String(message.content || '').trim();
+// Only normalize for local matching. Never rewrite the stored message or its fingerprint.
+function memoryMessageBody(message, value = message?.content) {
+    const text = String(value || '').trim();
     if (message.type && message.type !== 'text') return text;
-    const wrapped = text.match(/^\[[^\r\n]{1,160}?的消息[：:]\s*([\s\S]*)\]$/u);
+    const wrapped = text.match(/^\[[^\[\]\r\n]{1,160}?的消息[：:]\s*([\s\S]*)\]$/u);
     return wrapped ? wrapped[1].trim() : text;
+}
+
+function memoryUncertainStatement(text) {
+    return /(?:如果|假如|假设|要是|想象|做梦|梦到|梦见|开玩笑|说着玩|听说|据说|可能|也许|好像|似乎|不确定|朋友说|[他她]说|[?？]|[吗么呢]$)/u.test(text);
 }
 
 function extractMutualMemoryCommitments(chat, sources, now = Date.now(), timezone = 'Asia/Shanghai') {
@@ -200,7 +206,8 @@ function extractMutualMemoryCommitments(chat, sources, now = Date.now(), timezon
         const user = sources[index], assistant = sources[index + 1];
         if (!eligible(user) || !eligible(assistant) || user.role !== 'user' || assistant.role !== 'assistant' || Number(assistant.timestamp) < Number(user.timestamp) ||
             Number(assistant.timestamp) - Number(user.timestamp) > 30 * 60 * 1000) continue;
-        const userText = memoryCommitmentMessageBody(user), assistantText = memoryCommitmentMessageBody(assistant);
+        const userText = memoryMessageBody(user), assistantText = memoryMessageBody(assistant);
+        if (/(?:如果|假如|假设|要是|做梦|开玩笑|朋友说|[他她]说)/.test(userText)) continue;
         if (!commitment.test(userText) || !acceptance.test(assistantText) || cancelled.test(userText) || cancelled.test(assistantText) || rejected.test(assistantText)) continue;
         const birthday = /生日/.test(userText) && /(?:约好|约定|说好|一起|庆祝|过)/.test(userText);
         const anniversary = /(?:纪念日|周年)/.test(userText) && /(?:约好|约定|说好|一起|庆祝|过)/.test(userText);
@@ -230,11 +237,19 @@ function extractMutualMemoryCommitments(chat, sources, now = Date.now(), timezon
                 endAt = (Number(user.timestamp) || now) + 7 * 86400000; type = 'window'; kind = 'casual'; category = 'C';
             } else continue;
         }
+        const previousCount = chat.memoryCommitments?.items?.length || 0;
         const record = createMemoryCommitment(chat, {
             kind, category, title: userText.slice(0, 120), note: userText.slice(0, 280),
             agreement: { status: 'mutual', sourceMessageIds: [user.id, assistant.id] },
             time: { type, startAt, endAt, timezone, recurrence, leapDayPolicy: 'feb28' }
         }, now);
+        // An agreement is often extracted tens of messages late. Apply cancellations
+        // before this new record is first saved, never mutate a pre-existing duplicate.
+        if (record && chat.memoryCommitments.items.length > previousCount) {
+            const outcome = memoryCommitmentResolution(chat, record);
+            if (outcome && outcome.reason !== 'fulfilled') transitionMemoryCommitment(chat, record.id, 'closed',
+                { at: now, closeReason: outcome.reason, messageId: outcome.assistant?.id || outcome.user.id });
+        }
         if (record && !results.some(item => item.id === record.id)) results.push(record);
         index++;
     }
@@ -257,8 +272,8 @@ function memoryCommitmentSourcesCurrent(chat, item) {
         typeof message.content === 'string' &&
         memoryCommitmentMessageFingerprint(message) === hashes[index])) return false;
     const [user, assistant] = sources;
-    const userText = user.role === 'user' ? memoryCommitmentMessageBody(user) : '';
-    const assistantText = assistant.role === 'assistant' ? memoryCommitmentMessageBody(assistant) : '';
+    const userText = user.role === 'user' ? memoryMessageBody(user) : '';
+    const assistantText = assistant.role === 'assistant' ? memoryMessageBody(assistant) : '';
     const supportedCommitment = /(?:约好|约定|说好|答应|一起(?:去|做|看|庆祝|过)|记得.*(?:日|时候)|生日|纪念日|周年)/.test(userText);
     const supportedAcceptance = /^(?:好|嗯|可以|行|没问题|当然|当然可以|我答应|一定|说好了|约好了|记住了|我会|那就|好呀|好啊|可以呀|可以啊|我也愿意|我也期待|就这么定)[！!。～~\s，,：:]*/.test(assistantText) &&
         !/(?:不行|不能|不可以|不要|不想|不确定|不一定|未必|来不及|没法|无法|不方便|再说|改天再说|可能不|取消|反悔|不算数)/.test(assistantText);
@@ -317,7 +332,8 @@ function selectMemoryCommitmentCue(chat, now = Date.now()) {
         item.characterId === String(chat.id) && item.archiveId === String(chat.activeArchiveId || 'default') &&
         memoryCommitmentSourcesCurrent(chat, item) && (item.state !== 'mentioned' || item.category === 'A' && item.kind === 'milestone'))
         .map(item => ({ item, phase: getMemoryCommitmentPhase(item, now) }))
-        .filter(({ item, phase }) => phase && !item.phaseHistory?.some(event => event.cycle === phase.cycle && event.phase === phase.phase))
+        .filter(({ item, phase }) => phase && !item.phaseHistory?.some(event => event.cycle === phase.cycle && event.phase === phase.phase) &&
+            !memoryCommitmentResolution(chat, item))
         .sort((a, b) => ({ A: 0, B: 1, C: 2 }[a.item.category] - { A: 0, B: 1, C: 2 }[b.item.category] ||
             Number(a.item.time.startAt) - Number(b.item.time.startAt)));
     const selected = candidates.find(({ phase }) => now - lastTriggeredAt >= 60 * 60 * 60 * 1000 || phase.birthdayOverride);
@@ -328,7 +344,9 @@ function memoryCommitmentTopicMatches(item, text) {
     const note = `${String(item.note || '')} ${String(item.title || '')}`.replace(/(?:我们|约好|约定|说好|答应|承诺|一起|下周|下星期|这周|周末|明天|后天|改天|有空|以后|找时间|记得|的时候)/g, '');
     const terms = note.match(/[\u4e00-\u9fff]{2,}|[a-z0-9]{3,}/gi) || [];
     const comparable = String(text || '').toLowerCase().replace(/(?:我们|约好|约定|说好|答应|承诺|一起|下周|下星期|这周|周末|明天|后天|改天|有空|以后|找时间|记得|的时候|[\s\p{P}\p{S}])/gu, '');
-    return terms.some(term => comparable.includes(term.toLowerCase()));
+    return terms.some(term => comparable.includes(term.toLowerCase()) ||
+        term.split(/(?:周[一二三四五六日天]|去|看|逛|参加|参观|吃)/).some(part =>
+            part.length >= 2 && !/^(?:那个|这个|时候|什么|地方|今天|昨天)$/.test(part) && comparable.includes(part.toLowerCase())));
 }
 async function prepareMemoryCommitmentCue(chat, vectorContext = '', signal) {
     const reservation = selectMemoryCommitmentCue(chat);
@@ -363,21 +381,41 @@ function memoryCommitmentResolution(chat, item) {
     const sourceIndices = item.agreement.sourceMessageIds.map(id => history.findIndex(message => message.id === id));
     if (sourceIndices.some(index => index < 0)) return null;
     const lastSourceIndex = Math.max(...sourceIndices);
-    const userIndex = history.reduce((latest, message, index) => index > lastSourceIndex && message.role === 'user' &&
-        !message.isWithdrawn && !message.isHidden && !message.isContextDisabled && !message.isThinking &&
-        !message.isStatusUpdate && !message.relationshipDelivery ? index : latest, -1);
-    if (userIndex <= lastSourceIndex) return null;
-    const assistant = history.slice(userIndex + 1).find(message => message.role === 'assistant' && !message.isWithdrawn &&
-        !message.isHidden && !message.isContextDisabled && !message.isThinking && !message.isStatusUpdate && !message.relationshipDelivery);
-    if (!assistant) return null;
-    const userText = String(history[userIndex].content || ''), assistantText = String(assistant.content || '');
-    if (!memoryCommitmentTopicMatches(item, userText)) return null;
-    const accepted = /^(?:好|嗯|可以|行|没问题|当然|我答应|一定|记住了|我会|那就|我也|已经|是的|对|完成了|做到了|太好了|听起来不错)[！!。～\s，,：:]*/.test(assistantText.trim());
-    let reason = null;
-    if (/(?:改期|改到|改成|延期|推迟|提前|重新约)/.test(userText) && accepted) reason = 'superseded';
-    else if (/(?:取消|不去了|不做了|别提|不用.*了|算了|不算数)/.test(userText)) reason = 'cancelled';
-    else if (/(?:已经|刚刚|刚才|完成了|做到了|去过了|一起去了|庆祝了|兑现了)/.test(userText) && accepted) reason = 'fulfilled';
-    return reason ? { reason, user: history[userIndex], assistant } : null;
+    let assistant = null, outcome = null;
+    for (let i = history.length - 1; i > lastSourceIndex; i--) {
+        const user = history[i];
+        if (!isAutoMemoryFloor(user)) continue;
+        if (user.role === 'assistant') { assistant = user; continue; }
+        const reply = assistant;
+        assistant = null; // Never pair a user statement with a reply to another turn.
+        const text = memoryMessageBody(user);
+        if (memoryUncertainStatement(text) || /(?:我(?:的)?(?:朋友|同事|室友|同学|家人)|[“「『]|想取消|打算取消|考虑取消)/.test(text)) continue;
+        const direct = i === lastSourceIndex + 1 && /^(?:那|这次|还是|我们|我|先|算了[，,]?)*(?:取消吧|取消了|不去了|改期吧|算了)[。！!，,]*$/.test(text);
+        if (!direct && !memoryCommitmentTopicMatches(item, text)) continue;
+        const response = reply ? memoryMessageBody(reply) : '';
+        const accepted = /^(?:好|嗯|可以|行|没问题|当然|记住了|那就|我也|已经|是的|对|完成了|做到了|太好了|听起来不错)/.test(response) &&
+            !/(?:并没|还没|没有|不是|不行|不对|不去|取消|没去|不确定|[?？])/.test(response);
+        let reason;
+        if (/(?:取消|不去了|没去成|没成行|不做了|别提|不用.{0,12}了|算了|不算数)/.test(text) &&
+            !/(?:没|别|不|不要|没有|并未|别再|不用|不想|不打算|暂不|不必|不能)取消|取消不了/.test(text)) reason = 'cancelled';
+        else if (/(?:改期|改到|改成|延期|推迟|提前到|重新约)/.test(text) && accepted && !/(?:不|别|没|不要|不用)(?:改|延期|推迟|提前|重新约)/.test(text)) reason = 'superseded';
+        else if (accepted && memoryCommitmentCompleted(item, text)) reason = 'fulfilled';
+        if (reason) {
+            // Walk backwards to the first terminal outcome: a later trip with the
+            // same name cannot fulfil an earlier, already cancelled appointment.
+            outcome = { reason, user, assistant: reply };
+        }
+    }
+    return outcome;
+}
+function memoryCommitmentCompleted(item, text) {
+    if (/(?:没|未|并不|不曾|不能|不算|还要|打算|计划|准备|想要|希望|明天|后天|下周|改期|取消|查了|买票|订票|买了票|订了票|票买|票订)/.test(text)) return false;
+    if (/(?:完成了|兑现了|履行了).{0,24}(?:约定|承诺)|(?:约定|承诺).{0,6}(?:兑现|完成|履行)了/.test(text)) return true;
+    const topic = String(item.note || item.title || '');
+    if (/看/.test(topic)) return /一起|我们|咱们|和你|跟你|如约/.test(text) &&
+        !/预告|片花|海报|简介|影评|攻略|排片|票价|预售|购票/.test(text) &&
+        /(?:看完了|看过了|一起看了|一起看[^，。！？]{1,12}了(?:[，。！]|$))/.test(text);
+    return /(?:一起去了|一起做了|一起吃了|一起庆祝了|一起过了|见过面了|见面了|如约赴约|如约去了)/.test(text);
 }
 function closeMemoryCommitmentsAfterDeliveredTurn(chat, at, excludeId = '') {
     const originalJournals = chat.memoryJournals;
@@ -395,7 +433,7 @@ function closeMemoryCommitmentsAfterDeliveredTurn(chat, at, excludeId = '') {
         const userIndex = history.map(message => message.role).lastIndexOf('user');
         const hasConsumedBuffer = item.state === 'mentioned' && item.stickyRemaining === 1 && anchorIndex >= 0 && userIndex > anchorIndex &&
             history.slice(userIndex + 1).some(message => message.role === 'assistant' && !message.isWithdrawn && !message.isHidden);
-        const resolution = memoryCommitmentResolution(chat, item);
+        const resolution = memoryCommitmentSourcesCurrent(chat, item) ? memoryCommitmentResolution(chat, item) : null;
         const deadlinePassed = ['pending', 'ready'].includes(item.state) && hasEnd && Number.isFinite(endAt) && endAt < at;
         const reason = resolution?.reason || (hasConsumedBuffer || deadlinePassed ? 'expired' : null);
         return reason ? { item, reason, resolution, messageId: resolution?.assistant?.id || deliveredReply?.id || null } : null;
@@ -416,11 +454,12 @@ function closeMemoryCommitmentsAfterDeliveredTurn(chat, at, excludeId = '') {
             (!journal.autoMemory || getAutoMemoryState(chat).validIds.has(journal.id)));
         const sourceBefore = sourceJournal ? { lastRecalledAt: sourceJournal.lastRecalledAt, recallCount: sourceJournal.recallCount } : null;
         const messageIds = item.agreement.sourceMessageIds.map(id => (chat.history || []).find(message => message.id === id)).filter(Boolean);
-        const userIndex = (chat.history || []).map(message => message.role).lastIndexOf('user');
-        const confirmingReply = (chat.history || []).slice(userIndex + 1).find(message => message.role === 'assistant' && !message.isWithdrawn && !message.isHidden);
+        const occurredAt = memoryCommitmentTimestamp(resolution.user.timestamp) || at;
+        const eventDate = typeof VectorMemoryTools !== 'undefined' ?
+            VectorMemoryTools.resolveDateQuery?.(memoryMessageBody(resolution.user), new Date(occurredAt)) : null;
         const journal = {
             id: journalId, title: `已兑现约定 · ${item.title}`, content: `双方已兑现此前确认的约定：${item.note}`,
-            timeline: new Date(at).toISOString(), category: '重要约定', createdAt: at, chatId: chat.id,
+            timeline: eventDate?.kind === 'date' ? eventDate.start : new Date(occurredAt).toISOString(), category: '重要约定', createdAt: at, chatId: chat.id,
             chatType: 'private', isFavorited: false, isPermanent: true, recallCount: 0, lastRecalledAt: at,
             sourceCommitmentId: item.id, sourceJournalId: item.sourceJournalId || null,
             resolutionEvidence: item.resolutionEvidence,
@@ -430,7 +469,7 @@ function closeMemoryCommitmentsAfterDeliveredTurn(chat, at, excludeId = '') {
                 hasRecallCount: Object.prototype.hasOwnProperty.call(sourceJournal, 'recallCount'),
                 recallCount: sourceJournal.recallCount
             } : null,
-            sourceMessageIds: [...new Set([...messageIds.map(message => message.id), confirmingReply?.id].filter(Boolean))]
+            sourceMessageIds: [...new Set([...messageIds.map(message => message.id), ...item.resolutionEvidence.sourceMessageIds])]
         };
         if (!chat.memoryJournals) chat.memoryJournals = [];
         chat.memoryJournals.push(journal);
@@ -567,6 +606,11 @@ async function recordMemoryCommitmentCue(chat, expectedArchive, expectedHistory,
 function releaseMemoryCommitmentCue(chat, expectedHistory) {
     if (memoryCommitmentCueReservations.has(expectedHistory)) memoryCommitmentCueReservations.delete(expectedHistory);
     if (activeMemoryCommitmentCueHistory === expectedHistory) activeMemoryCommitmentCueHistory = null;
+}
+
+function memoryEventCoversCue(chat, selectedIds) {
+    const reservation = memoryCommitmentCueReservations.get(chat.history);
+    return reservation?.item.agreement.sourceMessageIds.some(id => selectedIds?.has(id)) === true;
 }
 
 function rollbackMemoryCommitmentCueForSwipe(chat, removedMessageIds) {
@@ -778,6 +822,69 @@ function prioritizeMemoryFactEntries(entries, relations, fixed, queryMode) {
     return { entries: ordered, actions };
 }
 
+// A confirmed link is evidence, not another similarity contest. Follow it only
+// from a hit, inside the already permission-filtered pool, without another API call.
+function followMemoryFactEvidence(entries, candidates, state, fixed) {
+    if (!state.relations.length && !state.unavailable?.length) return entries;
+    const allowed = new Map(candidates.map(j => [j.id, j]));
+    const byId = new Map(entries.map(entry => [entry.journal.id, entry]));
+    const outgoing = new Map();
+    for (const edge of state.relations) {
+        const key = edge.superseded.key;
+        if (!outgoing.has(key)) outgoing.set(key, []);
+        outgoing.get(key).push(edge.superseding);
+    }
+    const visited = new Set(), queue = [];
+    // A hit can be another copy of the old sentence (raw message bucket,
+    // journal or summary). Remove the entire duplicate line, never splice a
+    // negation or attribution in the middle of somebody else's sentence.
+    if (state.queryMode === 'current') {
+        const olds = new Map([...state.relations.map(edge => edge.superseded), ...(state.unavailable || [])]
+            .map(row => [row.key, row]));
+        for (const [id, hit] of byId) {
+            if (fixed.has(id)) continue;
+            const lines = hit.journal.content.split('\n');
+            const kept = lines.filter(line => {
+                for (const old of olds.values()) {
+                    if (id === old.journalId || !old.fact || old.fact.length < 3 || !line.includes(old.fact)) continue;
+                    if (hit.journal.derivedHistory || line.trim() === old.fact) {
+                        queue.push(old);
+                        return false;
+                    }
+                }
+                return true;
+            });
+            if (!kept.length) byId.delete(id);
+            else if (kept.length !== lines.length) byId.set(id, { ...hit, journal: { ...hit.journal, content: kept.join('\n') } });
+        }
+    }
+    for (const { superseded } of state.relations) {
+        if (byId.get(superseded.journalId)?.journal.content.includes(superseded.fact)) queue.push(superseded);
+    }
+    for (const old of queue) {
+        if (visited.has(old.key)) continue;
+        visited.add(old.key);
+        for (const target of outgoing.get(old.key) || []) {
+            const source = allowed.get(target.journalId);
+            if (!source || fixed.has(source.id) || !source.content.includes(target.fact)) continue;
+            queue.push(target);
+            const hit = byId.get(source.id);
+            if (hit?.journal.content.includes(target.fact)) continue;
+            const content = hit ? hit.journal.content + '\n' + target.fact : target.fact;
+            byId.set(source.id, { ...(hit || { score: 0, lexicalScore: 0, vectorScore: 0 }),
+                journal: { ...source, content }, confirmedSuccessor: true });
+        }
+    }
+    for (const old of state.unavailable || []) {
+        const hit = byId.get(old.journalId);
+        if (!hit || fixed.has(old.journalId)) continue;
+        const content = hit.journal.content.replaceAll(old.fact, '').trim();
+        if (!/[^\s\p{P}]/u.test(content)) byId.delete(old.journalId);
+        else byId.set(old.journalId, { ...hit, journal: { ...hit.journal, content } });
+    }
+    return [...byId.values()];
+}
+
 function selectMemoryFactEntries(entries, relations, fixed, queryMode, settings, header, format, tools, memos = []) {
     const ordered = prioritizeMemoryFactEntries(entries, relations, fixed, queryMode);
     const selected = [], included = new Map(), actions = new Map();
@@ -793,15 +900,24 @@ function selectMemoryFactEntries(entries, relations, fixed, queryMode, settings,
         let content = entry.journal.content;
         if (queryMode === 'current') {
             for (const action of ordered.actions) {
-                if (action.oldFavorited || action.superseded.journalId !== id || !content.includes(action.superseded.fact) || !effective(action)) continue;
+                if (action.oldFavorited || action.superseded.journalId !== id || !content.includes(action.superseded.fact)) continue;
+                const replacementAvailable = effective(action);
+                if (!replacementAvailable && ordered.actions.some(other => other.superseded.key === action.superseded.key && effective(other))) continue;
                 content = content.replaceAll(action.superseded.fact, '').trim();
-                actions.set(action.key, { ...action, newAvailable: true, oldSuppressed: true });
+                actions.set(action.key, { ...action, newAvailable: replacementAvailable, oldSuppressed: true });
             }
         }
         if (selected.length >= settings.vectorTopK || !content || !/[^\s\p{P}]/u.test(content)) continue;
-        const candidate = content === entry.journal.content ? entry : { ...entry, journal: { ...entry.journal, content } };
-        const formatted = format(candidate, selected.length);
-        const next = context ? context + '\n\n' + formatted : header + formatted;
+        const candidate = { ...entry, journal: { ...entry.journal, content } };
+        const prefix = context ? context + '\n\n' : header;
+        let next = prefix + format(candidate, selected.length);
+        if ((settings.vectorContextBudgetEnabled && next.length > settings.vectorContextMaxChars ||
+            settings.vectorTokenBudgetEnabled && tools && tools.tokens(next) > settings.vectorContextMaxTokens) &&
+            ordered.actions.some(action => action.superseding.journalId === id && content.includes(action.superseding.fact))) {
+            // Metadata may give way to a confirmed fact, but the fact is never cut.
+            candidate.journal = { ...candidate.journal, title: '已核对事实', category: '', timeline: '' };
+            next = prefix + format(candidate, selected.length);
+        }
         if (settings.vectorContextBudgetEnabled && next.length > settings.vectorContextMaxChars) continue;
         if (settings.vectorTokenBudgetEnabled && tools && tools.tokens(next) > settings.vectorContextMaxTokens) continue;
         selected.push(candidate);
@@ -823,10 +939,11 @@ function getVectorReplacementMemoNotes(chat, context) {
         !result.factRelations?.some(relation => relation.superseding.memoId || relation.superseded.memoId)) return undefined;
     return typeof selectCharacterMemos === 'function' ? selectCharacterMemos(chat, context) : undefined;
 }
-function buildPromptWithVectorMemory(chat, build, context, memos = []) {
+function buildPromptWithVectorMemory(chat, build, context, memos = [], eventPlan) {
+    if (eventPlan?.on) eventPlan.nominations = [];
     if (!context) {
         const base = build();
-        return base + memoryCommitmentCueBlock(chat, Date.now(), base);
+        return base + memoryCommitmentCueBlock(chat);
     }
     const result = vectorMemoryResults.get(chat);
     const hasResult = result?.context === context;
@@ -834,12 +951,25 @@ function buildPromptWithVectorMemory(chat, build, context, memos = []) {
         result.injectedContext = '';
         updateVectorMemoryDiagnostics(chat, { injectedContext: '', injectedIds: [], injectionState: '来源变化，未组装', injectionWarning: '检索后来源、存档或设置已变化，本次未引用旧结果' });
         const base = build();
-        return base + memoryCommitmentCueBlock(chat, Date.now(), base);
+        return base + memoryCommitmentCueBlock(chat);
     }
     let effectiveEntries = hasResult ? (result.backfillEntries || result.entries).filter(item => {
         const live = (chat.memoryJournals || []).find(journal => journal.id === item.journal.id);
         return item.journal.derivedHistory || live && !live.vectorSupersededBy && memoryJournalSourcesAllowed(chat, live);
     }) : [];
+    if (eventPlan?.on) {
+        // Nomination is not delivery: no favorite suppression, vector feedback,
+        // recall warming or wholesale injection of a possibly outdated diary.
+        if (hasResult) {
+            eventPlan.nominations = result.entries.filter(item => effectiveEntries.some(x => x.journal.id === item.journal.id))
+                .map(({ journal }) => ({ id: journal.id, derivedHistory: journal.derivedHistory, sourceMessageIds: journal.sourceMessageIds }));
+            result.injectedEntries = [];
+            result.injectedContext = '';
+            updateVectorMemoryDiagnostics(chat, { injectedContext: '', injectedIds: [], injectionState: '仅提名，取舍见事件记忆诊断',
+                factReplacement: { queryMode: result.queryMode, triggered: false, relations: [] } });
+        }
+        return build() + memoryCommitmentCueBlock(chat);
+    }
     if (result?.context === context) {
         const fixed = new Map(getContextMemoryJournals(chat).map(journal => [journal.id, journal]));
         const covered = getAutoMemorySettings(chat).vectorDeduplicateSources && typeof VectorMemoryTools !== 'undefined' ?
@@ -856,6 +986,7 @@ function buildPromptWithVectorMemory(chat, build, context, memos = []) {
         result.injectedContext = context;
         const actualActions = (selection?.actions || []).map(item => ({ ...item, oldAnnotated: fitted.included.includes(item.key) }));
         result.injectedEntries = entries;
+        if (eventPlan?.mode === 'preview') eventPlan.nominations = entries.map(item => item.journal);
         result.replacement = { queryMode: result.queryMode || 'current', triggered: actualActions.some(item => item.oldSuppressed || item.oldAnnotated), relations: actualActions };
         updateVectorMemoryDiagnostics(chat, { injectedContext: context, injectedIds: entries.map(item => item.journal.id), injectionState: context ? '已组装至上下文，发送状态另见请求诊断' : '无新增片段',
             factReplacement: result.replacement,
@@ -865,7 +996,7 @@ function buildPromptWithVectorMemory(chat, build, context, memos = []) {
     vectorMemoryPromptChats.set(chat, new Set(getVectorMemoryDiagnostics(chat).injectedIds || []));
     try {
         const base = build();
-        return base + context + memoryCommitmentCueBlock(chat, Date.now(), base + context);
+        return base + context + memoryCommitmentCueBlock(chat, Date.now(), context);
     }
     finally { vectorMemoryPromptChats.delete(chat); }
 }
@@ -874,7 +1005,8 @@ function buildPromptWithVectorMemory(chat, build, context, memos = []) {
 function getAutoMemorySettings(chat) {
     const savedSettings = chat?.autoMemorySettings || {};
     const settings = { ...AUTO_MEMORY_DEFAULTS, ...savedSettings };
-    const bounds = { keepRecent: [0, 10000], threshold: [1, 10000], batchSize: [1, 500],
+    if (!['off', 'preview', 'on'].includes(settings.eventRecallMode)) settings.eventRecallMode = 'off';
+    const bounds = { keepRecent: [0, 10000], threshold: [1, 10000], batchSize: [1, 500], eventRecallMaxTokens: [100, 2400],
         targetLength: [50, 20000], mergeThreshold: [2, 100], mergeBatchSize: [2, 100], mergeTargetLength: [50, 30000],
         vectorTopK: [1, 10], vectorThreshold: [0, 1], vectorIndexMaxBatches: [0, 100], vectorIndexTimeBudgetMs: [100, 120000], vectorContextMaxChars: [200, 60000], vectorChunkSize: [200, 4000], vectorChunkOverlap: [0, 600],
         vectorRerankThreshold: [0, 1], vectorContextMaxTokens: [100, 16000], vectorChunkMaxTokens: [100, 4000], vectorBatchMaxTokens: [200, 32000],
@@ -1155,6 +1287,8 @@ function autoApprovedSummaryIsPaused(chat, journal) {
 
 function memoryJournalSourcesAllowed(chat, journal, path = new Set()) {
     if (!journal || path.has(journal.id) || path.size > 64 || autoApprovedSummaryIsPaused(chat, journal)) return false;
+    if (chat.autoMemorySettings?.eventRecallMode === 'on' && typeof memoryBranchSourceAllowed === 'function' &&
+        !memoryBranchSourceAllowed(chat, journal)) return false;
     if (journal.sourceCommitmentId) {
         const commitment = chat.memoryCommitments?.items?.find(item => item.id === journal.sourceCommitmentId &&
             item.characterId === String(chat.id) && item.archiveId === String(chat.activeArchiveId || 'default'));
@@ -1162,6 +1296,11 @@ function memoryJournalSourcesAllowed(chat, journal, path = new Set()) {
         if (!commitment || commitment.state !== 'closed' || commitment.closeReason !== 'fulfilled' ||
             !memoryCommitmentSourcesCurrent(chat, commitment) ||
             resolutionEvidence !== undefined && !memoryCommitmentResolutionEvidenceCurrent(chat, resolutionEvidence)) return false;
+        if (resolutionEvidence) {
+            const outcome = memoryCommitmentResolution(chat, commitment);
+            if (outcome?.reason !== 'fulfilled' || outcome.user.id !== resolutionEvidence.sourceMessageIds[0] ||
+                outcome.assistant.id !== resolutionEvidence.sourceMessageIds[1]) return false;
+        }
     }
     const target = journal.memorySourceTarget;
     if (target && (target.chatId !== chat.id || target.archiveId !== String(chat.activeArchiveId || 'default'))) return false;
@@ -1761,7 +1900,7 @@ function cleanVectorStoryText(chat, value) {
     }
     return result;
 }
-function getVectorMemoryMessageText(chat, message) {
+function getVectorMemoryMessageText(chat, message, query = false) {
     if (!message || !['user', 'assistant'].includes(message.role) || message.isThinking || message.isHidden || message.isWithdrawn ||
         message.isContextDisabled || message.isStatusUpdate || message.relationshipDelivery) return '';
     const fragments = [message.content];
@@ -1770,12 +1909,15 @@ function getVectorMemoryMessageText(chat, message) {
         else if (['image', 'image_url', 'audio', 'video', 'file'].includes(part?.type)) fragments.push(part.description, part.caption, part.transcript, part.text);
     }
     fragments.push(message.imageDescription, message.audioTranscript);
-    const cleaned = [...new Set(fragments.filter(value => typeof value === 'string').map(value => cleanVectorStoryText(chat, value)).filter(Boolean))];
+    // Preserve speaker labels in the stored index and group conversations. A query
+    // should not spend most of its weight on the phone's formatting or nickname.
+    const cleaned = [...new Set(fragments.filter(value => typeof value === 'string')
+        .map(value => cleanVectorStoryText(chat, query && (!chat.members || !message.senderId) ? memoryMessageBody(message, value) : value)).filter(Boolean))];
     const quote = message.quote ? cleanVectorStoryText(chat, message.quote.content) : '';
     return cleaned.join('\n') + (quote && !cleaned.includes(quote) ? '\n引用：' + quote : '');
 }
 function getVectorMemoryQuery(chat, messagesOrText, maxLength = 6000) {
-    const text = Array.isArray(messagesOrText) ? messagesOrText.map(message => getVectorMemoryMessageText(chat, message)).filter(Boolean).join('\n')
+    const text = Array.isArray(messagesOrText) ? messagesOrText.map(message => getVectorMemoryMessageText(chat, message, true)).filter(Boolean).join('\n')
         : cleanVectorStoryText(chat, messagesOrText);
     return text.slice(-Math.max(1, Math.min(6000, Number(maxLength) || 6000)));
 }
@@ -1835,20 +1977,22 @@ function getVectorMemoryIndexPreview(chat, rows = getVectorMemorySourceStates(ch
         timeBudgetMs: settings.vectorIndexBudgetEnabled ? settings.vectorIndexTimeBudgetMs : null };
 }
 
-function* vectorMemoryCandidateSteps(chat) {
+function* vectorMemoryCandidateSteps(chat, { effectiveMessages, excludedMessages } = {}) {
     const state = getAutoMemoryState(chat);
     const settings = getAutoMemorySettings(chat);
     const tools = typeof VectorMemoryTools !== 'undefined' ? VectorMemoryTools : null;
     let work = 0;
     const checkpoint = () => ++work % 32 === 0;
-    let current = settings.vectorDeduplicateSources ? getAutoMemoryContextHistory(chat) : [];
-    if (current.length && typeof filterHistoryForAI === 'function') current = filterHistoryForAI(chat, current);
-    const currentIds = new Set();
+    const checkWindow = Array.isArray(effectiveMessages) || chat.maxMemory != null;
+    let current = effectiveMessages || (settings.vectorDeduplicateSources || checkWindow ? getAutoMemoryContextHistory(chat) : []);
+    if (!effectiveMessages && current.length && typeof filterHistoryForAI === 'function') current = filterHistoryForAI(chat, current);
+    const visibleIds = new Set();
+    const currentIds = settings.vectorDeduplicateSources ? visibleIds : new Set();
     const currentTexts = [];
     for (const item of current) {
         if (checkpoint()) yield;
-        if (!item.isThinking && !item.isContextDisabled) currentIds.add(item.id);
-        currentTexts.push(getVectorMemoryMessageText(chat, item));
+        if (!item.isThinking && !item.isContextDisabled) visibleIds.add(item.id);
+        if (settings.vectorDeduplicateSources) currentTexts.push(getVectorMemoryMessageText(chat, item));
     }
     const currentText = currentTexts.join('\n');
     const activeIds = new Set();
@@ -1859,7 +2003,8 @@ function* vectorMemoryCandidateSteps(chat) {
     const journals = [];
     for (const journal of chat.memoryJournals || []) {
         if (checkpoint()) yield;
-        if (!memoryJournalSourcesAllowed(chat, journal) || journal.vectorSupersededBy || journal.autoMemory && !activeIds.has(journal.id)) continue;
+        if (!memoryJournalSourcesAllowed(chat, journal) || journal.qualityReview?.status === 'pending' ||
+            journal.vectorSupersededBy || journal.autoMemory && !activeIds.has(journal.id)) continue;
         const ids = tools?.sourceIds(journal, chat) || [];
         const content = cleanVectorStoryText(chat, journal.content);
         if (!journal.isFavorited && ids.length && ids.every(id => currentIds.has(id)) && currentText.includes(content.trim())) continue;
@@ -1879,11 +2024,13 @@ function* vectorMemoryCandidateSteps(chat) {
     for (let index = 0; index < (chat.history || []).length; index++) {
         if (checkpoint()) yield;
         const message = chat.history[index];
-        if (['user', 'assistant'].includes(message.role) && message.id &&
-            !message.isThinking && !message.isHidden && !message.isWithdrawn && !message.isContextDisabled && !message.isStatusUpdate && !message.relationshipDelivery)
+        if (!excludedMessages?.has(message) && isAutoMemoryFloor(message))
             eligible.push({ message, floor: index + 1 });
     }
-    const old = eligible.slice(0, Math.max(0, eligible.length - settings.keepRecent));
+    // keepRecent is an optimisation, not an instruction to drop a gap between
+    // the short window and retrieval. Do not extend the 1900 history window.
+    const split = Math.max(0, eligible.length - settings.keepRecent);
+    const old = checkWindow ? eligible.filter(({ message }, i) => i < split || !visibleIds.has(message.id)) : eligible.slice(0, split);
     const groups = new Map();
     for (const { message, floor } of old) {
         if (checkpoint()) yield;
@@ -1935,8 +2082,8 @@ async function yieldVectorMemoryMainThread() {
     if (typeof scheduler !== 'undefined' && typeof scheduler.yield === 'function') return scheduler.yield();
     return new Promise(resolve => setTimeout(resolve, 0));
 }
-async function getVectorMemoryCandidatesCooperative(chat, assertCurrent = () => {}, blockedSummaries) {
-    const steps = vectorMemoryCandidateSteps(chat);
+async function getVectorMemoryCandidatesCooperative(chat, assertCurrent = () => {}, blockedSummaries, options) {
+    const steps = vectorMemoryCandidateSteps(chat, options);
     let result;
     do {
         result = withBlockedRequestSummaries(chat, blockedSummaries, () => steps.next());
@@ -2389,7 +2536,7 @@ async function retrieveVectorMemoryContext(chat, queryText, signal, options = {}
     };
     const resultIsCurrent = () => { try { assertCurrent(true); return true; } catch (_) { return false; } };
     assertCurrent();
-    const candidates = await getVectorMemoryCandidatesCooperative(chat, assertCurrent, options.blockedSummaries);
+    const candidates = await getVectorMemoryCandidatesCooperative(chat, assertCurrent, options.blockedSummaries, options);
     await assertCurrentAsync(true);
     if (!candidates.length) {
         observe?.('no-sources', 'no-sources');
@@ -2406,7 +2553,8 @@ async function retrieveVectorMemoryContext(chat, queryText, signal, options = {}
     const rawQuery = getVectorMemoryQuery(chat, queryText);
     if (!rawQuery.trim() && !options.indexOnly) { observe?.('skipped', 'empty-query'); return ''; }
     const tools = typeof VectorMemoryTools !== 'undefined' ? VectorMemoryTools : null;
-    const dateQuery = smartQueryEnabled || settings.vectorEvidenceRefinementEnabled && tools ? tools.resolveDateQuery(rawQuery) : null;
+    const dateText = options.temporalQuery || rawQuery;
+    const dateQuery = tools && (smartQueryEnabled || settings.vectorEvidenceRefinementEnabled) ? tools.resolveDateQuery(dateText) : null;
     const factReplacementState = !trial && !options.indexOnly && typeof memoryFactReplacementState === 'function'
         ? withBlockedRequestSummaries(chat, options.blockedSummaries, () => memoryFactReplacementState(chat, options.temporalQuery || rawQuery))
         : { queryMode: 'current', relations: [], signature: '' };
@@ -2499,7 +2647,8 @@ async function retrieveVectorMemoryContext(chat, queryText, signal, options = {}
         const refined = refineVectorMemoryEntries(weighted, chat, settings, tools, reusable.rerank,
             reusable.afterRerank, factRelations, rawQuery, options);
         const { ranked, backfillEntries, selection, replacementActions, excluded, header, format } =
-            budgetVectorMemoryEntries(refined.ranked, chat, settings, tools, factRelations, fixed, factReplacementState.queryMode);
+            budgetVectorMemoryEntries(followMemoryFactEvidence(refined.ranked, candidates, factReplacementState, fixed),
+                chat, settings, tools, factRelations, fixed, factReplacementState.queryMode);
         const initial = selection?.context ?? (ranked.length ? header + ranked.map(format).join('\n\n') : '');
         const context = fitMemoryFactReplacementNotices(chat, initial, replacementActions, settings, tools).context;
         const result = { context, header, format, entries: ranked, backfillEntries, factRelations,
@@ -2659,7 +2808,7 @@ async function retrieveVectorMemoryContext(chat, queryText, signal, options = {}
         await tools.weightedLexical(rawQuery, chunkHits.map(item => item.journal.title + '\n' + item.journal.content.slice(item.chunk.start, item.chunk.end)), assertCurrent, settings) : null;
     let scoredHits = chunkHits.map((item, i) => {
         const lexical = settings.vectorHybridEnabled && tools ? lexicalScores?.[i] ?? tools.lexical(rawQuery, item.journal.title + '\n' + item.journal.content.slice(item.chunk.start, item.chunk.end), settings) : 0;
-        const hints = (smartQueryEnabled || settings.vectorEvidenceRefinementEnabled && tools) ? tools.matchQueryHints(rawQuery, item.journal, dateQuery, fact => {
+        const hints = tools && (smartQueryEnabled || settings.vectorEvidenceRefinementEnabled) ? tools.matchQueryHints(dateText, item.journal, dateQuery, fact => {
             const source = (chat.memoryJournals || []).find(journal => journal.id === item.journal.id);
             return Boolean(source && typeof memoryFactValid === 'function' && memoryFactValid(chat, source, fact));
         }) : null;
@@ -2807,7 +2956,7 @@ async function retrieveVectorMemoryContext(chat, queryText, signal, options = {}
         reuse.stage = () => tools.cachedRegeneration(chat, reuseKey, value);
     }
     const refined = refineVectorMemoryEntries(ranked, chat, settings, tools, rerank, afterRerank, factRelations, rawQuery, options);
-    ranked = refined.ranked;
+    ranked = followMemoryFactEvidence(refined.ranked, candidates, factReplacementState, fixed);
     const { ranked: budgetedEntries, backfillEntries, selection, replacementActions, excluded, header, format } =
         budgetVectorMemoryEntries(ranked, chat, settings, tools, factRelations, fixed, factReplacementState.queryMode);
     ranked = budgetedEntries;
@@ -2983,7 +3132,7 @@ function refreshAutoMemoryViews(chat, type) {
 function getPendingAutoMemoryReviewIds(chat, kind = 'summary') {
     const reviewEnabled = getAutoMemorySettings(chat).summaryQualityReviewEnabled;
     const drafts = (chat.memoryJournals || []).filter(journal => journal.qualityReview?.status === 'pending' && journal.autoMemory?.kind === kind &&
-        (reviewEnabled || journal.qualityReview.manualRange) &&
+        (reviewEnabled || journal.qualityReview.manualRange || journal.qualityReview.requiresConfirmation) &&
         (journal.qualityReview.archiveId === undefined || journal.qualityReview.archiveId === chat.activeArchiveId));
     if (!drafts.length) return new Set();
     const state = getAutoMemoryState(chat);
@@ -2998,6 +3147,50 @@ function getPendingAutoMemoryReviewIds(chat, kind = 'summary') {
     }
     return pending;
 }
+// These are reasons for human review, not an attempt to certify truth with a regex.
+// A short summary, a change of speaker or a merge by itself is NOT a veto.
+function memoryEvidenceRisk(sources, output) {
+    const raw = sources.map(source => memoryMessageBody(source)).join('\n');
+    const cancelled = /取消|改期|推迟|延期|没去|没能|未去|不去了|作废|没(?:有)?[做看买吃]成|并未发生/;
+    const negative = /不(?:再|是|喜欢|想|要|会|能|可以|住|去|吃|喝|爱)|未曾|并未|没(?:有|去|做|买|看|吃|喝|见|搬|说|发生|参加)|拒绝|从未/;
+    const intent = /计划|约好|约定|打算|准备|希望|想去|想要|假如|假设|如果|要是|可能|明天|下周|改天|还没|未定|开玩笑|梦见|梦到|假装/;
+    const occurred = /(?:去过|去了|看了|看完|看过|吃了|买了|做了|参加了|见面了|见过|到过|搬到|到达|完成了|兑现了|发生了|已完成|如约|已经一起|一起.{1,10}了)/;
+    const thirdParty = /朋友|同事|室友|同学|家人|妈妈|爸爸|哥哥|弟弟|姐姐|妹妹|听说|[他她]说/;
+    const result = String(output || '');
+    if (/(?:并没|没有|别|不|不要|不用|不想|并未)取消/.test(raw) && /取消/.test(result) &&
+        !/(?:并没|没有|别|不|不要|不用|不想|并未)取消/.test(result)) return '未取消的计划可能被写成取消';
+    if (cancelled.test(raw) && !cancelled.test(result) && !/未能|未成行|未兑现|没有去|没成行/.test(result)) return '取消或改期信息可能丢失';
+    if (negative.test(raw) && !negative.test(result) && !cancelled.test(result)) {
+        const claims = raw.matchAll(/(?:不再|并不|并未|没有|从未|[不没未])([\p{Script=Han}a-zA-Z0-9]{2,12})/gu);
+        for (const [, claim] of claims) {
+            const plain = claim.replace(/^有/, '');
+            if (result.includes(plain.slice(0, 3)) || plain.length > 3 && result.includes(plain.slice(-3)))
+                return '原文中的否定可能被改成肯定';
+        }
+    }
+    const firstHand = sources.filter(source => source.role !== 'assistant')
+        .flatMap(source => memoryMessageBody(source).split(/[。；！\n]/))
+        .filter(line => !intent.test(line) && !cancelled.test(line) && !negative.test(line) &&
+            !memoryUncertainStatement(line) && !thirdParty.test(line));
+    for (const statement of result.split(/[。；！\n]/)) {
+        if (negative.test(statement) || cancelled.test(statement) || intent.test(statement)) continue;
+        const claim = statement.match(/(?:用户|双方|两人|我们|我)[^，,。；！]{0,16}?(?:(?:去了|去过|搬到|搬去|住在|现居)了?([\p{Script=Han}a-zA-Z]{2,})|(结婚|订婚|分手|离婚|怀孕|住院|离职|辞职|去世))/u);
+        if (claim && !firstHand.some(line => line.includes((claim[1] || claim[2]).slice(0, 2))))
+            return '重要经历或变动缺少本人原话依据';
+        if (!occurred.test(statement)) continue;
+        if (intent.test(raw) && !firstHand.some(line => occurred.test(line) &&
+            (line.match(/[\p{Script=Han}]{2,}/gu) || []).some(run => {
+                for (let i = 0; i + 2 <= run.length; i++) {
+                    const word = run.slice(i, i + 2);
+                    if (!/去了|到了|一起|我们|已经|用户|参加|完成|看了|吃了|买了/.test(word) && statement.includes(word)) return true;
+                }
+                return false;
+            }))) return '意愿或假设可能被写成已发生';
+        if (thirdParty.test(raw) && !thirdParty.test(statement) && /用户|双方|我们|两人|我和/.test(statement)) return '转述可能被写成本人经历';
+    }
+    return '';
+}
+
 function inspectAutoMemoryQuality(result, sources, kind, settings) {
     const text = String(result.content || '').trim(), warnings = [];
     const sourceText = sources.map(source => String(source.content || '')).join('\n');
@@ -3141,8 +3334,6 @@ async function runAutoMemory(chatId, type, { force = false, range = null, review
             const plannedHashes = new Map((rangePlan?.sources || []).map(message => [message.id, autoMemoryMessageHash(message)]));
             for (const step of steps) {
                 const kind = step.kind;
-                const autoUse = kind === 'merged' && settings.enabled && settings.summaryAutoUseMerged;
-                const review = (reviewOnly && !!range) || (settings.summaryQualityReviewEnabled && !autoUse);
                 if (control.cancelled) throw new Error('整理已停止，已成功保存的记忆保留，未完成楼层保持原文。');
                 if (!stillCurrent()) throw new Error('存档或设置已改变，剩余整理已停止。');
                 const plan = getAutoMemoryPlan(chat, force);
@@ -3174,6 +3365,9 @@ async function runAutoMemory(chatId, type, { force = false, range = null, review
                 renderAutoMemoryStatus();
                 const result = await requestAutoMemory(chat, type, sources, kind, requestSettings, control);
                 if (!unchanged()) throw new Error('聊天、存档、设置或来源内容已改变，本次结果已放弃；原文保留。');
+                const risk = memoryEvidenceRisk(sources, result.content);
+                const autoUse = !risk && kind === 'merged' && settings.enabled && settings.summaryAutoUseMerged;
+                const review = !!risk || (reviewOnly && !!range) || (settings.summaryQualityReviewEnabled && !autoUse);
                 const positions = kind === 'summary' ? sources.map(source => chat.history.findIndex(message => message.id === source.id) + 1) : sources.flatMap(source => [source.range.start, source.range.end]);
                 const journal = { id: `auto_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`, ...result,
                     title: `${kind === 'merged' ? '大总结' : '记忆'} · ${result.title}`,
@@ -3192,6 +3386,10 @@ async function runAutoMemory(chatId, type, { force = false, range = null, review
                     journal.isPermanent = false; journal.recallCount = 0; journal.lastRecalledAt = journal.createdAt;
                 }
                 if (review || autoUse) journal.qualityReview = { status: 'pending', archiveId, warnings: inspectAutoMemoryQuality(result, sources, kind, requestSettings), createdAt: Date.now(), ...(reviewOnly ? { manualRange: true, focus: selectedFocus } : {}) };
+                if (risk) {
+                    journal.qualityReview.requiresConfirmation = true;
+                    journal.qualityReview.warnings.unshift('已暂停自动通过：' + risk + '，请核对原文。');
+                }
                 if (!chat.memoryJournals) chat.memoryJournals = [];
                 chat.memoryJournals.push(journal);
                 autoMemoryPending.add(journal.id);

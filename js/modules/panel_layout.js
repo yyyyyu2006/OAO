@@ -1376,7 +1376,7 @@
         if (root.matches('.memory-library > .feature-dialog-card')) {
             const body = q(root, '.mono-memory-body');
             if(q(body,'.memory-library-list')){
-                helpOnly(root, [make('p', 'feature-help', '收藏的记忆才会进入对话；手动、总结、酒馆和备忘录来源分别筛选。')]);
+                helpOnly(root, [make('p', 'feature-help', '收藏的记忆按原规则引用。另行启用向量或事件记忆后，可按话题补充未收藏的获准资料。')]);
                 const existingHelp = q(root, '.mono-page-nav .mono-nav-help');
                 const helpBtn = existingHelp || make('button', 'mono-nav-help pa-ib');
                 helpBtn.type = 'button'; helpBtn.setAttribute('aria-label', '使用说明'); navIcon(helpBtn, 'circle-help');

@@ -218,7 +218,9 @@ function openCharacterMemos(target) {
         const statuses={dispatched:'请求已发出',completed:'回复已完成',failed:'请求失败',cancelled:'已取消',stale:'会话已变化'};
         requestReport.append(node('p','',new Date(report.timestamp).toLocaleTimeString()+' · '+(statuses[report.status]||report.status)),node('p','',`${report.fieldCount}个文字字段 · ${report.textChars}字符 · ${report.opaqueParts}个非文字片段`));
         const describe=(item,label)=>node('p','',label+' · '+(item.matched===true?'已匹配':item.matched===null?'扫描上限内未匹配':item.chars?'未匹配':'未附加')+(item.paths.length?' · '+item.paths.join('、'):'')+(item.attached?' · 附图 '+item.attached+' 张':''));
-        for(const item of report.blocks)requestReport.append(describe(item,requestLabels[item.kind]));
+        const evidence=globalThis.UvUMemoryEventRecall?.describe(report);
+        if(evidence)requestReport.append(node('p','',evidence));
+        for(const item of report.blocks)requestReport.append(describe(item,item.kind==='eventMemory'?'事件证据':requestLabels[item.kind]));
         for(const [title,items]of [['日记来源',report.journals],['世界书来源',report.worldBooks]])if(items.length){const section=node('details');section.append(node('summary','',title+' '+items.length));for(const item of items)section.append(describe(item,item.label||item.id));requestReport.append(section);}
         const fields=node('details');fields.append(node('summary','','请求字段'));for(const item of report.fields)fields.append(node('p','',item.path+' · '+item.role+' · '+item.chars+'字符'));requestReport.append(fields);
         if(report.truncated||report.sourcesTruncated)requestReport.append(node('p','','明细已达到扫描上限；未匹配不代表未发送'));
