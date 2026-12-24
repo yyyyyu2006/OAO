@@ -156,7 +156,7 @@ const groupSettingsHtml = `
                             <div style="display: flex; justify-content: space-between; align-items: center; padding-bottom: 15px;">
                                 <div class="kkt-item-label">关联世界书</div>
                                 <div class="kkt-item-control">
-                                    <button type="button" id="link-group-world-book-btn" class="btn btn-small btn-secondary" style="margin: 0; padding: 4px 8px;">设置</button>
+                                    <button type="button" id="link-group-world-book-btn" class="btn btn-small btn-secondary" style="margin: 0;">设置</button>
                                 </div>
                             </div>
                             <div id="group-bound-worldbooks-wrapper" style="display: none; padding-bottom: 10px;">
@@ -165,7 +165,7 @@ const groupSettingsHtml = `
                                     <svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
                                 </div>
                                 <div id="group-bound-worldbooks-container" style="display: none; padding-top: 8px;">
-                                    <div id="group-bound-worldbooks-list" style="display: flex; flex-direction: column; gap: 4px;"></div>
+                                    <div id="group-bound-worldbooks-list"></div>
                                 </div>
                             </div>
                         </div>

@@ -237,7 +237,6 @@ body:has(#uvu-notification-preferences[open]) { overflow:hidden;overscroll-behav
 #char-status-overlay .status-token-panel,#char-status-overlay .status-token-panel :is(strong,b,span,p,button,summary,small) { font-size:13px; }
 #uvu-story-bridge-screen.uvu-mono-panel.mono-bridge-page { width:100% !important;max-width:none !important;height:100% !important;max-height:none !important;margin:0 !important;border-radius:0 !important;background:#fff !important; }
 #uvu-story-bridge-screen.uvu-mono-panel :is(.uvu-bridge-page,.mono-subview) { background:#fff; }
-#api-settings-screen #minimax-tts-settings { background:transparent;border-radius:0;box-shadow:none; }
 #minimax-tts-settings :is(.minimax-settings-section,.minimax-director-settings) { background:transparent;box-shadow:none;border:0;border-radius:0;padding:var(--oao-space-4) 0; }
 
 #minimax-tts-settings .minimax-tts-actions { display:flex;gap:12px;flex-wrap:wrap; }

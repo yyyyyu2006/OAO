@@ -22,13 +22,13 @@
     <link rel="manifest" href="manifest.json">
     <!-- CSS Split: Base & Layout -->
     <link rel="stylesheet" href="css/base.css">
-    <link rel="stylesheet" href="css/oao-tokens.css?v=20261224-soft-groups">
+    <link rel="stylesheet" href="css/oao-tokens.css?v=20261224-inline-controls">
     <link rel="stylesheet" href="css/modules/desktop_pet.css?v=20261224-soft-groups">
     <link rel="stylesheet" href="css/layout.css?v=20261103-vector-viewport">
     <link rel="stylesheet" href="css/modules/home_drag.css?v=20261201-no-drop-frame">
     <link rel="stylesheet" href="css/modules/home_default_layout.css?v=20261119-home-v1">
-    <link rel="stylesheet" href="css/modules/game_hub.css?v=20261223-oao-ui-system">
-    <template id="uvu-otome-screen-styles"><link rel="stylesheet" href="css/modules/otome_app.css?v=20261223-oao-ui-system"></template>
+    <link rel="stylesheet" href="css/modules/game_hub.css?v=20261224-inline-controls">
+    <template id="uvu-otome-screen-styles"><link rel="stylesheet" href="css/modules/otome_app.css?v=20261224-inline-controls"></template>
     <template id="uvu-gomoku-screen-styles"><link rel="stylesheet" href="css/modules/gomoku.css?v=20261223-oao-ui-system"></template>
     <template id="uvu-minesweeper-screen-styles"><link rel="stylesheet" href="css/modules/minesweeper.css?v=20261223-oao-ui-system"></template>
 
@@ -71,7 +71,7 @@
     <link rel="stylesheet" href="contacts.css?v=20261115-profile-reachability">
     <link rel="stylesheet" href="more_menu.css">
     <link rel="stylesheet" href="css/oao-stock-panels.css?v=20261223-ui-system">
-    <link rel="stylesheet" href="css/oao-ui.css?v=20261224-soft-groups">
+    <link rel="stylesheet" href="css/oao-ui.css?v=20261224-inline-controls">
     <!-- <link rel="stylesheet" href="style.css"> (Deprecated) -->
 
 </head>
@@ -102,7 +102,6 @@
                             <strong id="game-hub-minesweeper-title">扫雷</strong>
                             <span id="game-hub-minesweeper-description" class="game-hub-description">三档难度</span>
                         </span>
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
                     </button>
                 </li>
                 <li>
@@ -112,7 +111,6 @@
                             <strong id="game-hub-gomoku-title">五子棋</strong>
                             <span id="game-hub-gomoku-description" class="game-hub-description">和角色或本地 AI 对弈</span>
                         </span>
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
                     </button>
                 </li>
                 <li><button class="game-hub-card" type="button" data-game-target="uvu-otome-screen"><img src="assets/icons/otome.png" alt="" width="48" height="48"><span><strong>文游</strong><span class="game-hub-description">互动剧情</span></span></button></li>
@@ -3236,7 +3234,7 @@ node setup-server-plugin.js</code></pre>
 <script src="js/modules/document_import.js?v=lazy-docx"></script>
 <script src="js/modules/chat_documents.js?v=20261109-audit-repairs"></script>
 <script src="js/modules/link_shares.js?v=20261124-link-share-v2"></script>
-<script src="js/vendor/lucide/uvu-icons.js?v=20261206-calendar-controls"></script>
+<script src="js/vendor/lucide/uvu-icons.js?v=20261224-inline-controls"></script>
 <script src="js/modules/derived_icons.js?v=20261223-oao-ui-system"></script>
 <script src="js/modules/chat_documents_ui.js?v=oao-file-export-layout"></script>
 <link rel="stylesheet" href="css/modules/chat_documents.css?v=20261223-oao-ui-system">
@@ -3256,7 +3254,7 @@ node setup-server-plugin.js</code></pre>
 <script src="js/modules/character_card_export.js?v=oao-audit-compat"></script>
 <script src="js/modules/character_card_export_ui.js?v=20261108-author-signature"></script>
 <script src="js/modules/character_import.js?v=20261115-data-integrity"></script>
-<link rel="stylesheet" href="css/modules/chat_relationship.css?v=20261223-oao-ui-system">
+<link rel="stylesheet" href="css/modules/chat_relationship.css?v=20261224-inline-controls">
 <link rel="stylesheet" href="css/modules/chat_pat_pat.css?v=20261224-soft-groups">
 <script src="js/modules/chat_relationship.js?v=20261223-oao-ui-system"></script>
 <script src="js/modules/chat_scene.js?v=20261208-pat-frequency"></script>
@@ -3300,13 +3298,13 @@ node setup-server-plugin.js</code></pre>
 <script src="js/modules/calendar_chat.js?v=20261114-card-modes"></script>
 <script src="js/modules/calendar_ui.js?v=oao-context-prompts-v3"></script>
 <script src="js/modules/location_map.js?v=oao-audit-controls"></script>
-<link rel="stylesheet" href="css/modules/derived_features.css?v=20261224-soft-groups">
+<link rel="stylesheet" href="css/modules/derived_features.css?v=20261224-inline-controls">
 <script src="js/chat.js?v=oao-memory-p1-v1"></script>     <!-- 聊天核心入口 -->
 <script src="js/group_chat.js?v=20261223-oao-ui-system"></script> <!-- 群聊系统：群聊管理、设置、Prompt生成 -->
 <script src="js/contacts.js?v=20261103-notifications-backup"></script> <!-- 联系人：好友列表、名片 -->
 <script src="js/modules/chat_room_html.js?v=20261223-oao-ui-system"></script> <!-- 聊天室HTML注入 -->
-<script src="js/modules/chat_settings_html.js?v=20261223-oao-ui-system"></script> <!-- 聊天设置HTML注入 -->
-<script src="js/modules/group_settings_html.js?v=20261223-oao-ui-system"></script> <!-- 群聊设置HTML注入 -->
+<script src="js/modules/chat_settings_html.js?v=20261224-inline-controls"></script> <!-- 聊天设置HTML注入 -->
+<script src="js/modules/group_settings_html.js?v=20261224-inline-controls"></script> <!-- 群聊设置HTML注入 -->
 <script src="js/modules/my_profile_html.js?v=20261223-oao-ui-system"></script> <!-- 我的档案HTML注入 -->
 <script src="js/modules/shop_html.js?v=20261223-oao-ui-system"></script> <!-- 商城HTML注入 -->
 <script src="js/modules/real_reply.js?v=oao-context-prompts-v3"></script>
@@ -3451,7 +3449,7 @@ node setup-server-plugin.js</code></pre>
 <script src="js/modules/vector_memory_maintenance.js?v=20261122-memory-maintenance"></script>
 <script src="js/modules/character_memos.js?v=oao-context-prompts-v3"></script>
 <script src="js/modules/character_memos_tools_ui.js?v=20261112-memory20-v1"></script>
-<script src="js/modules/character_memos_ui.js?v=20261223-oao-ui-system"></script>
+<script src="js/modules/character_memos_ui.js?v=20261224-inline-controls"></script>
 <script src="js/modules/bridge_text.js?v=oao-audit-controls"></script>
 <script src="js/modules/bridge_rule_ui.js?v=oao-audit-controls"></script>
 <script src="js/modules/bridge_summary.js?v=20261114-summary-cancel-v2"></script>
@@ -3508,9 +3506,9 @@ node setup-server-plugin.js</code></pre>
 <link rel="stylesheet" href="css/modules/music_v2.css?v=20261210-lyrics-accent" media="print" onload="this.media='all';this.onload=null">
 <link rel="stylesheet" href="css/modules/music_features.css?v=20261213-panel-size-v1" media="print" onload="this.media='all';this.onload=null">
 <link rel="stylesheet" href="css/modules/music_together_space.css?v=20261213-panel-size-v1" media="print" onload="this.media='all';this.onload=null">
-<link rel="stylesheet" href="css/modules/monochrome_panels.css?v=20261224-soft-groups">
-<link rel="stylesheet" href="css/modules/panel_sheets.css?v=20261223-oao-ui-system">
-<link rel="stylesheet" href="css/modules/lenso_panels.css?v=20261224-soft-groups">
+<link rel="stylesheet" href="css/modules/monochrome_panels.css?v=20261224-inline-controls">
+<link rel="stylesheet" href="css/modules/panel_sheets.css?v=20261224-inline-controls">
+<link rel="stylesheet" href="css/modules/lenso_panels.css?v=20261224-inline-controls">
 <link rel="stylesheet" href="css/modules/autonomous_memos.css?v=20261207-memo-autonomous-v2">
 <link rel="stylesheet" href="css/modules/auto_memory_panel.css?v=20261224-soft-groups">
 <script src="js/vendor/qrcode/qrcode.js?v=1.4.4"></script>
@@ -3528,7 +3526,7 @@ node setup-server-plugin.js</code></pre>
 <script src="js/modules/music_stats.js?v=20261211-music-v2"></script>
 <script src="js/modules/music_lyrics_overlay.js?v=oao-audit-music-lyrics"></script>
 <script src="js/modules/music_catalog.js?v=20261112-compact-music-v1"></script>
-<script src="js/modules/music_ui.js?v=oao-audio-cache"></script>
+<script src="js/modules/music_ui.js?v=20261224-inline-controls"></script>
 <script src="js/modules/music_together_space.js?v=20261210-shared-queue"></script>
 <script src="js/modules/music_together_ui.js?v=20261209-companion-space"></script>
 <script src="js/modules/desktop_pet_live2d.js?v=1"></script>
@@ -3545,15 +3543,15 @@ node setup-server-plugin.js</code></pre>
 <script src="js/modules/life_social_ui.js?v=20261210-life-link"></script>
 <script src="js/modules/community_life.js?v=oao-audit-controls"></script>
 <script src="js/modules/community_life_ui.js?v=20261223-oao-ui-system"></script>
-<link rel="stylesheet" href="css/modules/gemini_panels.css?v=20261224-soft-groups">
-<link rel="stylesheet" href="css/modules/memo_liquid_glass.css?v=20261223-oao-ui-system">
+<link rel="stylesheet" href="css/modules/gemini_panels.css?v=20261224-inline-controls">
+<link rel="stylesheet" href="css/modules/memo_liquid_glass.css?v=20261224-inline-controls">
 <link rel="stylesheet" href="css/modules/weather_forecast.css?v=20261223-oao-ui-system">
-<link rel="stylesheet" href="css/modules/panel_audit_v1.css?v=20261224-soft-groups">
+<link rel="stylesheet" href="css/modules/panel_audit_v1.css?v=20261224-inline-controls">
 <link rel="stylesheet" href="css/modules/panel_navigation_controls.css?v=20261208-pat-frequency">
 <link rel="stylesheet" href="css/modules/input_outline_reset.css?v=20261223-oao-ui-system">
 <link rel="stylesheet" href="css/modules/derived_ui_final_draft.css?v=20261223-oao-ui-system">
 <script src="js/modules/gemini_icons.js?v=20261201-approved-v1"></script>
-<script src="js/modules/gemini_panels.js?v=20261223-oao-ui-system"></script>
+<script src="js/modules/gemini_panels.js?v=20261224-inline-controls"></script>
 <script src="js/main.js?v=20261223-oao-ui-system"></script>     <!-- 主入口：初始化(init)、全局事件监听 -->
 </body>
 </html>

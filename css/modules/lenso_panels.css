@@ -281,6 +281,10 @@
     text-align: center;
     box-sizing: border-box;
 }
+#uvu-story-bridge-screen .uvu-bridge-review-heading .btn {
+    min-height: var(--oao-inline-h);
+    padding: var(--oao-inline-pad);
+}
 #uvu-story-bridge-screen #uvu-bridge-online-actions .btn { justify-self:stretch; }
 #uvu-story-bridge-screen #uvu-bridge-pair { background: var(--oao-accent-fill); color: var(--oao-ink); }
 #uvu-story-bridge-screen #uvu-bridge-disconnect { background: var(--oao-danger-fill); color: var(--oao-danger); }
@@ -538,7 +542,6 @@
 .uvu-lenso-panel.uvu-mono-panel .fusion-memory-options > details > summary { min-height:48px;padding:14px 0 !important;font-size:var(--uvu-panel-body-sm);line-height:1.6; }
 .uvu-lenso-panel.uvu-mono-panel .fusion-memory-options > details[open] { padding-bottom:16px !important; }
 .uvu-lenso-panel.shared-document-dialog .mono-page-nav > .fusion-file-help { order:3;margin-left:auto !important; }
-#api-settings-screen #minimax-tts-settings { background-color:transparent;border:0;border-radius:0;box-shadow:none; }
 #minimax-tts-settings .minimax-speech-group { padding:0 4px;border:0;border-radius:0;background:transparent;box-shadow:none; }
 #minimax-tts-settings .minimax-speech-group > details { padding:0 !important;margin:0 !important;border:0 !important;border-radius:0 !important;background:transparent !important;box-shadow:none !important; }
 #minimax-tts-settings .minimax-speech-group > details + details { border-top:0 !important; }
@@ -830,22 +833,24 @@
 .bound-wb-row {
     display:flex;
     align-items:center;
-    min-height:var(--oao-control-h);
+    min-height:var(--oao-inline-h);
     gap:var(--oao-space-2);
     color:var(--oao-ink);
     font-size:var(--oao-fs-sub);
     line-height:var(--oao-lh-body);
 }
+.bound-wb-row + .bound-wb-row { border-block-start:1px solid var(--oao-group-rule); }
 .bound-wb-name { flex:1;min-width:0;overflow-wrap:anywhere; }
 .bound-wb-row button {
     flex:none;
-    min-height:var(--oao-control-h-sm);
+    min-height:var(--oao-inline-h);
     min-width:var(--oao-control-h);
-    padding:var(--oao-space-1) var(--oao-space-2);
+    padding:var(--oao-inline-pad);
     border:0;
     border-radius:var(--oao-radius-sm);
     background:var(--oao-fill);
     font:inherit;
+    line-height:var(--oao-lh-tight);
     color:var(--oao-accent-ink);
     cursor:pointer;
 }

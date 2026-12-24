@@ -2167,8 +2167,9 @@
     margin-block: var(--oao-space-4) var(--oao-space-6);
 }
 #uvu-otome-screen .uvu-otome-workshop-steps .uvu-otome-chip {
-    min-height: var(--oao-control-h);
-    padding-inline: var(--oao-space-1);
+    min-height: var(--oao-inline-h);
+    padding: var(--oao-inline-pad);
+    line-height: var(--oao-lh-tight);
     border-radius: var(--oao-radius-control);
 }
 #uvu-otome-screen :is(.uvu-otome-workshop-body, .uvu-otome-node-fields, .uvu-otome-editor-option) {
@@ -2192,7 +2193,7 @@
 }
 #uvu-otome-screen .uvu-otome-workshop-body :is(.uvu-otome-field, button) { border-radius: var(--oao-radius-control); }
 #uvu-otome-screen .uvu-otome-workshop-body :is(input, textarea, select):focus-visible { outline: 2px solid var(--oao-accent); }
-#uvu-otome-screen :is(.uvu-otome-workshop, .uvu-otome-sheet) button { min-height: var(--oao-control-h); }
+#uvu-otome-screen :is(.uvu-otome-workshop, .uvu-otome-sheet) button:where(:not(.uvu-otome-chip)) { min-height: var(--oao-control-h); }
 #uvu-otome-screen .uvu-otome-editor-actions {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5em), 1fr));

@@ -17,7 +17,7 @@
 #character-memos-dialog .memo-glass-menu-open .memo-sources{display:block!important;flex:0 0 auto;width:100%;padding:0!important;margin:0!important;border:0!important;background:transparent!important}
 #character-memos-dialog .memo-glass-menu-open .memo-sources>summary{display:flex!important;align-items:center;gap:4px;min-height:var(--memo-glass-row)!important;padding:8px 12px!important;border:0!important;border-radius:12px;list-style:none;color:var(--oao-ink);font-size:14px;cursor:pointer}
 #character-memos-dialog .memo-glass-menu-open .memo-sources>summary::-webkit-details-marker{display:none}
-#character-memos-dialog .memo-glass-menu-open .memo-sources>summary::after{content:'›';margin-left:auto;color:var(--oao-ink-2);font-size:18px}
+#character-memos-dialog .memo-glass-menu-open .memo-sources>summary>.memo-chevron{order:1;margin-inline:auto 0}
 #character-memos-dialog .memo-glass-menu-open .memo-sources>summary:is(:hover,:focus-visible){background:rgba(206,228,241,.8)}
 #character-memos-dialog .memo-glass-menu-open .memo-sources>p{display:none!important}
 #character-memos-dialog .memo-glass-source{position:absolute;z-index:2;display:block;overflow:visible;pointer-events:none}

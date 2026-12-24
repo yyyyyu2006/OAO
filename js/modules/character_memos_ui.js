@@ -158,7 +158,17 @@ function openCharacterMemos(target) {
     d.panel.classList.add('derived-settings','character-memos-panel');
     d.panel.classList.add('uvu-memo-glass-enabled');
     d.panel.dataset.panelCharacterId=String(chat.id);
-    const node=(tag,cls,text)=>messageForwardNode(tag,cls,text);
+    const node=(tag,cls,text)=>{
+        const el=messageForwardNode(tag,cls,text);
+        if(tag==='summary' && window.UvULucide?.['chevron-right']){
+            const arrow=document.createElement('span');
+            arrow.className='memo-chevron';
+            arrow.setAttribute('aria-hidden','true');
+            arrow.innerHTML=window.UvULucide['chevron-right'];
+            el.prepend(arrow);
+        }
+        return el;
+    };
     const body=node('div','derived-body'), feedback=node('p','memo-feedback');feedback.setAttribute('aria-live','polite');
     closeGlassMenu=installCharacterMemoGlassMenu(d.panel);
     const guard=()=>{if(!characterMemoCurrent(owner))throw new Error('当前角色、存档或用户已改变，请重新打开备忘录');};

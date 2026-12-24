@@ -840,11 +840,18 @@ span.oao-value:where(#font-size-value, #temperature-value, #setting-avatar-radiu
 }
 :where(.oao-ui-surface, .modal-window) input.form-group { margin-bottom: 0; }
 
+:where(.kkt-group, .feature-grid, .mcp-entry, .visual-reference-panel) .btn-small:where(:not(.btn-primary, .btn-danger)) {
+    min-height: var(--oao-skin-min, var(--oao-inline-h));
+    padding: var(--oao-inline-pad);
+}
 /* Leave room for the native number spinner as well as digits and padding. */
 :where(.kkt-item .kkt-item-control) input.oao-number {
-    width: calc(5ch + 40px);
+    width: calc(5ch + 36px);
     max-width: 100%;
-    padding-inline: var(--oao-space-2);
+    box-sizing: border-box;
+    min-height: var(--oao-skin-min, var(--oao-inline-h));
+    line-height: 1.2;
+    padding: var(--oao-inline-pad);
     text-align: center;
     font-variant-numeric: tabular-nums;
 }

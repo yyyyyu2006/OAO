@@ -68,7 +68,7 @@ const chatSettingsHtml = `
                                     <div class="kkt-item-label">关联世界书</div>
                                     <div class="worldbook-binding-actions">
                                         <button type="button" id="worldbook-presets-toggle" class="btn btn-small btn-secondary" aria-controls="worldbook-presets-panel" aria-expanded="false">预设</button>
-                                        <button type="button" id="link-world-book-btn" class="btn btn-small btn-secondary" style="margin: 0; padding: 4px 8px;">设置</button>
+                                        <button type="button" id="link-world-book-btn" class="btn btn-small btn-secondary" style="margin: 0;">设置</button>
                                     </div>
                                 </div>
                                 <div id="worldbook-presets-panel" hidden>
@@ -92,7 +92,7 @@ const chatSettingsHtml = `
                                         <svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
                                     </button>
                                     <div id="private-bound-worldbooks-container" style="display: none; padding-top: 8px;">
-                                        <div id="private-bound-worldbooks-list" style="display: flex; flex-direction: column; gap: 4px;"></div>
+                                        <div id="private-bound-worldbooks-list"></div>
                                     </div>
                                 </div>
                             </div>

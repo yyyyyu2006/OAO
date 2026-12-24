@@ -277,6 +277,7 @@
         const confirmRow=node('label','gp-switch-row'),confirm=node('input');confirm.type='checkbox';confirm.classList.add('gp-switch');confirm.setAttribute('aria-label','更换前需确认');confirm.checked=fields.changePolicy.value==='confirm';confirmRow.append(node('span','','更换前需确认'),confirm);
         confirm.onchange=()=>{fields.changePolicy.value=confirm.checked?'confirm':'automatic';fields.changePolicy.dispatchEvent(new Event('change',{bubbles:true}));};fields.changePolicy.addEventListener('change',()=>confirm.checked=fields.changePolicy.value==='confirm');advanced.prepend(fields.changePolicy.closest('label'));advanced.prepend(q(advanced,'summary'));
         stage.after(fields.enabled.closest('label'),confirmRow,fields.allowCropUserAvatarForCharacter.closest('label'));
+        auth.classList.add('gp-avatar-permissions');
         const cache=q(body,'[data-clear-avatar-cache]');auth.append(cache);
         const foot = q(body, 'footer');
         if (foot) {

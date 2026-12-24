@@ -49,6 +49,8 @@
     /* Size */
     --oao-control-h: 44px;          /* buttons, single-line inputs, selects */
     --oao-control-h-sm: 36px;       /* compact row actions; chips may opt into a smaller size */
+    --oao-inline-h: 32px;           /* secondary actions and values inside a row */
+    --oao-inline-pad: 6px 9px;
     --oao-row-h: 52px;              /* settings row */
     --oao-header-h: 52px;
     --oao-icon: 20px;

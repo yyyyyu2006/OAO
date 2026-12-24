@@ -13,7 +13,7 @@
     const toast = error => { if (typeof showToast === 'function') showToast(String(error?.message || error).slice(0, 250)); };
     const panelScripts = {
         UvUMusicFeaturesUI: 'js/modules/music_features_ui.js?v=20261211-rank-entry',
-        UvUMusicToolsUI: 'js/modules/music_tools_ui.js?v=20261201-panel-fixes-v2',
+        UvUMusicToolsUI: 'js/modules/music_tools_ui.js?v=20261224-inline-controls',
         UvUMusicLyricsUI: 'js/modules/music_lyrics_ui.js?v=oao-audit-music-lyrics',
         UvUMusicExtensionsUI: 'js/modules/music_extensions_ui.js?v=oao-audio-cache'
     };

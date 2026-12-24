@@ -999,15 +999,14 @@
     background: var(--oao-fill) !important;
     color: var(--oao-ink) !important;
     font-size: 14px !important;
-    min-height: 36px !important;
-    padding: 4px 16px !important;
+    min-height: var(--oao-inline-h) !important;
+    padding: var(--oao-inline-pad) !important;
+    line-height: var(--oao-lh-tight);
 }
 .uvu-calendar .calendar-month-nav button:is([aria-label="上月"], [aria-label="下月"]) {
-    width: 40px !important;
-    min-width: 40px !important;
-    height: 40px !important;
-    min-height: 40px !important;
-    padding: 0 !important;
+    width: var(--oao-control-h-sm) !important;
+    min-width: var(--oao-control-h-sm) !important;
+    height: var(--oao-inline-h) !important;
     display: grid !important;
     place-items: center !important;
 }
