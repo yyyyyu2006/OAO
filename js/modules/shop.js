@@ -33,11 +33,11 @@ function renderShopTabs() {
     tabsContainer.innerHTML = '';
     
     let tabs = [
-        { id: 'recommend', name: '🔥 推荐' },
-        { id: 'food', name: '🍔 食堂' },
-        { id: 'general', name: '🛍️ 百货' },
-        { id: 'guess', name: '❤️ 猜你喜欢' },
-        { id: 'character_choice', name: '👀 Ta想买？' }
+        { id: 'recommend', name: '推荐' },
+        { id: 'food', name: '食堂' },
+        { id: 'general', name: '百货' },
+        { id: 'guess', name: '猜你喜欢' },
+        { id: 'character_choice', name: 'Ta想买？' }
     ];
 
     // 合并自定义分类
@@ -47,7 +47,8 @@ function renderShopTabs() {
     }
 
     tabs.forEach(tab => {
-        const el = document.createElement('div');
+        const el = createLegacyPanelButton();
+        el.setAttribute('aria-pressed', String(shopState.currentTab === tab.id));
         el.className = `shop-tab-item ${shopState.currentTab === tab.id ? 'active' : ''}`;
         el.textContent = tab.name;
         el.dataset.id = tab.id;
@@ -235,17 +236,17 @@ function renderCategoryList() {
     const categories = getCustomCategories();
     
     if (categories.length === 0) {
-        list.innerHTML = '<div style="text-align:center; color:#999; padding:20px;">暂无自定义分类</div>';
+        list.innerHTML = '<p class="oao-caption">暂无自定义分类</p>';
         return;
     }
 
     list.innerHTML = categories.map((cat, index) => `
-        <div style="display:flex; justify-content:space-between; align-items:center; padding:10px; border-bottom:1px solid #eee;">
-            <div style="flex:1;">
-                <div style="font-weight:bold;">${cat.name} <span style="font-weight:normal; color:#999; font-size:12px;">(${cat.id})</span></div>
-                <div style="font-size:12px; color:#666;">${cat.prompt}</div>
+        <div class="shop-category-item">
+            <div>
+                <strong>${cat.name}</strong> <span class="oao-caption">(${cat.id})</span>
+                <div class="oao-caption">${cat.prompt}</div>
             </div>
-            <button class="btn btn-danger btn-small" onclick="deleteCategory(${index})" style="margin-left:10px;">删除</button>
+            <button class="btn btn-danger btn-small" onclick="deleteCategory(${index})">删除</button>
         </div>
     `).join('');
 }
@@ -375,7 +376,8 @@ function initCartUI() {
     if (!shopScreen) return;
 
     // 1. 创建悬浮球 (Ins风胶囊)
-    const fab = document.createElement('div');
+    const fab = createLegacyPanelButton();
+    fab.setAttribute('aria-label', '购物车');
     fab.className = 'shop-cart-fab';
     fab.innerHTML = `
         <div class="shop-cart-content">
@@ -383,7 +385,7 @@ function initCartUI() {
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"></path><line x1="3" y1="6" x2="21" y2="6"></line><path d="M16 10a4 4 0 0 1-8 0"></path></svg>
             </div>
             <div class="shop-cart-price-group">
-                <span class="shop-cart-divider"></span>
+                <span class="shop-cart-divider" aria-hidden="true"></span>
                 <span class="shop-cart-total">¥0.00</span>
             </div>
         </div>
@@ -404,7 +406,7 @@ function initCartUI() {
     panel.innerHTML = `
         <div class="cart-header">
             <span>购物清单</span>
-            <span class="cart-clear-btn" onclick="clearCart()">清空</span>
+            <span role="button" tabindex="0" data-oao-key class="cart-clear-btn" onclick="clearCart()">清空</span>
         </div>
         <div class="cart-items-container">
             <!-- 动态生成 -->
@@ -488,9 +490,9 @@ function updateCartUI() {
                 <div class="cart-item-name">${entry.item.name}</div>
                 <div class="cart-item-price">¥${entry.item.price}</div>
                 <div class="cart-item-controls">
-                    <button class="cart-ctrl-btn minus">-</button>
+                    <button type="button" aria-label="减少数量" class="cart-ctrl-btn minus">−</button>
                     <span class="cart-item-qty">${entry.quantity}</span>
-                    <button class="cart-ctrl-btn plus">+</button>
+                    <button type="button" aria-label="增加数量" class="cart-ctrl-btn plus">+</button>
                 </div>
             </div>
         `).join('');
@@ -607,6 +609,7 @@ function updateTabsUI(activeId) {
     if (!tabsContainer) return;
     
     Array.from(tabsContainer.children).forEach(el => {
+        el.setAttribute('aria-pressed', String(el.dataset.id === activeId));
         if (el.dataset.id === activeId) {
             el.classList.add('active');
         } else {
@@ -669,7 +672,7 @@ function renderShopError() {
     const container = document.getElementById('shop-content-container');
     container.innerHTML = `
         <div class="shop-empty-state">
-            <div style="font-size: 40px; margin-bottom: 10px;">🚧</div>
+            <span class="shop-empty-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 .01 0M12 7v6m0 3v.1"/></svg></span>
             <p>进货失败了，请稍后再试</p>
             <button class="btn btn-primary" onclick="forceRefreshShop()" style="margin-top: 15px;">重试</button>
         </div>
@@ -681,8 +684,8 @@ function renderShopInitialState() {
     const container = document.getElementById('shop-content-container');
     container.innerHTML = `
         <div class="shop-empty-state">
-            <div style="font-size: 40px; margin-bottom: 10px;">🏪</div>
-            <p>商城还没有进货哦</p>
+            <span class="shop-empty-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11v9h16v-9M3 9l2-5h14l2 5M3 9a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0M10 20v-5h4v5"/></svg></span>
+            <p>暂无商品</p>
             <button class="btn btn-primary" onclick="forceRefreshShop()" style="margin-top: 15px;">开始进货</button>
         </div>
     `;
@@ -943,12 +946,10 @@ function renderShopContent() {
         
         // 图标匹配
         let svgIcon = ShopIcons[item.type] || ShopIcons.mystery;
-        // 颜色随机微调
-        const iconColor = item.isAd ? '#f1c40f' : 'var(--primary-color)';
         
         card.innerHTML = `
             <div class="shop-item-image-box">
-                <div class="shop-item-svg" style="color: ${iconColor}; width: 64px; height: 64px;">${svgIcon}</div>
+                <div class="shop-item-svg" aria-hidden="true">${svgIcon}</div>
                 ${item.isAd ? '<div class="shop-item-ad-badge">广告</div>' : ''}
             </div>
             <div class="shop-item-info">
@@ -956,7 +957,7 @@ function renderShopContent() {
                 <div class="shop-item-desc">${item.desc}</div>
                 <div class="shop-item-footer">
                     <div class="shop-item-price">${item.price}</div>
-                    <div class="shop-item-buy-btn">
+                    <div role="button" tabindex="0" data-oao-key class="shop-item-buy-btn" aria-label="加入购物车">
                         <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M11 11V5h2v6h6v2h-6v6h-2v-6H5v-2z"></path></svg>
                     </div>
                 </div>
@@ -966,6 +967,7 @@ function renderShopContent() {
         card.querySelector('.shop-item-desc').textContent = String(item.desc ?? '');
         card.querySelector('.shop-item-price').textContent = String(item.price ?? '');
         
+        card.querySelector('.shop-item-buy-btn').setAttribute('aria-label', '加入购物车：' + item.name);
         card.querySelector('.shop-item-buy-btn').addEventListener('click', event => {
             event.stopPropagation();
             addToCart(item);
@@ -990,8 +992,11 @@ function openCartDeliveryModal() {
     title.textContent = `结算 ${totalCount} 件商品 (合计 ¥${totalPrice.toFixed(2)})`;
     
     // 重置选择
-    document.querySelectorAll('.delivery-option-card').forEach(el => el.classList.remove('active'));
-    document.querySelector('.delivery-option-card[data-type="timed"]').classList.add('active'); 
+    document.querySelectorAll('.delivery-option-card').forEach(el => {
+        el.classList.remove('active');
+        el.setAttribute('aria-pressed', String(el.dataset.type === 'timed'));
+    });
+    document.querySelector('.delivery-option-card[data-type="timed"]').classList.add('active');
     
     modal.classList.add('visible');
 }
@@ -1058,6 +1063,7 @@ function confirmPurchase() {
 // 配送选项点击逻辑 (HTML 中 onclick 绑定)
 window.selectDeliveryOption = function(type) {
     document.querySelectorAll('.delivery-option-card').forEach(el => {
+        el.setAttribute('aria-pressed', String(el.dataset.type === type));
         if (el.dataset.type === type) {
             el.classList.add('active');
         } else {

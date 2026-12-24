@@ -280,7 +280,7 @@ function setupExpandedEditors() {
         expand.className = 'document-edit-expand';
         expand.setAttribute('aria-label', '展开');
         expand.title = '展开编辑';
-        expand.innerHTML = '<svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>';
+        expand.innerHTML = '<svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 4h5v5m0-5-7 7M9 20H4v-5m0 5 7-7"/></svg>';
         expand.addEventListener('click', () => openExpandedEditor(target));
         toolbar.appendChild(expand);
         if (/persona|personality/.test(target.id)) {

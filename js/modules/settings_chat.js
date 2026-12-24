@@ -373,7 +373,7 @@ function renderBoundWorldBooks(type, worldBookIds) {
         toggle.addEventListener('click', () => {
             const isHidden = container.style.display === 'none';
             container.style.display = isHidden ? 'block' : 'none';
-            if (type === 'private') toggle.setAttribute('aria-expanded', String(isHidden));
+            toggle.setAttribute('aria-expanded', String(isHidden));
             const svg = toggle.querySelector('svg');
             if (svg) {
                 svg.style.transform = isHidden ? 'rotate(180deg)' : 'rotate(0deg)';
@@ -384,10 +384,9 @@ function renderBoundWorldBooks(type, worldBookIds) {
     const scope = type === 'private' ? currentWorldBookBindingScope() : null;
     const renderRow = (id, name, enabled = true, canEdit = false) => {
             const card = document.createElement('div');
-            // 使用内联样式实现下划线、紧凑、灰色文字
-            card.style.cssText = 'display: flex; justify-content: space-between; align-items: center; padding: 4px 0; border-bottom: 1px solid #eee; font-size: 13px; color: #666;';
+            card.className = 'bound-wb-row';
             const nameSpan = document.createElement('span');
-            nameSpan.style.cssText = 'flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;';
+            nameSpan.className = 'bound-wb-name';
             nameSpan.textContent = name;
             if (!enabled) nameSpan.textContent += '（位置不受支持）';
             const unbindButton = document.createElement('button');
@@ -395,7 +394,7 @@ function renderBoundWorldBooks(type, worldBookIds) {
             unbindButton.className = 'bound-wb-unbind-btn';
             unbindButton.dataset.id = id;
             unbindButton.textContent = '解绑';
-            unbindButton.style.cssText = 'background: none; border: none; color: #999; font-size: 12px; padding: 2px 6px; cursor: pointer;';
+            unbindButton.setAttribute('aria-label', '解绑世界书：' + name);
             card.append(nameSpan);
             if (scope && canEdit) {
                 const edit = document.createElement('button');
@@ -460,7 +459,7 @@ function loadSettingsToSidebar() {
         const charGroups = (e.stickerGroups || '').split(/[,，]/).map(s => s.trim());
 
         if (allGroups.length === 0) {
-            stickerGroupsContainer.innerHTML = '<span style="color:#999; font-size:12px;">暂无表情包分组，请先在表情包管理中添加。</span>';
+            stickerGroupsContainer.innerHTML = '<span class="oao-caption">暂无表情包分组，请先在表情包管理中添加。</span>';
         } else {
             allGroups.forEach(group => {
                 const tag = document.createElement('div');

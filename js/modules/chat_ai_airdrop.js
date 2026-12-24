@@ -591,7 +591,7 @@ async function openAirDropHistory(charId) {
         modal.classList.remove('visible');
     };
 
-    grid.innerHTML = '<div style="grid-column: 1/-1; text-align: center; padding: 20px; color: #999;">加载中...</div>';
+    grid.innerHTML = '<div class="airdrop-album-status" role="status">加载中...</div>';
     modal.classList.add('visible');
 
     try {
@@ -601,27 +601,18 @@ async function openAirDropHistory(charId) {
         
         grid.innerHTML = '';
         if (photos.length === 0) {
-            grid.innerHTML = '<div style="grid-column: 1/-1; text-align: center; padding: 20px; color: #999;">相册空空如也</div>';
+            grid.innerHTML = '<div class="airdrop-album-status" role="status">相册空空如也</div>';
             return;
         }
 
-        photos.forEach(photo => {
+        photos.forEach((photo, index) => {
             const wrapper = document.createElement('div');
-            wrapper.style.position = 'relative';
-            wrapper.style.aspectRatio = '1';
-            wrapper.style.borderRadius = '8px';
-            wrapper.style.overflow = 'hidden';
-            wrapper.style.backgroundColor = '#eee';
+            wrapper.className = 'airdrop-album-tile';
 
-            const src = `data:image/png;base64,${photo.image}`;
-            
-            const img = document.createElement('div');
-            img.style.width = '100%';
-            img.style.height = '100%';
-            img.style.backgroundImage = `url(${src})`;
-            img.style.backgroundSize = 'cover';
-            img.style.backgroundPosition = 'center';
-            img.style.cursor = 'pointer';
+            const img = document.createElement('input');
+            img.type = 'image';
+            img.alt = '查看第 ' + (index + 1) + ' 张照片';
+            img.src = `data:image/png;base64,${photo.image}`;
             img.onclick = () => {
                 if (!ownsHistory()) return;
                 airDropHistoryView = null;
@@ -631,18 +622,8 @@ async function openAirDropHistory(charId) {
 
             const delBtn = document.createElement('button');
             delBtn.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" fill="white"><path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>';
-            delBtn.style.position = 'absolute';
-            delBtn.style.top = '4px';
-            delBtn.style.right = '4px';
-            delBtn.style.background = 'rgba(0,0,0,0.5)';
-            delBtn.style.border = 'none';
-            delBtn.style.borderRadius = '50%';
-            delBtn.style.width = '24px';
-            delBtn.style.height = '24px';
-            delBtn.style.display = 'flex';
-            delBtn.style.alignItems = 'center';
-            delBtn.style.justifyContent = 'center';
-            delBtn.style.cursor = 'pointer';
+            delBtn.type = 'button';
+            delBtn.setAttribute('aria-label', '删除第 ' + (index + 1) + ' 张照片');
             
             delBtn.onclick = async (e) => {
                 e.stopPropagation();
@@ -654,7 +635,7 @@ async function openAirDropHistory(charId) {
                         if (!ownsHistory()) return;
                         wrapper.remove();
                         if (grid.children.length === 0) {
-                            grid.innerHTML = '<div style="grid-column: 1/-1; text-align: center; padding: 20px; color: #999;">相册空空如也</div>';
+                            grid.innerHTML = '<div class="airdrop-album-status" role="status">相册空空如也</div>';
                         }
                     } catch (error) {
                         console.error('AirDrop 照片删除失败:', error.message);
@@ -672,6 +653,6 @@ async function openAirDropHistory(charId) {
 
     } catch (error) {
         console.error("Load AirDrop History Error:", error.message);
-        if (ownsHistory()) grid.innerHTML = '<div style="grid-column: 1/-1; text-align: center; padding: 20px; color: #ff4d4f;">加载失败</div>';
+        if (ownsHistory()) grid.innerHTML = '<div class="airdrop-album-status" role="alert">加载失败</div>';
     }
 }

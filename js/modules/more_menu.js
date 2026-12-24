@@ -93,7 +93,7 @@ function renderStatusBarManager() {
             openStatusBarEditor(preset.id);
         };
         div.innerHTML = `
-            <div class="preset-info-col">
+            <div role="button" tabindex="0" data-oao-key class="preset-info-col">
                 <div class="preset-name"></div>
                 <div class="preset-desc"></div>
             </div>
@@ -174,7 +174,7 @@ async function updateStatusBarPreview() {
     if (!testText || !regexStr) {
         statusTag.textContent = '等待输入';
         statusTag.className = 'status-tag';
-        previewContainer.innerHTML = '<span style="color:#ccc;">请输入测试文本和正则...</span>';
+        previewContainer.innerHTML = '<span class="oao-caption">输入测试文本和正则后预览</span>';
         return;
     }
 

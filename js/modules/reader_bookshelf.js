@@ -27,6 +27,10 @@ function setupReaderBookshelf() {
                 const bookEl = document.createElement('div');
                 bookEl.className = `book-item ${isEditMode ? 'edit-mode' : ''}`;
                 bookEl.dataset.id = book.id;
+                if (!isEditMode) {
+                    bookEl.tabIndex = 0;
+                    bookEl.setAttribute('role', 'button');
+                }
                 
                 // 计算进度
                 const progress = book.totalChapters > 0 
@@ -34,7 +38,7 @@ function setupReaderBookshelf() {
                     : 0;
 
                 bookEl.innerHTML = `
-                    <button class="book-delete-btn" data-id="${escapeDisplayHtml(book.id)}">✕</button>
+                    <button class="book-delete-btn" aria-label="删除《${escapeDisplayHtml(book.title)}》" data-id="${escapeDisplayHtml(book.id)}">✕</button>
                     <div class="book-cover">${escapeDisplayHtml(String(book.title ?? '').substring(0, 1))}</div>
                     <div class="book-title">${escapeDisplayHtml(book.title)}</div>
                     <div class="book-author">${escapeDisplayHtml(book.author)}</div>
@@ -87,6 +91,13 @@ function setupReaderBookshelf() {
             showToast("删除失败");
         }
     }
+
+    // Custom book tiles use the same click handler for keyboard and pointer activation.
+    bookshelfGrid?.addEventListener('keydown', (event) => {
+        if (!event.target.matches('.book-item[role=button]') || !['Enter', ' '].includes(event.key)) return;
+        event.preventDefault();
+        event.target.click();
+    });
 
     // 上传文件事件
     if (uploadBtn && fileUploadInput) {
@@ -144,10 +155,10 @@ function setupReaderBookshelf() {
         `).join('');
 
         modalEl.innerHTML = `
-            <div class="chapter-confirm-modal">
+            <div class="chapter-confirm-modal oao-ui-surface" role="dialog" aria-label="目录识别确认">
                 <div class="modal-header">
                     <h3>目录识别确认</h3>
-                    <button class="modal-close-btn">&times;</button>
+                    <button class="modal-close-btn" aria-label="关闭">&times;</button>
                 </div>
                 <div class="modal-body">
                     <div class="book-info-summary">
@@ -155,19 +166,19 @@ function setupReaderBookshelf() {
                         <span><strong>作者：</strong>${escapeDisplayHtml(bookInfo.author)}</span>
                     </div>
                     
-                    <div class="section-title">选择匹配规则 Tag：</div>
+                    <div class="section-title">章节匹配规则</div>
                     <div class="chapter-tags-container">
                         ${tagsHtml}
                     </div>
 
                     <div class="preview-header">
-                        识别结果预览 (共 <b id="preview-chapter-count">${currentChapters.length}</b> 章)
+                        章节预览（<b id="preview-chapter-count">${currentChapters.length}</b> 章）
                     </div>
                     <div class="chapter-preview-list" id="chapter-preview-list"></div>
                 </div>
-                <div class="modal-footer">
-                    <button class="modal-btn cancel-btn">取消导入</button>
-                    <button class="modal-btn confirm-btn primary">确认并导入</button>
+                <div class="modal-footer oao-actions">
+                    <button class="modal-btn cancel-btn btn btn-secondary">取消导入</button>
+                    <button class="modal-btn confirm-btn primary btn btn-primary">确认并导入</button>
                 </div>
             </div>
         `;

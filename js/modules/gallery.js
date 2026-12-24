@@ -50,6 +50,7 @@ function setupGalleryManagement() {
     // 单个添加
     if (addGalleryBtn) addGalleryBtn.addEventListener('click', () => {
         document.getElementById('gallery-item-id').value = '';
+        document.getElementById('gallery-item-modal-title').textContent = '添加图片';
         document.getElementById('gallery-item-name').value = '';
         document.getElementById('gallery-item-url').value = '';
         const preview = document.getElementById('gallery-item-preview');
@@ -271,29 +272,22 @@ function renderGalleryList(char) {
     container.innerHTML = '';
     
     if (!char.gallery || char.gallery.length === 0) {
-        container.innerHTML = '<p class="placeholder-text" style="text-align: center; color: #999; margin-top: 20px;">相册空空如也~</p>';
+        container.innerHTML = '<p class="placeholder-text oao-gallery-empty">相册空空如也~</p>';
         return;
     }
 
     char.gallery.forEach(item => {
         const el = document.createElement('div');
         el.className = 'gallery-list-item';
-        el.style.display = 'flex';
-        el.style.alignItems = 'center';
-        el.style.padding = '8px';
-        el.style.borderBottom = '1px solid #eee';
-        el.style.gap = '10px';
-        el.style.cursor = 'pointer';
-        
         el.innerHTML = `
-            <div style="width: 50px; height: 50px;  background-size: cover; background-position: center; border-radius: 4px; flex-shrink: 0;"></div>
-            <div style="flex: 1; overflow: hidden;">
-                <div style="font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 14px;"></div>
-                <div style="font-size: 12px; color: #999; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;"></div>
+            <div class="oao-gallery-thumb"></div>
+            <div class="oao-gallery-info">
+                <div class="oao-gallery-name"></div>
+                <div class="oao-gallery-source"></div>
             </div>
-            <button class="btn btn-danger btn-small delete-btn" style="padding: 4px 8px;">删除</button>
+            <button type="button" class="btn btn-danger btn-small delete-btn">删除</button>
         `;
-        
+
         el.firstElementChild.style.backgroundImage = `url(${JSON.stringify(String(item.url || ''))})`;
         el.children[1].children[0].textContent = item.name;
         el.children[1].children[1].textContent = item.url;
@@ -310,6 +304,7 @@ function renderGalleryList(char) {
         // 点击编辑
         el.addEventListener('click', () => {
             document.getElementById('gallery-item-id').value = item.id;
+            document.getElementById('gallery-item-modal-title').textContent = '编辑图片';
             document.getElementById('gallery-item-name').value = item.name;
             document.getElementById('gallery-item-url').value = item.url;
             const preview = document.getElementById('gallery-item-preview');
@@ -328,27 +323,21 @@ function renderGalleryPresets() {
     container.innerHTML = '';
 
     if (!db.galleryPresets || db.galleryPresets.length === 0) {
-        container.innerHTML = '<p class="placeholder-text" style="text-align: center; color: #999; margin-top: 20px;">暂无预设</p>';
+        container.innerHTML = '<p class="placeholder-text oao-gallery-empty">暂无预设</p>';
         return;
     }
 
     db.galleryPresets.forEach(preset => {
         const el = document.createElement('div');
-        el.className = 'preset-item';
-        el.style.display = 'flex';
-        el.style.justifyContent = 'space-between';
-        el.style.alignItems = 'center';
-        el.style.padding = '10px';
-        el.style.borderBottom = '1px solid #eee';
-        
+        el.className = 'preset-item oao-preset-row';
         el.innerHTML = `
-            <div>
-                <div style="font-weight: 500;"></div>
-                <div style="font-size: 12px; color: #999;">${preset.items.length} 张图片</div>
+            <div class="oao-preset-name">
+                <div class="oao-gallery-name"></div>
+                <small class="oao-gallery-source">${preset.items.length} 张图片</small>
             </div>
-            <div style="display: flex; gap: 5px;">
-                <button class="btn btn-primary btn-small load-btn">加载</button>
-                <button class="btn btn-danger btn-small delete-btn">删除</button>
+            <div class="oao-preset-actions">
+                <button type="button" class="btn btn-primary btn-small load-btn">加载</button>
+                <button type="button" class="btn btn-danger btn-small delete-btn">删除</button>
             </div>
         `;
 

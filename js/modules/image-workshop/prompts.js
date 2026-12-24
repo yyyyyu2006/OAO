@@ -13,8 +13,6 @@ function initGPTTagsSystem() {
             if (!tag.name || tag.enabled === false) return;
             const btn = document.createElement('button');
             btn.className = 'btn btn-small btn-neutral';
-            btn.style.padding = '4px 8px';
-            btn.style.fontSize = '12px';
             btn.textContent = tag.name;
             btn.addEventListener('click', () => {
                 if (db.workshopSettings.gptTags !== tags || !tags.includes(tag) || tag.enabled === false) return;
@@ -35,7 +33,7 @@ function initGPTTagsSystem() {
         renderTestTags(tags);
 
         if (tags.length === 0) {
-            tagsListContainer.innerHTML = '<div style="text-align: center; color: #999; padding: 20px;">暂无标签，点击右上角添加</div>';
+            tagsListContainer.innerHTML = '<div class="workshop-empty">暂无标签</div>';
             return;
         }
 
@@ -44,24 +42,20 @@ function initGPTTagsSystem() {
             if (tag.enabled === undefined) tag.enabled = true;
 
             const itemDiv = document.createElement('div');
-            itemDiv.style.border = '1px solid #eee';
-            itemDiv.style.borderRadius = '8px';
-            itemDiv.style.padding = '12px';
-            itemDiv.style.background = '#fff';
-            itemDiv.style.position = 'relative';
+            itemDiv.className = 'workshop-entry';
 
             itemDiv.innerHTML = `
                 <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 10px;">
-                    <input type="text" class="tag-name-input" value="${escapeDisplayHtml(tag.name)}" placeholder="标签名 (如 #赛博朋克#)" style="flex: 1; min-width: 0; padding: 6px; border-radius: 4px; border: 1px solid #ddd; font-size: 14px; font-weight: bold; color: ${tag.enabled ? 'var(--primary-color)' : '#999'};">
+                    <input type="text" class="tag-name-input" value="${escapeDisplayHtml(tag.name)}" placeholder="标签名 (如 #赛博朋克#)">
                     <label class="kkt-switch kkt-switch-small" style="margin: 0; flex-shrink: 0;">
-                        <input type="checkbox" class="tag-enable-toggle" ${tag.enabled ? 'checked' : ''}>
+                        <input type="checkbox" class="tag-enable-toggle" aria-label="启用标签" ${tag.enabled ? 'checked' : ''}>
                         <span class="kkt-slider"></span>
                     </label>
-                    <button class="icon-btn-simple danger remove-tag-btn" title="删除标签" style="padding: 4px; flex-shrink: 0;">
+                    <button class="icon-btn-simple danger remove-tag-btn" title="删除标签">
                         <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>
                     </button>
                 </div>
-                <textarea class="tag-prompt-input" rows="3" style="width: 100%; box-sizing: border-box; border: 1px solid #ddd; border-radius: 6px; padding: 8px; font-size: 12px;" placeholder="输入该标签对应的风格提示词...">${escapeDisplayHtml(tag.prompt || '')}</textarea>
+                <textarea class="tag-prompt-input" rows="3" placeholder="输入该标签对应的风格提示词...">${escapeDisplayHtml(tag.prompt || '')}</textarea>
             `;
 
             // 绑定事件
@@ -169,44 +163,36 @@ function initWorkshopGPTLLMPrompts() {
         
         activeGroup.prompts.forEach((prompt, index) => {
             const itemDiv = document.createElement('div');
-            itemDiv.style.border = '1px solid #eee';
-            itemDiv.style.borderRadius = '8px';
-            itemDiv.style.background = '#f9f9f9';
-            itemDiv.style.overflow = 'hidden';
-            itemDiv.style.marginBottom = '10px';
+            itemDiv.className = 'workshop-entry';
             itemDiv.dataset.id = prompt.id;
 
             // 角色图标
             let roleIcon = '';
             if (prompt.role === 'system') {
-                roleIcon = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-gear-wide-connected" viewBox="0 0 16 16" style="color: #ff4d4f;"><path d="M7.068.727c.243-.97 1.62-.97 1.864 0l.071.286a.96.96 0 0 0 1.622.434l.205-.211c.695-.719 1.888-.03 1.613.931l-.08.284a.96.96 0 0 0 1.187 1.187l.283-.081c.96-.275 1.65.918.931 1.613l-.211.205a.96.96 0 0 0 .434 1.622l.286.071c.97.243.97 1.62 0 1.864l-.286.071a.96.96 0 0 0-.434 1.622l.211.205c.719.695.03 1.888-.931 1.613l-.284-.08a.96.96 0 0 0-1.187 1.187l.081.283c.275.96-.918 1.65-1.613.931l-.205-.211a.96.96 0 0 0-1.622.434l-.071.286c-.243.97-1.62.97-1.864 0l-.071-.286a.96.96 0 0 0-1.622-.434l-.205.211c-.695.719-1.888.03-1.613-.931l.08-.284a.96.96 0 0 0-1.186-1.187l-.284.081c-.96.275-1.65-.918-.931-1.613l.211-.205a.96.96 0 0 0-.434-1.622l-.286-.071c-.97-.243-.97-1.62 0-1.864l.286-.071a.96.96 0 0 0 .434-1.622l-.211-.205c-.719-.695-.03-1.888.931-1.613l.284.08a.96.96 0 0 0 1.187-1.186l-.081-.284c-.275-.96.918-1.65 1.613-.931l.205.211a.96.96 0 0 0 1.622-.434l.071-.286zM12.973 8.5H8.25l-2.834 3.779A4.998 4.998 0 0 0 12.973 8.5zm0-1a4.998 4.998 0 0 0-7.557-3.779l2.834 3.78h4.723zM5.048 3.967c-.03.021-.058.043-.087.065l.087-.065zm-.431.355A4.984 4.984 0 0 0 3.002 8c0 1.455.622 2.765 1.615 3.678L7.375 8 4.617 4.322zm.344 7.646.087.065-.087-.065z"/></svg>';
+                roleIcon = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-gear-wide-connected" viewBox="0 0 16 16"><path d="M7.068.727c.243-.97 1.62-.97 1.864 0l.071.286a.96.96 0 0 0 1.622.434l.205-.211c.695-.719 1.888-.03 1.613.931l-.08.284a.96.96 0 0 0 1.187 1.187l.283-.081c.96-.275 1.65.918.931 1.613l-.211.205a.96.96 0 0 0 .434 1.622l.286.071c.97.243.97 1.62 0 1.864l-.286.071a.96.96 0 0 0-.434 1.622l.211.205c.719.695.03 1.888-.931 1.613l-.284-.08a.96.96 0 0 0-1.187 1.187l.081.283c.275.96-.918 1.65-1.613.931l-.205-.211a.96.96 0 0 0-1.622.434l-.071.286c-.243.97-1.62.97-1.864 0l-.071-.286a.96.96 0 0 0-1.622-.434l-.205.211c-.695.719-1.888.03-1.613-.931l.08-.284a.96.96 0 0 0-1.186-1.187l-.284.081c-.96.275-1.65-.918-.931-1.613l.211-.205a.96.96 0 0 0-.434-1.622l-.286-.071c-.97-.243-.97-1.62 0-1.864l.286-.071a.96.96 0 0 0 .434-1.622l-.211-.205c-.719-.695-.03-1.888.931-1.613l.284.08a.96.96 0 0 0 1.187-1.186l-.081-.284c-.275-.96.918-1.65 1.613-.931l.205.211a.96.96 0 0 0 1.622-.434l.071-.286zM12.973 8.5H8.25l-2.834 3.779A4.998 4.998 0 0 0 12.973 8.5zm0-1a4.998 4.998 0 0 0-7.557-3.779l2.834 3.78h4.723zM5.048 3.967c-.03.021-.058.043-.087.065l.087-.065zm-.431.355A4.984 4.984 0 0 0 3.002 8c0 1.455.622 2.765 1.615 3.678L7.375 8 4.617 4.322zm.344 7.646.087.065-.087-.065z"/></svg>';
             } else if (prompt.role === 'user') {
-                roleIcon = '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" style="color: #1890ff;"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></svg>';
+                roleIcon = '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></svg>';
             } else {
-                roleIcon = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-robot" viewBox="0 0 16 16" style="color: #52c41a;"><path d="M6 12.5a.5.5 0 0 1 .5-.5h3a.5.5 0 0 1 0 1h-3a.5.5 0 0 1-.5-.5ZM3 8.062C3 6.76 4.235 5.765 5.53 5.886a26.58 26.58 0 0 0 4.94 0C11.765 5.765 13 6.76 13 8.062v1.157a.933.933 0 0 1-.765.935c-.845.147-2.34.346-4.235.346-1.895 0-3.39-.2-4.235-.346A.933.933 0 0 1 3 9.219V8.062Zm4.542-.827a.25.25 0 0 0-.217.068l-.92.9a24.767 24.767 0 0 1-1.871-.183.25.25 0 0 0-.068.495c.55.076 1.232.149 2.02.193a.25.25 0 0 0 .189-.071l.754-.736.847 1.71a.25.25 0 0 0 .404.062l.932-.97a25.286 25.286 0 0 0 1.922-.188.25.25 0 0 0-.068-.495c-.538.074-1.207.145-1.98.189a.25.25 0 0 0-.166.076l-.754.785-.842-1.7a.25.25 0 0 0-.182-.135Z"/><path d="M8.5 1.866a1 1 0 1 0-1 0V3h-2A4.5 4.5 0 0 0 1 7.5V8a1 1 0 0 0-1 1v2a1 1 0 0 0 1 1v1a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-1a1 1 0 0 0 1-1V9a1 1 0 0 0-1-1v-.5A4.5 4.5 0 0 0 10.5 3h-2V1.866ZM14 7.5V13a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V7.5A3.5 3.5 0 0 1 5.5 4h5A3.5 3.5 0 0 1 14 7.5Z"/></svg>';
+                roleIcon = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-robot" viewBox="0 0 16 16"><path d="M6 12.5a.5.5 0 0 1 .5-.5h3a.5.5 0 0 1 0 1h-3a.5.5 0 0 1-.5-.5ZM3 8.062C3 6.76 4.235 5.765 5.53 5.886a26.58 26.58 0 0 0 4.94 0C11.765 5.765 13 6.76 13 8.062v1.157a.933.933 0 0 1-.765.935c-.845.147-2.34.346-4.235.346-1.895 0-3.39-.2-4.235-.346A.933.933 0 0 1 3 9.219V8.062Zm4.542-.827a.25.25 0 0 0-.217.068l-.92.9a24.767 24.767 0 0 1-1.871-.183.25.25 0 0 0-.068.495c.55.076 1.232.149 2.02.193a.25.25 0 0 0 .189-.071l.754-.736.847 1.71a.25.25 0 0 0 .404.062l.932-.97a25.286 25.286 0 0 0 1.922-.188.25.25 0 0 0-.068-.495c-.538.074-1.207.145-1.98.189a.25.25 0 0 0-.166.076l-.754.785-.842-1.7a.25.25 0 0 0-.182-.135Z"/><path d="M8.5 1.866a1 1 0 1 0-1 0V3h-2A4.5 4.5 0 0 0 1 7.5V8a1 1 0 0 0-1 1v2a1 1 0 0 0 1 1v1a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-1a1 1 0 0 0 1-1V9a1 1 0 0 0-1-1v-.5A4.5 4.5 0 0 0 10.5 3h-2V1.866ZM14 7.5V13a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V7.5A3.5 3.5 0 0 1 5.5 4h5A3.5 3.5 0 0 1 14 7.5Z"/></svg>';
             }
 
             // 头部 (折叠状态)
             const headerDiv = document.createElement('div');
-            headerDiv.style.display = 'flex';
-            headerDiv.style.justifyContent = 'space-between';
-            headerDiv.style.alignItems = 'center';
-            headerDiv.style.padding = '10px';
-            headerDiv.style.cursor = 'pointer';
+            headerDiv.className = 'workshop-prompt-head';
             
             headerDiv.innerHTML = `
                 <div style="display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0;">
                     <div class="drag-handle" style="cursor: grab; touch-action: none; display: flex; align-items: center; justify-content: center; padding: 4px; flex-shrink: 0;">
                         ${roleIcon}
                     </div>
-                    <span style="font-weight: bold; font-size: 14px; color: ${prompt.enabled ? '#333' : '#999'}; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${escapeDisplayHtml(prompt.title || '未命名条目')}</span>
+                    <span class="prompt-title">${escapeDisplayHtml(prompt.title || '未命名条目')}</span>
                 </div>
                 <div style="display: flex; align-items: center; gap: 10px; flex-shrink: 0;">
-                    <button class="icon-btn-simple edit-btn" title="编辑" style="padding: 4px;">
+                    <button class="icon-btn-simple edit-btn" title="编辑">
                         <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.39-.39-1.02-.39-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg>
                     </button>
                     <label class="kkt-switch kkt-switch-small" onclick="event.stopPropagation()">
-                        <input type="checkbox" class="enable-toggle" ${prompt.enabled ? 'checked' : ''}>
+                        <input type="checkbox" class="enable-toggle" aria-label="启用条目" ${prompt.enabled ? 'checked' : ''}>
                         <span class="kkt-slider"></span>
                     </label>
                 </div>
@@ -215,25 +201,23 @@ function initWorkshopGPTLLMPrompts() {
             // 编辑区域 (展开状态)
             const editDiv = document.createElement('div');
             editDiv.style.display = 'none';
-            editDiv.style.padding = '10px';
-            editDiv.style.borderTop = '1px solid #eee';
-            editDiv.style.background = '#fff';
+            editDiv.className = 'workshop-prompt-edit';
             
             editDiv.innerHTML = `
                 <div style="display: flex; gap: 10px; margin-bottom: 10px;">
-                    <select class="role-select" style="padding: 6px; border-radius: 4px; border: 1px solid #ddd; font-size: 12px; flex-shrink: 0;">
+                    <select class="role-select">
                         <option value="system" ${prompt.role === 'system' ? 'selected' : ''}>System</option>
                         <option value="user" ${prompt.role === 'user' ? 'selected' : ''}>User</option>
                         <option value="assistant" ${prompt.role === 'assistant' ? 'selected' : ''}>AI</option>
                     </select>
-                    <input type="text" class="title-input" value="${escapeDisplayHtml(prompt.title)}" placeholder="条目标题" style="flex: 1; min-width: 0; padding: 6px; border-radius: 4px; border: 1px solid #ddd; font-size: 12px;">
+                    <input type="text" class="title-input" value="${escapeDisplayHtml(prompt.title)}" placeholder="条目标题">
                 </div>
-                <textarea class="content-input" rows="3" style="width: 100%; box-sizing: border-box; border: 1px solid #ddd; border-radius: 4px; padding: 6px; font-size: 12px; margin-bottom: 10px;" placeholder="提示词内容...">${escapeDisplayHtml(prompt.content)}</textarea>
+                <textarea class="content-input" rows="3" placeholder="提示词内容...">${escapeDisplayHtml(prompt.content)}</textarea>
                 <div style="display: flex; justify-content: flex-end; gap: 10px;">
-                    <button class="icon-btn-simple delete-btn" title="删除" style="padding: 4px; color: #ff4d4f;">
+                    <button class="icon-btn-simple delete-btn" title="删除">
                         <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>
                     </button>
-                    <button class="icon-btn-simple save-btn" title="保存" style="padding: 4px; color: var(--primary-color);">
+                    <button class="icon-btn-simple save-btn" title="保存">
                         <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg>
                     </button>
                 </div>
@@ -790,44 +774,36 @@ function initWorkshopLLMPrompts() {
         
         activeGroup.prompts.forEach((prompt, index) => {
             const itemDiv = document.createElement('div');
-            itemDiv.style.border = '1px solid #eee';
-            itemDiv.style.borderRadius = '8px';
-            itemDiv.style.background = '#f9f9f9';
-            itemDiv.style.overflow = 'hidden';
-            itemDiv.style.marginBottom = '10px';
+            itemDiv.className = 'workshop-entry';
             itemDiv.dataset.id = prompt.id;
 
             // 角色图标
             let roleIcon = '';
             if (prompt.role === 'system') {
-                roleIcon = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-gear-wide-connected" viewBox="0 0 16 16" style="color: #ff4d4f;"><path d="M7.068.727c.243-.97 1.62-.97 1.864 0l.071.286a.96.96 0 0 0 1.622.434l.205-.211c.695-.719 1.888-.03 1.613.931l-.08.284a.96.96 0 0 0 1.187 1.187l.283-.081c.96-.275 1.65.918.931 1.613l-.211.205a.96.96 0 0 0 .434 1.622l.286.071c.97.243.97 1.62 0 1.864l-.286.071a.96.96 0 0 0-.434 1.622l.211.205c.719.695.03 1.888-.931 1.613l-.284-.08a.96.96 0 0 0-1.187 1.187l.081.283c.275.96-.918 1.65-1.613.931l-.205-.211a.96.96 0 0 0-1.622.434l-.071.286c-.243.97-1.62.97-1.864 0l-.071-.286a.96.96 0 0 0-1.622-.434l-.205.211c-.695.719-1.888.03-1.613-.931l.08-.284a.96.96 0 0 0-1.186-1.187l-.284.081c-.96.275-1.65-.918-.931-1.613l.211-.205a.96.96 0 0 0-.434-1.622l-.286-.071c-.97-.243-.97-1.62 0-1.864l.286-.071a.96.96 0 0 0 .434-1.622l-.211-.205c-.719-.695-.03-1.888.931-1.613l.284.08a.96.96 0 0 0 1.187-1.186l-.081-.284c-.275-.96.918-1.65 1.613-.931l.205.211a.96.96 0 0 0 1.622-.434l.071-.286zM12.973 8.5H8.25l-2.834 3.779A4.998 4.998 0 0 0 12.973 8.5zm0-1a4.998 4.998 0 0 0-7.557-3.779l2.834 3.78h4.723zM5.048 3.967c-.03.021-.058.043-.087.065l.087-.065zm-.431.355A4.984 4.984 0 0 0 3.002 8c0 1.455.622 2.765 1.615 3.678L7.375 8 4.617 4.322zm.344 7.646.087.065-.087-.065z"/></svg>';
+                roleIcon = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-gear-wide-connected" viewBox="0 0 16 16"><path d="M7.068.727c.243-.97 1.62-.97 1.864 0l.071.286a.96.96 0 0 0 1.622.434l.205-.211c.695-.719 1.888-.03 1.613.931l-.08.284a.96.96 0 0 0 1.187 1.187l.283-.081c.96-.275 1.65.918.931 1.613l-.211.205a.96.96 0 0 0 .434 1.622l.286.071c.97.243.97 1.62 0 1.864l-.286.071a.96.96 0 0 0-.434 1.622l.211.205c.719.695.03 1.888-.931 1.613l-.284-.08a.96.96 0 0 0-1.187 1.187l.081.283c.275.96-.918 1.65-1.613.931l-.205-.211a.96.96 0 0 0-1.622.434l-.071.286c-.243.97-1.62.97-1.864 0l-.071-.286a.96.96 0 0 0-1.622-.434l-.205.211c-.695.719-1.888.03-1.613-.931l.08-.284a.96.96 0 0 0-1.186-1.187l-.284.081c-.96.275-1.65-.918-.931-1.613l.211-.205a.96.96 0 0 0-.434-1.622l-.286-.071c-.97-.243-.97-1.62 0-1.864l.286-.071a.96.96 0 0 0 .434-1.622l-.211-.205c-.719-.695-.03-1.888.931-1.613l.284.08a.96.96 0 0 0 1.187-1.186l-.081-.284c-.275-.96.918-1.65 1.613-.931l.205.211a.96.96 0 0 0 1.622-.434l.071-.286zM12.973 8.5H8.25l-2.834 3.779A4.998 4.998 0 0 0 12.973 8.5zm0-1a4.998 4.998 0 0 0-7.557-3.779l2.834 3.78h4.723zM5.048 3.967c-.03.021-.058.043-.087.065l.087-.065zm-.431.355A4.984 4.984 0 0 0 3.002 8c0 1.455.622 2.765 1.615 3.678L7.375 8 4.617 4.322zm.344 7.646.087.065-.087-.065z"/></svg>';
             } else if (prompt.role === 'user') {
-                roleIcon = '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" style="color: #1890ff;"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></svg>';
+                roleIcon = '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></svg>';
             } else {
-                roleIcon = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-robot" viewBox="0 0 16 16" style="color: #52c41a;"><path d="M6 12.5a.5.5 0 0 1 .5-.5h3a.5.5 0 0 1 0 1h-3a.5.5 0 0 1-.5-.5ZM3 8.062C3 6.76 4.235 5.765 5.53 5.886a26.58 26.58 0 0 0 4.94 0C11.765 5.765 13 6.76 13 8.062v1.157a.933.933 0 0 1-.765.935c-.845.147-2.34.346-4.235.346-1.895 0-3.39-.2-4.235-.346A.933.933 0 0 1 3 9.219V8.062Zm4.542-.827a.25.25 0 0 0-.217.068l-.92.9a24.767 24.767 0 0 1-1.871-.183.25.25 0 0 0-.068.495c.55.076 1.232.149 2.02.193a.25.25 0 0 0 .189-.071l.754-.736.847 1.71a.25.25 0 0 0 .404.062l.932-.97a25.286 25.286 0 0 0 1.922-.188.25.25 0 0 0-.068-.495c-.538.074-1.207.145-1.98.189a.25.25 0 0 0-.166.076l-.754.785-.842-1.7a.25.25 0 0 0-.182-.135Z"/><path d="M8.5 1.866a1 1 0 1 0-1 0V3h-2A4.5 4.5 0 0 0 1 7.5V8a1 1 0 0 0-1 1v2a1 1 0 0 0 1 1v1a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-1a1 1 0 0 0 1-1V9a1 1 0 0 0-1-1v-.5A4.5 4.5 0 0 0 10.5 3h-2V1.866ZM14 7.5V13a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V7.5A3.5 3.5 0 0 1 5.5 4h5A3.5 3.5 0 0 1 14 7.5Z"/></svg>';
+                roleIcon = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-robot" viewBox="0 0 16 16"><path d="M6 12.5a.5.5 0 0 1 .5-.5h3a.5.5 0 0 1 0 1h-3a.5.5 0 0 1-.5-.5ZM3 8.062C3 6.76 4.235 5.765 5.53 5.886a26.58 26.58 0 0 0 4.94 0C11.765 5.765 13 6.76 13 8.062v1.157a.933.933 0 0 1-.765.935c-.845.147-2.34.346-4.235.346-1.895 0-3.39-.2-4.235-.346A.933.933 0 0 1 3 9.219V8.062Zm4.542-.827a.25.25 0 0 0-.217.068l-.92.9a24.767 24.767 0 0 1-1.871-.183.25.25 0 0 0-.068.495c.55.076 1.232.149 2.02.193a.25.25 0 0 0 .189-.071l.754-.736.847 1.71a.25.25 0 0 0 .404.062l.932-.97a25.286 25.286 0 0 0 1.922-.188.25.25 0 0 0-.068-.495c-.538.074-1.207.145-1.98.189a.25.25 0 0 0-.166.076l-.754.785-.842-1.7a.25.25 0 0 0-.182-.135Z"/><path d="M8.5 1.866a1 1 0 1 0-1 0V3h-2A4.5 4.5 0 0 0 1 7.5V8a1 1 0 0 0-1 1v2a1 1 0 0 0 1 1v1a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-1a1 1 0 0 0 1-1V9a1 1 0 0 0-1-1v-.5A4.5 4.5 0 0 0 10.5 3h-2V1.866ZM14 7.5V13a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V7.5A3.5 3.5 0 0 1 5.5 4h5A3.5 3.5 0 0 1 14 7.5Z"/></svg>';
             }
 
             // 头部 (折叠状态)
             const headerDiv = document.createElement('div');
-            headerDiv.style.display = 'flex';
-            headerDiv.style.justifyContent = 'space-between';
-            headerDiv.style.alignItems = 'center';
-            headerDiv.style.padding = '10px';
-            headerDiv.style.cursor = 'pointer';
+            headerDiv.className = 'workshop-prompt-head';
             
             headerDiv.innerHTML = `
                 <div style="display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0;">
                     <div class="drag-handle" style="cursor: grab; touch-action: none; display: flex; align-items: center; justify-content: center; padding: 4px; flex-shrink: 0;">
                         ${roleIcon}
                     </div>
-                    <span style="font-weight: bold; font-size: 14px; color: ${prompt.enabled ? '#333' : '#999'}; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${escapeDisplayHtml(prompt.title || '未命名条目')}</span>
+                    <span class="prompt-title">${escapeDisplayHtml(prompt.title || '未命名条目')}</span>
                 </div>
                 <div style="display: flex; align-items: center; gap: 10px; flex-shrink: 0;">
-                    <button class="icon-btn-simple edit-btn" title="编辑" style="padding: 4px;">
+                    <button class="icon-btn-simple edit-btn" title="编辑">
                         <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.39-.39-1.02-.39-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg>
                     </button>
                     <label class="kkt-switch kkt-switch-small" onclick="event.stopPropagation()">
-                        <input type="checkbox" class="enable-toggle" ${prompt.enabled ? 'checked' : ''}>
+                        <input type="checkbox" class="enable-toggle" aria-label="启用条目" ${prompt.enabled ? 'checked' : ''}>
                         <span class="kkt-slider"></span>
                     </label>
                 </div>
@@ -836,25 +812,23 @@ function initWorkshopLLMPrompts() {
             // 编辑区域 (展开状态)
             const editDiv = document.createElement('div');
             editDiv.style.display = 'none';
-            editDiv.style.padding = '10px';
-            editDiv.style.borderTop = '1px solid #eee';
-            editDiv.style.background = '#fff';
+            editDiv.className = 'workshop-prompt-edit';
             
             editDiv.innerHTML = `
                 <div style="display: flex; gap: 10px; margin-bottom: 10px;">
-                    <select class="role-select" style="padding: 6px; border-radius: 4px; border: 1px solid #ddd; font-size: 12px; flex-shrink: 0;">
+                    <select class="role-select">
                         <option value="system" ${prompt.role === 'system' ? 'selected' : ''}>System</option>
                         <option value="user" ${prompt.role === 'user' ? 'selected' : ''}>User</option>
                         <option value="assistant" ${prompt.role === 'assistant' ? 'selected' : ''}>AI</option>
                     </select>
-                    <input type="text" class="title-input" value="${escapeDisplayHtml(prompt.title)}" placeholder="条目标题" style="flex: 1; min-width: 0; padding: 6px; border-radius: 4px; border: 1px solid #ddd; font-size: 12px;">
+                    <input type="text" class="title-input" value="${escapeDisplayHtml(prompt.title)}" placeholder="条目标题">
                 </div>
-                <textarea class="content-input" rows="3" style="width: 100%; box-sizing: border-box; border: 1px solid #ddd; border-radius: 4px; padding: 6px; font-size: 12px; margin-bottom: 10px;" placeholder="提示词内容...">${escapeDisplayHtml(prompt.content)}</textarea>
+                <textarea class="content-input" rows="3" placeholder="提示词内容...">${escapeDisplayHtml(prompt.content)}</textarea>
                 <div style="display: flex; justify-content: flex-end; gap: 10px;">
-                    <button class="icon-btn-simple delete-btn" title="删除" style="padding: 4px; color: #ff4d4f;">
+                    <button class="icon-btn-simple delete-btn" title="删除">
                         <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>
                     </button>
-                    <button class="icon-btn-simple save-btn" title="保存" style="padding: 4px; color: var(--primary-color);">
+                    <button class="icon-btn-simple save-btn" title="保存">
                         <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg>
                     </button>
                 </div>

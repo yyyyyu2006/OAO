@@ -647,40 +647,33 @@ function openApiManageModal() {
     const presets = _getApiPresets();
     if (!presets.length) {
         const empty = document.createElement('p');
-        empty.style.cssText = 'color:#888;margin:6px 0;';
+        empty.className = 'oao-caption';
         empty.textContent = '暂无预设';
         list.appendChild(empty);
     }
     presets.forEach((p, idx) => {
         const row = document.createElement('div');
-        row.style.display = 'flex';
-        row.style.justifyContent = 'space-between';
-        row.style.alignItems = 'center';
-        row.style.padding = '8px 6px';
-        row.style.borderBottom = '1px solid #f6f6f6';
+        row.className = 'oao-preset-row';
 
         const left = document.createElement('div');
-        left.style.flex = '1';
-        left.style.minWidth = '0';
+        left.className = 'oao-preset-name';
         const name = document.createElement('div');
-        name.style.fontWeight = '600';
         name.textContent = String(p.name ?? '');
         const provider = document.createElement('div');
-        provider.style.cssText = 'font-size:12px;color:#666;margin-top:4px;';
+        provider.className = 'kkt-item-subtitle';
         provider.textContent = p.data?.provider ? '提供者：' + String(p.data.provider) : '';
         left.append(name, provider);
 
         const btns = document.createElement('div');
-        btns.style.display = 'flex';
-        btns.style.gap = '6px';
+        btns.className = 'oao-preset-actions';
 
         const applyBtn = document.createElement('button');
-        applyBtn.className = 'btn';
+        applyBtn.className = 'btn btn-primary btn-small';
         applyBtn.textContent = '应用';
         applyBtn.onclick = function(){ applyApiPreset(p.name); modal.style.display='none'; };
 
         const renameBtn = document.createElement('button');
-        renameBtn.className = 'btn';
+        renameBtn.className = 'btn btn-secondary btn-small';
         renameBtn.textContent = '重命名';
         renameBtn.onclick = function(){
             const newName = prompt('输入新名称：', p.name);
@@ -694,7 +687,7 @@ function openApiManageModal() {
         };
 
         const delBtn = document.createElement('button');
-        delBtn.className = 'btn';
+        delBtn.className = 'btn btn-danger btn-small';
         delBtn.textContent = '删除';
         delBtn.onclick = function(){ if(!confirm('确定删除 "'+p.name+'" ?')) return; const all=_getApiPresets(); all.splice(idx,1); _saveApiPresets(all); openApiManageModal(); populateApiSelect(); };
 

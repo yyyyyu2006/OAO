@@ -89,8 +89,11 @@ function openMessageForwardPicker(source, sourceType, ids) {
     if (!snapshot.records.length) return showToast('没有可转发的聊天消息');
     const sourceScope = messageSelectionScope;
     const dialog = createMessageForwardDialog('转发聊天记录', 'message-forward-picker');
-    const summary = getMessageForwardSummary(snapshot), size = (summary.estimatedBytes / 1048576).toFixed(1);
-    dialog.panel.appendChild(messageForwardNode('p', 'message-forward-hint', '已选 ' + summary.records + ' 条消息 · ' + summary.images + ' 张图片 · 预计占用不超过 ' + size + ' MB；选择接收角色或群聊'));
+    const summary = getMessageForwardSummary(snapshot);
+    const size = summary.estimatedBytes < 1048576
+        ? Math.ceil(summary.estimatedBytes / 1024) + ' KB'
+        : (summary.estimatedBytes / 1048576).toFixed(1) + ' MB';
+    dialog.panel.appendChild(messageForwardNode('p', 'message-forward-hint', '已选 ' + summary.records + ' 条消息' + (summary.images ? ' · ' + summary.images + ' 张图片' : '') + ' · 约 ' + size));
     const help = messageForwardNode('details', 'message-forward-help'); help.appendChild(messageForwardNode('summary', '', '使用说明'));
     help.appendChild(messageForwardNode('p', 'message-forward-hint', '选择接收对象后发送。较大的转发会再次确认，取消会保留消息选择；超过16MB时请返回缩小范围。接收后点击聊天记录卡片查看，每次加载50条，可继续加载。')); dialog.panel.appendChild(help);
     const search = messageForwardNode('input', 'message-forward-search');

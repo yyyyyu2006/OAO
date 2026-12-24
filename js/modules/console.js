@@ -104,7 +104,7 @@
             const iconMoon = themeBtn.querySelector('.icon-moon');
             
             // 初始化主题
-            const savedTheme = localStorage.getItem('console_theme') || 'dark';
+            const savedTheme = localStorage.getItem('console_theme') || 'light';
             if (savedTheme === 'light') {
                 consoleScreen.classList.add('light-theme');
                 iconSun.style.display = 'none';

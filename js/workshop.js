@@ -20,11 +20,8 @@ async function initDrawingWorkshop() {
             apiTabBtn.classList.add('active');
             charTabBtn.classList.remove('active');
             
-            // 更新内联样式
-            apiTabBtn.style.color = 'var(--primary-color)';
-            apiTabBtn.style.borderBottom = '2px solid var(--primary-color)';
-            charTabBtn.style.color = '#999';
-            charTabBtn.style.borderBottom = '2px solid transparent';
+            apiTabBtn.setAttribute('aria-pressed', String(apiTabBtn.classList.contains('active')));
+            charTabBtn.setAttribute('aria-pressed', String(charTabBtn.classList.contains('active')));
 
             apiTabContent.style.display = 'block';
             charTabContent.style.display = 'none';
@@ -34,11 +31,8 @@ async function initDrawingWorkshop() {
             charTabBtn.classList.add('active');
             apiTabBtn.classList.remove('active');
             
-            // 更新内联样式
-            charTabBtn.style.color = 'var(--primary-color)';
-            charTabBtn.style.borderBottom = '2px solid var(--primary-color)';
-            apiTabBtn.style.color = '#999';
-            apiTabBtn.style.borderBottom = '2px solid transparent';
+            apiTabBtn.setAttribute('aria-pressed', String(apiTabBtn.classList.contains('active')));
+            charTabBtn.setAttribute('aria-pressed', String(charTabBtn.classList.contains('active')));
 
             charTabContent.style.display = 'block';
             apiTabContent.style.display = 'none';
@@ -114,11 +108,7 @@ async function initDrawingWorkshop() {
             const siblingTabs = container.querySelectorAll('.workshop-sub-tab');
             siblingTabs.forEach(t => {
                 t.classList.remove('active');
-                t.style.color = '#999';
-                const iconCircle = t.querySelector('.icon-circle');
-                if (iconCircle) {
-                    iconCircle.style.background = '#f5f5f5';
-                }
+                t.setAttribute('aria-pressed', 'false');
             });
             
             // 隐藏所有关联的 content
@@ -131,11 +121,7 @@ async function initDrawingWorkshop() {
 
             // 激活当前
             tab.classList.add('active');
-            tab.style.color = 'var(--primary-color)';
-            const iconCircle = tab.querySelector('.icon-circle');
-            if (iconCircle) {
-                iconCircle.style.background = 'rgba(0,123,255,0.1)';
-            }
+            tab.setAttribute('aria-pressed', 'true');
             
             const targetId = tab.getAttribute('data-target');
             if (targetId && document.getElementById(targetId)) {

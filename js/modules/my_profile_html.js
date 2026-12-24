@@ -1,7 +1,7 @@
 document.addEventListener('DOMContentLoaded', () => {
     const myProfileHtml = `
         <header class="app-header">
-            <button class="back-btn" data-target="contacts-screen">‹</button>
+            <button class="back-btn" data-target="contacts-screen" aria-label="返回通讯录">‹</button>
             <div class="title-container"><h1 class="title">我的档案</h1></div>
             <div class="action-btn-group">
                 <!-- 保存按钮移到底部悬浮栏，顶部留空或放其他功能 -->
@@ -23,7 +23,7 @@ document.addEventListener('DOMContentLoaded', () => {
             <div class="mp-info-container">
                 <div class="mp-info-header">
                     <span class="mp-section-title">基础档案</span>
-                    <div style="display: flex; gap: 5px; align-items: center;">
+                    <div class="oao-icon-toolbar">
                         <button class="icon-btn-simple" id="mp-set-active-btn" title="设为展示名片">
                             <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>
                         </button>
@@ -34,16 +34,16 @@ document.addEventListener('DOMContentLoaded', () => {
                 </div>
 
                 <div class="mp-input-group">
-                    <input type="text" id="mp-name-input" class="mp-transparent-input title-input" placeholder="输入昵称">
+                    <input type="text" id="mp-name-input" aria-label="昵称" class="mp-transparent-input title-input" placeholder="输入昵称">
                 </div>
                 
                 <div class="mp-input-group">
-                    <textarea id="mp-persona-input" class="mp-transparent-input" rows="4" placeholder="在此输入通用人设/状态描述..."></textarea>
+                    <textarea id="mp-persona-input" aria-label="通用人设" class="mp-transparent-input" rows="4" placeholder="在此输入通用人设/状态描述..."></textarea>
                 </div>
 
                 <div class="mp-divider"></div>
 
-                <div class="mp-section-title" style="margin-bottom: 10px;">已绑定角色 (专属设定)</div>
+                <div class="mp-section-title" style="margin-bottom: 10px;">已绑定角色</div>
                 <div class="mp-tags-container" id="mp-tags-container">
                     <!-- JS 生成 Tag -->
                     <button class="mp-tag-add" id="mp-add-binding-btn">+ 添加</button>
@@ -64,11 +64,11 @@ document.addEventListener('DOMContentLoaded', () => {
                         <img src="" id="mp-panel-char-avatar" class="mp-panel-avatar">
                         <span id="mp-panel-char-name">角色名</span>
                     </div>
-                    <button class="icon-btn-simple" id="mp-panel-close-btn">×</button>
+                    <button class="icon-btn-simple" id="mp-panel-close-btn" aria-label="关闭">×</button>
                 </div>
                 <div class="mp-panel-body">
                     <label class="mp-label">专属设定 (附加在通用设定之后)</label>
-                    <textarea id="mp-panel-input" rows="4" placeholder="例如：是Ta的姐姐，性格要更温柔..."></textarea>
+                    <textarea id="mp-panel-input" aria-label="专属设定" rows="4" placeholder="例如：是Ta的姐姐，性格要更温柔..."></textarea>
                     
                     <div class="mp-panel-option">
                         <label class="kkt-switch">
@@ -92,7 +92,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 <div id="mp-char-select-list" class="mp-select-list">
                     <!-- JS 生成 -->
                 </div>
-                <div style="display: flex; gap: 10px; margin-top: 15px;">
+                <div class="oao-actions oao-preset-footer">
                     <button class="btn btn-primary" id="mp-char-select-confirm" style="flex:1;">确定</button>
                     <button class="btn btn-neutral" id="mp-char-select-cancel" style="flex:1;">取消</button>
                 </div>

@@ -7,7 +7,7 @@
         const shelf = document.getElementById('reader-bookshelf-screen');
         if (!shelf || mountedShelf === shelf) return;
         mountedShelf = shelf;
-        const scriptUrl = new URL('js/modules/cinema/ui.js?v=20261212-cinema-auto-vision', document.baseURI).href;
+        const scriptUrl = new URL('js/modules/cinema/ui.js?v=20261223-oao-ui-system', document.baseURI).href;
         let tabs, host, app, pending = false, generation = 0;
         function select(cinema) {
             shelf.dataset.cinemaShell = cinema ? 'cinema' : 'bookshelf';
@@ -29,7 +29,7 @@
         function initialize() {
             const style = document.createElement('link');
             style.rel = 'stylesheet';
-            style.href = new URL('css/modules/cinema_shell.css?v=20261212-cinema-tabs', document.baseURI);
+            style.href = new URL('css/modules/cinema_shell.css?v=20261223-oao-ui-system', document.baseURI);
             document.head.append(style);
             host = document.createElement('div');
             host.id = 'uvu-cinema-root';

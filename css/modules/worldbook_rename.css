@@ -9,34 +9,43 @@
     width: min(320px, calc(100% - 32px));
     min-height: 0;
     height: auto;
-    padding: 16px;
-    gap: 8px;
+    max-height: calc(100dvh - 32px);
+    overflow-y: auto;
+    padding: var(--oao-panel-pad);
+    border-radius: var(--oao-radius-panel);
+    background: var(--oao-surface);
+    gap: var(--oao-space-2);
 }
 
 #worldbook-item-actions .message-forward-header strong {
     min-width: 0;
     overflow-wrap: anywhere;
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    overflow: hidden;
-    font-size: 15px;
+    /* A long item name may scroll without pushing the two actions out of view. */
+    max-height: 4.5em;
+    overflow-y: auto;
+    font-size: var(--oao-fs-body);
+    line-height: var(--oao-lh-body);
+    color: var(--oao-ink);
 }
 
 #worldbook-item-actions .message-forward-close {
     flex-shrink: 0;
+    min-height: var(--oao-control-h);
+    min-width: var(--oao-control-h);
+    color: var(--oao-accent-ink);
+    font-size: var(--oao-fs-sub);
 }
 
 #worldbook-item-actions [data-wb-action] {
     width: 100%;
-    min-height: 44px;
-    padding: 8px 12px;
-    border: 1px solid #eee;
-    border-radius: 8px;
-    background: #f8f9fa;
-    color: #333;
+    min-height: var(--oao-control-h);
+    padding: var(--oao-space-2) var(--oao-space-3);
+    border: 0;
+    border-radius: var(--oao-radius-control);
+    background: var(--oao-fill);
+    color: var(--oao-ink);
     font: inherit;
-    font-size: 14px;
-    text-align: left;
+    font-size: var(--oao-fs-sub);
+    text-align: center;
     cursor: pointer;
 }

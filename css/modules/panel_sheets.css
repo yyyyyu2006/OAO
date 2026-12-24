@@ -1,7 +1,7 @@
 /* November 11 approved sheets. Scoped to derivative dialogs, never chat cards or status templates. */
 .uvu-sheet-v2.uvu-mono-panel {
-    --draft-ink:#161719;--draft-muted:#85888c;--draft-line:#edeef0;
-    --draft-canvas:#fff;--draft-paper:#fff;--draft-soft:#f5f5f6;
+    --draft-ink:var(--oao-ink);--draft-muted:var(--oao-ink-2);--draft-line:var(--oao-line);
+    --draft-canvas:var(--oao-surface);--draft-paper:var(--oao-surface);--draft-soft:var(--oao-fill);
     --draft-body-size:14px;color:var(--draft-ink);font-size:14px;
 }
 .uvu-sheet-v2.uvu-mono-panel.mono-page:not(.screen),
@@ -32,7 +32,7 @@ body:has(#uvu-notification-preferences[open]) { overflow:hidden;overscroll-behav
 .uvu-sheet-v2.uvu-mono-panel .mono-page-nav > :is(.sheet-close,.sheet-aux,.sheet-back) {
     display:inline-flex !important;flex:0 0 40px;width:40px !important;height:40px !important;
     min-height:40px !important;min-width:40px !important;margin:-6px -8px -6px 0 !important;
-    padding:10px !important;background:#f5f5f6 !important;border:0;border-radius:50% !important;
+    padding:10px !important;background:var(--oao-fill) !important;border:0;border-radius:50% !important;
     color:#555b62;
 }
 .uvu-sheet-v2.uvu-mono-panel .mono-page-nav > .sheet-back { margin-left:-12px !important;background:transparent !important;flex-basis:32px; }
@@ -58,7 +58,7 @@ body:has(#uvu-notification-preferences[open]) { overflow:hidden;overscroll-behav
     min-height:56px;padding:16px 20px 12px !important;
 }
 #expanded-text-editor .text-editor-card.uvu-sheet-v2 .editor-title {
-    font-size:16px !important;font-weight:600 !important;line-height:1.4;letter-spacing:normal;
+    font-size: var(--oao-fs-title) !important;font-weight:600 !important;line-height:1.4;letter-spacing:normal;
 }
 #expanded-text-editor .text-editor-card.uvu-sheet-v2 .mono-page-nav > .sheet-close {
     flex-basis:32px;width:32px !important;height:32px !important;
@@ -68,7 +68,7 @@ body:has(#uvu-notification-preferences[open]) { overflow:hidden;overscroll-behav
     justify-content:flex-end;gap:8px;padding:8px 20px 0;
 }
 #expanded-text-editor .text-editor-card.uvu-sheet-v2 :is(.draft-editor-toolbar,.editor-import-options) button {
-    flex:0 0 96px;box-sizing:border-box;width:96px;min-height:32px;padding:5px 12px;font-size:12px;line-height:20px;
+    flex:0 0 96px;box-sizing:border-box;width:96px;min-height: var(--oao-control-h-sm);padding:5px 12px;font-size: var(--oao-fs-sub);line-height:20px;
     display:inline-flex;align-items:center;justify-content:center;margin:0;
 }
 #expanded-text-editor .text-editor-card.uvu-sheet-v2 .editor-import-options {
@@ -90,20 +90,24 @@ body:has(#uvu-notification-preferences[open]) { overflow:hidden;overscroll-behav
     padding-inline:20px !important;
 }
 #expanded-text-editor .text-editor-card.uvu-sheet-v2 .panel-editor-actions {
-    justify-content:flex-end;gap:8px;padding-inline:20px !important;
+    justify-content:flex-end;gap: var(--oao-space-2);padding-inline:20px !important;
+    display: grid;
+    grid-template-columns: repeat(2,minmax(0,1fr));
+    padding-block: 8px 16px !important;
 }
 #expanded-text-editor .text-editor-card.uvu-sheet-v2 .panel-editor-actions > button {
-    flex:0 0 96px;box-sizing:border-box;width:96px;min-width:0;min-height:36px !important;
-    padding:7px 12px !important;font-size:13px;line-height:20px;margin:0;
+    flex: 1 1 auto;box-sizing:border-box;width: 100%;min-width:0;min-height: var(--oao-control-h) !important;
+    padding:7px 12px !important;font-size: var(--oao-fs-body);line-height:20px;margin:0;
+    border-radius: var(--oao-radius-control);
 }
 .uvu-sheet-v2.uvu-mono-panel.mono-page > :is(footer,.shared-document-actions,.mcp-actions,.panel-editor-actions),
 #auto-memory-modal.uvu-mono-panel .uvu-sheet-v2 .draft-fixed-actions {
-    padding:16px 24px 24px !important;gap:12px;background:#fff;border-top:1px solid #f2f2f3;
+    padding:16px 24px 24px !important;gap:var(--oao-space-2);background:var(--oao-surface);
 }
-.uvu-sheet-v2.uvu-mono-panel :is(.panel-segment,.draft-segment,.calendar-tabs) { background:#f5f5f6;border-radius:14px; }
+.uvu-sheet-v2.uvu-mono-panel :is(.panel-segment,.draft-segment,.calendar-tabs) { background:var(--oao-fill);border-radius:14px; }
 .uvu-sheet-v2.uvu-mono-panel :is(.panel-segment button,.draft-segment button,.calendar-tabs button) { border-radius:10px;min-height:32px;padding:7px 8px;font-size:12px; }
 .uvu-sheet-v2.uvu-mono-panel :is(.panel-segment button[aria-pressed=true],.draft-segment button[aria-pressed=true],.calendar-tabs button[aria-selected=true]) { background:#fff;color:#171819;box-shadow:0 1px 5px #00000008; }
-.uvu-sheet-v2 .draft-search { background:#f5f5f6;border:0;border-radius:14px; }
+.uvu-sheet-v2 .draft-search { background:var(--oao-fill);border:0;border-radius:14px; }
 .uvu-sheet-v2.uvu-mono-panel .draft-avatar,.uvu-sheet-v2 .shared-document-context img { width:34px;height:34px;flex-basis:34px;font-size:13px; }
 .uvu-sheet-v2.uvu-mono-panel .mono-route { padding:12px 0;border-radius:0;min-height:52px;font-size:14px; }
 .uvu-sheet-v2 .draft-notice { border:0;padding:0; }
@@ -111,7 +115,7 @@ body:has(#uvu-notification-preferences[open]) { overflow:hidden;overscroll-behav
 .uvu-sheet-v2 .panel-summary-switches,.uvu-sheet-v2 .mono-social-switches { gap:0; }
 #auto-memory-modal .uvu-sheet-v2 .panel-summary-switches { border:0;padding:0;background:transparent; }
 .uvu-sheet-v2 :is(.panel-summary-switches,.mono-social-switches) > label { padding:12px 0;border-bottom:1px solid #edeef0; }
-.uvu-sheet-v2 .panel-coverage { background:#f5f5f6;border-radius:20px;padding:20px; }
+.uvu-sheet-v2 .panel-coverage { background:var(--oao-fill);border-radius:20px;padding:20px; }
 .uvu-sheet-v2 .panel-stats { gap:16px; }
 .uvu-sheet-v2 .panel-stats strong { font-size:28px; }
 .uvu-sheet-v2 .panel-summary-api,.uvu-sheet-v2 .draft-tools-list { border-top:1px solid #edeef0;padding-top:20px; }
@@ -125,7 +129,7 @@ body:has(#uvu-notification-preferences[open]) { overflow:hidden;overscroll-behav
 #mcp-services .uvu-sheet-v2 .mcp-service-item strong { font-size:14px;font-weight:500; }
 #mcp-services .uvu-sheet-v2 :is(.mono-service-management,.mono-route-list) { border:0;padding:0;border-radius:0; }
 .uvu-sheet-v2 .mcp-tool { border:0;border-bottom:1px solid #edeef0;padding:16px 0;border-radius:0;background:transparent; }
-.uvu-sheet-v2 .mcp-result { border:0;border-radius:20px;background:#f5f5f6;padding:20px; }
+.uvu-sheet-v2 .mcp-result { border:0;border-radius:20px;background:var(--oao-fill);padding:20px; }
 .uvu-sheet-v2 .shared-document-file-header { background:#f6f6f7;border:0;border-radius:20px;padding:20px; }
 .uvu-sheet-v2 .shared-document-context small { margin-left:auto; }
 .uvu-sheet-v2 .shared-document-editor { background:transparent;border:0;padding:0; }
@@ -137,7 +141,7 @@ body:has(#uvu-notification-preferences[open]) { overflow:hidden;overscroll-behav
 #shared-document-dialog .uvu-sheet-v2 .mono-file-heading:not(:has(.is-loaded)) > h3 { display:none; }
 #shared-document-dialog .uvu-sheet-v2 .mono-file-heading .is-loaded { width:auto;min-height:40px;padding:8px 16px;border:1px solid #e5e6e9;border-radius:22px; }
 #shared-document-dialog .uvu-sheet-v2 .mono-file-heading .is-loaded :is(.derived-icon,small) { display:none !important; }
-#shared-document-dialog .uvu-sheet-v2 .shared-document-file-header { background:#f5f5f6;border:0;border-radius:20px; }
+#shared-document-dialog .uvu-sheet-v2 .shared-document-file-header { background:var(--oao-fill);border:0;border-radius:20px; }
 #shared-document-dialog .uvu-sheet-v2 .mono-file-shortcuts { display:flex;gap:8px;margin:0; }
 .uvu-sheet-v2 .mono-file-shortcuts[hidden] { display:none !important; }
 #shared-document-dialog .uvu-sheet-v2[data-document-mode=send] .shared-document-tools { display:none; }
@@ -151,7 +155,6 @@ body:has(#uvu-notification-preferences[open]) { overflow:hidden;overscroll-behav
 .uvu-sheet-v2 .draft-mood-prompt { font-size:16px; }
 .uvu-sheet-v2 .draft-export-style,.uvu-sheet-v2 .draft-export-signature { display:none; }
 .uvu-sheet-v2 .draft-export-includes { padding-top:16px;border-top:1px solid #edeef0; }
-.uvu-sheet-v2 .draft-hub-group + .draft-hub-group { border-top:1px solid #edeef0;padding-top:12px; }
 /* Notebook: content first, configuration in a separate view. */
 /* Compact disclosures and choices; no message-card or original theme selectors. */
 .uvu-sheet-v2.uvu-mono-panel :is(.draft-relationship-rule,.derived-body > details,.draft-form-scroll > details),
@@ -179,12 +182,12 @@ body:has(#uvu-notification-preferences[open]) { overflow:hidden;overscroll-behav
 .uvu-sheet-v2.uvu-calendar .calendar-weather { margin:0;line-height:1.5;flex-shrink:0;overflow-wrap:anywhere; }
 #api-settings-screen .system-notification-actions { display:flex;align-items:center;flex-wrap:wrap;gap:4px 12px;margin-top:8px; }
 #api-settings-screen .system-notification-test-button {
-    align-self:auto;min-height:32px;margin:0;padding:5px 12px;border-radius:16px;font-size:12px;line-height:20px;
+    align-self:auto;min-height:var(--oao-control-h-sm);margin:0;padding:4px 8px;border-radius:var(--oao-radius-sm);font-size:var(--oao-fs-sub);line-height:var(--oao-lh-tight);
 }
 #api-settings-screen #uvu-notification-preferences {
     flex:0 1 auto;width:auto;margin:0;padding:0;border:0;border-radius:0;background:transparent;
 }
-#api-settings-screen #uvu-notification-preferences > summary { min-height:32px;padding:5px 0;font-size:12px;line-height:22px; }
+#api-settings-screen #uvu-notification-preferences > summary { min-height:var(--oao-control-h-sm);padding:6px 0;font-size:var(--oao-fs-sub);line-height:24px; }
 .regenerate-guidance-dialog .regenerate-guidance-card.uvu-mono-panel {
     width:min(360px,calc(100% - 32px));padding:16px;border-radius:20px;height:auto;gap:12px;
 }
@@ -211,7 +214,7 @@ body:has(#uvu-notification-preferences[open]) { overflow:hidden;overscroll-behav
 .uvu-sheet-v2 .memo-card-actions { justify-content:flex-end;gap:8px; }
 .uvu-sheet-v2 .memo-card-actions time { margin-right:auto;font-size:12px;color:#85888c; }
 #character-memos-dialog .uvu-sheet-v2 .memo-more { position:relative;margin-left:auto;flex-basis:auto; }
-#character-memos-dialog .uvu-sheet-v2 .memo-more > summary { display:grid;place-items:center;width:36px;height:36px;padding:8px;border-radius:50%;background:#f5f5f6;list-style:none;font-size:0; }
+#character-memos-dialog .uvu-sheet-v2 .memo-more > summary { display:grid;place-items:center;width:36px;height:36px;padding:8px;border-radius:50%;background:var(--oao-fill);list-style:none;font-size:0; }
 #character-memos-dialog .uvu-sheet-v2 .memo-more > summary::after { display:none; }
 #character-memos-dialog .uvu-sheet-v2 .memo-more > summary :is(svg,img) { width:18px;height:18px; }
 #character-memos-dialog .uvu-sheet-v2 .memo-more[open] { z-index:2; }
@@ -235,10 +238,9 @@ body:has(#uvu-notification-preferences[open]) { overflow:hidden;overscroll-behav
 #uvu-story-bridge-screen.uvu-mono-panel.mono-bridge-page { width:100% !important;max-width:none !important;height:100% !important;max-height:none !important;margin:0 !important;border-radius:0 !important;background:#fff !important; }
 #uvu-story-bridge-screen.uvu-mono-panel :is(.uvu-bridge-page,.mono-subview) { background:#fff; }
 #api-settings-screen #minimax-tts-settings { background:transparent;border-radius:0;box-shadow:none; }
-#minimax-tts-settings :is(.minimax-settings-section,.minimax-director-settings) { background:transparent;box-shadow:none;border:0;border-top:1px solid var(--border-color,#ececec);border-radius:0;padding:16px 0; }
-#minimax-tts-settings > .kkt-item { padding:16px !important; }
+#minimax-tts-settings :is(.minimax-settings-section,.minimax-director-settings) { background:transparent;box-shadow:none;border:0;border-radius:0;padding:var(--oao-space-4) 0; }
+
 #minimax-tts-settings .minimax-tts-actions { display:flex;gap:12px;flex-wrap:wrap; }
-#storage-analysis-screen :is(.storage-backup-extras,.storage-backup-modes,.storage-export-format) { background:transparent;color:inherit;box-shadow:none;border-radius:12px; }
 @media(max-height:560px) {
     .uvu-sheet-v2.uvu-mono-panel.mono-page:not(.screen),#auto-memory-modal.uvu-mono-panel > .uvu-sheet-v2.mono-page { height:calc(100dvh - 32px) !important;max-height:calc(100dvh - 32px) !important; }
     .uvu-sheet-v2.uvu-mono-panel.mono-page > .mono-page-nav { padding:16px 24px !important;min-height:64px; }

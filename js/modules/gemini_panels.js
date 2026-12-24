@@ -48,8 +48,14 @@
         const names = { '添加':'Add', '记一笔':'Add', '保存':'Check', '保存设置':'Check', '保存配置':'Check', '应用':'Check', '完成':'Check', '取消':'X', '关闭':'X', '查看':'Eye', '审核':'Eye', '编辑':'Edit', '编辑副本':'Edit', '删除':'Trash', '移除':'Trash', '置顶':'Pin', '取消置顶':'Pin', '展开':'Layers', '收起':'Layers', '刷新':'Refresh', '重新检查':'Refresh', '刷新记录':'Refresh', '清理缓存':'Trash', '清空音频缓存':'Trash', '搜索':'Search', '查找':'Search', '复制全文':'Copy', '上一页':'ArrowLeft', '上一段':'ArrowLeft', '下一页':'ChevronRight', '下一段':'ChevronRight', '新增服务':'Add', '保存判断配置':'Check', '保存角色授权':'Check', '保存授权':'Check', '参数 / 调用':'Play', '停止请求':'X', '保存声音设置':'Check', '保存容量':'Check', '保存并连接':'Check', '扫码登录':'Qr', '退出':'X', '歌单':'Music', '不再记这件事':'X', '撤销删除':'Undo', '保存并检查':'Scan', '清除识图缓存':'Trash', '撤销上次换头像':'Undo', '重试失败':'Refresh', '开始识图':'Scan', '暂停':'X', '确认并保存':'Check' };
         const short = { '允许角色主动评论':'主动评论', '保存当前歌曲':'保存歌曲', '取消下载':'取消下载', '查看缓存':'查看缓存', '连接并检查能力':'连接', '断开并清除凭据':'断开', '检查连接方式':'检测', '搜索音乐库':'搜索', '读取下一页':'下一页', '读取服务器歌单':'服务器歌单', '发当前曲目':'发送曲目', '确认将预览结果写入本机':'确认合并', '清空不再推荐清单':'清空屏蔽', '返回小手机':'返回', '导入音乐':'导入', '导入歌单':'导入歌单', '角色歌单':'角色歌单', '清空播放记录':'清空记录', '清空待用结果':'清空结果', '撤销此对象授权':'撤销授权', '允许重新记录':'重新记录', '检查相近记录':'相近记录', '查看第一条':'第一条', '查看第二条':'第二条', '检查语义相近':'语义检查', '刷新诊断':'刷新诊断', '清除诊断':'清除诊断', '整理聊天':'整理', '应用待确认建议':'应用建议', '确认更换我的头像':'应用建议', '确认使用这块裁剪头像':'应用裁切', '管理工具授权':'工具授权', '设置角色权限':'角色授权', '测试 / 刷新工具':'测试连接', '导出脱敏诊断':'导出诊断', '日历与天气':'环境设置', '管理工具':'工具管理', '打开教程':'使用说明' };
         for (const b of all(scope, 'button')) {
-            if (b.classList.contains('gp-icon-button') || b.querySelector('strong,img')) continue;
+            if (b.classList.contains('gp-icon-button') || b.querySelector('strong,img') || b.closest('.shared-document-actions,.shared-document-tools')) continue;
             const text = b.textContent.trim();
+            // Keep a visible verb on standalone actions. Compact icons still belong in toolbars.
+            if (b.closest('#mcp-service-editor, #character-memo-editor, #character-memo-detail') &&
+                (text === '保存' || text === '编辑') && !b.closest('.memo-more')) {
+                b.classList.add('panel-primary');
+                continue;
+            }
             if (names[text]) glyph(b, names[text], b.getAttribute('aria-label') || text);
             else if (short[text]) { b.setAttribute('aria-label', text); b.title = text; b.textContent = short[text]; }
         }
@@ -202,11 +208,23 @@
     function documents(c) {
         const {panel,body,context,upload,uploadText,choose,editor,fileHeader,name,fileMeta,previewHeading,edit,text,pages,encoding,downloads,tutorial,help,actions,send,removeFile} = c;
         help.remove();const s=shell(panel,body,'文件分享',{notes:[tutorial],footer:actions,kind:'files'});context.hidden=true;
-        const uploadMark=node('span','gp-upload-mark');uploadMark.append(icon('Upload'));const title=node('strong','','上传或点选本地文件');uploadText.replaceChildren(title,choose);upload.prepend(uploadMark);upload.classList.add('gp-upload');upload.setAttribute('aria-label','上传文件');
+        const uploadMark = node('span', 'gp-upload-mark');
+        uploadMark.append(icon('Upload'));
+        uploadText.replaceChildren(choose, node('small', '', '文档、PDF 或表格 · 最大 5 MB'));
+        upload.prepend(uploadMark);
+        upload.classList.add('gp-upload');
+        upload.setAttribute('aria-label', '上传文件');
         const queue=node('section','gp-file-queue'),heading=node('h3','','已选文件'),row=node('div','gp-file-row'),identity=node('div','gp-file-copy'),label=node('strong'),meta=node('span');
         identity.append(label,meta);row.append(icon('Document'),identity);const fileActions=node('div','gp-file-actions');
         const read=button('查看正文','Eye',()=>{s.open('正文预览',[editor,downloads]);c.paintPage();}),editCopy=button('编辑副本','Edit',()=>{s.open('编辑副本',[editor,downloads]);edit.click();});
-        const remove=button('移除文件','Trash',()=>{if(removeFile()){s.back();sync();}});fileActions.append(read,editCopy,remove);row.append(fileActions);queue.append(heading,row);
+        const remove=button('移除文件','Trash',()=>{if(removeFile()){s.back();sync();}});
+        for (const [action, caption] of [[read, '预览'], [editCopy, '编辑'], [remove, '移除']]) {
+            action.classList.remove('gp-icon-button');
+            action.append(node('span', '', caption));
+        }
+        fileActions.append(read, editCopy, remove);
+        row.append(fileActions);
+        queue.append(heading, row);
         editor.before(queue);fileHeader.classList.add('gp-file-editor-header');previewHeading.hidden=true;
         const originalHidden=editor.hidden;editor.classList.add('gp-document-editor');
         const target=node('div','gp-row');target.append(node('span','','发送目标'),node('span','gp-muted',context.querySelector('strong')?.textContent||'当前私聊'));queue.append(target);
@@ -215,7 +233,8 @@
         sync();
         // Explicit refresh hooks, not a global DOM rewrite. Editor remains the source of truth.
         c.bindRefresh(sync);editor.hidden=originalHidden;
-        glyph(send,'Send',send.textContent.trim());s.panel.classList.add('gp-files-home');
+        send.classList.add('panel-primary');
+        s.panel.classList.add('gp-files-home');
         return s;
     }
     function social(c) {
@@ -243,15 +262,32 @@
         }
         caption.append(node('span'),node('span','gp-muted'));stage.append(deck,caption);body.prepend(stage);list.before(nav);
         function paint(i){if(!items.length)return;index=(i+items.length)%items.length;all(deck,'button').forEach((b,k)=>{const delta=k-index;b.style.setProperty('--offset',delta);b.style.zIndex=String(k===index?20:10-Math.abs(delta));b.style.opacity=Math.abs(delta)>2?'0':'1';b.style.pointerEvents=Math.abs(delta)>2?'none':'auto';b.tabIndex=Math.abs(delta)>2?-1:0;b.setAttribute('aria-pressed',String(k===index));});caption.firstChild.textContent=items[index].label;caption.lastChild.textContent=(index+1)+' / '+items.length;}
-        function refresh(){const rows=all(list,'.avatar-candidate-row');items=rows.map(row=>({src:q(row,'img').src,label:q(row,'span').textContent.trim(),row}));if(!items.length)items=[{src:chat.avatar||'assets/home/default-avatar.jpg',label:'当前头像'}];deck.replaceChildren();items.forEach((item,i)=>{const b=node('button','gp-avatar-candidate');b.type='button';b.append(portrait(item.src),node('span','',item.label));b.onclick=()=>choose(i);deck.append(b);});const selected=rows.findIndex(row=>q(row,'input[type=radio]').checked);paint(selected>=0?selected:Math.min(index,items.length-1));compact(list);}
+        function refresh(){const rows=all(list,'.avatar-candidate-row');items=rows.map(row=>({src:q(row,'img').src,label:q(row,'span').textContent.trim(),row}));if(!items.length)items=[{src:chat.avatar||'assets/home/default-avatar.jpg',label:'当前头像'}];deck.replaceChildren();items.forEach((item,i)=>{const b=node('button','gp-avatar-candidate');b.type='button';b.setAttribute('aria-label',item.label);b.append(portrait(item.src),node('span','',item.label));b.onclick=()=>choose(i);deck.append(b);});const selected=rows.findIndex(row=>q(row,'input[type=radio]').checked);paint(selected>=0?selected:Math.min(index,items.length-1));compact(list);}
         c.onCandidates(refresh);refresh();
-        let start,swiped=false;deck.addEventListener('pointerdown',e=>{start=e.clientX;swiped=false;});deck.addEventListener('pointerup',e=>{if(start!==undefined&&Math.abs(e.clientX-start)>24){swiped=true;choose(index+(e.clientX<start?1:-1));}start=undefined;});deck.addEventListener('click',e=>{if(swiped){e.preventDefault();e.stopImmediatePropagation();swiped=false;}},true);deck.addEventListener('pointercancel',()=>start=undefined);deck.addEventListener('keydown',e=>{if(['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();choose(index+(e.key==='ArrowRight'?1:-1));}});
+        let start,swiped=false;deck.addEventListener('pointerdown',e=>{start=e.clientX;swiped=false;});deck.addEventListener('pointerup',e=>{if(start!==undefined&&Math.abs(e.clientX-start)>24){swiped=true;choose(index+(e.clientX<start?1:-1));}start=undefined;});deck.addEventListener('click',e=>{if(swiped){e.preventDefault();e.stopImmediatePropagation();swiped=false;}},true);deck.addEventListener('pointercancel',()=>start=undefined);
+        deck.addEventListener('keydown', event => {
+            if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+            event.preventDefault();
+            choose(index + (event.key === 'ArrowRight' ? 1 : -1));
+            // A card leaving the fan is no longer visible or keyboard-reachable.
+            q(deck, '[aria-pressed=true]')?.focus({ preventScroll: true });
+        });
         const advanced=node('details','gp-disclosure');advanced.append(node('summary','','判断设置'));const nodes=[source,auth,fields.initiative.closest('label'),fields.cooldownHours.closest('label'),fields.every.closest('label'),fields.condition.closest('label'),preview];body.append(advanced);for(const n of nodes)advanced.append(n);
         const primaryLabels={enabled:'自主换头像',allowImageAnalysis:'识别画面',allowUserAvatarChange:'用户头像',allowCropUserAvatarForCharacter:'头像裁切',sharePersona:'提供人设',shareRecentChat:'提供近聊'};for(const [key,label]of Object.entries(primaryLabels)){const input=fields[key],wrap=input.closest('label');input.setAttribute('aria-label',wrap.textContent);[...wrap.childNodes].filter(n=>n.nodeType===3).forEach(n=>n.remove());wrap.append(node('span','',label));}
         const confirmRow=node('label','gp-switch-row'),confirm=node('input');confirm.type='checkbox';confirm.classList.add('gp-switch');confirm.setAttribute('aria-label','更换前需确认');confirm.checked=fields.changePolicy.value==='confirm';confirmRow.append(node('span','','更换前需确认'),confirm);
         confirm.onchange=()=>{fields.changePolicy.value=confirm.checked?'confirm':'automatic';fields.changePolicy.dispatchEvent(new Event('change',{bubbles:true}));};fields.changePolicy.addEventListener('change',()=>confirm.checked=fields.changePolicy.value==='confirm');advanced.prepend(fields.changePolicy.closest('label'));advanced.prepend(q(advanced,'summary'));
         stage.after(fields.enabled.closest('label'),confirmRow,fields.allowCropUserAvatarForCharacter.closest('label'));
-        const cache=q(body,'[data-clear-avatar-cache]');auth.append(cache);const foot=q(body,'footer');if(foot){body.append(foot);foot.classList.add('gp-avatar-foot');}compact(panel);
+        const cache=q(body,'[data-clear-avatar-cache]');auth.append(cache);
+        const foot = q(body, 'footer');
+        if (foot) {
+            // Keep every control in its original form. Only the fields scroll;
+            // the action row must not cover a disclosure or intercept its tap.
+            const scroll = node('div', 'gp-avatar-scroll');
+            scroll.append(...Array.from(body.children).filter(el => el !== foot));
+            body.prepend(scroll);
+            foot.classList.add('gp-avatar-foot');
+        }
+        compact(panel);
     }
     function stickers(c) {
         const {dialog,body,picker,editor}=c,s=shell(dialog,body,'表情联想',{notes:[...all(body,'details'),q(body,'[data-provider]')],kind:'stickers'});
@@ -344,7 +380,7 @@
     }
     function resource(c) {
         const {panel,body,help,refresh,inspect}=c,content=node('div');body.before(content);content.append(body);const s=shell(panel,content,'资源健康',{notes:[help],kind:'resource'});
-        const summary=node('section','gp-resource-summary'),total=node('b'),summaryRow=node('div','gp-row');summaryRow.append(node('strong','','资源健康'),total);summary.append(summaryRow);content.prepend(summary);
+        const summary=node('section','gp-resource-summary'),total=node('b'),summaryRow=node('div','gp-row');summaryRow.append(node('strong','','全部资源'),total);summary.append(summaryRow);content.prepend(summary);
         const stats=node('section','gp-resource-stats');for(const label of ['已检查','加载失败']){const item=node('div');item.append(node('strong','',label),node('b','','0'));stats.append(item);}summary.after(stats);
         const issues=node('section','gp-resource-issues'),heading=node('div','gp-section-head');heading.append(node('h3','','异常资源'),refresh);stats.after(heading,issues);body.hidden=true;
         summary.tabIndex=0;summary.setAttribute('role','button');summary.setAttribute('aria-label','查看全部资源');summary.onclick=()=>s.open('全部资源',[body]);summary.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();summary.click();}};

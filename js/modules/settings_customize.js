@@ -369,90 +369,90 @@ function renderCustomizeForm() {
         iconsContentHTML += `
         <div class="kkt-item">
             <div class="kkt-item-label">
-                <img src="${currentIcon}" alt="${name}" class="kkt-small-avatar" id="icon-preview-${id}" style="width: 40px; height: 40px; border-radius: 10px; margin-right: 10px; object-fit: cover;">
+                <img src="${currentIcon}" alt="${name}" class="kkt-small-avatar" id="icon-preview-${id}">
                 <span>${name || '模式切换'}</span>
             </div>
-            <div class="kkt-item-control" style="gap: 8px;">
-                <input type="url" placeholder="URL" value="${(db.customIcons && db.customIcons[id]) || ''}" data-icon-id="${id}" style="text-align:right; border:none; background:transparent; width: 100px; font-size: 13px; color: #888;">
-                <input type="file" id="upload-icon-${id}" data-icon-id="${id}" accept="image/*" style="display:none;" class="icon-upload-input">
-                <label for="upload-icon-${id}" class="btn btn-small btn-neutral" style="padding: 4px 8px; font-size: 12px; margin: 0; cursor: pointer;">📷</label>
-                <button type="button" class="reset-icon-btn btn btn-small" data-id="${id}" style="padding: 4px 8px; font-size: 12px; margin: 0; background-color: #f0f0f0; color: #666; border:none;">↺</button>
+            <div class="kkt-item-control">
+                <input type="url" placeholder="URL" value="${(db.customIcons && db.customIcons[id]) || ''}" data-icon-id="${id}" aria-label="${name || '应用'}图标链接">
+                <input type="file" id="upload-icon-${id}" data-icon-id="${id}" accept="image/*" class="oao-file-control icon-upload-input">
+                <label for="upload-icon-${id}" class="btn btn-small btn-neutral" aria-label="上传${name || '应用'}图标"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3m-5 5 5-5 5 5M4 14v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg></label>
+                <button type="button" class="reset-icon-btn btn btn-small" data-id="${id}" aria-label="还原${name || '应用'}图标"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4v6h6m-5-1a9 9 0 1 1 1 9"/></svg></button>
             </div>
         </div>`;
     });
 
     const appearanceSection = `
-    <div class="kkt-group-title" style="margin-left: 15px; margin-bottom: 8px; font-size: 13px; color: #666;">界面与外观</div>
+    <div class="kkt-group-title">界面与外观</div>
     <div class="kkt-group">
         <!-- 字体大小 -->
-        <div class="kkt-item" style="flex-direction: column; align-items: stretch; padding-bottom: 15px;">
-            <div style="display: flex; align-items: center; margin-bottom: 10px;">
-                <div class="kkt-item-icon" style="background: transparent; color: #007AFF;">
+        <div class="kkt-item oao-field-stack">
+            <div class="oao-field-heading">
+                <div class="kkt-item-icon" aria-hidden="true">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 7 4 4 20 4 20 7"></polyline><line x1="9" y1="20" x2="15" y2="20"></line><line x1="12" y1="4" x2="12" y2="20"></line></svg>
                 </div>
                 <div class="kkt-item-content">
-                    <div class="kkt-item-title">全局字体大小</div>
-                    <div class="kkt-item-subtitle">调整应用内文字的缩放比例</div>
+                    <div class="kkt-item-title" id="font-size-label">全局字体大小</div>
+                    <div class="kkt-item-subtitle" id="customize-size-info" hidden>范围 0.8 到 1.5 倍</div>
                 </div>
-                <span id="font-size-value" style="color: var(--primary-color); font-weight: bold; font-size: 16px;">${(db.fontSizeScale || 1.0).toFixed(1)}x</span>
+                <span id="font-size-value" class="oao-value">${(db.fontSizeScale || 1.0).toFixed(1)}x</span>
             </div>
-            <input type="range" id="font-size-slider" min="0.8" max="1.5" step="0.1" value="${db.fontSizeScale || 1.0}" style="width: 100%; accent-color: var(--primary-color); margin-top: 8px;">
+            <input type="range" id="font-size-slider" aria-labelledby="font-size-label" aria-describedby="customize-size-info" min="0.8" max="1.5" step="0.1" value="${db.fontSizeScale || 1.0}">
         </div>
 
         <!-- 字体设置 -->
-        <div class="kkt-item" onclick="document.getElementById('font-settings-modal').classList.add('visible')" style="cursor: pointer;">
-            <div class="kkt-item-icon" style="background: transparent; color: #FF9500;">
+        <div role="button" tabindex="0" data-oao-key class="kkt-item" aria-describedby="customize-font-info" onclick="document.getElementById('font-settings-modal').classList.add('visible')">
+            <div class="kkt-item-icon" aria-hidden="true">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"></path><line x1="7" y1="7" x2="7.01" y2="7"></line></svg>
             </div>
             <div class="kkt-item-content">
                 <div class="kkt-item-title">自定义字体</div>
-                <div class="kkt-item-subtitle">上传或输入字体链接</div>
+                <div class="kkt-item-subtitle" id="customize-font-info" hidden>可上传本地字体或填写字体链接</div>
             </div>
-            <span class="kkt-arrow">›</span>
+            <span class="kkt-arrow" aria-hidden="true">›</span>
         </div>
 
         <!-- 全局CSS -->
-        <div class="kkt-item" onclick="document.getElementById('global-css-modal').classList.add('visible')" style="cursor: pointer;">
-            <div class="kkt-item-icon" style="background: transparent; color: #AF52DE;">
+        <div role="button" tabindex="0" data-oao-key class="kkt-item" aria-describedby="customize-css-info" onclick="document.getElementById('global-css-modal').classList.add('visible')">
+            <div class="kkt-item-icon" aria-hidden="true">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19l7-7 3 3-7 7-3-3z"></path><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"></path><path d="M2 2l7.586 7.586"></path><circle cx="11" cy="11" r="2"></circle></svg>
             </div>
             <div class="kkt-item-content">
-                <div class="kkt-item-title">全局CSS美化</div>
-                <div class="kkt-item-subtitle">自定义应用全局样式</div>
+                <div class="kkt-item-title">全局 CSS 美化</div>
+                <div class="kkt-item-subtitle" id="customize-css-info" hidden>对整个应用生效</div>
             </div>
-            <span class="kkt-arrow">›</span>
+            <span class="kkt-arrow" aria-hidden="true">›</span>
         </div>
     </div>
     `;
 
     const soundSectionHTML = `
-    <div class="kkt-group-title" style="margin-left: 15px; margin-bottom: 8px; font-size: 13px; color: #666; margin-top: 20px;">声音与振动</div>
+    <div class="kkt-group-title">声音与振动</div>
     <div class="kkt-group">
-        <div class="kkt-item" onclick="document.getElementById('sound-settings-modal').classList.add('visible')" style="cursor: pointer;">
-            <div class="kkt-item-icon" style="background: transparent; color: #34C759;">
+        <div role="button" tabindex="0" data-oao-key class="kkt-item" aria-describedby="customize-sound-info" onclick="document.getElementById('sound-settings-modal').classList.add('visible')">
+            <div class="kkt-item-icon" aria-hidden="true">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"></path></svg>
             </div>
             <div class="kkt-item-content">
                 <div class="kkt-item-title">消息提示音</div>
-                <div class="kkt-item-subtitle">发送与接收消息的音效</div>
+                <div class="kkt-item-subtitle" id="customize-sound-info" hidden>设置发送与接收消息时的声音</div>
             </div>
-            <span class="kkt-arrow">›</span>
+            <span class="kkt-arrow" aria-hidden="true">›</span>
         </div>
     </div>
     `;
 
     const iconsSectionHTML = `
-    <div class="kkt-group-title" style="margin-left: 15px; margin-bottom: 8px; font-size: 13px; color: #666; margin-top: 20px;">个性化</div>
+    <div class="kkt-group-title">个性化</div>
     <div class="kkt-group">
-        <div class="kkt-item" onclick="document.getElementById('icon-settings-modal').classList.add('visible')" style="cursor: pointer;">
-            <div class="kkt-item-icon" style="background: transparent; color: #FF2D55;">
+        <div role="button" tabindex="0" data-oao-key class="kkt-item" aria-describedby="customize-icon-info" onclick="document.getElementById('icon-settings-modal').classList.add('visible')">
+            <div class="kkt-item-icon" aria-hidden="true">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect><rect x="14" y="14" width="7" height="7"></rect><rect x="3" y="14" width="7" height="7"></rect></svg>
             </div>
             <div class="kkt-item-content">
                 <div class="kkt-item-title">自定义图标</div>
-                <div class="kkt-item-subtitle">修改主页应用图标</div>
+                <div class="kkt-item-subtitle" id="customize-icon-info" hidden>更换桌面的应用图标</div>
             </div>
-            <span class="kkt-arrow">›</span>
+            <span class="kkt-arrow" aria-hidden="true">›</span>
         </div>
     </div>
     `;
@@ -467,31 +467,29 @@ function renderCustomizeForm() {
         <!-- 字体设置模态框 -->
         <div id="font-settings-modal" class="modal-overlay">
             <div class="modal-window" style="max-height: 80vh; overflow-y: auto;">
-                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
-                    <h3 style="margin: 0;">自定义字体</h3>
-                    <button class="icon-btn-simple" onclick="document.getElementById('font-settings-modal').classList.remove('visible')">✕</button>
+                <div class="oao-dialog-head">
+                    <h3>自定义字体</h3>
+                    <button type="button" class="icon-btn-simple" aria-label="关闭" onclick="document.getElementById('font-settings-modal').classList.remove('visible')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M6 18 18 6"/></svg></button>
                 </div>
-                <div class="form-group" style="margin-top: 15px;">
-                    <input type="text" id="customize-font-url" placeholder="例如：https://example.com/font.woff2" style="width:100%; border:1px solid #eee; border-radius:8px; padding:10px; font-size: 14px;">
+                <div class="form-group">
+                    <input type="text" id="customize-font-url" aria-label="字体链接" placeholder="例如：https://example.com/font.woff2">
                 </div>
-                <div class="form-group" style="margin-top: 10px;">
-                    <input type="file" id="local-font-upload" accept=".ttf,.woff,.woff2,.otf" style="display: none;">
-                    <label for="local-font-upload" class="btn btn-secondary" style="display: block; text-align: center; cursor: pointer; padding: 10px; border-radius: 8px; border: 1px dashed #ccc; background: #fafafa; color: #666;">
-                        <span style="font-size: 16px; margin-right: 5px;">📁</span> 从本地上传字体文件
-                    </label>
+                <div class="form-group">
+                    <input type="file" id="local-font-upload" accept=".ttf,.woff,.woff2,.otf" class="oao-file-control">
+                    <label for="local-font-upload" class="btn btn-secondary"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3m-5 5 5-5 5 5M4 14v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>上传本地字体</label>
                 </div>
-                <div style="background:#f9f9f9; padding:10px; border-radius:8px; margin-top:15px; border: 1px solid #f0f0f0;">
-                    <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;">
-                        <label for="font-preset-select" style="width:auto;color:#666;font-size:13px;">预设库</label>
-                        <select id="font-preset-select" style="flex:1;padding:6px;border-radius:6px;border:1px solid #ddd;font-size:13px; background: transparent;"><option value="">— 选择 —</option></select>
+                <div class="oao-preset-tools">
+                    <div class="oao-field-actions">
+                        <label for="font-preset-select">预设库</label>
+                        <select id="font-preset-select"><option value="">— 选择 —</option></select>
                     </div>
-                    <div style="display:flex;gap:8px;justify-content: flex-end;">
-                        <button type="button" id="font-apply-preset-btn" class="btn btn-small btn-primary" style="padding:4px 8px;">应用</button>
-                        <button type="button" id="font-save-preset-btn" class="btn btn-small" style="padding:4px 8px;">保存</button>
-                        <button type="button" id="font-manage-presets-btn" class="btn btn-small" style="padding:4px 8px;">管理</button>
+                    <div class="oao-actions oao-actions-three">
+                        <button type="button" id="font-apply-preset-btn" class="btn btn-small btn-primary">应用</button>
+                        <button type="button" id="font-save-preset-btn" class="btn btn-small">保存</button>
+                        <button type="button" id="font-manage-presets-btn" class="btn btn-small">管理</button>
                     </div>
                 </div>
-                <div style="display:flex; gap:10px; justify-content: flex-end; margin-top: 15px;">
+                <div class="oao-actions">
                     <button type="button" id="restore-font-btn" class="btn btn-neutral btn-small">恢复默认</button>
                     <button type="button" id="apply-font-btn" class="btn btn-primary btn-small">直接应用</button>
                 </div>
@@ -501,16 +499,16 @@ function renderCustomizeForm() {
         <!-- 全局CSS模态框 -->
         <div id="global-css-modal" class="modal-overlay">
             <div class="modal-window" style="max-height: 80vh; overflow-y: auto;">
-                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
-                    <h3 style="margin: 0;">全局CSS美化</h3>
-                    <button class="icon-btn-simple" onclick="document.getElementById('global-css-modal').classList.remove('visible')">✕</button>
+                <div class="oao-dialog-head">
+                    <h3>全局 CSS 美化</h3>
+                    <button type="button" class="icon-btn-simple" aria-label="关闭" onclick="document.getElementById('global-css-modal').classList.remove('visible')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M6 18 18 6"/></svg></button>
                 </div>
-                <div class="form-group global-css-editor-group" style="margin-top: 15px; margin-bottom: 15px;">
-                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
-                        <label for="global-beautification-css" style="font-weight: bold; font-size: 14px; color: var(--primary-color); margin-bottom: 0;">CSS代码</label>
-                        <button type="button" id="apply-global-css-now-btn" class="btn btn-primary btn-small" style="width:auto;">立即应用</button>
+                <div class="form-group global-css-editor-group">
+                    <div class="oao-field-heading">
+                        <label for="global-beautification-css">CSS 代码</label>
+                        <button type="button" id="apply-global-css-now-btn" class="btn btn-primary btn-small">立即应用</button>
                     </div>
-                    <textarea id="global-beautification-css" class="form-group" rows="8" placeholder="在此输入CSS代码..." style="width:100%; border:1px solid #eee; border-radius:8px; padding:10px; font-family: monospace; font-size: 12px;"></textarea>
+                    <textarea id="global-beautification-css" class="form-group" rows="8" spellcheck="false" placeholder="在此输入 CSS 代码"></textarea>
                     <div class="global-css-document-tools">
                         <button type="button" id="global-css-document-import" class="btn btn-small" title="导入 DOCX 或 TXT">导入</button>
                         <button type="button" id="global-css-document-export" class="btn btn-small" aria-expanded="false">导出</button>
@@ -521,15 +519,15 @@ function renderCustomizeForm() {
                         <input type="file" id="global-css-document-input" accept=".docx,.txt" hidden>
                     </div>
                 </div>
-                <div style="background:#f9f9f9; padding:10px; border-radius:8px; border: 1px solid #f0f0f0;">
-                    <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;">
-                        <label for="global-css-preset-select" style="width:auto;color:#666;font-size:13px;">预设库</label>
-                        <select id="global-css-preset-select" style="flex:1;padding:6px;border-radius:6px;border:1px solid #ddd;font-size:13px; background: transparent;"><option value="">-- 选择 --</option></select>
+                <div class="oao-preset-tools">
+                    <div class="oao-field-actions">
+                        <label for="global-css-preset-select">预设库</label>
+                        <select id="global-css-preset-select"><option value="">— 选择 —</option></select>
                     </div>
-                    <div style="display:flex;gap:8px;justify-content: flex-end;">
-                        <button type="button" id="global-css-apply-btn" class="btn btn-small btn-primary" style="padding:4px 8px;">应用</button>
-                        <button type="button" id="global-css-save-btn" class="btn btn-small" style="padding:4px 8px;">保存</button>
-                        <button type="button" id="global-css-manage-btn" class="btn btn-small" style="padding:4px 8px;">管理</button>
+                    <div class="oao-actions oao-actions-three">
+                        <button type="button" id="global-css-apply-btn" class="btn btn-small btn-primary">应用</button>
+                        <button type="button" id="global-css-save-btn" class="btn btn-small">保存</button>
+                        <button type="button" id="global-css-manage-btn" class="btn btn-small">管理</button>
                     </div>
                 </div>
             </div>
@@ -538,49 +536,49 @@ function renderCustomizeForm() {
         <!-- 提示音设置模态框 -->
         <div id="sound-settings-modal" class="modal-overlay">
             <div class="modal-window" style="max-height: 80vh; overflow-y: auto;">
-                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
-                    <h3 style="margin: 0;">消息提示音</h3>
-                    <button class="icon-btn-simple" onclick="document.getElementById('sound-settings-modal').classList.remove('visible')">✕</button>
+                <div class="oao-dialog-head">
+                    <h3>消息提示音</h3>
+                    <button type="button" class="icon-btn-simple" aria-label="关闭" onclick="document.getElementById('sound-settings-modal').classList.remove('visible')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M6 18 18 6"/></svg></button>
                 </div>
-                <div class="form-group" style="margin-top: 15px; margin-bottom: 15px;">
-                    <label style="font-weight: bold; font-size: 13px; color: #333;">开始生成提示音</label>
-                    <div style="display: flex; gap: 8px; margin-top: 5px;">
-                        <input type="url" id="global-send-sound-url" placeholder="音频URL" value="${db.globalSendSound || ''}" style="flex: 1; border: 1px solid #eee; border-radius: 8px; padding: 8px; font-size: 13px;">
-                        <input type="file" id="global-send-sound-upload" accept="audio/*" style="display: none;">
-                        <label for="global-send-sound-upload" class="btn btn-secondary btn-small" style="margin: 0; display: flex; align-items: center; cursor: pointer;">📂</label>
-                        <button type="button" id="test-send-sound-btn" class="btn btn-primary btn-small" style="margin: 0;">▶</button>
-                        <button type="button" id="reset-send-sound-btn" class="btn btn-danger btn-small" style="margin: 0;">×</button>
+                <div class="form-group">
+                    <label for="global-send-sound-url">开始生成提示音</label>
+                    <div class="oao-field-actions">
+                        <input type="url" id="global-send-sound-url" placeholder="音频URL" value="${db.globalSendSound || ''}">
+                        <input type="file" id="global-send-sound-upload" accept="audio/*" class="oao-file-control">
+                        <label for="global-send-sound-upload" class="btn btn-secondary btn-small" aria-label="上传开始生成提示音"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3m-5 5 5-5 5 5M4 14v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg></label>
+                        <button type="button" id="test-send-sound-btn" class="btn btn-primary btn-small" aria-label="试听开始生成提示音"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4v16l13-8z"/></svg></button>
+                        <button type="button" id="reset-send-sound-btn" class="btn btn-danger btn-small" aria-label="重置开始生成提示音"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4v6h6m-5-1a9 9 0 1 1 1 9"/></svg></button>
                     </div>
                 </div>
                 <div class="form-group">
-                    <label style="font-weight: bold; font-size: 13px; color: #333;">收到回复提示音</label>
-                    <div style="display: flex; gap: 8px; margin-top: 5px;">
-                        <input type="url" id="global-receive-sound-url" placeholder="音频URL" value="${db.globalReceiveSound || ''}" style="flex: 1; border: 1px solid #eee; border-radius: 8px; padding: 8px; font-size: 13px;">
-                        <input type="file" id="global-receive-sound-upload" accept="audio/*" style="display: none;">
-                        <label for="global-receive-sound-upload" class="btn btn-secondary btn-small" style="margin: 0; display: flex; align-items: center; cursor: pointer;">📂</label>
-                        <button type="button" id="test-receive-sound-btn" class="btn btn-primary btn-small" style="margin: 0;">▶</button>
-                        <button type="button" id="reset-receive-sound-btn" class="btn btn-danger btn-small" style="margin: 0;">×</button>
+                    <label for="global-receive-sound-url">收到回复提示音</label>
+                    <div class="oao-field-actions">
+                        <input type="url" id="global-receive-sound-url" placeholder="音频URL" value="${db.globalReceiveSound || ''}">
+                        <input type="file" id="global-receive-sound-upload" accept="audio/*" class="oao-file-control">
+                        <label for="global-receive-sound-upload" class="btn btn-secondary btn-small" aria-label="上传收到回复提示音"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3m-5 5 5-5 5 5M4 14v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg></label>
+                        <button type="button" id="test-receive-sound-btn" class="btn btn-primary btn-small" aria-label="试听收到回复提示音"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4v16l13-8z"/></svg></button>
+                        <button type="button" id="reset-receive-sound-btn" class="btn btn-danger btn-small" aria-label="重置收到回复提示音"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4v6h6m-5-1a9 9 0 1 1 1 9"/></svg></button>
                     </div>
                 </div>
                 
-                <div class="form-group" style="margin-top: 15px; display: flex; justify-content: space-between; align-items: center;">
-                    <label for="multi-msg-sound-switch" style="font-weight: bold; font-size: 13px; color: #333; margin-bottom: 0;">多条消息连续提示音</label>
+                <div class="kkt-item">
+                    <label for="multi-msg-sound-switch">连续回复时逐条提示</label>
                     <label class="kkt-switch">
                         <input type="checkbox" id="multi-msg-sound-switch" ${db.multiMsgSoundEnabled ? 'checked' : ''}>
                         <span class="kkt-slider"></span>
                     </label>
                 </div>
-                <p style="font-size: 12px; color: #999; margin-top: 5px;">开启后，AI 连续回复的多条消息都会触发提示音。</p>
 
-                <div style="background:#f9f9f9; padding:10px; border-radius:8px; margin-top:15px; border: 1px solid #f0f0f0;">
-                    <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;">
-                        <label for="sound-preset-select" style="width:auto;color:#666;font-size:13px;">预设库</label>
-                        <select id="sound-preset-select" style="flex:1;padding:6px;border-radius:6px;border:1px solid #ddd;font-size:13px; background: transparent;"><option value="">— 选择 —</option></select>
+
+                <div class="oao-preset-tools">
+                    <div class="oao-field-actions">
+                        <label for="sound-preset-select">预设库</label>
+                        <select id="sound-preset-select"><option value="">— 选择 —</option></select>
                     </div>
-                    <div style="display:flex;gap:8px;justify-content: flex-end;">
-                        <button type="button" id="sound-apply-preset-btn" class="btn btn-small btn-primary" style="padding:4px 8px;">应用</button>
-                        <button type="button" id="sound-save-preset-btn" class="btn btn-small" style="padding:4px 8px;">保存</button>
-                        <button type="button" id="sound-manage-presets-btn" class="btn btn-small" style="padding:4px 8px;">管理</button>
+                    <div class="oao-actions oao-actions-three">
+                        <button type="button" id="sound-apply-preset-btn" class="btn btn-small btn-primary">应用</button>
+                        <button type="button" id="sound-save-preset-btn" class="btn btn-small">保存</button>
+                        <button type="button" id="sound-manage-presets-btn" class="btn btn-small">管理</button>
                     </div>
                 </div>
             </div>
@@ -589,11 +587,11 @@ function renderCustomizeForm() {
         <!-- 自定义图标模态框 -->
         <div id="icon-settings-modal" class="modal-overlay">
             <div class="modal-window" style="max-height: 80vh; overflow-y: auto;">
-                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
-                    <h3 style="margin: 0;">自定义图标</h3>
-                    <button class="icon-btn-simple" onclick="document.getElementById('icon-settings-modal').classList.remove('visible')">✕</button>
+                <div class="oao-dialog-head">
+                    <h3>自定义图标</h3>
+                    <button type="button" class="icon-btn-simple" aria-label="关闭" onclick="document.getElementById('icon-settings-modal').classList.remove('visible')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M6 18 18 6"/></svg></button>
                 </div>
-                <div style="border-top: 1px solid #f5f5f5; padding-top: 15px;">
+                <div class="oao-icon-list">
                     ${iconsContentHTML}
                 </div>
             </div>

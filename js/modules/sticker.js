@@ -80,7 +80,8 @@ async function setupStickerSystem() {
         isStickerManageMode = true;
         stickerManageBar.style.display = 'block';
         
-        stickerMenuBtn.innerHTML = '<span style="font-size:14px; font-weight:bold; color:var(--primary-color);">完成</span>';
+        stickerMenuBtn.removeAttribute('aria-label');
+        stickerMenuBtn.textContent = '完成';
         selectedStickerIds.clear();
         updateStickerSelectCount();
         renderStickerGrid(); 
@@ -90,6 +91,7 @@ async function setupStickerSystem() {
         isStickerManageMode = false;
         stickerManageBar.style.display = 'none';
         
+        stickerMenuBtn.setAttribute('aria-label', '表情菜单');
         stickerMenuBtn.innerHTML = '<svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor"><path d="M3,6H21V8H3V6M3,11H21V13H3V11M3,16H21V18H3V16Z" /></svg>';
         selectedStickerIds.clear();
         renderStickerGrid();
@@ -422,10 +424,17 @@ function renderStickerGrid() {
         
         const image = document.createElement('img'); image.src = sticker.data; image.alt = sticker.name;
         const label = document.createElement('span'); label.textContent = sticker.name;
-        label.style.cssText = 'font-size:10px;margin-top:4px;color:#888;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;width:100%;text-align:center';
+        label.className = 'sticker-name';
+        label.title = sticker.name;
         item.append(image, label);
         if (!isStickerManageMode) {
-            const edit = document.createElement('button'); edit.type = 'button'; edit.className = 'sticker-edit-shortcut'; edit.dataset.stickerId = sticker.id; edit.textContent = '编辑'; item.appendChild(edit);
+            const edit = document.createElement('button');
+            edit.type = 'button';
+            edit.className = 'sticker-edit-shortcut';
+            edit.dataset.stickerId = sticker.id;
+            edit.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m15 5 4 4M4 20l5-1L21 7a2.8 2.8 0 0 0-4-4L5 15l-1 5Z"/></svg>';
+            edit.setAttribute('aria-label', '编辑表情：' + sticker.name);
+            item.appendChild(edit);
         }
 
         item.addEventListener('click', () => {

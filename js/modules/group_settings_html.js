@@ -1,6 +1,6 @@
 const groupSettingsHtml = `
         <header class="app-header">
-            <button class="back-btn" data-target="chat-room-screen">‹</button>
+            <button class="back-btn" data-target="chat-room-screen" aria-label="返回聊天">‹</button>
             <div class="title-container">
                 <h1 class="title">群聊设置</h1>
             </div>
@@ -44,7 +44,7 @@ const groupSettingsHtml = `
                     <div class="kkt-group" style="margin-top:15px;">
                         <div class="kkt-item" style="display:block;">
                             <div class="kkt-item-label" style="margin-bottom:10px;">群成员</div>
-                            <div class="group-members-list" id="group-members-list-container" style="display:grid; grid-template-columns: repeat(auto-fill, minmax(60px, 1fr)); gap: 10px;"></div>
+                            <div class="group-members-list" id="group-members-list-container"></div>
                         </div>
                     </div>
 
@@ -115,7 +115,6 @@ const groupSettingsHtml = `
                                     <option value="inner">气泡内</option>
                                     <option value="inner-no-line">气泡内 (无分割线)</option>
                                 </select>
-                                <span class="kkt-arrow">›</span>
                             </div>
                         </div>
                     </div>
@@ -134,24 +133,23 @@ const groupSettingsHtml = `
                     <div class="kkt-group" style="margin-top:15px;">
                         <div class="kkt-item">
                             <div class="kkt-item-label">聊天背景</div>
-                            <div class="kkt-item-control">
-                                <span onclick="document.getElementById('setting-group-chat-bg-upload').click()" style="cursor:pointer; color:var(--primary-color);">点击更换</span>
-                                <span style="margin: 0 8px; color: #eee;">|</span>
-                                <span id="reset-group-chat-bg-btn" style="cursor:pointer; color:#999;">恢复默认</span>
+                            <div class="kkt-item-control oao-wallpaper-actions">
+                                <span onclick="document.getElementById('setting-group-chat-bg-upload').click()" class="oao-link" role="button" tabindex="0" data-oao-key>点击更换</span>
+                                <span aria-hidden="true" hidden></span>
+                                <span id="reset-group-chat-bg-btn" role="button" tabindex="0" data-oao-key>恢复默认</span>
                             </div>
                             <input type="file" id="setting-group-chat-bg-upload" accept="image/*" style="display:none;">
                         </div>
                         <div class="kkt-item">
                             <div class="kkt-item-label">主题颜色</div>
                             <div class="kkt-item-control">
-                                <select id="setting-group-theme-color" style="border:none; background:transparent; text-align:right;"></select>
-                                <span class="kkt-arrow">›</span>
+                                <select id="setting-group-theme-color" aria-label="主题颜色" style="border:none; background:transparent; text-align:right;"></select>
                             </div>
                         </div>
                         <div class="kkt-item">
                             <div class="kkt-item-label">最大记忆轮数</div>
                             <div class="kkt-item-control">
-                                <input type="number" id="setting-group-max-memory" value="100" min="1" style="width:50px; text-align:right; border:none;">
+                                <input type="number" id="setting-group-max-memory" value="100" min="1" class="oao-number" aria-label="群聊最大记忆轮数">
                             </div>
                         </div>
                         <div class="kkt-item" style="flex-direction: column; align-items: stretch; padding-bottom: 0;">
@@ -162,9 +160,9 @@ const groupSettingsHtml = `
                                 </div>
                             </div>
                             <div id="group-bound-worldbooks-wrapper" style="display: none; padding-bottom: 10px;">
-                                <div id="group-bound-worldbooks-toggle" style="font-size: 12px; color: #999; cursor: pointer; display: flex; align-items: center; gap: 4px;">
+                                <div role="button" tabindex="0" data-oao-key id="group-bound-worldbooks-toggle" aria-expanded="false" aria-controls="group-bound-worldbooks-container">
                                     <span>已绑定世界书 (<span id="group-bound-count">0，开启 0</span>) <span id="group-bound-missing"></span></span>
-                                    <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="transition: transform 0.3s;"><polyline points="6 9 12 15 18 9"></polyline></svg>
+                                    <svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
                                 </div>
                                 <div id="group-bound-worldbooks-container" style="display: none; padding-top: 8px;">
                                     <div id="group-bound-worldbooks-list" style="display: flex; flex-direction: column; gap: 4px;"></div>
@@ -183,29 +181,27 @@ const groupSettingsHtml = `
                         <div class="kkt-item" id="setting-group-timestamp-style-container">
                             <div class="kkt-item-label">时间戳位置</div>
                             <div class="kkt-item-control">
-                                <select id="setting-group-timestamp-style" style="border:none; background:transparent; text-align:right;">
+                                <select id="setting-group-timestamp-style" aria-label="时间戳位置" style="border:none; background:transparent; text-align:right;">
                                     <option value="bubble">跟随气泡</option>
                                     <option value="avatar">头像下方</option>
                                 </select>
-                                <span class="kkt-arrow">›</span>
                             </div>
                         </div>
                         <div class="kkt-item">
                             <div class="kkt-item-label">顶部标题布局</div>
                             <div class="kkt-item-control">
-                                <select id="setting-group-title-layout" style="border:none; background:transparent; text-align:right;">
+                                <select id="setting-group-title-layout" aria-label="顶部标题布局" style="border:none; background:transparent; text-align:right;">
                                     <option value="left">居左 (默认)</option>
                                     <option value="center">居中</option>
                                 </select>
-                                <span class="kkt-arrow">›</span>
                             </div>
                         </div>
                         <div class="kkt-item" style="flex-direction: column; align-items: stretch; padding-bottom: 15px;">
                             <div style="display: flex; justify-content: space-between; margin-bottom: 10px;">
                                 <div class="kkt-item-label">头像圆角</div>
-                                <span id="setting-group-avatar-radius-value" style="color: var(--primary-color); font-weight: bold;">50%</span>
+                                <span id="setting-group-avatar-radius-value" class="oao-value">50%</span>
                             </div>
-                            <input type="range" id="setting-group-avatar-radius" min="0" max="50" step="1" value="50" style="width: 100%; accent-color: var(--primary-color);">
+                            <input type="range" id="setting-group-avatar-radius" min="0" max="50" step="1" value="50" aria-label="头像圆角" style="width: 100%;">
                         </div>
                     </div>
 
@@ -256,13 +252,13 @@ const groupSettingsHtml = `
                              </div>
 
                              <textarea id="setting-group-custom-bubble-css" rows="4" placeholder="CSS代码..." style="width:100%; border:1px solid #eee; border-radius:8px; padding:5px;" disabled></textarea>
-                             <div style="display:flex; justify-content:flex-end; gap:5px; margin-top:5px; flex-wrap: wrap;">
-                                 <select id="group-bubble-preset-select" style="width:100px;"><option value="">预设</option></select>
-                                 <button type="button" id="group-apply-preset-btn" class="btn btn-small btn-primary" style="padding:4px 8px;">应用</button>
-                                 <button type="button" id="group-save-preset-btn" class="btn btn-small" style="padding:4px 8px;">存</button>
-                                 <button type="button" id="group-manage-presets-btn" class="btn btn-small" style="padding:4px 8px;">管</button>
-                                 <button type="button" id="group-export-preset-btn" class="btn btn-small" style="padding:4px 8px;">导出</button>
-                                 <button type="button" id="group-import-preset-btn" class="btn btn-small" style="padding:4px 8px;">导入</button>
+                             <div class="oao-preset-grid">
+                                 <select id="group-bubble-preset-select" aria-label="气泡预设"><option value="">预设</option></select>
+                                 <button type="button" id="group-apply-preset-btn" class="btn btn-small btn-primary">应用</button>
+                                 <button type="button" id="group-save-preset-btn" class="btn btn-small">保存</button>
+                                 <button type="button" id="group-manage-presets-btn" class="btn btn-small">管理</button>
+                                 <button type="button" id="group-export-preset-btn" class="btn btn-small">导出</button>
+                                 <button type="button" id="group-import-preset-btn" class="btn btn-small">导入</button>
                                  <button type="button" id="reset-group-custom-bubble-css-btn" class="btn btn-small btn-neutral" style="padding:4px 8px;">重置</button>
                              </div>
                         </div>

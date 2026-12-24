@@ -1,6 +1,6 @@
 const chatRoomHtml = `
         <header class="app-header" id="chat-room-header-default">
-            <button class="back-btn" data-target="chat-list-screen">
+            <button class="back-btn" data-target="chat-list-screen" aria-label="返回会话列表">
                 <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
             </button>
             <div class="title-container">
@@ -58,12 +58,12 @@ const chatRoomHtml = `
                 <button id="cancel-reply-btn" type="button" aria-label="取消引用" title="取消引用">×</button>
             </div>
             <div class="message-input-area" id="message-input-default">
-                <button id="toggle-expansion-btn" class="icon-btn circle-bg">
+                <button id="toggle-expansion-btn" class="icon-btn circle-bg" aria-label="更多聊天功能">
                     <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
                 </button>
                 <div class="input-wrapper">
                     <input type="text" id="message-input" autocomplete="off" placeholder="">
-                    <button id="sticker-toggle-btn" class="icon-btn input-inner-btn">
+                    <button id="sticker-toggle-btn" class="icon-btn input-inner-btn" aria-label="表情">
                         <img src="https://i.postimg.cc/prRC31Gk/retouch-2025110902080890.png" alt="表情">
                     </button>
                 </div>
@@ -208,7 +208,7 @@ const chatRoomHtml = `
                     <div id="sticker-category-bar">
                         <!-- JS 动态生成分组 -->
                     </div>
-                    <button class="icon-btn-simple" id="sticker-menu-btn">
+                    <button type="button" class="icon-btn-simple" id="sticker-menu-btn" aria-label="表情菜单">
                         <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor"><path d="M3,6H21V8H3V6M3,11H21V13H3V11M3,16H21V18H3V16Z" /></svg>
                     </button>
                 </div>
@@ -217,15 +217,15 @@ const chatRoomHtml = `
                 <div class="sticker-grid" id="sticker-grid-container"></div>
         
                 <!-- 底部管理栏 (仅在多选模式显示) -->
-                <div id="sticker-manage-bar">
+                <div id="sticker-manage-bar" class="oao-ui-surface">
                     <div class="manage-bar-content">
-                        <div style="display: flex; align-items: center; gap: 10px;">
-                            <button class="btn btn-neutral btn-small" id="select-all-stickers-btn" style="padding: 4px 8px; font-size: 12px;">全选</button>
-                            <span id="sticker-select-count" style="font-size: 14px; color: #666;">已选 0 项</span>
+                        <div>
+                            <button type="button" class="btn btn-neutral btn-small" id="select-all-stickers-btn">全选</button>
+                            <span id="sticker-select-count" role="status">已选 0 项</span>
                         </div>
-                        <div style="display: flex; gap: 10px;">
-                            <button class="btn btn-neutral btn-small" id="move-sticker-group-btn">移动分组</button>
-                            <button class="btn btn-danger btn-small" id="delete-selected-stickers-btn">删除</button>
+                        <div>
+                            <button type="button" class="btn btn-neutral btn-small" id="move-sticker-group-btn">移动分组</button>
+                            <button type="button" class="btn btn-danger btn-small" id="delete-selected-stickers-btn">删除</button>
                         </div>
                     </div>
                 </div>
@@ -236,15 +236,15 @@ const chatRoomHtml = `
 
         
         <button type="button" id="select-to-here-btn" hidden><span data-range-direction aria-hidden="true">↑</span><span>选择到这里</span></button>
-        <div id="multi-select-bar"><span id="select-count">已选择 0 项</span>
+        <div id="multi-select-bar" class="oao-ui-surface"><span id="select-count">已选择 0 项</span>
             <button class="btn btn-secondary" id="share-selected-btn" disabled>分享记录</button>
             <button class="btn btn-secondary" id="capture-selected-btn" disabled>截图</button>
-            <button class="btn btn-danger" id="delete-selected-btn" style="width: auto; padding: 8px 16px;">删除已选
+            <button class="btn btn-danger" id="delete-selected-btn">删除已选
             </button>
         </div>
-        <div id="capture-mode-bar">
+        <div id="capture-mode-bar" class="oao-ui-surface">
             <span id="capture-select-count">已选择 0 项</span>
-            <button class="btn btn-primary" id="generate-capture-btn" style="width: auto; padding: 8px 16px;">生成截图</button>
+            <button class="btn btn-primary" id="generate-capture-btn">生成截图</button>
         </div>
 `;
 

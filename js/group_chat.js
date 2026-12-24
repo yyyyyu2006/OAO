@@ -633,8 +633,10 @@ function setupGossipUI() {
                 const sessionId = tab.dataset.id;
                 closePrivateSession(sessionId);
             } else if (tab) {
+                const restoreFocus = e.detail === 0 && e.target === document.activeElement;
                 activePrivateSessionId = tab.dataset.id;
                 renderPrivateChatMonitor();
+                if (restoreFocus) tabsContainer.querySelector('.tab-open.active > span')?.focus();
             }
         });
     }
@@ -719,17 +721,17 @@ function renderPrivateChatMonitor() {
         const isEnded = s.status === 'ended';
         return `
         <div class="tab-open ${s.id === activePrivateSessionId ? 'active' : ''}" data-id="${escapeDisplayHtml(s.id)}" style="${isEnded ? 'opacity: 0.7;' : ''}">
-            <div class="rounded-l"><div class="mask-round"></div></div>
-            <span>${isEnded ? '🔒 ' : ''}${escapeDisplayHtml(s.memberNames.join(' & '))}</span>
-            <div class="close-tab">✕</div>
-            <div class="rounded-r"><div class="mask-round"></div></div>
+            <div class="rounded-l" aria-hidden="true"><div class="mask-round"></div></div>
+            <span role="button" tabindex="0" data-oao-key aria-pressed="${s.id === activePrivateSessionId}">${isEnded ? '🔒 ' : ''}${escapeDisplayHtml(s.memberNames.join(' & '))}</span>
+            <div role="button" tabindex="0" data-oao-key class="close-tab" aria-label="结束会话">×</div>
+            <div class="rounded-r" aria-hidden="true"><div class="mask-round"></div></div>
         </div>
     `}).join('');
 
     // Render Content
     if (activePrivateSessionId && sessions[activePrivateSessionId]) {
         const session = sessions[activePrivateSessionId];
-        addressBar.textContent = `Private Chat: ${session.memberNames.join(' & ')} ${session.status === 'ended' ? '(已结束)' : ''}`;
+        addressBar.textContent = `${session.memberNames.join(' & ')} ${session.status === 'ended' ? '(已结束)' : ''}`;
         
         // 检查是否包含“我”
         const myName = group.me.nickname;
@@ -777,7 +779,7 @@ function renderPrivateChatMonitor() {
         // Scroll to bottom
         contentContainer.scrollTop = contentContainer.scrollHeight;
     } else {
-        addressBar.textContent = 'Private Chat Monitor';
+        addressBar.textContent = '群内私聊';
         contentContainer.innerHTML = '<div class="empty-state">暂无活跃的私聊会话</div>';
         if (inputArea) inputArea.classList.remove('visible');
     }
@@ -867,12 +869,12 @@ function setupPrivateChatEditModal() {
             <h3>编辑私聊消息</h3>
             <form id="private-msg-edit-form">
                 <div class="form-group">
-                    <textarea id="private-msg-edit-textarea" rows="6" style="width:100%; resize:vertical; padding:10px; border-radius:8px; border:1px solid #ddd;"></textarea>
+                    <textarea id="private-msg-edit-textarea" rows="6" aria-label="私聊消息内容"></textarea>
                 </div>
-                <div style="display:flex; gap:10px; justify-content:flex-end; margin-top:15px;">
+                <div class="oao-actions oao-actions-three">
                     <button type="button" class="btn btn-neutral btn-small" id="private-msg-cancel-btn">取消</button>
                     <button type="button" class="btn btn-danger btn-small" id="private-msg-delete-btn">删除</button>
-                    <button type="submit" class="btn btn-primary btn-small">保存</button>
+                    <button type="submit" class="btn btn-primary">保存</button>
                 </div>
             </form>
         </div>
@@ -1027,7 +1029,7 @@ function renderMemberSelectionList() {
     if (!memberSelectionList) return;
     memberSelectionList.innerHTML = '';
     if (db.characters.length === 0) {
-        memberSelectionList.innerHTML = '<li style="color:#aaa; text-align:center; padding: 10px 0;">没有可选择的人设。</li>';
+        memberSelectionList.innerHTML = '<li class="oao-empty">没有可选择的人设。</li>';
         return;
     }
     db.characters.forEach(char => {
@@ -1147,7 +1149,7 @@ function loadGroupSettingsToSidebar() {
         const groupStickerGroups = (group.stickerGroups || '').split(/[,，]/).map(s => s.trim());
 
         if (allGroups.length === 0) {
-            stickerGroupsContainer.innerHTML = '<span style="color:#999; font-size:12px;">暂无表情包分组，请先在表情包管理中添加。</span>';
+            stickerGroupsContainer.innerHTML = '<span class="oao-caption">暂无表情包分组，请先在表情包管理中添加。</span>';
         } else {
             allGroups.forEach(g => {
                 const tag = document.createElement('div');
@@ -1197,7 +1199,7 @@ function renderGroupMembersInSettings(group) {
     if (!groupMembersListContainer) return;
     groupMembersListContainer.innerHTML = '';
     group.members.forEach(member => {
-        const memberDiv = document.createElement('div');
+        const memberDiv = createLegacyPanelButton();
         memberDiv.className = 'group-member';
         memberDiv.dataset.id = member.id;
         const name = document.createElement('span');
@@ -1205,9 +1207,9 @@ function renderGroupMembersInSettings(group) {
         memberDiv.append(createGroupMemberAvatar(member.avatar, member.groupNickname), name);
         groupMembersListContainer.appendChild(memberDiv);
     });
-    const addBtn = document.createElement('div');
+    const addBtn = createLegacyPanelButton();
     addBtn.className = 'add-member-btn';
-    addBtn.innerHTML = `<div class="add-icon">+</div><span>添加</span>`;
+    addBtn.innerHTML = `<div class="add-icon" aria-hidden="true">+</div><span>添加</span>`;
     groupMembersListContainer.appendChild(addBtn);
 }
 
@@ -1350,7 +1352,7 @@ function renderInviteSelectionList() {
     const currentMemberCharIds = new Set(group.members.map(m => m.originalCharId));
     const availableChars = db.characters.filter(c => !currentMemberCharIds.has(c.id));
     if (availableChars.length === 0) {
-        inviteMemberSelectionList.innerHTML = '<li style="color:#aaa; text-align:center; padding: 10px 0;">没有可邀请的新成员了。</li>';
+        inviteMemberSelectionList.innerHTML = '<li class="oao-empty">没有可邀请的新成员了。</li>';
         confirmInviteBtn.disabled = true;
         return;
     }

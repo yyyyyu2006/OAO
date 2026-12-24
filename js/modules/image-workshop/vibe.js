@@ -74,7 +74,6 @@ function initWorkshopVibe() {
                     imgRow.style.alignItems = 'center';
                     imgRow.style.marginBottom = '10px';
                     imgRow.style.paddingBottom = '10px';
-                    imgRow.style.borderBottom = index < activeLibItem.images.length - 1 ? '1px dashed #ddd' : 'none';
                     
                     imgRow.innerHTML = `
                         <div style="width: 60px; height: 60px; border-radius: 6px; background-size: cover; background-position: center; flex-shrink: 0; border: 1px solid #ddd;"></div>
@@ -167,9 +166,7 @@ function initWorkshopVibe() {
         
         if (library.length === 0) {
             libraryGrid.innerHTML = `
-                <div style="grid-column: 1 / -1; text-align: center; color: #999; font-size: 12px; padding: 20px; background: #f9f9f9; border-radius: 8px; border: 1px dashed #ddd;">
-                    图库为空，请上传参考图
-                </div>
+                <div class="workshop-empty">暂无参考图</div>
             `;
             return;
         }

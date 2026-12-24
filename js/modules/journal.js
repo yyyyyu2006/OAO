@@ -65,6 +65,12 @@ function setupMemoryJournalScreen() {
     const generateJournalForm = document.getElementById('generate-journal-form');
     const journalListContainer = document.getElementById('journal-list-container');
     const editDetailBtn = document.getElementById('edit-journal-detail-btn');
+    // Keep the same touch target as the icon changes from edit to save.
+    const journalEditIcon = editDetailBtn.innerHTML;
+    const setEditAction = editing => {
+        editDetailBtn.setAttribute('aria-label', editing ? '保存日记' : '编辑日记');
+        editDetailBtn.innerHTML = editing ? '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5L20 7"/></svg>' : journalEditIcon;
+    };
     const bindWorldBookBtn = document.getElementById('bind-journal-worldbook-btn');
     // 新增元素引用
     const journalStyleModal = document.getElementById('journal-style-selection-modal');
@@ -450,7 +456,7 @@ function setupMemoryJournalScreen() {
         contentEl.style.border = 'none';
         titleEl.style.padding = '0';
         contentEl.style.padding = '0';
-        editDetailBtn.innerHTML = `<svg viewBox="0 0 24 24" fill="currentColor"><path d="M20.71,7.04C21.1,6.65 21.1,6 20.71,5.63L18.37,3.29C18,2.9 17.35,2.9 16.96,3.29L15.13,5.12L18.88,8.87M3,17.25V21H6.75L17.81,9.94L14.06,6.19L3,17.25Z" /></svg>`;
+        setEditAction(false);
 
         titleEl.textContent = journal.title;
         document.getElementById('journal-detail-meta').textContent = `创建于 ${formattedDate} | 消息范围: ${journal.range.start}-${journal.range.end}`;
@@ -506,7 +512,7 @@ function setupMemoryJournalScreen() {
             contentEl.style.border = 'none';
             titleEl.style.padding = '0';
             contentEl.style.padding = '0';
-            editDetailBtn.innerHTML = `<svg viewBox="0 0 24 24" fill="currentColor"><path d="M20.71,7.04C21.1,6.65 21.1,6 20.71,5.63L18.37,3.29C18,2.9 17.35,2.9 16.96,3.29L15.13,5.12L18.88,8.87M3,17.25V21H6.75L17.81,9.94L14.06,6.19L3,17.25Z" /></svg>`;
+            setEditAction(false);
             showToast('日记已保存');
             renderJournalList(); 
         } else {
@@ -516,7 +522,7 @@ function setupMemoryJournalScreen() {
             titleEl.style.padding = '5px';
             contentEl.style.border = '1px dashed #ccc';
             contentEl.style.padding = '10px';
-            editDetailBtn.innerHTML = `<svg viewBox="0 0 24 24" fill="currentColor"><path d="M9,16.17L4.83,12L3.41,13.41L9,19L21,7L19.59,5.59L9,16.17Z" /></svg>`; 
+            setEditAction(true);
             titleEl.focus();
         }
     });
@@ -539,13 +545,13 @@ function renderJournalList() {
         if (bindBtn) bindBtn.style.display = 'none';
         if (title) title.textContent = '智能总结';
         if (placeholder) {
-            placeholder.innerHTML = '<p>还没有总结哦~</p><p>点击右上角的“+号”来生成第一篇吧！</p>';
+            placeholder.textContent = '还没有群聊总结';
         }
     } else {
         if (bindBtn) bindBtn.style.display = 'flex';
         if (title) title.textContent = '回忆日记';
         if (placeholder) {
-            placeholder.innerHTML = '<p>还没有日记哦~</p><p>点击右上角的“+号”来创建第一篇吧！</p>';
+            placeholder.textContent = '还没有日记';
         }
     }
 
@@ -597,7 +603,7 @@ function renderJournalList() {
                     <svg viewBox="0 0 24 24"><path d="M19,4H15.5L14.5,3H9.5L8.5,4H5V6H19M6,19A2,2 0 0,0 8,21H16A2,2 0 0,0 18,19V7H6V19Z" /></svg>
                 </button>
             </div>
-            <div class="journal-card-footer" style="justify-content: space-between; height: auto; opacity: 1; margin-top: 10px;">
+            <div class="journal-card-footer">
                 <span class="journal-card-date">${formattedDate}</span>
                 <span class="journal-card-range">范围: ${journal.range.start}-${journal.range.end}</span>
             </div>

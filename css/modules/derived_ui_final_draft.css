@@ -1,24 +1,27 @@
 /* Approved derived-panel refinements ported from the interactive review draft. */
 /* 局部审阅样式。只挂在二改面板，原版页面不使用这些规则。 */
+/* Palette and radii resolve to the OAO tokens in css/oao-tokens.css. */
 html {
-  --review-white:#FFFFFF;
-  --review-soft:#F4F7F9;
-  --review-selected:#e6f7ff;
-  --review-accent:#e6f7ff;
-  --review-ink:#181818;
-  --review-muted:#6A6A6A;
-  --review-small:12px;
-  --review-control:16px;
-  --review-card:20px;
-  --review-panel:28px;
+  --review-white:var(--oao-surface);
+  --review-soft:var(--oao-fill);
+  --review-selected:var(--oao-accent-fill);
+  --review-accent:var(--oao-accent-fill);
+  --review-ink:var(--oao-ink);
+  --review-muted:var(--oao-ink-2);
+  --review-small:var(--oao-radius-control);
+  --review-control:var(--oao-radius-control);
+  --review-card:var(--oao-radius-card);
+  --review-panel:var(--oao-radius-panel);
 }
-html :is(.gp-panel,#auto-memory-modal .auto-memory-dialog,.pat-pat-dialog,.uvu-calendar,#uvu-weather-forecast,.cs-panel,#environment-settings .derived-settings,.uvu-pet-dialog,#scene-mode-modal .modal-window,.wallet-screen,#uvu-story-bridge-screen,.um-sheet-card:has(>.um-character-playlist)) {
+html :is(.gp-panel,#auto-memory-modal .auto-memory-dialog,.pat-pat-dialog,.uvu-calendar,#uvu-weather-forecast,#environment-settings .derived-settings,.uvu-pet-dialog,#scene-mode-modal .modal-window,.wallet-screen,#uvu-story-bridge-screen,.um-sheet-card:has(>.um-character-playlist)) {
   color:var(--review-ink)!important;
   background:var(--review-white)!important;
   border-radius:var(--review-panel)!important;
   font-variant-numeric:tabular-nums;
-  accent-color:var(--review-accent);
+  accent-color:var(--oao-accent);
 }
+/* Music settings keep their approved palette in light and dark mode. */
+.um-settings-sheet .gp-panel { --review-ink:#1b2430; --review-muted:#6a6a6a; --gp-muted:#6a6a6a; --um-muted:#6a6a6a; }
 html .gp-panel {
   --gp-blue:var(--review-selected);
   --gp-soft:var(--review-soft);
@@ -30,15 +33,15 @@ html .gp-panel {
   --primary-color:var(--review-accent);
   --primary-color-rgb:230,247,255;
 }
-html :is(.gp-panel,#auto-memory-modal .auto-memory-dialog,.pat-pat-dialog,.uvu-calendar,#uvu-weather-forecast,.cs-panel,#environment-settings .derived-settings,.uvu-pet-dialog,#scene-mode-modal .modal-window,.wallet-screen,#uvu-story-bridge-screen) :is(h1,h2,h3,h4) {
+html :is(.gp-panel,#auto-memory-modal .auto-memory-dialog,.pat-pat-dialog,.uvu-calendar,#uvu-weather-forecast,#environment-settings .derived-settings,.uvu-pet-dialog,#scene-mode-modal .modal-window,.wallet-screen,#uvu-story-bridge-screen) :is(h1,h2,h3,h4) {
   color:var(--review-ink)!important;
 }
-html :is(.gp-panel,#auto-memory-modal,.pat-pat-dialog,.uvu-calendar,#uvu-weather-forecast,.cs-panel,#environment-settings,.uvu-pet-dialog,.wallet-screen,#uvu-story-bridge-screen) :is(small,time,.gp-muted,.mono-muted,.wallet-row-time,.wallet-list-sub,.calendar-muted,.calendar-feedback,.pat-pat-muted,.uvu-am-caption,.cs-empty) {
+html :is(.gp-panel,#auto-memory-modal,.pat-pat-dialog,.uvu-calendar,#uvu-weather-forecast,#environment-settings,.uvu-pet-dialog,.wallet-screen,#uvu-story-bridge-screen) :is(small,time,.gp-muted,.mono-muted,.wallet-row-time,.wallet-list-sub,.calendar-muted,.calendar-feedback,.pat-pat-muted,.uvu-am-caption) {
   color:var(--review-muted)!important;
 }
 
 /* 顶栏沿用原有按钮和排序。标题对齐面板中线。 */
-html :is(.gp-panel .gp-head,#auto-memory-modal .uvu-am-topbar,.pat-pat-dialog .pat-pat-toolbar,.uvu-calendar>.mono-page-nav,#uvu-weather-forecast .head,.cs-header,.wallet-header,#environment-settings .mono-page-nav,#uvu-story-bridge-screen .mono-page-nav,.uvu-pet-dialog .uvu-pet-head,#scene-mode-modal .scene-panel-header,.um-sheet-card:has(>.um-character-playlist)>.um-sheet-head) {
+html :is(.gp-panel .gp-head,#auto-memory-modal .uvu-am-topbar,.pat-pat-dialog .pat-pat-toolbar,.uvu-calendar>.mono-page-nav,#uvu-weather-forecast .head,.wallet-header,#environment-settings .mono-page-nav,#uvu-story-bridge-screen .mono-page-nav,.uvu-pet-dialog .uvu-pet-head,#scene-mode-modal .scene-panel-header,.um-sheet-card:has(>.um-character-playlist)>.um-sheet-head) {
   position:relative!important;
   display:flex!important;
   align-items:center!important;
@@ -50,7 +53,9 @@ html :is(.gp-panel .gp-head,#auto-memory-modal .uvu-am-topbar,.pat-pat-dialog .p
   background:var(--review-white)!important;
   gap:4px!important;
 }
-html :is(.gp-panel .gp-head>.gp-heading,#auto-memory-modal #auto-memory-heading,#uvu-weather-forecast #weather-forecast-title,.cs-header>h1,.wallet-header>h1,#environment-settings .mono-page-nav>.lenso-title,.uvu-pet-dialog .uvu-pet-head>h2,#scene-mode-modal #scene-mode-heading,.um-sheet-card:has(>.um-character-playlist)>.um-sheet-head>h2) {
+/* 角色歌单的紧凑页头沿用既定字号，音乐播放界面不参与通用字阶。 */
+.um-sheet-card:has(>.um-character-playlist) { --review-heading-size: var(--oao-fs-body); }
+html :is(.gp-panel .gp-head>.gp-heading,#auto-memory-modal #auto-memory-heading,#uvu-weather-forecast #weather-forecast-title,.wallet-header>h1,#environment-settings .mono-page-nav>.lenso-title,.uvu-pet-dialog .uvu-pet-head>h2,#scene-mode-modal #scene-mode-heading,.um-sheet-card:has(>.um-character-playlist)>.um-sheet-head>h2) {
   position:absolute!important;
   inset:auto!important;
   top:50%!important;
@@ -62,20 +67,19 @@ html :is(.gp-panel .gp-head>.gp-heading,#auto-memory-modal #auto-memory-heading,
   margin:0!important;
   padding:0!important;
   color:var(--review-ink)!important;
-  font-size:16px!important;
-  font-weight:700!important;
+  font-size:var(--review-heading-size,var(--oao-fs-title))!important;
+  font-weight:var(--oao-fw-strong)!important;
   line-height:1.25!important;
   text-align:center!important;
   white-space:nowrap!important;
   overflow:hidden!important;
   text-overflow:ellipsis;
 }
-html :is(.gp-panel .gp-head>.gp-heading,#auto-memory-modal #auto-memory-heading,#uvu-weather-forecast #weather-forecast-title,.cs-header>h1,.wallet-header>h1,.uvu-pet-dialog .uvu-pet-head>h2,#scene-mode-modal #scene-mode-heading,.uvu-review-heading) { pointer-events:none; }
+html :is(.gp-panel .gp-head>.gp-heading,#auto-memory-modal #auto-memory-heading,#uvu-weather-forecast #weather-forecast-title,.wallet-header>h1,.uvu-pet-dialog .uvu-pet-head>h2,#scene-mode-modal #scene-mode-heading,.uvu-review-heading) { pointer-events:none; }
 html :is(#environment-settings .mono-page-nav,.uvu-pet-dialog .uvu-pet-head,#scene-mode-modal .scene-panel-header,.um-sheet-card:has(>.um-character-playlist)>.um-sheet-head) { justify-content:flex-end!important; }
 html .gp-panel .gp-head>button:last-child:not(:first-child),
-html .cs-header>.cs-head-actions,
 html .wallet-header>.wallet-all-link { margin-inline-start:auto!important; }
-html :is(.gp-panel .gp-head>.gp-icon-button,#auto-memory-modal .uvu-am-topbar .uvu-am-icon,#auto-memory-modal .uvu-am-topbar .uvu-am-help>summary,.pat-pat-toolbar .pat-pat-icon-button,.uvu-calendar>.mono-page-nav>button,#uvu-weather-forecast .head>button,.cs-header .cs-icon-btn,.wallet-header>.back-btn,#environment-settings .mono-page-nav>button,#uvu-story-bridge-screen .mono-page-nav>button,.uvu-pet-dialog .uvu-pet-head>.uvu-pet-icon,#scene-mode-modal .scene-panel-header>.scene-small-btn,.um-sheet-card:has(>.um-character-playlist)>.um-sheet-head>.um-icon) {
+html :is(.gp-panel .gp-head>.gp-icon-button,#auto-memory-modal .uvu-am-topbar .uvu-am-icon,#auto-memory-modal .uvu-am-topbar .uvu-am-help>summary,.pat-pat-toolbar .pat-pat-icon-button,.uvu-calendar>.mono-page-nav>button,#uvu-weather-forecast .head>button,.wallet-header>.back-btn,#environment-settings .mono-page-nav>button,#uvu-story-bridge-screen .mono-page-nav>button,.uvu-pet-dialog .uvu-pet-head>.uvu-pet-icon,#scene-mode-modal .scene-panel-header>.scene-small-btn,.um-sheet-card:has(>.um-character-playlist)>.um-sheet-head>.um-icon) {
   box-sizing:border-box!important;
   display:inline-grid!important;
   place-items:center!important;
@@ -92,13 +96,13 @@ html :is(.gp-panel .gp-head>.gp-icon-button,#auto-memory-modal .uvu-am-topbar .u
   color:var(--review-ink)!important;
 }
 html :is(.uvu-calendar>.mono-page-nav,#environment-settings .mono-page-nav,#uvu-story-bridge-screen .mono-page-nav) > button[hidden] {display:none!important}
-html :is(.gp-panel,#auto-memory-modal,.pat-pat-dialog,.uvu-calendar,#uvu-weather-forecast,.cs-panel,.wallet-screen,#environment-settings,#uvu-story-bridge-screen,.uvu-pet-dialog) :is(button,summary,[role=button]) svg:not([viewBox="0 0 120 30"]):not([data-mood-icon]) {
+html :is(.gp-panel,#auto-memory-modal,.pat-pat-dialog,.uvu-calendar,#uvu-weather-forecast,.wallet-screen,#environment-settings,#uvu-story-bridge-screen,.uvu-pet-dialog) :is(button,summary,[role=button]) svg:not([viewBox="0 0 120 30"]):not([data-mood-icon]) {
   width:18px!important;
   height:18px!important;
   stroke-width:1.75!important;
   flex-shrink:0;
 }
-html :is(.memo-card-head,.gp-avatar-candidate,.sticker-semantic-card,.cs-entry-actions,.cs-date-actions,.wallet-card-controls) :is(button,summary) svg {
+html :is(.memo-card-head,.gp-avatar-candidate,.sticker-semantic-card,.wallet-card-controls) :is(button,summary) svg {
   width:16px!important;
   height:16px!important;
   stroke-width:1.75!important;
@@ -132,9 +136,11 @@ html :is(.gp-panel .gp-tabs,.gp-panel .um-settings-tabs,#auto-memory-modal .uvu-
   background:transparent!important;
 }
 html :is(.gp-panel .gp-tabs,.gp-panel .um-settings-tabs,#auto-memory-modal .uvu-am-tabs,.uvu-calendar .calendar-tabs)>button:is([aria-selected=true],.active) {
-  background:var(--review-selected)!important;
+  background:var(--oao-surface)!important;
+  box-shadow:0 1px 3px rgba(18,26,38,.10)!important;
+  font-weight:var(--oao-fw-strong);
 }
-html :is(.gp-panel .gp-chips,.gp-panel .gm-feed-filters,.cs-filter-row) > button,
+html :is(.gp-panel .gp-chips,.gp-panel .gm-feed-filters) > button,
 html .gp-panel :is(.memo-filter,.memo-card-category,.gp-memo-chip) {
   box-sizing:border-box;
   min-height:32px!important;
@@ -144,108 +150,59 @@ html .gp-panel :is(.memo-filter,.memo-card-category,.gp-memo-chip) {
   color:var(--review-muted)!important;
   padding-block:0!important;
 }
-html :is(.gp-panel .gp-chips,.gp-panel .gm-feed-filters,.cs-filter-row) > button:is([aria-pressed=true],.active) {
+html :is(.gp-panel .gp-chips,.gp-panel .gm-feed-filters) > button:is([aria-pressed=true],.active) {
   background:var(--review-selected)!important;
   color:var(--review-ink)!important;
 }
 
 /* 区分单行输入与多行编辑区，保留原多行可写空间。 */
-html :is(.gp-panel,#auto-memory-form,#environment-settings,.pat-pat-dialog,#scene-mode-form,#uvu-story-bridge-screen,.calendar-editor,.cs-form,.wallet-entry-sheet,.uvu-pet-dialog,.um-character-playlist) :is(input:not([type=checkbox],[type=radio],[type=range],[type=file],[type=hidden],[type=color],[type=button],[type=submit]),select,textarea) {
+html :is(.gp-panel,#auto-memory-form,#environment-settings,.pat-pat-dialog,#scene-mode-form,#uvu-story-bridge-screen,.calendar-editor,.wallet-entry-sheet,.uvu-pet-dialog,.um-character-playlist) :is(input:not([type=checkbox],[type=radio],[type=range],[type=file],[type=hidden],[type=color],[type=button],[type=submit]),select,textarea) {
   border-radius:var(--review-small)!important;
   background:var(--review-soft)!important;
   color:var(--review-ink)!important;
 }
-html :is(.gp-panel,#auto-memory-form,#environment-settings,.pat-pat-dialog,#scene-mode-form,#uvu-story-bridge-screen,.calendar-editor,.cs-form,.wallet-entry-sheet,.uvu-pet-dialog,.um-character-playlist) :is(input:not([type=checkbox],[type=radio],[type=range],[type=file],[type=hidden],[type=color],[type=button],[type=submit]),select) {
+html :is(.gp-panel,#auto-memory-form,#environment-settings,.pat-pat-dialog,#scene-mode-form,#uvu-story-bridge-screen,.calendar-editor,.wallet-entry-sheet,.uvu-pet-dialog,.um-character-playlist) :is(input:not([type=checkbox],[type=radio],[type=range],[type=file],[type=hidden],[type=color],[type=button],[type=submit]),select) {
   box-sizing:border-box!important;
-  height:42px!important;
-  min-height:42px!important;
+  height:var(--oao-control-h)!important;
+  min-height:var(--field-min,var(--oao-control-h))!important;
 }
-html .gp-panel .gp-search {height:42px!important;background:var(--review-soft)!important}
+/* Range controls retain their 42px minimum in compact layouts. */
+#auto-memory-form .auto-memory-range { --field-min:42px; }
+html .gp-panel .gp-search {height:var(--oao-control-h)!important;background:var(--review-soft)!important}
 html .gp-panel .gp-search input {background:transparent!important}
-html :is(.gp-panel,#scene-mode-form,#auto-memory-form,#environment-settings,.pat-pat-dialog,.uvu-calendar,.cs-panel,.wallet-screen,#uvu-story-bridge-screen,.uvu-pet-dialog) input[type=range] {accent-color:var(--review-accent)!important;}
-html :is(.gp-panel .gp-switch,#auto-memory-modal .uvu-am-switch,#environment-settings .panel-switch,.pat-pat-dialog input.pat-pat-switch,#scene-mode-form #scene-enabled,#uvu-story-bridge-screen .panel-switch,.um-character-playlist .pa-sw),
-html .uvu-pet-dialog .uvu-pet-switch {
-  appearance:none!important;
-  display:block!important;
-  position:relative!important;
-  box-sizing:border-box!important;
-  flex:0 0 44px!important;
-  width:44px!important;
-  min-width:44px!important;
-  height:26px!important;
-  min-height:26px!important;
-  border-radius:var(--review-control)!important;
-  background:var(--review-soft)!important;
-}
-html :is(.gp-panel .gp-switch,#auto-memory-modal .uvu-am-switch,#environment-settings .panel-switch,.pat-pat-dialog input.pat-pat-switch,#scene-mode-form #scene-enabled,#uvu-story-bridge-screen .panel-switch,.um-character-playlist .pa-sw):checked,
-html .uvu-pet-dialog .uvu-pet-switch input:checked+span {background:var(--review-accent)!important}
-html :is(.gp-panel .gp-switch,#auto-memory-modal .uvu-am-switch,#environment-settings .panel-switch,.pat-pat-dialog input.pat-pat-switch,#scene-mode-form #scene-enabled,#uvu-story-bridge-screen .panel-switch,.um-character-playlist .pa-sw)::after {
-  content:''!important;
-  position:absolute!important;
-  inset:3px auto auto 3px!important;
-  width:20px!important;
-  height:20px!important;
-  border-radius:50%!important;
-  background:var(--review-white)!important;
-  transform:none!important;
-}
-html :is(.gp-panel .gp-switch,#auto-memory-modal .uvu-am-switch,#environment-settings .panel-switch,.pat-pat-dialog input.pat-pat-switch,#scene-mode-form #scene-enabled,#uvu-story-bridge-screen .panel-switch,.um-character-playlist .pa-sw):checked::after {transform:translateX(18px)!important}
-html .uvu-pet-dialog .uvu-pet-switch>span {background:var(--review-soft);height:26px;box-sizing:border-box}
-html .uvu-pet-dialog .uvu-pet-switch>span::after {width:20px;height:20px}
-
-html :is(.gp-panel .gp-foot,.gp-panel .gp-avatar-foot,#auto-memory-modal .uvu-am-footer,.pat-pat-footer,#scene-mode-modal .scene-panel-footer,.uvu-calendar .draft-calendar-footer,#environment-settings footer,#uvu-story-bridge-screen .mono-bridge-footer,.cs-form-buttons,.uvu-pet-dialog .uvu-pet-actions,.um-sheet-card:has(>.um-character-playlist)>.um-sheet-foot,.wallet-entry-actions) {
+html :is(.gp-panel,#scene-mode-form,#auto-memory-form,#environment-settings,.pat-pat-dialog,.uvu-calendar,.wallet-screen,#uvu-story-bridge-screen,.uvu-pet-dialog) input[type=range] {accent-color:var(--oao-accent)!important;}
+html :is(.gp-panel .gp-foot,#auto-memory-modal .uvu-am-footer,.pat-pat-footer,#scene-mode-modal .scene-panel-footer,.uvu-calendar .draft-calendar-footer,#environment-settings footer,#uvu-story-bridge-screen .mono-bridge-footer,.um-sheet-card:has(>.um-character-playlist)>.um-sheet-foot) {
   box-sizing:border-box!important;
   padding:10px 16px 16px!important;
 }
-html :is(.gp-panel .gp-foot,.gp-panel .gp-avatar-foot,#auto-memory-modal .uvu-am-footer,.pat-pat-footer,#scene-mode-modal .scene-panel-footer,#environment-settings footer,#uvu-story-bridge-screen .mono-bridge-footer,.cs-form-buttons,.uvu-pet-dialog .uvu-pet-actions,.wallet-entry-actions) > button:not(.gp-icon-button) {
+html :is(.gp-panel .gp-foot,.gp-panel .gp-avatar-foot,#auto-memory-modal .uvu-am-footer,.pat-pat-footer,#scene-mode-modal .scene-panel-footer,#environment-settings footer,#uvu-story-bridge-screen .mono-bridge-footer) > button:not(.gp-icon-button) {
   box-sizing:border-box!important;
-  height:40px!important;
-  min-height:40px!important;
+  height:var(--oao-control-h)!important;
+  min-height:var(--oao-control-h)!important;
   border-radius:var(--review-control)!important;
   color:var(--review-ink)!important;
   background:var(--review-soft)!important;
 }
-html :is(.gp-panel button:is(.panel-primary,.um-primary,[type=submit],[data-action=send]),#auto-memory-modal .uvu-am-footer .btn-primary,.pat-pat-dialog .pat-pat-footer .pat-pat-save,#scene-mode-form button[type=submit],#environment-settings .panel-primary,#uvu-story-bridge-screen .panel-primary,.cs-panel .cs-primary,.cs-panel .cs-add-row,.uvu-pet-dialog .uvu-pet-primary,.wallet-entry-actions .wallet-primary) {
+html :is(.gp-panel button:is(.panel-primary,.um-primary,[type=submit],[data-action=send]),#auto-memory-modal .uvu-am-footer .btn-primary,.pat-pat-dialog .pat-pat-footer .pat-pat-save,#scene-mode-form button[type=submit],#environment-settings .panel-primary,#uvu-story-bridge-screen .panel-primary) {
   box-sizing:border-box!important;
-  height:42px!important;
-  min-height:42px!important;
+  height:var(--oao-control-h)!important;
+  min-height:var(--oao-control-h)!important;
   border-radius:var(--review-control)!important;
   background:var(--review-accent)!important;
   color:var(--review-ink)!important;
 }
-html :is(.gp-panel .gp-file-upload,.gp-panel .gp-file-queue,.gp-panel .memo-card,.gp-panel .autonomous-memo-card,#auto-memory-modal .uvu-am-number-card,.uvu-calendar .calendar-month-card,#uvu-weather-forecast .weather-card,.cs-panel .cs-entry,.cs-panel .cs-tree-card,.cs-panel .cs-role-draft,.wallet-screen .wallet-list-item) {
-  border-radius:var(--review-card)!important;
-  background:var(--review-soft)!important;
-}
+/* Content groups are delimited by typography and space, not a repeated card fill. */
 html .gp-panel .memo-card:is(.is-pinned,[data-pinned=true]) {background:var(--review-selected)!important}
 html .gp-panel :is(.memo-card-head-right .gp-icon-button,.memo-more>summary) {
-  width:32px!important;
-  min-width:32px!important;
-  height:32px!important;
-  min-height:32px!important;
+  width:var(--oao-control-h-sm)!important;
+  min-width:var(--oao-control-h-sm)!important;
+  height:var(--oao-control-h-sm)!important;
+  min-height:var(--oao-control-h-sm)!important;
   border-radius:var(--review-small)!important;
   background:var(--review-white)!important;
 }
 html .gp-panel .memo-more-menu {border-radius:var(--review-card)!important}
-html .cs-panel {
-  --cs-surface:var(--review-white);
-  --cs-paper:var(--review-soft);
-  --cs-ink:var(--review-ink);
-  --cs-muted:var(--review-muted);
-  --cs-accent:var(--review-accent);
-  --cs-accent-soft:var(--review-selected);
-  --cs-accent-deep:var(--review-ink);
-}
-html .cs-panel .cs-tabbar {padding-bottom:16px!important;background:var(--review-white)!important}
-html .cs-panel .cs-tab {color:var(--review-muted)!important;border-radius:var(--review-small)!important}
-html .cs-panel .cs-tab.active {background:var(--review-selected)!important;color:var(--review-ink)!important}
-html .cs-panel :is(.cs-quick-actions,.cs-tree-actions)>button {min-height:40px!important;border-radius:var(--review-control)!important;background:var(--review-soft)!important}
-html .cs-panel :is(.cs-preview-row,.cs-date-row,.cs-wish-row) {border-radius:var(--review-control)!important}
-html .cs-panel .cs-form {border-radius:var(--review-card)!important}
-html .wallet-screen .wallet-row-icon {background:var(--review-selected)!important;color:var(--review-ink)!important}
-html .wallet-screen :is(.wallet-all-link,.wallet-section-heading button,.wallet-shortcuts button,.wallet-shortcuts button span,.wallet-row-amount) {color:var(--review-ink)!important}
-html .wallet-screen .wallet-shortcuts button {min-height:40px}
-html .uvu-calendar .calendar-forecast-entry {min-height:40px!important;border-radius:var(--review-control)!important;background:var(--review-soft)!important}
+html .uvu-calendar .calendar-forecast-entry:active {background:var(--oao-fill)}
 html .uvu-calendar .calendar-month [aria-selected=true] {background:var(--review-selected)!important;color:var(--review-ink)!important}
 
 
@@ -266,17 +223,17 @@ html .wallet-header {border-width:0!important}
 html :is(.pat-pat-dialog .pat-pat-toolbar>.pat-pat-title,#uvu-story-bridge-screen .mono-page-nav>.lenso-title,.uvu-calendar.uvu-lenso-panel>.mono-page-nav>.lenso-title) {
   position:absolute!important; inset:50% auto auto 50%!important; transform:translate(-50%,-50%)!important;
   color:var(--review-ink)!important; width:max-content!important; max-width:44%!important; min-width:0!important;
-  font-size:16px!important; font-weight:700!important; line-height:1.25!important; white-space:nowrap!important;
+  font-size:var(--oao-fs-title)!important; font-weight:var(--oao-fw-strong)!important; line-height:1.25!important; white-space:nowrap!important;
   padding:0!important; margin:0!important; background:transparent!important; z-index:1!important; pointer-events:none;
 }
 html .uvu-calendar .calendar-home {
-  font-size:16px!important; font-weight:700!important; padding:0!important;
+  font-size:var(--oao-fs-title)!important; font-weight:var(--oao-fw-strong)!important; padding:0!important;
   height:32px!important; min-height:32px!important;
 }
 html .uvu-calendar>.mono-page-nav>button.message-forward-close {margin-inline-end:auto!important}
 html :is(#environment-settings footer>.panel-primary,#pat-pat-dialog .pat-pat-footer>.pat-pat-save,#scene-mode-modal .scene-panel-footer button[type=submit],#uvu-story-bridge-screen .mono-bridge-footer>.panel-primary) {
   background:var(--review-accent)!important; color:var(--review-ink)!important;
-  height:42px!important; min-height:42px!important; border-radius:16px!important;
+  height:var(--oao-control-h)!important; min-height:var(--oao-control-h)!important; border-radius:var(--oao-radius-control)!important;
   width:auto!important; min-width:64px!important; padding:0 12px!important;
   white-space:nowrap!important; writing-mode:horizontal-tb!important;
   display:inline-flex; align-items:center; justify-content:center;
@@ -286,7 +243,7 @@ html .pat-pat-dialog .pat-pat-generate {background:var(--review-selected)!import
 html :is(#uvu-weather-forecast .segment,.pat-pat-dialog .pat-pat-segmented,#uvu-story-bridge-screen .draft-guide-modes) {
   box-sizing:border-box;display:flex!important;align-items:center;flex-wrap:nowrap!important;
   min-height:44px!important;height:44px!important;overflow:auto;
-  border-radius:16px!important;background:var(--review-soft)!important;
+  border-radius:var(--oao-radius-control)!important;background:var(--review-soft)!important;
 }
 html :is(#uvu-weather-forecast .segment,.pat-pat-dialog .pat-pat-segmented,#uvu-story-bridge-screen .draft-guide-modes)>button {
   min-height:32px!important;max-height:32px!important;border-radius:12px!important;white-space:nowrap;
@@ -295,46 +252,26 @@ html :is(#uvu-weather-forecast .segment,.pat-pat-dialog .pat-pat-segmented,#uvu-
 html :is(#uvu-weather-forecast .segment,.pat-pat-dialog .pat-pat-segmented,#uvu-story-bridge-screen .draft-guide-modes)>button:is([aria-pressed=true],[aria-selected=true],.selected,.active) {
   background:var(--review-selected)!important;color:var(--review-ink)!important;
 }
-html :is(#uvu-weather-forecast .current,#uvu-weather-forecast .hourly>*,#uvu-story-bridge-screen .draft-tile) {
-  border-radius:20px!important;background:var(--review-soft)!important;
-}
+
 html :is(#uvu-weather-forecast .meta,#uvu-weather-forecast .source) {color:var(--review-muted)!important}
-html :is(.wallet-screen .wallet-actions,.wallet-entry-actions)>button {
-  min-height:40px!important;border-radius:16px!important;color:var(--review-ink)!important;background:var(--review-soft)!important;
-}
-html .wallet-entry-actions>.wallet-primary {min-height:42px!important;background:var(--review-accent)!important}
-html .wallet-screen .wallet-actions > button:first-child {min-height:42px!important;background:var(--review-accent)!important}
-html :is(.wallet-entry-sheet,.wallet-pin-sheet) {border-radius:28px!important;color:var(--review-ink)!important;background:var(--review-white)!important;}
-html :is(.wallet-entry-sheet,.wallet-pin-sheet) input {box-sizing:border-box;min-height:42px!important;border-radius:12px!important;background:var(--review-soft)!important;color:var(--review-ink)!important}
 html .uvu-pet-dialog .uvu-pet-corners button[aria-pressed=true],
 html .uvu-pet-dialog button[data-shape][aria-pressed=true] {background:var(--review-selected)!important;color:var(--review-ink)!important}
 html .uvu-pet-dialog .uvu-pet-art:not([data-shape]) {border-radius:20px!important}
-html #uvu-couple-space-root .cs-panel {--cs-bg:var(--review-white);--cs-subtle:var(--review-soft);--cs-line:var(--review-selected)}
-html #uvu-couple-space-root .cs-panel .cs-tabbar {padding:10px 16px 16px!important}
-html #uvu-couple-space-root .cs-panel .cs-tab {background:var(--review-white)!important}
-html #uvu-couple-space-root .cs-panel .cs-tab.active {background:var(--review-selected)!important}
-html #uvu-couple-space-root .cs-panel .cs-progress i {background:var(--review-accent)!important}
-html #uvu-couple-space-root .cs-panel :is(.cs-quick-actions,.cs-tree-actions,.cs-shortcuts) button {color:var(--review-ink)!important}
-html :is(.gp-panel,#auto-memory-modal,.pat-pat-dialog,.uvu-calendar,#uvu-weather-forecast,.cs-panel,.wallet-screen,#environment-settings,#uvu-story-bridge-screen,.uvu-pet-dialog,#scene-mode-modal) :is(button,input,select,textarea,summary):focus-visible {
+html :is(.gp-panel,#auto-memory-modal,.pat-pat-dialog,.uvu-calendar,#uvu-weather-forecast,.wallet-screen,#environment-settings,#uvu-story-bridge-screen,.uvu-pet-dialog,#scene-mode-modal) :is(button,input,select,textarea,summary):focus-visible {
   outline-color:var(--review-accent)!important;
 }
 
 
 html #environment-settings .derived-settings footer>.panel-primary {width:auto!important;min-width:64px!important;max-width:none!important}
 html #environment-settings .derived-settings footer>.panel-primary > :not(svg) {white-space:nowrap!important}
-html :is(.gp-panel .memo-more-menu,.cs-panel .cs-more-menu) {background:var(--review-white)!important;border-radius:20px!important}
+html :is(.gp-panel .memo-more-menu) {background:var(--review-white)!important;border-radius:20px!important}
 html .gp-panel .memo-card-head :is(.memo-more>summary,.memo-card-view) {display:inline-grid!important;place-items:center!important;}
 html .gp-panel .memo-card-head .memo-more>summary .gp-icon svg {width:16px!important;height:16px!important}
-html :is(.pat-pat-toolbar,.gp-head,.uvu-am-topbar,.scene-panel-header,.uvu-pet-head,.wallet-header,.cs-header) > button:focus-visible {outline-offset:2px}
+html :is(.pat-pat-toolbar,.gp-head,.uvu-am-topbar,.scene-panel-header,.uvu-pet-head,.wallet-header) > button:focus-visible {outline-offset:2px}
 html .gp-panel[data-gemini-panel].gp-page-open > :is(.gp-tabs,.um-settings-tabs) {display:none!important}
 html .uvu-calendar.uvu-lenso-panel > .mono-page-nav>.sheet-close {margin-right:auto!important}
 html .uvu-calendar.uvu-lenso-panel > .mono-page-nav>.lenso-nav-space {display:none!important}
 html #character-memos-dialog .gp-panel[data-gemini-panel=memo].gp-page-open > .gp-memo-nav {display:none!important}
-html .gp-panel[data-gemini-panel=files] .gp-upload {border-radius:20px!important}
-html .gp-panel[data-gemini-panel=files] .gp-upload .shared-document-upload-label>strong:last-child {
-  display:inline-flex!important;align-items:center;justify-content:center;box-sizing:border-box;
-  min-height:37px;height:37px;padding:0 13.5px;border-radius:16px;background:var(--review-accent);color:var(--review-ink);
-}
 html #pat-pat-dialog .pat-pat-dialog .pat-pat-footer>.pat-pat-save {width:100%!important;min-width:0!important}
 html #environment-calendar .uvu-calendar > .mono-page-nav>.sheet-close {margin-left:0!important;margin-right:auto!important}
 
@@ -358,7 +295,7 @@ html #auto-memory-modal :is(.uvu-am-footer,.draft-fixed-actions):not(:has(#auto-
 html #auto-memory-modal :is(.uvu-am-footer,.draft-fixed-actions) > button:not([hidden]) {
   display:inline-flex!important; justify-content:center!important; align-items:center!important;
   margin:0!important; width:100%!important; min-width:0!important; max-width:none!important;
-  height:42px!important; min-height:42px!important; white-space:nowrap!important;
+  height:var(--oao-control-h)!important; min-height:var(--oao-control-h)!important; white-space:nowrap!important;
 }
 html #auto-memory-modal :is(.uvu-am-footer,.draft-fixed-actions) > button[hidden],
 html #auto-memory-modal :is(.uvu-am-footer,.draft-fixed-actions) > button[type=submit] svg {
@@ -372,20 +309,18 @@ html #auto-memory-modal :is(.uvu-am-footer,.draft-fixed-actions) > #auto-memory-
 
 html :is(
   #auto-memory-modal :is(#vector-api-fetch-models,#vector-api-test),
-  #uvu-story-bridge-screen :is(.uvu-bridge-actions > button,.uvu-bridge-review-heading > button,#uvu-bridge-pair,#uvu-bridge-reconnect,#uvu-bridge-disconnect,#uvu-bridge-recover,#uvu-bridge-import-file,#uvu-bridge-export-file,#uvu-bridge-use-current,#uvu-bridge-handoff,#uvu-bridge-latest,#uvu-bridge-refresh-review),
   #environment-settings :is(.derived-search > button,button[data-locate])
 ):not([hidden]) {
   box-sizing:border-box; display:inline-flex!important;
   align-items:center!important; justify-content:center!important;
   flex:0 0 auto!important; width:max-content!important;
   min-width:max-content!important; max-width:none!important;
-  height:auto!important; min-height:40px!important; padding:0 12px!important; gap:4px;
+  height:auto!important; min-height:var(--oao-control-h)!important; padding:0 12px!important; gap:4px;
   writing-mode:horizontal-tb!important; white-space:nowrap!important;
   overflow-wrap:normal!important; word-break:normal!important;
 }
 html :is(
   #auto-memory-modal :is(#vector-api-fetch-models,#vector-api-test),
-  #uvu-story-bridge-screen :is(.uvu-bridge-actions > button,.uvu-bridge-review-heading > button,#uvu-bridge-pair,#uvu-bridge-reconnect,#uvu-bridge-disconnect,#uvu-bridge-recover,#uvu-bridge-import-file,#uvu-bridge-export-file,#uvu-bridge-use-current,#uvu-bridge-handoff,#uvu-bridge-latest,#uvu-bridge-refresh-review),
   #environment-settings :is(.derived-search > button,button[data-locate])
 ) > :is(span,strong) {
   white-space:nowrap!important; overflow-wrap:normal!important; word-break:normal!important;
@@ -393,15 +328,13 @@ html :is(
 html #environment-settings .derived-search > input { flex:1 1 0; min-width:0!important; }
 html #environment-settings button[data-locate]:not([hidden]) { align-self:flex-start; }
 
-html #scene-mode-form .scene-panel-footer,
-html #uvu-pet-settings .uvu-pet-actions {
+html #scene-mode-form .scene-panel-footer {
   display:flex; flex-wrap:nowrap; align-items:center; gap:8px;
 }
 html #scene-mode-form .scene-panel-footer { justify-content:flex-start; padding-inline:0!important; }
-html #uvu-pet-settings .uvu-pet-actions { justify-content:flex-end; }
-html :is(#scene-mode-modal #scene-mode-form .scene-panel-footer,#uvu-pet-settings .uvu-pet-dialog .uvu-pet-actions,#uvu-pet-settings.uvu-pet-dialog .uvu-pet-actions) > button {
-  flex:0 0 auto; width:auto!important; height:42px!important;
-  min-height:42px!important; margin:0!important; padding-inline:12px!important; white-space:nowrap!important;
+html #scene-mode-modal #scene-mode-form .scene-panel-footer > button {
+  flex:0 0 auto; width:auto!important; height:var(--oao-control-h)!important;
+  min-height:var(--oao-control-h)!important; margin:0!important; padding-inline:12px!important; white-space:nowrap!important;
 }
 
 html .uvu-calendar[data-calendar-view=mood] .calendar-forecast-entry { display:none!important; }
@@ -422,12 +355,6 @@ html .uvu-calendar.uvu-lenso-panel.uvu-mono-panel .panel-composition-calendar .p
 }
 
 /* Latest screenshot feedback: only the marked draft controls are changed here. */
-html .gp-panel[data-gemini-panel=files] .gp-upload .gp-upload-mark {
-  box-sizing:border-box!important;
-  width:56px!important;
-  height:56px!important;
-  background:var(--review-accent)!important;
-}
 html #auto-memory-modal .auto-memory-actions > button.derived-icon-button {
   display:inline-flex!important;
   flex:0 1 auto!important;
@@ -444,11 +371,7 @@ html #auto-memory-modal .auto-memory-actions > button.derived-icon-button {
   overflow-wrap:normal!important;
   line-height:1.25!important;
 }
-html .uvu-calendar .calendar-forecast-entry,
-html .uvu-calendar .draft-calendar-record-modes:not([hidden]),
-html .uvu-calendar .calendar-tabs {
-  transform:translateY(-2px);
-}
+
 /* Ensure the generated message-forward settings headers follow the 32px control size too. */
 html .message-forward-header.mono-page-nav > button:is(.sheet-aux,.sheet-guide,.sheet-close) {
   box-sizing:border-box!important;
@@ -476,9 +399,7 @@ html #scene-mode-modal :is(#scene-help-btn,#scene-mode-close) {
 
 /* Approved normalization. Limit each change to semantic controls and neutral panels. */
 html {
-  --review-ink:#1B2430;
-  --review-muted:#6A6A6A;
-  --review-blue:#D2E2EF;
+  --review-blue:var(--oao-accent-fill);
 }
 
 /* Text sizing only. Keep branded dark, romantic, calendar and music surfaces intact. */
@@ -489,14 +410,14 @@ html :is(.gp-panel:not(.um-sheet-card):not([data-gemini-panel="accounts"]):not([
   #uvu-minesweeper-screen,#uvu-gomoku-screen,.reader-screen,.shop-screen,
   .location-map-screen,.peek-screen) :is(.panel-title,.mono-page-title,.lenso-title,
   #auto-memory-heading,#weather-forecast-title,.scene-panel-title) {
-  font-size:18px!important;
-  font-weight:700!important;
+  font-size:var(--oao-fs-title)!important;
+  font-weight:var(--oao-fw-strong)!important;
   line-height:1.3!important;
   text-align:left!important;
 }
 html .gp-panel:not(.um-sheet-card):not([data-gemini-panel="accounts"]):not([data-gemini-panel^="music-"]) .gp-heading {
-  font-size:18px!important;
-  font-weight:700!important;
+  font-size:var(--oao-fs-title)!important;
+  font-weight:var(--oao-fw-strong)!important;
   line-height:1.3!important;
   text-align:left!important;
 }
@@ -518,7 +439,7 @@ html :is(.gp-panel:not(.um-sheet-card):not([data-gemini-panel="accounts"]):not([
   #uvu-minesweeper-screen,#uvu-gomoku-screen,.reader-screen,.shop-screen,
   .location-map-screen,.peek-screen) :is(.feature-help,.draft-notice,.memo-guide,
   .mcp-help,.helper-text,.panel-caption,.wallet-row-time,.wallet-list-sub,
-  .calendar-muted,.calendar-feedback,.pat-pat-muted,.uvu-am-caption,.cs-empty) {
+  .calendar-muted,.calendar-feedback,.pat-pat-muted,.uvu-am-caption) {
   font-size:12px!important;
   font-weight:400!important;
   line-height:1.5!important;
@@ -539,12 +460,12 @@ html body #wallet-screen .app-header.wallet-header>.back-btn {
   box-sizing:border-box!important;
   display:grid!important;
   place-items:center!important;
-  width:40px!important;
-  min-width:40px!important;
-  max-width:40px!important;
-  height:40px!important;
-  min-height:40px!important;
-  max-height:40px!important;
+  width:var(--oao-icon-btn)!important;
+  min-width:var(--oao-icon-btn)!important;
+  max-width:var(--oao-icon-btn)!important;
+  height:var(--oao-icon-btn)!important;
+  min-height:var(--oao-icon-btn)!important;
+  max-height:var(--oao-icon-btn)!important;
   aspect-ratio:1!important;
   padding:0!important;
   border-radius:50%!important;
@@ -584,7 +505,7 @@ html :is(.gp-panel:not(.um-sheet-card):not([data-gemini-panel="accounts"]):not([
   #sticker-description-settings,.uvu-game-hub-screen,#uvu-game-hub-screen,
   #uvu-minesweeper-screen,#uvu-gomoku-screen,.reader-screen,.shop-screen,
   .location-map-screen,.peek-screen) :is(.panel-secondary,.panel-secondary-action,.calendar-action-button,
-  .uvu-bridge-actions>button,.draft-fixed-actions>button) {
+  .draft-fixed-actions>button) {
   min-height:36px!important;
 }
 html :is(.gp-panel:not(.um-sheet-card):not([data-gemini-panel="accounts"]):not([data-gemini-panel^="music-"]),#auto-memory-modal,.mcp-settings,.derived-settings,.memory-library,
@@ -592,11 +513,11 @@ html :is(.gp-panel:not(.um-sheet-card):not([data-gemini-panel="accounts"]):not([
   #environment-settings,#uvu-story-bridge-screen,.chat-archive-panel,
   #sticker-description-settings,.uvu-game-hub-screen,#uvu-game-hub-screen,
   #uvu-minesweeper-screen,#uvu-gomoku-screen,.reader-screen,.shop-screen,
-  .location-map-screen,.peek-screen) :is(.panel-compact-action:not(.panel-primary):not(.btn-secondary):not(.sheet-aux):not(.sheet-guide):not(.sheet-close):not(.sheet-back):not(.panel-composition-photo):not(:has(svg)):not(.memory-tab-control):not(.memory-settings-save):not(.panel-index-buttons > button),.filter-chip,.panel-filter-chip,.gp-chip,
+  .location-map-screen,.peek-screen) :is(.panel-compact-action:not(.relationship-action):not(.panel-primary):not(.btn-secondary):not([data-action=inspect]):not(.memory-fact-review [type=submit]):not(.sheet-aux):not(.sheet-guide):not(.sheet-close):not(.sheet-back):not(.panel-composition-photo,.panel-artwork-cover,.panel-artwork-avatar):not(:has(svg)):not(.memory-tab-control):not(.memory-settings-save):not(.panel-index-buttons > button),.filter-chip,.panel-filter-chip,.gp-chip,
   .calendar-filter-chip) {
   box-sizing:border-box!important;
-  min-height:28px!important;
-  height:28px!important;
+  min-height:36px!important;
+  height:36px!important;
 }
 html #sticker-description-settings .sticker-description-card > footer > button[data-action=save] {
   display:inline-flex!important;
@@ -625,19 +546,26 @@ html .memory-library > .uvu-mono-panel .mono-page-footer > .memory-library-toolb
 /* Keep intentional borders such as input focus rings and ticket edges untouched. */
 
 /* Memory review: scoped overrides for the five approved views. */
+#auto-memory-modal #vector-api-panel > label {
+  padding-block-start: var(--oao-space-3);
+  min-width: 0;
+}
 html #auto-memory-modal #vector-api-panel .panel-vector-api-actions {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
+  margin-block-start: var(--oao-space-4);
+  gap: var(--oao-space-2, 8px);
 }
 html #auto-memory-modal #vector-api-panel .panel-vector-api-actions > :is(#vector-api-fetch-models, #vector-api-test) {
   width: 100% !important;
   min-width: 0 !important;
-  height: 40px !important;
+  height: var(--oao-control-h, 40px) !important;
   margin: 0 !important;
-  border-radius: 12px !important;
-  background: #F4F7F8 !important;
-  color: #181818 !important;
+  font-size: var(--oao-fs-sub, 14px);
+  line-height: var(--oao-lh-tight, 1.3);
+  border-radius: var(--oao-radius-control, 12px) !important;
+  background: var(--oao-fill) !important;
+  color: var(--oao-ink) !important;
 }
 html #auto-memory-modal #vector-api-panel > #vector-api-status:empty { display: none; }
 
@@ -646,33 +574,33 @@ html :is(.memory-decay-overlay, .memory-decay-help-dialog) .feature-dialog-card 
   box-sizing: border-box;
   display: inline-grid !important;
   place-items: center;
-  flex: 0 0 32px;
-  width: 32px !important; min-width: 32px !important; max-width: 32px !important;
-  height: 32px !important; min-height: 32px !important; max-height: 32px !important;
+  flex: 0 0 var(--oao-icon-btn-sm);
+  width: var(--oao-icon-btn-sm) !important; min-width: var(--oao-icon-btn-sm) !important; max-width: var(--oao-icon-btn-sm) !important;
+  height: var(--oao-icon-btn-sm) !important; min-height: var(--oao-icon-btn-sm) !important; max-height: var(--oao-icon-btn-sm) !important;
   padding: 0 !important;
   margin: 0 !important;
   border: 0;
   border-radius: 50% !important;
-  background: #F4F7F8 !important;
-  color: #181818 !important;
+  background: var(--oao-fill) !important;
+  color: var(--oao-ink) !important;
 }
 html :is(.memory-decay-overlay, .memory-decay-help-dialog) .memory-decay-nav-button > svg {
-  width: 18px !important;
-  height: 18px !important;
-  stroke-width: 1.75 !important;
+  width: var(--oao-icon-nav) !important;
+  height: var(--oao-icon-nav) !important;
+  stroke-width: var(--oao-icon-stroke) !important;
 }
 
 html .memory-library > .feature-dialog-card .memory-library-sources {
   flex-wrap: nowrap !important;
   overflow-x: auto !important;
   gap: 6px !important;
-  margin-bottom: 10px !important;
+  margin-bottom: 0 !important;
 }
 html .memory-library > .feature-dialog-card .memory-library-sources > button {
   min-height: 32px !important;
-  padding: 6px 10px !important;
+  padding: 6px var(--oao-space-2) !important;
   border-radius: 10px !important;
-  font-size: 13px !important;
+  font-size: var(--oao-fs-sub) !important;
   white-space: nowrap;
 }
 .memory-library .memory-library-tools {
@@ -705,17 +633,51 @@ html .memory-library .memory-library-tools :is(.memory-filter-trigger, [data-act
   margin: 0 !important;
   padding: 0 8px !important;
   border: 0 !important;
-  border-radius: 10px !important;
-  background: #F4F7F8 !important;
-  color: #181818 !important;
+  border-radius: var(--oao-radius-sm) !important;
+  background: var(--oao-fill) !important;
+  color: var(--oao-ink) !important;
   white-space: nowrap;
   transform: translateY(-2px);
+    flex-shrink: 0;
+    font-size: var(--oao-fs-sub);
 }
 html .memory-library .memory-library-tools > [data-action=select] { position: static; }
+.memory-library .memory-library-tools > [data-action=inspect] {
+  margin-inline-start: auto;
+  padding: 0 var(--oao-space-2);
+  color: var(--oao-accent-ink);
+  background: transparent;
+  white-space: nowrap;
+    height: var(--oao-icon-btn-sm);
+    min-height: var(--oao-icon-btn-sm);
+    font-size: var(--oao-fs-sub);
+    line-height: var(--oao-lh-tight);
+    transform: translateY(-2px);
+}
+/* Give the open form the full rail. Its summary and sibling controls
+   share only the first line, never the width of the date fields. */
+.memory-library .memory-library-tools:has(> details[open]) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+}
+.memory-library .memory-library-tools > details[open] {
+  grid-area: 1 / 1 / 2 / -1;
+  min-width: 0;
+}
+.memory-library .memory-library-tools > details[open] ~ [data-action=select] { grid-area: 1 / 2; }
+.memory-library .memory-library-tools > details[open] ~ [data-action=inspect] { grid-area: 1 / 3; }
+@media (max-width: 350px) {
+  .memory-library .memory-library-tools:has(> details[open]) { display: flex; flex-wrap: wrap; }
+  html .memory-library .memory-library-tools > details.memory-library-filter-disclosure[open] {
+    order: 1;
+    inline-size: 100%;
+    flex-basis: 100%;
+  }
+}
 .memory-library .memory-library-tools :is(.memory-filter-trigger, [data-action=select]) svg { width: 14px; height: 14px; stroke-width: 1.75; }
 .memory-library .memory-filter-trigger::after { display: none !important; }
 html .memory-library .memory-library-tools :is(.memory-filter-active, [data-action=select][aria-pressed=true]) {
-  background: #CEE4F1 !important;
+  background: var(--oao-accent-fill) !important;
 }
 .memory-library .memory-filter-count { font-size: 12px; }
 .memory-library .memory-filter-count[hidden] { display: none; }
@@ -819,14 +781,7 @@ html .memory-library .feature-dialog-card label.memory-setting-switch {
   margin: 0;
   text-align: left !important;
 }
-html .memory-library label.memory-setting-switch > input.panel-switch[type=checkbox] {
-  align-self: center;
-  width: 42px !important;
-  height: 26px !important;
-  flex: 0 0 42px;
-  margin: 0 !important;
-}
-.memory-library label.memory-setting-switch > input.panel-switch:checked { background: #A6C6E3; }
+
 .memory-library .memory-settings-help { margin-block: 12px; }
 html .memory-library .memory-library-tuning > .memory-settings-save {
   box-sizing: border-box;
@@ -836,8 +791,8 @@ html .memory-library .memory-library-tuning > .memory-settings-save {
   min-height: 42px !important;
   margin: 12px 0 0 !important;
   border-radius: 12px !important;
-  background: #CEE4F1 !important;
-  color: #181818 !important;
+  background: var(--oao-accent-fill) !important;
+  color: var(--oao-ink) !important;
   white-space: nowrap !important;
   writing-mode: horizontal-tb !important;
 }
@@ -846,18 +801,22 @@ html .memory-library .memory-library-tuning > .memory-settings-save {
 .memory-library .memory-diag-metrics { margin: 0 0 12px; }
 .memory-library .memory-diag-metric {
   min-width: 0;
-  padding: 9px;
-  border: 1px solid #E1E5E8;
-  border-radius: 12px;
-  background: #FFF;
+  padding-block: var(--oao-space-2);
+  font-variant-numeric: tabular-nums;
 }
-.memory-library .memory-diag-metric dt { color: #6A6A6A; font-size: 12px; }
-.memory-library .memory-diag-metric dd { margin: 4px 0 0; overflow-wrap: anywhere; }
+.memory-library .memory-diag-metric dd {
+  font-size: var(--oao-fs-body);
+  font-weight: var(--oao-fw-strong);
+  color: var(--oao-ink);
+    margin: var(--oao-space-1) 0 0;
+    overflow-wrap: anywhere;
+}
+.memory-library .memory-diag-metric dt { color: var(--oao-ink-2); font-size: var(--oao-fs-micro); }
 .memory-library .memory-diag-status-row { display: flex; gap: 8px; align-items: center; justify-content: space-between; }
 .memory-library .memory-diag-status-row > span { min-width: 0; overflow-wrap: anywhere; }
 .memory-library .memory-diag-coverage { list-style: none; padding: 0; margin: 0; }
 .memory-library .memory-diag-coverage > li { display: flex; justify-content: space-between; gap: 8px; padding: 6px 0; }
-.memory-library .memory-diag-coverage small { color: #6A6A6A; }
+.memory-library .memory-diag-coverage small { color: var(--oao-ink-2); }
 
 html .memory-library .memory-library-diagnostics :is(.memory-diag-actions > button, .memory-diag-primary, .memory-diag-cancel, .memory-diag-status-row > button) {
   box-sizing: border-box;
@@ -868,11 +827,11 @@ html .memory-library .memory-library-diagnostics :is(.memory-diag-actions > butt
   padding: 0 8px !important;
   margin: 0 !important;
   border-radius: 12px !important;
-  background: #F4F7F8 !important;
-  color: #181818 !important;
+  background: var(--oao-fill) !important;
+  color: var(--oao-ink) !important;
   white-space: nowrap;
 }
-html .memory-library .memory-library-diagnostics :is(.memory-diag-actions > button.memory-diag-primary, button.memory-diag-primary) { background: #CEE4F1 !important; }
+html .memory-library .memory-library-diagnostics :is(.memory-diag-actions > button.memory-diag-primary, button.memory-diag-primary) { background: var(--oao-accent-fill) !important; }
 html .memory-library .memory-library-diagnostics .memory-diag-status-row > button { width: auto !important; flex: none; }
 html .memory-library .memory-library-diagnostics .memory-diag-cancel:disabled { display: none !important; }
 
@@ -881,8 +840,8 @@ html .memory-library .memory-library-diagnostics .memory-diag-cancel:disabled { 
 }
 
 html .memory-library .memory-continuity-editor form > button.memory-diag-primary {
-  background: #CEE4F1 !important;
-  color: #181818 !important;
+  background: var(--oao-accent-fill) !important;
+  color: var(--oao-ink) !important;
   border-color: transparent !important;
 }
 html .memory-library .memory-library-diagnostics .memory-diag-status-row > button.memory-visual-refresh {

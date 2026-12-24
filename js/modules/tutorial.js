@@ -5,7 +5,8 @@ function setupTutorialApp() {
     tutorialContentArea.addEventListener('click', (e) => {
         const header = e.target.closest('.tutorial-header');
         if (header) {
-            header.parentElement.classList.toggle('open');
+            const open = header.parentElement.classList.toggle('open');
+            header.setAttribute('aria-expanded', String(open));
         }
     });
 }
@@ -18,20 +19,20 @@ function renderUpdateLog() {
     updateSection.className = 'tutorial-item'; 
 
     let notesHtml = '';
-    updateLog.forEach((log, index) => {
+    updateLog.forEach(log => {
         notesHtml += `
-            <div style="margin-bottom: 15px; ${index < updateLog.length - 1 ? 'padding-bottom: 10px; border-bottom: 1px solid #f0f0f0;' : ''}">
-                <h4 style="font-size: 15px; color: #333; margin: 0 0 5px 0;">版本 ${log.version} (${log.date})</h4>
-                <ul style="padding-left: 20px; margin: 0; list-style-type: '› ';">
-                    ${log.notes.map(note => `<li style="margin-bottom: 5px; color: #666;">${note}</li>`).join('')}
+            <div class="tutorial-log-entry">
+                <h4>版本 ${log.version} (${log.date})</h4>
+                <ul>
+                    ${log.notes.map(note => `<li>${note}</li>`).join('')}
                 </ul>
             </div>
         `;
     });
 
     updateSection.innerHTML = `
-        <div class="tutorial-header">更新日志</div>
-        <div class="tutorial-content" style="padding-top: 15px;">
+        <div role="button" tabindex="0" data-oao-key class="tutorial-header" aria-expanded="false">更新日志</div>
+        <div class="tutorial-content">
             ${notesHtml}
         </div>
     `;
@@ -48,30 +49,28 @@ function showUpdateModal() {
     if (!latestLog) return;
 
     // 优化内容渲染
-    let notesHtml = '<div style="text-align: left; max-height: 60vh; overflow-y: auto; padding-right: 5px;">';
+    let notesHtml = '<div class="tutorial-release-notes">';
     latestLog.notes.forEach(note => {
         // 处理加粗标记 **text** -> <b>text</b>
         let formattedNote = note.replace(/\*\*(.*?)\*\*/g, '<b>$1</b>');
 
         if (note.includes('————')) {
-            // 分割线
-            notesHtml += '<hr style="margin: 15px 0; border: 0; border-top: 1px dashed #ccc;">';
+            notesHtml += '<div class="tutorial-log-gap"></div>';
         } else if (/^\d+\./.test(note)) {
             // 标题行 (例如 "1.日记功能升级！")
-            notesHtml += `<h4 style="margin: 15px 0 8px; color: #333; font-size: 15px; font-weight: 600;">${formattedNote}</h4>`;
+            notesHtml += `<h4>${formattedNote}</h4>`;
         } else {
             // 普通内容行
-            notesHtml += `<div style="margin-bottom: 6px; color: #555; font-size: 13px; line-height: 1.5; padding-left: 12px; position: relative;">
-                <span style="position: absolute; left: 0; top: 0; color: #999;">•</span>${formattedNote}
+            notesHtml += `<div class="tutorial-log-note">${formattedNote}
             </div>`;
         }
     });
     notesHtml += '</div>';
 
     contentEl.innerHTML = `
-        <h3 style="margin-top: 0; margin-bottom: 15px; text-align: center;">版本 ${latestLog.version} (${latestLog.date})</h3>
+        <h3>版本 ${latestLog.version} (${latestLog.date})</h3>
         ${notesHtml}
-        <p style="font-size: 12px; color: #888; text-align: center; margin-top: 15px; border-top: 1px solid #eee; padding-top: 10px;">过往更新说明可在“教程”应用内查看。</p>
+        <p class="oao-caption">过往更新说明可在“教程”应用内查看。</p>
     `;
 
     modal.classList.add('visible');
@@ -369,13 +368,13 @@ function renderTutorialContent() {
         const item = document.createElement('div');
         item.className = 'tutorial-item';
         const imagesHtml = tutorial.imageUrls.map(url => `<img src="${url}" alt="${tutorial.title}教程图片">`).join('');
-        item.innerHTML = `<div class="tutorial-header">${tutorial.title}</div><div class="tutorial-content">${imagesHtml}</div>`;
+        item.innerHTML = `<div role="button" tabindex="0" data-oao-key class="tutorial-header" aria-expanded="false">${tutorial.title}</div><div class="tutorial-content">${imagesHtml}</div>`;
         tutorialContentArea.appendChild(item);
     });
 
     const backupMemoHelp = document.createElement('div');
     backupMemoHelp.className = 'tutorial-item';
-    backupMemoHelp.innerHTML = `<div class="tutorial-header">备份导入与备忘录审核</div><div class="tutorial-content">
+    backupMemoHelp.innerHTML = `<div role="button" tabindex="0" data-oao-key class="tutorial-header" aria-expanded="false">备份导入与备忘录审核</div><div class="tutorial-content">
         <p>打开数据管理，底部同时提供“导出备份”和“导入备份”。上方“导出分类／导入分类”分别设置各自范围；点击底部操作时会切换到对应范围。选择 .ee 或 .json 文件后，核对确认窗口中的分类与数量，再决定是否写入；取消不会修改数据。</p>
         <p>私聊 → ＋ → 备忘录 → 待审核 → 审核，可直接“删除”。返回列表后可“撤销删除”，恢复本次面板内最近删除的一条。删除不影响聊天原文或冲突中的旧记录；“忽略”还会阻止相同事情再被记录，可在设置中恢复允许。</p>
         <p>备忘录右上角设置 → 回收站：重新打开也能恢复删除项，保留最近50条、最长30天；备份包含回收站。彻底删除不清除旧备份和独立复制的日记。记录详情 → 历史与关联，可查看修订、来源和关联日记数量，提交“有用／不相关”反馈；反馈不训练模型，也不删除事实。</p>
@@ -386,7 +385,7 @@ function renderTutorialContent() {
     tutorialContentArea.appendChild(backupMemoHelp);
     const persistenceHelp = document.createElement('div');
     persistenceHelp.className = 'tutorial-item';
-    persistenceHelp.innerHTML = `<div class="tutorial-header">多窗口保存与索引冲突</div><div class="tutorial-content">
+    persistenceHelp.innerHTML = `<div role="button" tabindex="0" data-oao-key class="tutorial-header" aria-expanded="false">多窗口保存与索引冲突</div><div class="tutorial-content">
         <p>多个窗口打开同一小手机时，请尽量只在一个窗口编辑同一个角色。旧页面没有修改的记录会跳过保存，避免覆盖另一页的新记忆；双方都修改同一记录时，本次保存会中止并提示冲突。</p>
         <p>看到“已被其他页面或操作更新”：先在本页“数据管理 → 导出分类”保存未保存内容，关闭重复页面，刷新读取最新数据，再对照备份重新编辑。不要反复点击保存，也不要直接导入旧备份覆盖新内容；导入也会检查冲突。</p>
         <p>酒馆收取失败不会推进接收游标或确认收到，刷新后可重新收取，剧情仍须审核。向量索引提示“索引已更新”时，先刷新索引清单；不会自动重发嵌入请求。索引格式损坏时仅手动清理对应缓存并重建，日记原文保留，重建可能产生接口费用。</p>
@@ -399,38 +398,34 @@ function renderTutorialContent() {
     backupDataBtn.disabled = loadingBtn
 
     backupDataBtn.addEventListener('click', () => triggerManualBackup());
+    // Keep the original label/for link and sibling order used by custom themes.
     const importDataBtn = document.createElement('label');
+    importDataBtn.htmlFor = 'import-data-input';
+    importDataBtn.setAttribute('role', 'button');
+    importDataBtn.setAttribute('data-oao-key', '');
+    importDataBtn.tabIndex = 0;
     importDataBtn.className = 'btn btn-neutral';
     importDataBtn.textContent = '导入数据';
-    importDataBtn.style.marginTop = '15px'
-    importDataBtn.style.display = 'block'
     importDataBtn.disabled = loadingBtn;
-    importDataBtn.setAttribute('for', 'import-data-input')
     document.querySelector('#import-data-input').onchange = tutorialImportFile;
 
-    tutorialContentArea.appendChild(backupDataBtn);
-    tutorialContentArea.appendChild(importDataBtn);
+    tutorialContentArea.append(backupDataBtn, importDataBtn);
 
     // 定期备份提醒设置
     const reminderSection = document.createElement('div');
     reminderSection.innerHTML = `
-        <div style="font-size:0.89rem; color:#999; margin:20px 0 8px;">定期备份提醒</div>
-        <div class="btn-white" style="display:block; cursor:default; background:#fff; border:1px solid #e0e0e0; border-radius:8px; padding:12px;">
-            <div style="display:flex; justify-content:space-between; align-items:center;">
+        <h3 class="tutorial-group-title">定期备份提醒</h3>
+        <div class="tutorial-settings btn-white">
+            <div class="tutorial-row">
                 <span>开启提醒</span>
-                <label class="switch" style="position:relative; display:inline-block; width:40px; height:24px;">
-                    <input type="checkbox" id="backup-reminder-switch" style="opacity:0; width:0; height:0;">
-                    <span style="position:absolute; cursor:pointer; top:0; left:0; right:0; bottom:0; background-color:#ccc; transition:.4s; border-radius:24px;" id="reminder-switch-slider"></span>
-                    <style>
-                        #backup-reminder-switch:checked + #reminder-switch-slider { background-color: #333; }
-                        #reminder-switch-slider:before { position:absolute; content:""; height:16px; width:16px; left:4px; bottom:4px; background-color:white; transition:.4s; border-radius:50%; }
-                        #backup-reminder-switch:checked + #reminder-switch-slider:before { transform: translateX(16px); }
-                    </style>
+                <label class="kkt-switch switch">
+                    <input type="checkbox" id="backup-reminder-switch" aria-label="开启提醒">
+                    <span class="kkt-slider" id="reminder-switch-slider"></span>
                 </label>
             </div>
-            <div id="reminder-interval-setting" style="display:flex; justify-content:space-between; align-items:center; margin-top:10px;">
-                <span style="font-size:0.89rem; color:#666;">提醒频率</span>
-                <select id="backup-reminder-interval" style="border:1px solid #eee; padding:5px; border-radius:4px; font-size:0.89rem; background:#fff;">
+            <div class="tutorial-row" id="reminder-interval-setting" style="display:flex;">
+                <span>提醒频率</span>
+                <select id="backup-reminder-interval" aria-label="提醒频率">
                     <option value="1">每 1 天</option>
                     <option value="3">每 3 天</option>
                     <option value="7">每 7 天</option>
@@ -468,74 +463,69 @@ function renderTutorialContent() {
     const iconEyeClosed = `<svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path><line x1="1" y1="1" x2="23" y2="23"></line></svg>`;
 
     githubSection.innerHTML = `
-        <div style="font-size:0.89rem; color:#999; margin:20px 0 8px;">云端备份 (GitHub)</div>
-        <div class="btn-white" style="display:block; cursor:default; background:#fff; border:1px solid #e0e0e0; border-radius:8px; padding:12px;">
-            <div id="gh-collapse-header" style="display:flex; justify-content:space-between; align-items:center; cursor:pointer; padding-bottom:5px;">
-                <div style="display:flex; align-items:center;">
-                    <span style="color:#333; font-weight:500;">🔧 配置参数</span>
-                    <div id="gh-help-btn" style="margin-left:8px; display:flex; align-items:center; padding:2px; cursor:pointer;">
-                        <svg style="width:16px; height:16px; color:#1890ff;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"></path><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>
-                    </div>
+        <h3 class="tutorial-group-title">云端备份 (GitHub)</h3>
+        <div class="tutorial-settings btn-white">
+            <div class="tutorial-row">
+                <div role="button" tabindex="0" data-oao-key id="gh-collapse-header" aria-expanded="false" aria-controls="gh-config-area">
+                    配置参数
+                    <svg class="toggle-icon" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></polyline></svg>
                 </div>
-                <svg class="toggle-icon" style="width:14px; height:14px; color:#999; transition:transform 0.3s;" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></polyline></svg>
+                <div role="button" tabindex="0" data-oao-key class="icon-btn-simple" id="gh-help-btn" aria-label="GitHub 配置指南">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"></path><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>
+                </div>
             </div>
 
-            <div id="gh-config-area" style="display:none; margin-top:10px; padding-top:10px; border-top:1px dashed #eee;">
+            <div id="gh-config-area" style="display:none;">
                 <div style="margin-bottom:10px;">
-                    <div style="font-size:0.81rem; color:#666; margin-bottom:5px;">GitHub Token</div>
+                    <label for="gh-token-input">GitHub Token</label>
                     <div style="position:relative;">
-                        <input type="password" id="gh-token-input" placeholder="ghp_xxxx..." style="width:100%; border:1px solid #eee; padding:8px; padding-right:35px; border-radius:4px; font-size:0.89rem;">
-                        <div id="gh-eye-btn" style="position:absolute; right:10px; top:50%; transform:translateY(-50%); color:#999; cursor:pointer; display:flex;">
+                        <input type="password" id="gh-token-input" placeholder="ghp_xxxx...">
+                        <div role="button" tabindex="0" data-oao-key id="gh-eye-btn" class="icon-btn-simple" aria-label="显示或隐藏 Token" aria-pressed="false">
                             ${iconEyeClosed}
                         </div>
                     </div>
                 </div>
                 <div style="margin-bottom:10px;">
-                    <div style="font-size:0.81rem; color:#666; margin-bottom:5px;">仓库路径 (用户名/仓库名)</div>
-                    <input type="text" id="gh-repo-input" placeholder="username/repo" style="width:100%; border:1px solid #eee; padding:8px; border-radius:4px; font-size:0.89rem;">
+                    <label for="gh-repo-input">仓库路径 (用户名/仓库名)</label>
+                    <input type="text" id="gh-repo-input" placeholder="username/repo">
                 </div>
                 <div style="margin-bottom:10px;">
-                    <div style="font-size:0.81rem; color:#666; margin-bottom:5px;">备份路径前缀 (可选，每次保存独立快照)</div>
-                    <input type="text" id="gh-filename-input" placeholder="例如: backups/my_backup" style="width:100%; border:1px solid #eee; padding:8px; border-radius:4px; font-size:0.89rem;">
+                    <label for="gh-filename-input">备份路径前缀 (可选，每次保存独立快照)</label>
+                    <input type="text" id="gh-filename-input" placeholder="例如: backups/my_backup">
                 </div>
             </div>
 
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-top:10px; border-top:1px solid #f5f5f5; padding-top:10px;">
-                <span>自动备份开关</span>
-                <label class="switch" style="position:relative; display:inline-block; width:40px; height:24px;">
-                    <input type="checkbox" id="gh-auto-switch" style="opacity:0; width:0; height:0;">
-                    <span style="position:absolute; cursor:pointer; top:0; left:0; right:0; bottom:0; background-color:#ccc; transition:.4s; border-radius:24px;" id="gh-switch-slider"></span>
-                    <style>
-                        #gh-auto-switch:checked + #gh-switch-slider { background-color: #333; }
-                        #gh-switch-slider:before { position:absolute; content:""; height:16px; width:16px; left:4px; bottom:4px; background-color:white; transition:.4s; border-radius:50%; }
-                        #gh-auto-switch:checked + #gh-switch-slider:before { transform: translateX(16px); }
-                    </style>
+            <div class="tutorial-row">
+                <span>自动备份</span>
+                <label class="kkt-switch switch">
+                    <input type="checkbox" id="gh-auto-switch" aria-label="自动备份">
+                    <span class="kkt-slider" id="gh-switch-slider"></span>
                 </label>
             </div>
 
-            <div id="gh-interval-setting" style="display:none; justify-content:space-between; align-items:center; margin-top:10px;">
-                <span style="font-size:0.89rem; color:#666;">备份频率</span>
-                <select id="gh-interval-select" style="border:1px solid #eee; padding:5px; border-radius:4px; font-size:0.89rem; background:#fff;">
+            <div class="tutorial-row" id="gh-interval-setting" style="display:none;">
+                <span>备份频率</span>
+                <select id="gh-interval-select" aria-label="备份频率">
                     <option value="24">每 24 小时</option>
                     <option value="36">每 36 小时</option>
                     <option value="48">每 48 小时</option>
                 </select>
             </div>
 
-            <div style="margin-top:15px; display:flex; gap:10px;">
-                <div id="gh-backup-btn" style="flex:1; background:#333; color:#fff; text-align:center; padding:8px; border-radius:4px; font-size:0.89rem; cursor:pointer;">立即备份</div>
-                <div id="gh-restore-btn" style="flex:1; background:#1890ff; color:#fff; text-align:center; padding:8px; border-radius:4px; font-size:0.89rem; cursor:pointer;">恢复最新</div>
-                <div id="gh-check-btn" style="flex:1; background:#f5f5f5; color:#666; text-align:center; padding:8px; border-radius:4px; font-size:0.89rem; cursor:pointer;">检查状态</div>
+            <div class="oao-actions oao-actions-three">
+                <div role="button" tabindex="0" data-oao-key class="btn btn-primary" id="gh-backup-btn">立即备份</div>
+                <div role="button" tabindex="0" data-oao-key class="btn btn-secondary" id="gh-restore-btn">恢复最新</div>
+                <div role="button" tabindex="0" data-oao-key class="btn btn-secondary" id="gh-check-btn">检查状态</div>
             </div>
             
             <div class="gh-backup-options">
                 <label class="gh-backup-option" for="gh-credentials-switch"><span>包含 API 密钥</span><input type="checkbox" id="gh-credentials-switch"></label>
                 <label class="gh-backup-option" for="gh-vector-switch"><span>包含向量索引</span><input type="checkbox" id="gh-vector-switch" checked></label>
                 <label class="gh-backup-branch" for="gh-branch-input"><span>备份分支</span><input id="gh-branch-input" type="text" placeholder="默认分支" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
-                <div class="gh-backup-option-actions"><button id="gh-cancel-btn" type="button">取消备份任务</button></div>
+                <div class="gh-backup-option-actions"><button id="gh-cancel-btn" type="button" class="btn btn-small btn-secondary">取消备份任务</button></div>
             </div>
             <p class="gh-backup-notice">仅限私有仓库，备份含聊天隐私。压缩不等于加密；请先检查仓库可见性，密钥默认不包含。分支留空使用仓库默认分支。</p>
-            <div id="gh-status-msg" style="margin-top:10px; font-size:0.74rem; color:#999;"></div>
+            <div id="gh-status-msg" class="oao-caption" role="status"></div>
         </div>
     `;
     
@@ -546,37 +536,38 @@ function renderTutorialContent() {
 
     const helpOverlay = document.createElement('div');
     helpOverlay.id = 'gh-help-overlay';
-    helpOverlay.style.cssText = 'position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); z-index: 9999; display: none; align-items: center; justify-content: center;';
+    helpOverlay.className = 'modal-overlay';
+    helpOverlay.style.display = 'none';
     
     helpOverlay.onclick = function(e) { 
         if(e.target === this) this.style.display = 'none'; 
     };
     
     helpOverlay.innerHTML = `
-        <div class="modal-window" style="width: 85%; max-height: 80vh; overflow-y: auto; background: #fff; padding: 20px; border-radius: 12px; box-shadow: 0 5px 20px rgba(0,0,0,0.2);">
-            <h3 style="margin-top:0; margin-bottom:15px; text-align:center; font-size:1.1rem; color: var(--primary-color);">GitHub 配置指南</h3>
+        <div class="modal-window" role="dialog" aria-labelledby="gh-guide-title">
+            <h3 id="gh-guide-title">GitHub 配置指南</h3>
             
-            <h4 style="margin:10px 0 5px; color:#333;">1. 获取 Token</h4>
-            <ol style="padding-left:20px; font-size:0.89rem; color:#555; line-height:1.6;">
+            <h4>1. 获取 Token</h4>
+            <ol>
                 <li>登录 GitHub，点击头像 → <strong>Settings</strong></li>
                 <li>左侧菜单到底 → <strong>Developer settings</strong></li>
                 <li><strong>Personal access tokens</strong> → <strong>Tokens (classic)</strong></li>
                 <li>Generate new token (classic)</li>
                 <li>Expiration 选 <strong>No expiration</strong></li>
-                <li><strong style="color:#d32f2f;">Scopes 必须勾选 repo (包含所有子项)</strong></li>
-                <li>点击 Generate，复制 ghp_ 开头的字符。<br><strong style="color:#d32f2f;">一定要现在复制并保存好！一旦刷新页面，你就再也看不到它了。</strong></li>
+                <li><strong class="gh-warning">Scopes 必须勾选 repo (包含所有子项)</strong></li>
+                <li>点击 Generate，复制 ghp_ 开头的字符。<br><strong class="gh-warning">一定要现在复制并保存好！一旦刷新页面，你就再也看不到它了。</strong></li>
             </ol>
 
-            <h4 style="margin:15px 0 5px; color:#333;">2. 创建仓库</h4>
-            <ol style="padding-left:20px; font-size:0.89rem; color:#555; line-height:1.6;">
+            <h4>2. 创建仓库</h4>
+            <ol>
                 <li>右上角 + 号 → <strong>New repository</strong></li>
                 <li>Repository name 填个名字</li>
                 <li>建议选 <strong>Private</strong> (私有)</li>
                 <li>点击 Create repository</li>
             </ol>
 
-            <h4 style="margin:15px 0 5px; color:#333;">3. 填写示例</h4>
-            <ul style="padding-left:20px; font-size:0.89rem; color:#555; line-height:1.6;">
+            <h4>3. 填写示例</h4>
+            <ul>
                 <li>Token: <code>ghp_xxxxxxxxxxxx...</code></li>
                 <li>仓库路径: <code>用户名/仓库名</code></li>
             </ul>
@@ -591,6 +582,7 @@ function renderTutorialContent() {
     document.getElementById('gh-collapse-header').addEventListener('click', function() {
         const area = document.getElementById('gh-config-area');
         const icon = this.querySelector('.toggle-icon');
+        this.setAttribute('aria-expanded', String(area.style.display === 'none'));
         if (area.style.display === 'none') {
             area.style.display = 'block';
             icon.style.transform = 'rotate(180deg)';
@@ -607,6 +599,7 @@ function renderTutorialContent() {
 
     document.getElementById('gh-eye-btn').addEventListener('click', function() {
         const input = document.getElementById('gh-token-input');
+        this.setAttribute('aria-pressed', String(input.type === 'password'));
         if (input.type === 'password') {
             input.type = 'text';
             this.innerHTML = iconEyeOpen;

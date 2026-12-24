@@ -10,7 +10,7 @@
     border-color: transparent !important;
     border-image: none !important;
     outline: none !important;
-    box-shadow: none !important;
+    box-shadow: var(--oao-field-focus, none) !important;
 }
 
 :is(body, #auto-memory-modal) :is(
@@ -38,7 +38,7 @@
     textarea
 ):is(:hover, :focus, :focus-visible, :active, :disabled) {
     outline: none !important;
-    box-shadow: none !important;
+    box-shadow: var(--oao-field-focus, none) !important;
 }
 
 /* Search-field wrappers draw some focus rings outside the input itself. */

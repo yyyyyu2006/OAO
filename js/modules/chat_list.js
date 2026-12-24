@@ -288,7 +288,10 @@ function setupFolderManagement() {
         
         const removeLi = document.createElement('li');
         removeLi.className = 'list-item';
-        removeLi.textContent = '❌ 移出文件夹 (归入全部)';
+        const remove = document.createElement('button');
+        remove.type = 'button';
+        remove.textContent = '移出文件夹（归入全部）';
+        removeLi.appendChild(remove);
         removeLi.onclick = () => moveChatToFolder(target, null);
         folderSelectionList.appendChild(removeLi);
 
@@ -296,16 +299,17 @@ function setupFolderManagement() {
             db.chatFolders.forEach(folder => {
                 const li = document.createElement('li');
                 li.className = 'list-item';
-                li.textContent = `📁 ${folder.name}`;
+                const option = document.createElement('button');
+                option.type = 'button';
+                option.textContent = folder.name;
+                li.appendChild(option);
                 li.onclick = () => moveChatToFolder(target, folder.id);
                 folderSelectionList.appendChild(li);
             });
         } else {
             const emptyLi = document.createElement('li');
             emptyLi.textContent = '暂无自定义文件夹，请先创建';
-            emptyLi.style.padding = '15px';
-            emptyLi.style.color = '#999';
-            emptyLi.style.textAlign = 'center';
+            emptyLi.className = 'oao-caption';
             folderSelectionList.appendChild(emptyLi);
         }
         
@@ -346,6 +350,7 @@ function renderChatFolders() {
     const allTab = document.createElement('div');
     allTab.className = `tab-item ${currentFolderId === 'all' ? 'active pill-black' : 'pill-white'}`;
     allTab.textContent = 'All';
+    allTab.title = '全部';
     allTab.onclick = () => {
         currentFolderId = 'all';
         renderChatFolders(); 
@@ -358,6 +363,7 @@ function renderChatFolders() {
             const tab = document.createElement('div');
             tab.className = `tab-item ${currentFolderId === folder.id ? 'active pill-black' : 'pill-white'}`;
             tab.textContent = folder.name;
+            tab.title = folder.name;
             
             tab.onclick = () => {
                 currentFolderId = folder.id;
@@ -381,12 +387,25 @@ function renderChatFolders() {
 
     const addTab = document.createElement('div');
     addTab.className = 'tab-item tab-manage';
+    addTab.setAttribute('aria-label', '新建文件夹');
     addTab.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-list-stars" viewBox="0 0 16 16">
 <path fill-rule="evenodd" d="M5 11.5a.5.5 0 0 1 .5-.5h9a.5.5 0 0 1 0 1h-9a.5.5 0 0 1-.5-.5zm0-4a.5.5 0 0 1 .5-.5h9a.5.5 0 0 1 0 1h-9a.5.5 0 0 1-.5-.5zm0-4a.5.5 0 0 1 .5-.5h9a.5.5 0 0 1 0 1h-9a.5.5 0 0 1-.5-.5z"/>
 <path d="M2.242 2.194a.27.27 0 0 1 .516 0l.162.53c.035.115.14.194.258.194h.551c.259 0 .37.333.164.493l-.468.363a.277.277 0 0 0-.094.3l.173.569c.078.256-.213.462-.423.3l-.417-.324a.267.267 0 0 0-.328 0l-.417.323c-.21.163-.5-.043-.423-.299l.173-.57a.277.277 0 0 0-.094-.299l-.468-.363c-.206-.16-.095-.493.164-.493h.55a.271.271 0 0 0 .259-.194l.162-.53zm0 4a.27.27 0 0 1 .516 0l.162.53c.035.115.14.194.258.194h.551c.259 0 .37.333.164.493l-.468.363a.277.277 0 0 0-.094.3l.173.569c.078.255-.213.462-.423.3l-.417-.324a.267.267 0 0 0-.328 0l-.417.323c-.21.163-.5-.043-.423-.299l.173-.57a.277.277 0 0 0-.094-.299l-.468-.363c-.206-.16-.095-.493.164-.493h.55a.271.271 0 0 0 .259-.194l.162-.53zm0 4a.27.27 0 0 1 .516 0l.162.53c.035.115.14.194.258.194h.551c.259 0 .37.333.164.493l-.468.363a.277.277 0 0 0-.094.3l.173.569c.078.255-.213.462-.423.3l-.417-.324a.267.267 0 0 0-.328 0l-.417.323c-.21.163-.5-.043-.423-.299l.173-.57a.277.277 0 0 0-.094-.299l-.468-.363c-.206-.16-.095-.493.164-.493h.55a.271.271 0 0 0 .259-.194l.162-.53z"/>
 </svg>`;
     addTab.onclick = () => window.openCreateFolderModal();
     container.appendChild(addTab);
+
+    // Keep the original div and its direct text for existing folder skins.
+    for (const item of container.querySelectorAll('.tab-item')) {
+        item.tabIndex = 0;
+        item.setAttribute('role', 'button');
+        if (item !== addTab) item.setAttribute('aria-pressed', String(item.classList.contains('active')));
+        item.addEventListener('keydown', event => {
+            if (event.key !== 'Enter' && event.key !== ' ') return;
+            event.preventDefault();
+            if (!event.repeat) item.click();
+        });
+    }
 }
 
 function handleChatListLongPress(chatId, chatType, x, y) {

@@ -1,6 +1,6 @@
-#reader-bookshelf-screen[data-cinema-shell] { background: #fff; }
+#reader-bookshelf-screen[data-cinema-shell] { background: var(--oao-surface); }
 #reader-bookshelf-screen[data-cinema-shell="bookshelf"] > .app-header,
-#reader-bookshelf-screen[data-cinema-shell="bookshelf"] > .reader-bookshelf-content { background: #fff; }
+#reader-bookshelf-screen[data-cinema-shell="bookshelf"] > .reader-bookshelf-content { background: var(--oao-surface); }
 #reader-bookshelf-screen[data-cinema-shell="bookshelf"] > .reader-bookshelf-content { min-height: 0; }
 #reader-bookshelf-screen[data-cinema-shell="cinema"] > :is(.app-header, .reader-bookshelf-content) { display: none; }
 #uvu-cinema-root { display: block; flex: 1; min-height: 0; overflow: hidden; }
@@ -10,8 +10,7 @@
     gap: 8px;
     flex: none;
     padding: 6px 12px calc(6px + env(safe-area-inset-bottom, 0px));
-    border-top: 1px solid rgba(30, 44, 62, .08);
-    background: rgba(255, 255, 255, .95);
+    background: var(--oao-surface);
 }
 #reader-bookshelf-screen > :is(#uvu-cinema-root, .uvu-cinema-tabs)[hidden] { display: none; }
 #reader-bookshelf-screen .uvu-cinema-tabs button {
@@ -22,11 +21,11 @@
     gap: 3px;
     min-height: 48px;
     border: 0;
-    border-radius: 14px;
+    border-radius: var(--oao-radius-control);
     background: transparent;
-    color: #5b6775;
-    font: 500 13px system-ui, sans-serif;
+    color: var(--oao-ink-2);
+    font: var(--oao-fw-medium) var(--oao-fs-micro)/var(--oao-lh-tight) var(--oao-font);
 }
-#reader-bookshelf-screen .uvu-cinema-tabs button[aria-pressed="true"] { background: #D2E2EF; color: #1B2430; font-weight: 600; }
+#reader-bookshelf-screen .uvu-cinema-tabs button[aria-pressed="true"] { background: var(--oao-accent-soft); color: var(--oao-accent-ink); font-weight: var(--oao-fw-strong); }
 #reader-bookshelf-screen .uvu-cinema-tabs button[aria-busy="true"] { opacity: .55; }
-#reader-bookshelf-screen .uvu-cinema-tabs svg { width: 19px; height: 19px; }
+#reader-bookshelf-screen .uvu-cinema-tabs svg { width: var(--oao-icon); height: var(--oao-icon); stroke-width: var(--oao-icon-stroke); }

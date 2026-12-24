@@ -6,7 +6,7 @@ function injectStorageHTML() {
 
     storageScreen.innerHTML = `
         <header class="app-header">
-            <button class="back-btn" data-target="home-screen">‹</button>
+            <button class="back-btn" data-target="home-screen" aria-label="返回桌面">‹</button>
             <div class="title-container">
                 <h1 class="title">数据管理</h1>
             </div>
@@ -15,11 +15,11 @@ function injectStorageHTML() {
 
         <div class="storage-content-scroll">
             <!-- 存储空间可视化 -->
-            <div class="storage-card ios6-grouped-card">
-                <div class="storage-group-title">存储空间使用情况</div>
+            <div class="storage-card ios6-grouped-card" role="group" aria-labelledby="storage-usage-heading">
+                <div id="storage-usage-heading" class="storage-group-title oao-label-only">存储空间使用情况</div>
                 <div class="storage-content">
                     <div class="storage-total">
-                        <span class="storage-total-label">数据估算</span>
+                        <span class="storage-total-label">预计占用</span>
                         <span class="storage-total-value" id="storage-total-size">0 B</span>
                     </div>
                     
@@ -29,14 +29,12 @@ function injectStorageHTML() {
                         </div>
                     </div>
 
-                    <p style="font-size:12px;color:#888;line-height:1.5">按 JSON 的 UTF-8 字节估算，包含保存的存档副本；图片缓存和字体另计。不等于浏览器磁盘占用或压缩备份大小。</p>
+                    <p class="oao-caption">按 JSON 的 UTF-8 字节估算，含存档副本，图片缓存和字体另计。实际占用与压缩大小会有差异。</p>
                     <div class="storage-legend" id="storage-legend-container">
                         <!-- JS 动态注入图例 -->
                     </div>
                     
-                    <div style="text-align: center; margin-top: 16px;">
-                        <button id="open-clean-cache-btn" class="storage-clean-cache-btn storage-action-btn" style="font-size: 0.9rem; padding: 8px;">🧹 清理图片缓存</button>
-                    </div>
+                    <button type="button" id="open-clean-cache-btn" class="storage-clean-cache-btn storage-action-btn">清理图片缓存</button>
                 </div>
             </div>
 
@@ -44,12 +42,10 @@ function injectStorageHTML() {
             <div class="ios6-grouped-card">
                 <div class="storage-group-title">
                     <span>分类备份</span>
-                    <button type="button" class="storage-resource-check-btn" data-resource-health aria-label="检查外链与资源加载">检测</button>
+                    <button type="button" class="storage-resource-check-btn" data-resource-health aria-label="检查外链与资源加载">资源检测</button>
                     <button class="storage-select-all-btn" id="storage-select-all-btn">全不选</button>
                 </div>
-                <div style="padding: 0 12px 10px; color: #777; font-size: 12px; line-height: 1.5;">
-                    导出与导入分别记住各自的勾选范围。常规七类默认勾选；相册／工坊／阅读数据可另选或单独迁移，全选包含此新增分类。
-                </div>
+                <p class="oao-caption">导出与导入分别记住勾选范围。全选包括默认未选的大容量数据。</p>
                 <div class="storage-backup-modes" role="group" aria-label="备份操作">
                     <button type="button" data-backup-mode="export" aria-pressed="true">导出分类</button>
                     <button type="button" data-backup-mode="import" aria-pressed="false">导入分类</button>
@@ -68,22 +64,24 @@ function injectStorageHTML() {
                 </select>
             </label>
             <div class="storage-backup-extras">
-                <label>备份用途 <select id="storage-export-purpose"><option value="self">自用备份（按下方选项保存密钥）</option><option value="share">分享迁移包（自动移除密钥，仍含所选聊天）</option></select></label>
-                <label><input type="checkbox" id="storage-export-credentials" checked> 导出包含 API 密钥（分享给他人前请取消）</label>
-                <label><input type="checkbox" id="storage-export-vector-index" checked> 导出包含向量索引（取消可减小备份，记忆原文保留）</label>
-                <label><input type="checkbox" id="storage-export-visual-originals"> 导出包含视觉记忆原图（含用户参考相册，默认只导出文字元数据）</label>
+                <label>备份用途 <select id="storage-export-purpose"><option value="self">自用备份（可包含密钥）</option><option value="share">分享迁移包（移除密钥，保留所选聊天）</option></select></label>
+                <label><input type="checkbox" id="storage-export-credentials" checked> <span>包含 API 密钥<small>仅用于自用备份，分享前请取消。</small></span></label>
+                <label><input type="checkbox" id="storage-export-vector-index" checked> <span>包含向量索引<small>取消可减小文件，记忆原文保留。</small></span></label>
+                <label><input type="checkbox" id="storage-export-visual-originals"> <span>包含视觉记忆原图<small>含用户参考相册，默认只导出文字元数据。</small></span></label>
                 <p id="storage-visual-export-estimate" aria-live="polite" hidden></p>
-                <label><input type="checkbox" id="storage-export-integrity"> 添加分块完整性校验（新备份单模块与总量≤512 MB）</label>
-                <p>含校验的备份会在导入写入前逐块核对所选模块；校验只检查文件损坏，不代表作者认证。旧版校验清单仍可读（单模块≤8 MB、总量≤32 MB），无校验清单的旧备份也可导入。较大文件需要浏览器支持后台解析，不支持时文件上限为8 MB。</p>
+                <label><input type="checkbox" id="storage-export-integrity"> <span>添加分块完整性校验<small>新备份单模块与总量均不超过 512 MB。</small></span></label>
+                <details class="storage-limits"><summary>校验与文件限制</summary>
+                    <p>含校验的备份会在导入写入前逐块核对所选模块；校验只检查文件损坏，不代表作者认证。旧版校验清单仍可读（单模块≤8 MB、总量≤32 MB），无校验清单的旧备份也可导入。较大文件需要浏览器支持后台解析，不支持时文件上限为8 MB。</p>
+                </details>
                 <p>导入前会下载所选数据的本机恢复副本，确认保存后才写入。恢复副本可能包含聊天内容和 API 密钥，请妥善保管。</p>
                 <p>备份保留外链地址，不自动下载外部图片、字体和组件。导入前将显示更新范围供确认。</p>
-                <p>.ee 是压缩 JSON，不是加密文件。分享包即使移除了密钥，仍会包含所选的聊天和档案数据。</p>
+                <p class="storage-warning">.ee 是压缩 JSON，不是加密文件。分享包即使移除了密钥，仍会包含所选的聊天和档案数据。</p>
             </div>
             <label class="storage-backup-extras">脱敏备份的空白密钥
                 <select id="storage-import-credentials"><option value="preserve">保留本机相同接口的密钥</option><option value="clear">清空对应密钥</option></select>
             </label>
             <p id="storage-backup-progress" role="status" aria-live="polite"></p>
-            <button type="button" id="storage-backup-cancel" hidden>取消解析</button>
+            <button type="button" id="storage-backup-cancel" class="btn btn-neutral" hidden>取消解析</button>
             <div class="storage-action-group">
                 <button class="storage-action-btn storage-export-btn" id="storage-export-btn">
                     <svg viewBox="0 0 24 24" width="20" height="20" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round">
@@ -94,7 +92,7 @@ function injectStorageHTML() {
                     <span id="storage-export-text">导出备份</span>
                 </button>
 
-                <div id="storage-import-control" style="width: 100%;">
+                <div id="storage-import-control">
                     <input type="file" id="storage-import-file" accept=".json,.ee,.txt,application/octet-stream,application/json" class="storage-hidden-input">
                     <button type="button" class="storage-action-btn storage-import-btn" id="storage-import-label">
                         <svg viewBox="0 0 24 24" width="20" height="20" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round">

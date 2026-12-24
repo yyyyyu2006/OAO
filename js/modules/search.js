@@ -81,7 +81,6 @@ const SearchSystem = {
                     <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
                 </svg>
                 <p>输入关键词搜索聊天记录</p>
-                <p style="font-size:12px; margin-top:5px;">支持搜索消息内容</p>
             </div>
         `;
         
@@ -226,14 +225,14 @@ const SearchSystem = {
         list.className = 'search-group-list';
 
         results.forEach(group => {
-            const item = document.createElement('div');
+            const item = createLegacyPanelButton();
             item.className = 'search-group-item';
             
             // 获取最新一条匹配消息作为预览
             const previewMsg = group.messages[0].content;
             
             item.innerHTML = `
-                <img src="${group.avatar}" class="search-group-avatar" alt="avatar">
+                <img src="${group.avatar}" class="search-group-avatar" alt="">
                 <div class="search-group-info">
                     <div class="search-group-name">
                         <span>${this.escapeHtml(group.name)}</span>
@@ -264,7 +263,7 @@ const SearchSystem = {
             const header = document.createElement('div');
             header.className = 'search-detail-header';
             header.innerHTML = `
-                <button class="search-back-btn">‹</button>
+                <button class="search-back-btn" aria-label="返回搜索结果">‹</button>
                 <div class="search-detail-title">${this.escapeHtml(group.name)} (${group.count}条)</div>
             `;
             header.querySelector('.search-back-btn').addEventListener('click', () => {
@@ -278,7 +277,7 @@ const SearchSystem = {
             const header = document.createElement('div');
             header.className = 'search-detail-header';
             header.innerHTML = `
-                <div class="search-detail-title" style="margin-left:5px;">${this.escapeHtml(group.name)} (${group.count}条)</div>
+                <div class="search-detail-title">${this.escapeHtml(group.name)} (${group.count}条)</div>
             `;
             container.appendChild(header);
         }
@@ -362,20 +361,21 @@ const SearchSystem = {
     },
 
     createScopeItem(container, id, name, avatar, isSelected) {
-        const item = document.createElement('div');
+        const item = createLegacyPanelButton();
+        item.setAttribute('aria-pressed', String(isSelected));
         item.className = `scope-item ${isSelected ? 'selected' : ''}`;
         
         let iconHtml = '';
         if (id === 'all') {
-            iconHtml = `<div class="scope-avatar" style="background:#ddd; display:flex; align-items:center; justify-content:center; color:#fff;">ALL</div>`;
+            iconHtml = `<div class="scope-avatar scope-all"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M12 7a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0 M16 4a3.5 3.5 0 0 1 0 7 M18 15a5 5 0 0 1 4 5v1"/></svg></div>`;
         } else {
-            iconHtml = `<img src="${avatar}" class="scope-avatar" alt="avatar">`;
+            iconHtml = `<img src="${avatar}" class="scope-avatar" alt="">`;
         }
 
         item.innerHTML = `
             ${iconHtml}
-            <span style="flex:1;">${this.escapeHtml(name)}</span>
-            ${isSelected ? '<span style="color:var(--primary-color);">✔</span>' : ''}
+            <span class="scope-name">${this.escapeHtml(name)}</span>
+            ${isSelected ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg>' : ''}
         `;
 
         item.addEventListener('click', () => {

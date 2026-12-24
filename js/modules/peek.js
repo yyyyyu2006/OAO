@@ -367,6 +367,14 @@ function setupMomentsFeature() {
     feedContainer?.addEventListener('touchend', handleTouchEnd);
     feedContainer?.addEventListener('touchcancel', handleTouchEnd);
 
+    // Preserve the div hooks and route keyboard activation through the same click handler.
+    feedContainer?.addEventListener('keydown', event => {
+        if (!event.target.matches('.moment-action-popup.show .moment-action-item')) return;
+        if (event.key !== 'Enter' && event.key !== ' ') return;
+        event.preventDefault();
+        if (!event.repeat) event.target.click();
+    });
+
     feedContainer?.addEventListener('click', (e) => {
         if (isLongPress) {
             e.stopPropagation();
@@ -620,13 +628,13 @@ function renderMomentsScreen() {
                     <div class="moment-footer">
                         <span class="moment-time">${timeStr}</span>
                         <div style="position: relative;">
-                            <button class="moment-action-btn">···</button>
+                            <button type="button" class="moment-action-btn" aria-label="动态操作">···</button>
                             <div class="moment-action-popup">
-                                <div class="moment-action-item like">
+                                <div class="moment-action-item like" role="button" tabindex="0">
                                     <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M12,21.35L10.55,20.03C5.4,15.36,2,12.27,2,8.5C2,5.42,4.42,3,7.5,3c1.74,0,3.41,0.81,4.5,2.09C13.09,3.81,14.76,3,16.5,3C19.58,3,22,5.42,22,8.5c0,3.78-3.4,6.86-8.55,11.54L12,21.35z"></path></svg>
                                     赞
                                 </div>
-                                <div class="moment-action-item comment">
+                                <div class="moment-action-item comment" role="button" tabindex="0">
                                     <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M9,22A1,1 0 0,1 8,21V18H4A2,2 0 0,1 2,16V4C2,2.89 2.9,2 4,2H20A2,2 0 0,1 22,4V16A2,2 0 0,1 20,18H13.9L10.2,21.71C10,21.9 9.75,22 9.5,22V22H9Z"></path></svg>
                                     评论
                                 </div>
@@ -847,13 +855,13 @@ function renderPeekSettings() {
             item.className = 'peek-settings-item';
             item.innerHTML = `
                 <div class="peek-settings-item-icon">
-                    <img src="${escapeDisplayHtml(safeDisplayImageUrl(appData.url))}" style="width: 20px; height: 20px; border-radius: 4px;">
+                    <img src="${escapeDisplayHtml(safeDisplayImageUrl(appData.url))}" alt="">
                 </div>
                 <div class="peek-settings-item-info">
                     <div class="peek-settings-item-name">${escapeDisplayHtml(appData.name)}</div>
                 </div>
                 <div class="peek-settings-item-control">
-                    <input type="number" data-app-id="${escapeDisplayHtml(appId)}" value="${escapeDisplayHtml(count)}" min="1" max="20">
+                    <input type="number" aria-label="${escapeDisplayHtml(appData.name)}生成条数" data-app-id="${escapeDisplayHtml(appId)}" value="${escapeDisplayHtml(count)}" min="1" max="20">
                 </div>
             `;
             container.appendChild(item);
@@ -898,7 +906,7 @@ function renderPeekAlbum(photos) {
             const imgContainer = document.getElementById('peek-photo-image-container');
             const descriptionEl = document.getElementById('peek-photo-description');
             
-            imgContainer.innerHTML = `<div style="padding: 20px; text-align: left; color: #555; font-size: 16px; line-height: 1.6; height: 100%; overflow-y: auto;">${escapeDisplayHtml(photo.imageDescription)}</div>`;
+            imgContainer.innerHTML = `<div class="peek-photo-text">${escapeDisplayHtml(photo.imageDescription)}</div>`;
             descriptionEl.textContent = `批注：${photo.description}`;
             
             modal.classList.add('visible');
@@ -915,7 +923,7 @@ function renderPeekUnlock(data) {
     if (!data) {
         screen.innerHTML = `
             <header class="app-header">
-                <button class="back-btn" data-target="peek-screen">‹</button>
+                <button class="back-btn" data-target="peek-screen" aria-label="返回手机">‹</button>
                 <div class="title-container"><h1 class="title">...</h1></div>
                 <button class="action-btn">···</button>
             </header>
@@ -961,11 +969,11 @@ function renderPeekUnlock(data) {
 
     screen.innerHTML = `
         <header class="app-header">
-            <button class="back-btn" data-target="peek-screen">‹</button>
+            <button class="back-btn" data-target="peek-screen" aria-label="返回手机">‹</button>
             <div class="title-container">
                 <h1 class="title">${escapeDisplayHtml(nickname)}</h1>
             </div>
-            <button class="action-btn" id="refresh-unlock-btn"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" width="22" height="22"><path d="M17.65 6.35C16.2 4.9 14.21 4 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08c-.82 2.33-3.04 4-5.65 4-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"></path></svg></button>
+            <button class="action-btn" id="refresh-unlock-btn" aria-label="刷新解锁记录"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" width="22" height="22"><path d="M17.65 6.35C16.2 4.9 14.21 4 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08c-.82 2.33-3.04 4-5.65 4-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"></path></svg></button>
         </header>
         <main class="content">
             <div class="unlock-profile-header">
@@ -1156,9 +1164,9 @@ function renderMemosList(memos) {
 
     screen.innerHTML = `
         <header class="app-header">
-            <button class="back-btn" data-target="peek-screen">‹</button>
+            <button class="back-btn" data-target="peek-screen" aria-label="返回手机">‹</button>
             <div class="title-container"><h1 class="title">备忘录</h1></div>
-            <button class="action-btn"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" width="22" height="22"><path d="M17.65 6.35C16.2 4.9 14.21 4 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08c-.82 2.33-3.04 4-5.65 4-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"></path></svg></button>
+            <button class="action-btn" aria-label="刷新备忘录"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" width="22" height="22"><path d="M17.65 6.35C16.2 4.9 14.21 4 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08c-.82 2.33-3.04 4-5.65 4-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"></path></svg></button>
         </header>
         <main class="content"><ul id="peek-memos-list">${listHtml}</ul></main>
     `;
@@ -1168,7 +1176,7 @@ function renderMemosList(memos) {
     });
     const lifeChat = db.characters.find(item => item.id === currentChatId);
     if (lifeChat && window.UvULifeUI) {
-        const entry = document.createElement('button'); entry.type = 'button'; entry.className = 'action-btn'; entry.textContent = '今日动态';
+        const entry = document.createElement('button'); entry.type = 'button'; entry.className = 'action-btn oao-nav-text'; entry.textContent = '今日动态';
         entry.onclick = () => window.UvULifeUI.open(lifeChat).catch(error => showToast(error.message)); screen.querySelector('header').append(entry);
     }
 
@@ -1190,9 +1198,9 @@ function renderMemoDetail(memo) {
     const contentHtml = escapeDisplayHtml(memo.content).replace(/\n/g, '<br>');
     screen.innerHTML = `
         <header class="app-header">
-            <button class="back-btn" data-target="peek-memos-screen">‹</button>
+            <button class="back-btn" data-target="peek-memos-screen" aria-label="返回备忘录">‹</button>
             <div class="title-container"><h1 class="title">${escapeDisplayHtml(memo.title)}</h1></div>
-            <button class="action-btn"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" width="22" height="22"><path d="M17.65 6.35C16.2 4.9 14.21 4 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08c-.82 2.33-3.04 4-5.65 4-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"></path></svg></button>
+            <div class="placeholder" aria-hidden="true"></div>
         </header>
         <main class="content" style="padding: 20px; line-height: 1.6;">${contentHtml}</main>
     `;
@@ -1223,9 +1231,9 @@ function renderPeekCart(items) {
 
     screen.innerHTML = `
         <header class="app-header">
-            <button class="back-btn" data-target="peek-screen">‹</button>
+            <button class="back-btn" data-target="peek-screen" aria-label="返回手机">‹</button>
             <div class="title-container"><h1 class="title">购物车</h1></div>
-            <button class="action-btn"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" width="22" height="22"><path d="M17.65 6.35C16.2 4.9 14.21 4 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08c-.82 2.33-3.04 4-5.65 4-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"></path></svg></button>
+            <button class="action-btn" aria-label="刷新购物车"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" width="22" height="22"><path d="M17.65 6.35C16.2 4.9 14.21 4 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08c-.82 2.33-3.04 4-5.65 4-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"></path></svg></button>
         </header>
         <main class="content"><ul class="cart-item-list">${itemsHtml}</ul></main>
         <footer class="cart-footer">
@@ -1316,7 +1324,7 @@ function renderPeekTransferStation(entries) {
             messagesHtml += `
                 <div class="message-wrapper sent">
                     <div class="message-bubble-row">
-                        <div class="message-bubble sent" style="background-color: #98E165; color: #000;">${escapeDisplayHtml(entry)}</div>
+                        <div class="message-bubble sent">${escapeDisplayHtml(entry)}</div>
                     </div>
                 </div>
             `;
@@ -1325,11 +1333,11 @@ function renderPeekTransferStation(entries) {
 
     screen.innerHTML = `
         <header class="app-header">
-            <button class="back-btn" data-target="peek-screen">‹</button>
+            <button class="back-btn" data-target="peek-screen" aria-label="返回手机">‹</button>
             <div class="title-container">
                 <h1 class="title">文件传输助手</h1>
             </div>
-            <button class="action-btn">
+            <button class="action-btn" aria-label="刷新文件传输内容">
                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" width="22" height="22"><path d="M17.65 6.35C16.2 4.9 14.21 4 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08c-.82 2.33-3.04 4-5.65 4-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"></path></svg>
             </button>
         </header>
@@ -1337,9 +1345,10 @@ function renderPeekTransferStation(entries) {
             <div class="message-area" style="padding: 10px;">
                 ${messagesHtml}
             </div>
-            <div class="transfer-station-input-area">
+            <!-- Original theme anchors only. This is not a second message composer. -->
+            <div class="transfer-station-input-area" hidden aria-hidden="true" inert>
                 <div class="fake-input"></div>
-                <button class="plus-btn"></button>
+                <button class="plus-btn" type="button" tabindex="-1"></button>
             </div>
         </main>
     `;
@@ -1373,9 +1382,9 @@ function renderPeekBrowser(historyItems) {
 
     screen.innerHTML = `
         <header class="app-header">
-            <button class="back-btn" data-target="peek-screen">‹</button>
+            <button class="back-btn" data-target="peek-screen" aria-label="返回手机">‹</button>
             <div class="title-container"><h1 class="title">浏览器</h1></div>
-            <button class="action-btn"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" width="22" height="22"><path d="M17.65 6.35C16.2 4.9 14.21 4 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08c-.82 2.33-3.04 4-5.65 4-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"></path></svg></button>
+            <button class="action-btn" aria-label="刷新浏览记录"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" width="22" height="22"><path d="M17.65 6.35C16.2 4.9 14.21 4 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08c-.82 2.33-3.04 4-5.65 4-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"></path></svg></button>
         </header>
         <main class="content"><ul class="browser-history-list">${itemsHtml}</ul></main>
     `;
@@ -1397,9 +1406,9 @@ function renderPeekDrafts(drafts) {
     if (!drafts || drafts.length === 0) {
         screen.innerHTML = `
             <header class="app-header">
-                <button class="back-btn" data-target="peek-screen">‹</button>
+                <button class="back-btn" data-target="peek-screen" aria-label="返回手机">‹</button>
                 <div class="title-container"><h1 class="title">草稿箱</h1></div>
-                <button class="action-btn"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" width="22" height="22"><path d="M17.65 6.35C16.2 4.9 14.21 4 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08c-.82 2.33-3.04 4-5.65 4-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"></path></svg></button>
+                <button class="action-btn" aria-label="刷新草稿"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" width="22" height="22"><path d="M17.65 6.35C16.2 4.9 14.21 4 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08c-.82 2.33-3.04 4-5.65 4-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"></path></svg></button>
             </header>
             <main class="content">
                 <p class="placeholder-text">正在生成草稿...</p>
@@ -1414,9 +1423,9 @@ function renderPeekDrafts(drafts) {
     // Slider implementation
     let html = `
         <header class="app-header">
-            <button class="back-btn" data-target="peek-screen">‹</button>
+            <button class="back-btn" data-target="peek-screen" aria-label="返回手机">‹</button>
             <div class="title-container"><h1 class="title">草稿箱</h1></div>
-            <button class="action-btn"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" width="22" height="22"><path d="M17.65 6.35C16.2 4.9 14.21 4 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08c-.82 2.33-3.04 4-5.65 4-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"></path></svg></button>
+            <button class="action-btn" aria-label="刷新草稿"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" width="22" height="22"><path d="M17.65 6.35C16.2 4.9 14.21 4 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08c-.82 2.33-3.04 4-5.65 4-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"></path></svg></button>
         </header>
         <main class="content drafts-slider-container">
             <div class="drafts-slider-track">`;
@@ -2027,7 +2036,7 @@ function renderPeekBag(data) {
     if (!data) {
         screen.innerHTML = `
             <header class="app-header">
-                <button class="back-btn" data-target="peek-screen">‹</button>
+                <button class="back-btn" data-target="peek-screen" aria-label="返回手机">‹</button>
                 <div class="title-container"><h1 class="title">翻包</h1></div>
                 <button class="action-btn">···</button>
             </header>
@@ -2042,9 +2051,9 @@ function renderPeekBag(data) {
 
     screen.innerHTML = `
         <header class="app-header">
-            <button class="back-btn" data-target="peek-screen">‹</button>
+            <button class="back-btn" data-target="peek-screen" aria-label="返回手机">‹</button>
             <div class="title-container"><h1 class="title">翻包</h1></div>
-            <button class="action-btn" id="refresh-bag-btn">
+            <button class="action-btn" id="refresh-bag-btn" aria-label="刷新背包">
                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" width="22" height="22"><path d="M17.65 6.35C16.2 4.9 14.21 4 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08c-.82 2.33-3.04 4-5.65 4-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"></path></svg>
             </button>
         </header>

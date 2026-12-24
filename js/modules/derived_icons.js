@@ -45,6 +45,8 @@
             const text = button.textContent.trim(); button.setAttribute('aria-label', text); button.title = text;
             button.replaceChildren(icon);
         } else button.prepend(icon);
+        // :only-child also matches an SVG followed by a text node.
+        button.classList.toggle('derived-icon-only', !button.textContent.trim());
         button.classList.add('derived-icon-button');
     }
     function decorate(root) {

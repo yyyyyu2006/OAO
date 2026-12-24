@@ -271,6 +271,7 @@ function initXmlHelpFeature() {
         helpBtn.className = 'cot-help-btn';
         helpBtn.innerHTML = '?';
         helpBtn.title = '查看 XML 标签说明';
+        helpBtn.setAttribute('aria-label', helpBtn.title);
         helpBtn.onclick = openXmlHelpModal;
         
         // 插入到 label 后面
@@ -287,7 +288,7 @@ function initXmlHelpFeature() {
             <div id="cot-xml-help-modal" class="modal-overlay">
                 <div class="modal-window" style="max-width: 600px; max-height: 80vh; display: flex; flex-direction: column;">
                     <h3>XML 标签说明</h3>
-                    <div class="cot-xml-help-content" style="flex: 1; overflow-y: auto; padding: 10px; line-height: 1.6; color: #444;">
+                    <div class="cot-xml-help-content">
                         <p>默认思维链中使用了以下 XML 标签来构建 System Prompt，了解它们有助于你更好地调整预设或在思维链中快捷引用：</p>
                         
             <div class="xml-tag-item">
@@ -320,7 +321,7 @@ function initXmlHelpFeature() {
               <p><strong>思维链</strong>：AI 的思考过程将包裹在此标签内。这部分内容不会显示在聊天界面上，仅用于 AI 进行逻辑推演。</p>
             </div>
                     </div>
-                    <div style="margin-top: 15px; text-align: right;">
+                    <div class="oao-preset-footer">
                         <button class="btn btn-primary" onclick="document.getElementById('cot-xml-help-modal').classList.remove('visible')">关闭</button>
                     </div>
                 </div>
@@ -572,6 +573,7 @@ function renderCotItems() {
         const checkbox = document.createElement('input');
         checkbox.type = 'checkbox';
         checkbox.checked = item.enabled;
+        checkbox.setAttribute('aria-label', item.name);
         checkbox.addEventListener('change', async (e) => {
             if (!db.cotPresets.includes(activePreset) || !activePreset.items.includes(item)) return;
             if (!await saveLocalSettingsFields([{target:item,values:{enabled:e.target.checked}}])) checkbox.checked = !!item.enabled;
@@ -802,8 +804,10 @@ function createIconBtn(text, onClick, isDanger = false) {
     else if (text === '✎') iconSvg = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.39-.39-1.02-.39-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg>';
     else if (text === '×') iconSvg = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>';
     
+    else if (text === '⭳') iconSvg = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 14v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>';
     btn.innerHTML = iconSvg || text;
-    btn.title = text; // Tooltip
+    btn.title = text;
+    btn.setAttribute('aria-label', ({ '✎': '编辑', '⭳': '导出', '×': '删除', '↑': '上移', '↓': '下移' })[text] || text);
     
     btn.addEventListener('click', (e) => {
         e.stopPropagation();
@@ -1031,7 +1035,7 @@ function openCotPresetManageModal() {
 
     db.cotPresets.forEach((preset, index) => {
         const row = document.createElement('div');
-        row.style.cssText = 'display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid #f0f0f0;';
+        row.className = 'oao-preset-row';
         
         let isActive = false;
         if (currentCotMode === 'chat' && preset.id === db.cotSettings.activePresetId) isActive = true;
@@ -1039,11 +1043,11 @@ function openCotPresetManageModal() {
 
         const nameDiv = document.createElement('div');
         nameDiv.textContent = preset.name + (isActive ? ' (当前)' : '');
-        nameDiv.style.fontWeight = isActive ? 'bold' : 'normal';
+        nameDiv.className = 'oao-preset-name';
+        if (isActive) nameDiv.setAttribute('aria-current', 'true');
 
         const btnGroup = document.createElement('div');
-        btnGroup.style.display = 'flex';
-        btnGroup.style.gap = '5px';
+        btnGroup.className = 'cot-btn-group';
 
         const renameBtn = createIconBtn('✎', async () => {
             const newName = prompt('请输入新名称：', preset.name);

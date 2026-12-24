@@ -60,7 +60,7 @@ async function loadWorkshopHistory() {
         gallery.innerHTML = '';
         
         if (history.length === 0) {
-            gallery.innerHTML = '<div style="grid-column: 1 / -1; text-align: center; color: #999; padding: 20px;">暂无历史记录</div>';
+            gallery.innerHTML = '<div class="workshop-empty">暂无历史记录</div>';
             return;
         }
         

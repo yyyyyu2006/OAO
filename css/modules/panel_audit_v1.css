@@ -6,7 +6,7 @@
 }
 
 /* 2026-12-02: 1:1 UI audit conformance strictly scoped to the 12 specified panels.
- * Palette: --blue #CEE4F1, --soft #F4F7F8, --accent #A6C6E3, --ink #181818, --muted #6A6A6A, --white #FFFFFF.
+ * Palette: resolved from css/oao-tokens.css (--oao-*).
  * Type scale: 18px (titles / key stats), 16px (body / fields / buttons), 14px (labels / muted / tabs / chips / sm buttons).
  * Spacing: strict 4px grid. Borders: 0. Shadows: none. */
 
@@ -22,21 +22,21 @@
     .chat-archive-panel,
     .uvu-music-sheet:has(.um-character-playlist) .um-sheet-card
 ) {
-    --pa-bg: #E5EDED;
-    --pa-blue: #CEE4F1;
-    --pa-soft: #F4F7F8;
-    --pa-accent: #A6C6E3;
-    --pa-ink: #181818;
-    --pa-muted: #6A6A6A;
-    --pa-white: #FFFFFF;
-    --pa-danger: #B4443C;
-    --draft-ink: #181818;
-    --draft-muted: #6A6A6A;
-    --draft-canvas: #FFFFFF;
-    --draft-paper: #FFFFFF;
-    --draft-soft: #F4F7F8;
-    --lenso-blue: #CEE4F1;
-    --lenso-switch: #A6C6E3;
+    --pa-bg: var(--oao-surface);
+    --pa-blue: var(--oao-accent-fill);
+    --pa-soft: var(--oao-fill);
+    --pa-accent: var(--oao-accent-fill);
+    --pa-ink: var(--oao-ink);
+    --pa-muted: var(--oao-ink-2);
+    --pa-white: var(--oao-surface);
+    --pa-danger: var(--oao-danger);
+    --draft-ink: var(--oao-ink);
+    --draft-muted: var(--oao-ink-2);
+    --draft-canvas: var(--oao-surface);
+    --draft-paper: var(--oao-surface);
+    --draft-soft: var(--oao-fill);
+    --lenso-blue: var(--oao-accent-fill);
+    --lenso-switch: var(--oao-accent);
     font-family: UvUGeist, 'Microsoft YaHei', sans-serif !important;
     font-size: 16px;
     line-height: 1.6;
@@ -86,7 +86,7 @@
     .chat-archive-panel,
     .uvu-music-sheet:has(.um-character-playlist) .um-sheet-card
 ) :is(button, input, select, textarea) {
-    font: inherit;
+    font-family: inherit;
     color: inherit;
     border: 0 !important;
     box-shadow: none !important;
@@ -246,84 +246,6 @@
     margin: 0 0 16px !important;
 }
 
-/* Shared switch geometry: 48x28, radius 16px, off #D6DFE1, on #A6C6E3, knob 20px */
-:is(
-    #auto-memory-modal,
-    .memory-library > .feature-dialog-card,
-    #environment-settings .derived-settings,
-    .relationship-dialog,
-    #sticker-description-settings .sticker-description-card,
-    .uvu-music-sheet:has(.um-character-playlist)
-) input[type=checkbox]:is(.panel-switch, .uvu-am-switch, .pa-sw) {
-    appearance: none !important;
-    -webkit-appearance: none !important;
-    width: 48px !important;
-    min-width: 48px !important;
-    height: 28px !important;
-    min-height: 28px !important;
-    border: 0 !important;
-    border-radius: 16px !important;
-    background: #D6DFE1 !important;
-    position: relative !important;
-    flex: none !important;
-    margin: 0 !important;
-    padding: 0 !important;
-    cursor: pointer;
-    transition: background .2s cubic-bezier(.2, 0, 0, 1) !important;
-}
-:is(
-    #auto-memory-modal,
-    .memory-library > .feature-dialog-card,
-    #environment-settings .derived-settings,
-    .relationship-dialog,
-    #sticker-description-settings .sticker-description-card,
-    .uvu-music-sheet:has(.um-character-playlist)
-) input[type=checkbox]:is(.panel-switch, .uvu-am-switch, .pa-sw)::before {
-    content: none !important;
-    display: none !important;
-}
-:is(
-    #auto-memory-modal,
-    .memory-library > .feature-dialog-card,
-    #environment-settings .derived-settings,
-    .relationship-dialog,
-    #sticker-description-settings .sticker-description-card,
-    .uvu-music-sheet:has(.um-character-playlist)
-) input[type=checkbox]:is(.panel-switch, .uvu-am-switch, .pa-sw)::after {
-    content: '' !important;
-    display: block !important;
-    position: absolute !important;
-    top: 4px !important;
-    left: 4px !important;
-    width: 20px !important;
-    height: 20px !important;
-    border-radius: 50% !important;
-    background: #FFFFFF !important;
-    box-shadow: none !important;
-    transform: translateX(0) !important;
-    transition: transform .2s cubic-bezier(.2, 0, 0, 1) !important;
-}
-:is(
-    #auto-memory-modal,
-    .memory-library > .feature-dialog-card,
-    #environment-settings .derived-settings,
-    .relationship-dialog,
-    #sticker-description-settings .sticker-description-card,
-    .uvu-music-sheet:has(.um-character-playlist)
-) input[type=checkbox]:is(.panel-switch, .uvu-am-switch, .pa-sw):checked {
-    background: #A6C6E3 !important;
-}
-:is(
-    #auto-memory-modal,
-    .memory-library > .feature-dialog-card,
-    #environment-settings .derived-settings,
-    .relationship-dialog,
-    #sticker-description-settings .sticker-description-card,
-    .uvu-music-sheet:has(.um-character-playlist)
-) input[type=checkbox]:is(.panel-switch, .uvu-am-switch, .pa-sw):checked::after {
-    transform: translateX(20px) !important;
-}
-
 /* =========================================================================
    1. SUMMARY (#auto-memory-modal)
    ========================================================================= */
@@ -356,7 +278,7 @@
     font-weight: 700 !important;
     line-height: 1.4 !important;
     letter-spacing: normal !important;
-    color: #181818 !important;
+    color: var(--oao-ink) !important;
 }
 #auto-memory-modal .uvu-am-icon,
 #auto-memory-modal .uvu-am-help > summary {
@@ -366,8 +288,8 @@
     min-height: 40px !important;
     flex: 0 0 40px !important;
     border-radius: 50% !important;
-    background: #F4F7F8 !important;
-    color: #181818 !important;
+    background: var(--oao-fill) !important;
+    color: var(--oao-ink) !important;
     border: 0 !important;
     box-shadow: none !important;
 }
@@ -384,7 +306,7 @@
     padding: 4px !important;
     height: auto !important;
     border-radius: 16px !important;
-    background: #F4F7F8 !important;
+    background: var(--oao-fill) !important;
     margin: 4px 20px 24px !important;
 }
 #auto-memory-modal .uvu-am-tabs button {
@@ -393,12 +315,12 @@
     border-radius: 12px !important;
     font-size: 14px !important;
     font-weight: 400 !important;
-    color: #6A6A6A !important;
+    color: var(--oao-ink-2) !important;
     background: transparent !important;
 }
 #auto-memory-modal .uvu-am-tabs button[aria-selected=true] {
     background: #FFFFFF !important;
-    color: #181818 !important;
+    color: var(--oao-ink) !important;
     font-weight: 500 !important;
     box-shadow: none !important;
 }
@@ -434,7 +356,7 @@
     outline: 1px solid rgba(0, 0, 0, .1) !important;
     outline-offset: -1px !important;
     overflow: hidden !important;
-    background: #F4F7F8 !important;
+    background: var(--oao-fill) !important;
 }
 #auto-memory-modal .uvu-am-avatar img {
     width: 100%;
@@ -446,7 +368,7 @@
     flex: 1 !important;
     font-size: 16px !important;
     font-weight: 600 !important;
-    color: #181818 !important;
+    color: var(--oao-ink) !important;
 }
 #auto-memory-modal .uvu-am-archive {
     background: transparent !important;
@@ -454,7 +376,7 @@
     padding: 0 !important;
     border-radius: 0 !important;
     font-size: 14px !important;
-    color: #6A6A6A !important;
+    color: var(--oao-ink-2) !important;
 }
 #auto-memory-modal .uvu-am-coverage {
     position: relative !important;
@@ -462,7 +384,7 @@
     padding: 24px 20px 20px !important;
     margin: 0 0 24px !important;
     min-height: 136px !important;
-    color: #181818 !important;
+    color: var(--oao-ink) !important;
     isolation: isolate;
 }
 #auto-memory-modal .uvu-am-coverage-shape {
@@ -480,7 +402,7 @@
     font-size: 16px !important;
     font-weight: 600 !important;
     line-height: 1.4 !important;
-    color: #181818 !important;
+    color: var(--oao-ink) !important;
     margin: 0 !important;
 }
 #auto-memory-modal .uvu-am-coverage-actions {
@@ -494,7 +416,7 @@
     height: 38px !important;
     min-height: 38px !important;
     flex: 0 0 38px !important;
-    background: #F4F7F8 !important;
+    background: var(--oao-fill) !important;
     border-radius: 50% !important;
 }
 #auto-memory-modal .uvu-am-stats {
@@ -510,14 +432,14 @@
     font-size: 18px !important;
     font-weight: 700 !important;
     line-height: 1.4 !important;
-    color: #181818 !important;
+    color: var(--oao-ink) !important;
     font-variant-numeric: tabular-nums !important;
 }
 #auto-memory-modal .uvu-am-stats dt {
     font-size: 14px !important;
     font-weight: 400 !important;
     line-height: 1.6 !important;
-    color: #6A6A6A !important;
+    color: var(--oao-ink-2) !important;
 }
 #auto-memory-modal .uvu-am-state-details {
     margin: 0 0 8px !important;
@@ -531,15 +453,15 @@
     padding: 0 !important;
     list-style: none !important;
     font-size: 14px !important;
-    color: #6A6A6A !important;
+    color: var(--oao-ink-2) !important;
 }
 #auto-memory-modal .uvu-am-state-details > summary::-webkit-details-marker { display: none; }
 #auto-memory-modal #auto-memory-status {
     margin: 4px 0 8px !important;
     padding: 12px 16px !important;
     border-radius: 12px !important;
-    background: #F4F7F8 !important;
-    color: #6A6A6A !important;
+    background: var(--oao-fill) !important;
+    color: var(--oao-ink-2) !important;
     font-size: 14px !important;
     line-height: 1.6 !important;
 }
@@ -555,43 +477,33 @@
     background: transparent !important;
     font-size: 16px !important;
     font-weight: 400 !important;
-    color: #181818 !important;
+    color: var(--oao-ink) !important;
 }
 #auto-memory-modal .uvu-am-switch-row label {
     flex: 1 !important;
     font-size: 16px !important;
     font-weight: 400 !important;
-    color: #181818 !important;
+    color: var(--oao-ink) !important;
 }
 #auto-memory-modal .uvu-am-state-label {
     display: none !important;
 }
 #auto-memory-modal .uvu-am-numbers {
-    display: grid !important;
-    grid-template-columns: 1fr 1fr !important;
-    gap: 12px !important;
-    margin: 16px 0 24px !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--oao-space-3);
+    margin: var(--oao-space-3) 0 var(--oao-space-6);
 }
 #auto-memory-modal .uvu-am-number-card {
-    background: #F4F7F8 !important;
-    border-radius: 16px !important;
-    padding: 16px !important;
-    display: grid !important;
-    gap: 8px !important;
-    border: 0 !important;
-    color: #6A6A6A !important;
-    font-size: 14px !important;
-    font-weight: 400 !important;
+    min-width: 0;
+    color: var(--oao-ink-2);
+    font-size: var(--oao-fs-sub);
+    font-weight: var(--oao-fw-regular);
 }
 #auto-memory-modal .uvu-am-number-card input {
-    background: transparent !important;
-    border: 0 !important;
-    padding: 0 !important;
-    min-height: auto !important;
-    font-size: 16px !important;
-    font-weight: 600 !important;
-    color: #181818 !important;
-    border-radius: 0 !important;
+    min-width: 0;
+    font-size: var(--oao-fs-body);
+    font-weight: var(--oao-fw-medium);
+    font-variant-numeric: tabular-nums;
 }
 #auto-memory-modal .uvu-am-settings {
     display: grid !important;
@@ -618,7 +530,7 @@
     padding: 0 !important;
     font-size: 16px !important;
     font-weight: 400 !important;
-    color: #181818 !important;
+    color: var(--oao-ink) !important;
 }
 #auto-memory-modal .uvu-am-detail > summary::after {
     display: none !important;
@@ -627,7 +539,7 @@
 #auto-memory-modal .uvu-am-detail-value {
     margin-left: auto !important;
     font-size: 14px !important;
-    color: #6A6A6A !important;
+    color: var(--oao-ink-2) !important;
 }
 #auto-memory-modal .uvu-am-detail-body {
     display: grid !important;
@@ -639,16 +551,16 @@
     display: grid !important;
     gap: 8px !important;
     font-size: 14px !important;
-    color: #6A6A6A !important;
+    color: var(--oao-ink-2) !important;
     margin: 0 !important;
 }
 #auto-memory-modal .uvu-am-detail-body :is(input:not([type=checkbox]), select, textarea),
 #auto-memory-modal .auto-memory-range input {
     min-height: 48px !important;
-    padding: 12px 16px !important;
+    padding: var(--oao-space-3) !important;
     border-radius: 12px !important;
-    background: #F4F7F8 !important;
-    color: #181818 !important;
+    background: var(--oao-fill) !important;
+    color: var(--oao-ink) !important;
     font-size: 16px !important;
 }
 #auto-memory-modal .auto-memory-range .auto-memory-grid > label {
@@ -665,20 +577,20 @@
 }
 #auto-memory-modal .uvu-am-detail-body .auto-memory-check {
     font-size: 14px !important;
-    color: #181818 !important;
+    color: var(--oao-ink) !important;
     gap: 12px !important;
     min-height: 40px !important;
 }
 #auto-memory-modal .uvu-am-detail-body .auto-memory-help {
     font-size: 14px !important;
-    color: #6A6A6A !important;
+    color: var(--oao-ink-2) !important;
 }
 #auto-memory-modal .uvu-am-range-details > summary {
     min-height: 48px !important;
     padding: 0 !important;
     font-size: 14px !important;
     font-weight: 400 !important;
-    color: #6A6A6A !important;
+    color: var(--oao-ink-2) !important;
 }
 #auto-memory-modal .uvu-am-range-details .auto-memory-range {
     padding: 8px 0 16px !important;
@@ -701,14 +613,14 @@
     padding: 8px 20px !important;
     font-size: 16px !important;
     font-weight: 500 !important;
-    color: #181818 !important;
+    color: var(--oao-ink) !important;
 }
 #auto-memory-modal .uvu-am-footer .btn-secondary {
-    background: #F4F7F8 !important;
+    background: var(--oao-fill) !important;
     flex: none !important;
 }
 #auto-memory-modal .uvu-am-footer .btn-primary {
-    background: #A6C6E3 !important;
+    background: var(--oao-accent-fill) !important;
     flex: 1 !important;
     font-weight: 500 !important;
 }
@@ -727,7 +639,7 @@
 .memory-library > .feature-dialog-card .memory-library-empty {
     margin: 0 !important;
     padding: 8px 0 !important;
-    color: #6A6A6A !important;
+    color: var(--oao-ink-2) !important;
     font-size: 14px !important;
 }
 .memory-library > .feature-dialog-card .memory-library-filters {
@@ -757,7 +669,7 @@
 .memory-library > .feature-dialog-card .panel-composition-gallery {
     display: flex !important;
     gap: 12px !important;
-    margin: 0 0 24px !important;
+    margin: 0 !important;
     padding: 0 !important;
     align-items: center !important;
     justify-content: flex-start !important;
@@ -787,20 +699,26 @@
     display: flex !important;
     align-items: center !important;
     gap: 8px !important;
-    background: #F4F7F8 !important;
+    background: transparent;
     border-radius: 16px !important;
-    padding: 4px 4px 4px 16px !important;
-    margin: 0 0 16px !important;
+    padding: 0 !important;
+    margin: 0 !important;
     border: 0 !important;
+}
+.memory-library > .feature-dialog-card .panel-library-search .draft-search {
+    box-sizing: border-box;
+    align-self: stretch;
+    min-height: var(--oao-control-h);
+    border-radius: var(--oao-radius-control);
 }
 .memory-library > .feature-dialog-card .panel-library-search input {
     border: 0 !important;
     background: transparent !important;
     flex: 1 !important;
     min-height: 40px !important;
-    font-size: 16px !important;
+    font-size: var(--oao-fs-body) !important;
     padding: 0 !important;
-    color: #181818 !important;
+    color: var(--oao-ink) !important;
 }
 .memory-library > .feature-dialog-card .panel-segment {
     display: flex !important;
@@ -824,15 +742,15 @@
     border-radius: 12px !important;
     padding: 8px 12px !important;
     min-height: 36px !important;
-    background: #F4F7F8 !important;
+    background: var(--oao-fill) !important;
     font-size: 14px !important;
     font-weight: 400 !important;
-    color: #6A6A6A !important;
+    color: var(--oao-ink-2) !important;
 }
 .memory-library > .feature-dialog-card .panel-segment button[aria-pressed=true],
 .memory-library > .feature-dialog-card .panel-segment button[aria-selected=true] {
-    background: #CEE4F1 !important;
-    color: #181818 !important;
+    background: var(--oao-accent-fill) !important;
+    color: var(--oao-ink) !important;
 }
 .memory-library > .feature-dialog-card .memory-library-pager {
     display: flex !important;
@@ -842,7 +760,7 @@
     margin: 16px 0 0 !important;
     padding: 0 !important;
     font-size: 14px !important;
-    color: #6A6A6A !important;
+    color: var(--oao-ink-2) !important;
     font-variant-numeric: tabular-nums !important;
 }
 .memory-library > .feature-dialog-card .memory-library-pager > button {
@@ -853,7 +771,7 @@
     padding: 0 !important;
     border-radius: 12px !important;
     background: transparent !important;
-    color: #181818 !important;
+    color: var(--oao-ink) !important;
     display: grid !important;
     place-items: center !important;
 }
@@ -874,7 +792,7 @@
     flex: 1 !important;
     max-width: none !important;
     display: flex !important;
-    background: #F4F7F8 !important;
+    background: var(--oao-fill) !important;
     border-radius: 16px !important;
     padding: 4px !important;
     gap: 4px !important;
@@ -887,12 +805,12 @@
     border-radius: 12px !important;
     min-height: 40px !important;
     font-size: 14px !important;
-    color: #6A6A6A !important;
+    color: var(--oao-ink-2) !important;
     padding: 0 8px !important;
 }
 .memory-library > .feature-dialog-card .draft-memory-nav button[aria-current=page] {
     background: #FFFFFF !important;
-    color: #181818 !important;
+    color: var(--oao-ink) !important;
     font-weight: 500 !important;
 }
 .memory-library > .feature-dialog-card .mono-page-footer > [data-action=add] {
@@ -901,8 +819,8 @@
     height: 40px !important;
     min-height: 40px !important;
     border-radius: 12px !important;
-    background: #A6C6E3 !important;
-    color: #181818 !important;
+    background: var(--oao-accent-fill) !important;
+    color: var(--oao-ink) !important;
     padding: 0 !important;
     display: grid !important;
     place-items: center !important;
@@ -942,7 +860,7 @@
     padding: 0 !important;
     margin: 0 !important;
     font-size: 16px !important;
-    color: #181818 !important;
+    color: var(--oao-ink) !important;
 }
 #environment-settings .derived-settings [data-privacy] {
     margin: 0 0 24px !important;
@@ -958,29 +876,29 @@
     padding: 0 !important;
     list-style: none !important;
     font-size: 16px !important;
-    color: #181818 !important;
+    color: var(--oao-ink) !important;
 }
 #environment-settings .derived-settings [data-privacy] > summary::-webkit-details-marker { display: none; }
 #environment-settings .derived-settings [data-privacy] > summary::after { display: none !important; content: none !important; }
 #environment-settings .derived-settings .draft-environment-permission {
     font-size: 14px !important;
-    color: #6A6A6A !important;
+    color: var(--oao-ink-2) !important;
 }
 #environment-settings .derived-settings .draft-form-scroll > label {
     display: grid !important;
     gap: 8px !important;
     margin: 0 0 16px !important;
     font-size: 14px !important;
-    color: #6A6A6A !important;
+    color: var(--oao-ink-2) !important;
 }
 #environment-settings .derived-settings :is(select, input:not([type=checkbox])) {
     width: 100% !important;
     min-height: 48px !important;
     padding: 12px 16px !important;
     border-radius: 12px !important;
-    background: #F4F7F8 !important;
+    background: var(--oao-fill) !important;
     font-size: 16px !important;
-    color: #181818 !important;
+    color: var(--oao-ink) !important;
 }
 #environment-settings .derived-settings .draft-environment-location {
     margin: 0 0 16px !important;
@@ -991,7 +909,7 @@
     display: block !important;
     font-size: 14px !important;
     font-weight: 400 !important;
-    color: #6A6A6A !important;
+    color: var(--oao-ink-2) !important;
     margin: 0 0 8px !important;
 }
 #environment-settings .derived-settings .draft-environment-current > span {
@@ -1012,9 +930,9 @@
     min-height: 48px !important;
     padding: 8px 16px !important;
     border-radius: 12px !important;
-    background: #F4F7F8 !important;
+    background: var(--oao-fill) !important;
     font-size: 14px !important;
-    color: #181818 !important;
+    color: var(--oao-ink) !important;
 }
 #environment-settings .derived-settings footer {
     flex: none !important;
@@ -1028,10 +946,10 @@
     border-radius: 16px !important;
     min-height: 44px !important;
     padding: 8px 20px !important;
-    background: #A6C6E3 !important;
+    background: var(--oao-accent-fill) !important;
     font-size: 16px !important;
     font-weight: 500 !important;
-    color: #181818 !important;
+    color: var(--oao-ink) !important;
     width: auto !important;
 }
 
@@ -1073,12 +991,12 @@
 .uvu-calendar .calendar-month-nav :is(strong, h3, span) {
     font-size: 16px !important;
     font-weight: 600 !important;
-    color: #181818 !important;
+    color: var(--oao-ink) !important;
 }
 .uvu-calendar .calendar-month-nav button {
     border-radius: 12px !important;
-    background: #F4F7F8 !important;
-    color: #181818 !important;
+    background: var(--oao-fill) !important;
+    color: var(--oao-ink) !important;
     font-size: 14px !important;
     min-height: 36px !important;
     padding: 4px 16px !important;
@@ -1110,7 +1028,7 @@
     place-items: center !important;
     font-size: 14px !important;
     font-weight: 400 !important;
-    color: #6A6A6A !important;
+    color: var(--oao-ink-2) !important;
 }
 .uvu-calendar .calendar-grid {
     display: grid !important;
@@ -1129,9 +1047,9 @@
     font-variant-numeric: tabular-nums !important;
 }
 .uvu-calendar .calendar-day.is-selected {
-    background: #CEE4F1 !important;
+    background: var(--oao-accent-fill) !important;
     font-weight: 600 !important;
-    color: #181818 !important;
+    color: var(--oao-ink) !important;
 }
 .uvu-calendar .calendar-day-number {
     font-size: 14px !important;
@@ -1149,9 +1067,9 @@
     min-height: 36px !important;
     border-radius: 12px !important;
     padding: 4px 16px !important;
-    background: #F4F7F8 !important;
+    background: var(--oao-fill) !important;
     font-size: 14px !important;
-    color: #181818 !important;
+    color: var(--oao-ink) !important;
 }
 .uvu-calendar .draft-calendar-primary:not(.is-inline) .draft-calendar-add-icon,
 .uvu-calendar .draft-calendar-primary.is-inline .draft-calendar-add-label {
@@ -1163,8 +1081,8 @@
     height: 40px !important;
     min-height: 40px !important;
     border-radius: 12px !important;
-    background: #A6C6E3 !important;
-    color: #181818 !important;
+    background: var(--oao-accent-fill) !important;
+    color: var(--oao-ink) !important;
     padding: 0 !important;
     display: grid !important;
     place-items: center !important;
@@ -1185,7 +1103,7 @@
 }
 .uvu-calendar .calendar-tabs {
     display: flex !important;
-    background: #F4F7F8 !important;
+    background: var(--oao-fill) !important;
     border-radius: 16px !important;
     padding: 4px !important;
     gap: 4px !important;
@@ -1196,12 +1114,12 @@
     border-radius: 12px !important;
     min-height: 40px !important;
     font-size: 14px !important;
-    color: #6A6A6A !important;
+    color: var(--oao-ink-2) !important;
     background: transparent !important;
 }
 .uvu-calendar .calendar-tabs button[aria-selected=true] {
     background: #FFFFFF !important;
-    color: #181818 !important;
+    color: var(--oao-ink) !important;
     font-weight: 500 !important;
 }
 
@@ -1245,11 +1163,11 @@
     font-weight: 600 !important;
     flex: 0 1 auto !important;
     min-width: 0 !important;
-    color: #181818 !important;
+    color: var(--oao-ink) !important;
 }
 .relationship-dialog .draft-identity small {
     font-size: 12px !important;
-    color: #6A6A6A !important;
+    color: var(--oao-ink-2) !important;
 }
 .relationship-dialog .relationship-quick-actions {
     margin: 0 0 24px !important;
@@ -1260,25 +1178,35 @@
     display: block !important;
     font-size: 14px !important;
     font-weight: 400 !important;
-    color: #6A6A6A !important;
+    color: var(--oao-ink-2) !important;
     margin: 0 0 8px !important;
 }
 .relationship-dialog .draft-relationship-actions {
-    display: grid !important;
-    grid-template-columns: 1fr 1fr !important;
-    gap: 12px !important;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 8em), 1fr));
+    align-items: stretch;
+    gap: var(--oao-space-2);
+}
+.relationship-dialog .draft-relationship-actions:has(> button:nth-child(3)) {
+    grid-template-columns: minmax(0, 1fr);
 }
 .relationship-dialog .draft-relationship-actions button {
-    border-radius: 16px !important;
-    min-height: 44px !important;
-    padding: 8px 20px !important;
-    background: #F4F7F8 !important;
-    font-size: 16px !important;
-    font-weight: 500 !important;
-    color: #181818 !important;
+    height: auto;
+    border-radius: var(--oao-radius-control);
+    min-height: var(--oao-control-h);
+    padding: var(--oao-space-2);
+    background: var(--oao-fill);
+    font-size: var(--oao-fs-sub);
+    font-weight: var(--oao-fw-medium);
+    color: var(--oao-ink);
+    line-height: var(--oao-lh-body);
+    white-space: normal;
+    text-wrap: balance;
+    overflow-wrap: anywhere;
 }
 .relationship-dialog .draft-relationship-actions button.pa-danger {
-    color: #B4443C !important;
+    color: var(--oao-danger);
+    background: var(--oao-danger-fill);
 }
 .relationship-dialog .pa-rel-row {
     display: flex !important;
@@ -1287,7 +1215,7 @@
     gap: 12px !important;
     min-height: 48px !important;
     font-size: 16px !important;
-    color: #181818 !important;
+    color: var(--oao-ink) !important;
 }
 .relationship-dialog.uvu-mono-panel .relationship-dialog-body .draft-relationship-rule {
     margin: 0 0 4px !important;
@@ -1303,13 +1231,13 @@
     padding: 0 !important;
     list-style: none !important;
     font-size: 16px !important;
-    color: #181818 !important;
+    color: var(--oao-ink) !important;
 }
 .relationship-dialog .draft-relationship-rule > summary::-webkit-details-marker { display: none; }
 .relationship-dialog .draft-relationship-rule > summary::after { display: none !important; content: none !important; }
 .relationship-dialog .draft-relationship-rule .pa-val {
     font-size: 14px !important;
-    color: #6A6A6A !important;
+    color: var(--oao-ink-2) !important;
 }
 
 /* =========================================================================
@@ -1334,19 +1262,17 @@
     gap: 8px !important;
     margin: 0 !important;
     font-size: 14px !important;
-    color: #6A6A6A !important;
+    color: var(--oao-ink-2) !important;
 }
-#shared-link-dialog .shared-link-body :is(input:not([type=search]), textarea) {
-    border: 1px solid #e4e7ec !important;
-}
+.shared-link-dialog .shared-link-status:empty { display: none; }
 .shared-link-dialog .shared-link-body :is(input, textarea) {
     width: 100% !important;
-    min-height: 48px !important;
-    padding: 12px 16px !important;
+    min-height: var(--oao-control-h) !important;
+    padding: 8px 12px !important;
     border-radius: 12px !important;
-    background: #F4F7F8 !important;
-    font-size: 16px !important;
-    color: #181818 !important;
+    background: var(--oao-fill) !important;
+    font-size: var(--oao-fs-body) !important;
+    color: var(--oao-ink) !important;
 }
 .shared-link-dialog .shared-link-body textarea {
     min-height: 96px !important;
@@ -1355,23 +1281,23 @@
 .shared-link-dialog .shared-link-actions {
     flex: none !important;
     display: flex !important;
-    gap: 12px !important;
+    gap: var(--oao-space-2) !important;
     padding: 12px 20px 20px !important;
     border: 0 !important;
-    background: #FFFFFF !important;
+    background: var(--oao-surface) !important;
 }
 .shared-link-dialog .shared-link-actions button {
-    border-radius: 16px !important;
-    min-height: 44px !important;
+    border-radius: var(--oao-radius-control) !important;
+    min-height: var(--oao-control-h) !important;
     padding: 8px 20px !important;
-    background: #F4F7F8 !important;
-    font-size: 16px !important;
+    background: var(--oao-fill) !important;
+    font-size: var(--oao-fs-body) !important;
     font-weight: 500 !important;
-    color: #181818 !important;
+    color: var(--oao-ink) !important;
 }
 .shared-link-dialog .shared-link-actions [data-action=send] {
     flex: 1 !important;
-    background: #A6C6E3 !important;
+    background: var(--oao-accent-fill) !important;
 }
 
 /* =========================================================================
@@ -1402,20 +1328,20 @@
     padding: 0 !important;
     margin: 0 !important;
     font-size: 16px !important;
-    color: #181818 !important;
+    color: var(--oao-ink) !important;
 }
 #sticker-description-settings .sticker-description-card .sticker-description-toggle > input {
     order: 2 !important;
 }
 #sticker-description-settings .sticker-description-card .sticker-description-limit {
-    background: #F4F7F8 !important;
+    background: var(--oao-fill) !important;
     border-radius: 16px !important;
     padding: 16px !important;
     display: grid !important;
     gap: 8px !important;
     margin: 20px 0 0 !important;
     font-size: 14px !important;
-    color: #6A6A6A !important;
+    color: var(--oao-ink-2) !important;
 }
 #sticker-description-settings .sticker-description-card .sticker-description-limit input {
     background: transparent !important;
@@ -1423,13 +1349,13 @@
     min-height: auto !important;
     font-size: 16px !important;
     font-weight: 600 !important;
-    color: #181818 !important;
+    color: var(--oao-ink) !important;
     border-radius: 0 !important;
 }
 #sticker-description-settings .sticker-description-card [data-status] {
     margin: 16px 0 0 !important;
     font-size: 14px !important;
-    color: #6A6A6A !important;
+    color: var(--oao-ink-2) !important;
     font-variant-numeric: tabular-nums !important;
 }
 #sticker-description-settings .sticker-description-card [data-preview] {
@@ -1449,10 +1375,10 @@
     border-radius: 16px !important;
     min-height: 44px !important;
     padding: 8px 20px !important;
-    background: #A6C6E3 !important;
+    background: var(--oao-accent-fill) !important;
     font-size: 16px !important;
     font-weight: 500 !important;
-    color: #181818 !important;
+    color: var(--oao-ink) !important;
     width: auto !important;
 }
 
@@ -1498,31 +1424,31 @@
     margin: 0 !important;
     font-size: 16px !important;
     font-weight: 600 !important;
-    color: #181818 !important;
+    color: var(--oao-ink) !important;
 }
 .cc-export-dialog .cc-cover-button {
     min-height: 36px !important;
     border-radius: 12px !important;
     padding: 4px 16px !important;
-    background: #F4F7F8 !important;
+    background: var(--oao-fill) !important;
     font-size: 14px !important;
     font-weight: 500 !important;
-    color: #181818 !important;
+    color: var(--oao-ink) !important;
 }
 .cc-export-dialog .cc-field {
     display: grid !important;
     gap: 8px !important;
     margin: 0 0 16px !important;
     font-size: 14px !important;
-    color: #6A6A6A !important;
+    color: var(--oao-ink-2) !important;
 }
 .cc-export-dialog .cc-field :is(input, textarea) {
     min-height: 48px !important;
     padding: 12px 16px !important;
     border-radius: 12px !important;
-    background: #F4F7F8 !important;
+    background: var(--oao-fill) !important;
     font-size: 16px !important;
-    color: #181818 !important;
+    color: var(--oao-ink) !important;
 }
 .cc-export-dialog details > summary {
     display: flex !important;
@@ -1532,7 +1458,7 @@
     min-height: 48px !important;
     padding: 0 !important;
     font-size: 16px !important;
-    color: #181818 !important;
+    color: var(--oao-ink) !important;
     background: transparent !important;
     border-radius: 0 !important;
 }
@@ -1554,14 +1480,14 @@
     border-radius: 16px !important;
     min-height: 44px !important;
     padding: 8px 20px !important;
-    background: #F4F7F8 !important;
+    background: var(--oao-fill) !important;
     font-size: 16px !important;
     font-weight: 500 !important;
-    color: #181818 !important;
+    color: var(--oao-ink) !important;
 }
 .cc-export-dialog .cc-foot .cc-export-button {
     flex: 1 !important;
-    background: #A6C6E3 !important;
+    background: var(--oao-accent-fill) !important;
 }
 
 /* =========================================================================
@@ -1573,7 +1499,7 @@
     font-size: 18px !important;
     font-weight: 700 !important;
     line-height: 1.2 !important;
-    color: #181818 !important;
+    color: var(--oao-ink) !important;
 }
 .chat-archive-panel .draft-scroll {
     flex: 1 !important;
@@ -1581,72 +1507,78 @@
     overflow: auto !important;
     padding: 4px 20px 24px !important;
 }
+/* The 7px archive gap is part of the existing compact archive contract. */
 .chat-archive-panel .chat-archive-list {
-    display: grid !important;
-    gap: 7px !important;
-    padding: 0 !important;
-    margin: 0 !important;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 7px;
+    padding: 0;
+    margin: 0;
 }
 .chat-archive-panel .chat-archive-card {
-    border-radius: 20px !important;
-    background: #F4F7F8 !important;
-    padding: 20px !important;
-    display: grid !important;
-    gap: 4px !important;
-    margin: 0 !important;
-    border: 0 !important;
+    padding: var(--oao-space-3);
+    margin: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--oao-space-2);
+    border: 0;
+    border-radius: var(--oao-radius-card);
+    background: var(--oao-surface);
+    color: var(--oao-ink);
+    box-shadow: none;
     cursor: pointer;
 }
-.chat-archive-panel .chat-archive-card.active {
-    background: #CEE4F1 !important;
-}
+.chat-archive-panel .chat-archive-card.active { background: var(--oao-accent-soft); }
+.chat-archive-panel .archive-name-row { align-items: baseline; gap: var(--oao-space-2); }
 .chat-archive-panel .archive-name-row strong {
-    font-size: 16px !important;
-    font-weight: 600 !important;
-    color: #181818 !important;
+    flex: 1;
+    white-space: normal;
+    overflow: visible;
+    overflow-wrap: anywhere;
+    font-size: var(--oao-fs-body);
+    font-weight: var(--oao-fw-strong);
 }
 .chat-archive-panel .archive-active-tag {
-    display: none !important;
+    flex: none;
+    padding: 0;
+    color: var(--oao-accent-ink);
+    font-size: var(--oao-fs-micro);
+    background: transparent;
 }
-.chat-archive-panel .archive-meta,
-.chat-archive-panel .archive-origin {
-    font-size: 14px !important;
-    color: #6A6A6A !important;
-    font-variant-numeric: tabular-nums !important;
+.chat-archive-panel :is(.archive-meta, .archive-origin) {
+    font-size: var(--oao-fs-sub);
+    color: var(--oao-ink-2);
+    margin-top: var(--oao-space-1);
+    line-height: var(--oao-lh-body);
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
 }
 .chat-archive-panel .archive-actions {
-    display: none !important;
-    flex-direction: row !important;
-    flex-wrap: wrap;
-    gap: 8px !important;
-    justify-content: flex-end !important;
-    margin-top: 4px !important;
+    display: none;
+    flex-flow: row wrap;
+    gap: var(--oao-space-2);
+    justify-content: flex-end;
 }
-.chat-archive-panel .chat-archive-card:is(.active, .reveal, :focus-visible, :has(.archive-actions :focus-visible)) .archive-actions {
-    display: flex !important;
-}
+.chat-archive-panel .chat-archive-card:is(.active, .reveal, :focus-visible, :has(.archive-actions :focus-visible)) .archive-actions { display: flex; }
 @media (hover: hover) {
-    .chat-archive-panel .chat-archive-card:hover .archive-actions {
-        display: flex !important;
-    }
+    .chat-archive-panel .chat-archive-card:hover .archive-actions { display: flex; }
 }
 .chat-archive-panel .archive-actions button {
-    flex: 0 0 auto !important;
-    width: auto !important;
-    margin: 0 !important;
-    white-space: nowrap;
-    min-height: 36px !important;
-    border-radius: 12px !important;
-    padding: 4px 16px !important;
-    background: #FFFFFF !important;
-    font-size: 14px !important;
-    font-weight: 500 !important;
-    color: #181818 !important;
+    flex: 0 0 auto;
+    width: auto;
+    margin: 0;
+    min-height: var(--oao-control-h-sm);
+    border-radius: var(--oao-radius-sm);
+    padding: var(--oao-space-1) var(--oao-space-4);
+    background: var(--oao-fill);
+    font-size: var(--oao-fs-sub);
+    font-weight: var(--oao-fw-medium);
+    color: var(--oao-ink);
 }
-.chat-archive-panel .archive-actions button.danger {
-    background: #FCECEA !important;
-    color: #B4443C !important;
-}
+.chat-archive-panel .archive-actions button[data-action=switch] { color: var(--oao-accent-ink); background: var(--oao-accent-fill); }
+.chat-archive-panel .active .archive-actions button { background: var(--oao-surface); }
+.chat-archive-panel .chat-archive-card .archive-actions button.danger { background: var(--oao-danger-fill); color: var(--oao-danger); }
+.chat-archive-panel .chat-archive-card:focus-visible { outline: 2px solid var(--oao-accent-ink); }
 .chat-archive-panel > footer {
     flex: none !important;
     display: flex !important;
@@ -1659,10 +1591,10 @@
     border-radius: 16px !important;
     min-height: 44px !important;
     padding: 8px 20px !important;
-    background: #A6C6E3 !important;
+    background: var(--oao-accent-fill) !important;
     font-size: 16px !important;
     font-weight: 500 !important;
-    color: #181818 !important;
+    color: var(--oao-ink) !important;
     width: auto !important;
 }
 
@@ -1690,8 +1622,8 @@
     height: var(--uvu-panel-navigation-size, 40px) !important;
     min-height: var(--uvu-panel-navigation-size, 40px) !important;
     border-radius: 12px !important;
-    background: #F4F7F8 !important;
-    color: #181818 !important;
+    background: var(--oao-fill) !important;
+    color: var(--oao-ink) !important;
     padding: 0 !important;
     display: grid !important;
     place-items: center !important;
@@ -1702,7 +1634,7 @@
     font-size: 18px !important;
     font-weight: 700 !important;
     line-height: 1.4 !important;
-    color: #181818 !important;
+    color: var(--oao-ink) !important;
 }
 .uvu-music-sheet:has(.um-character-playlist) .um-sheet-body {
     flex: 1 !important;
@@ -1721,9 +1653,9 @@
     min-height: 48px !important;
     padding: 12px 16px !important;
     border-radius: 12px !important;
-    background: #F4F7F8 !important;
+    background: var(--oao-fill) !important;
     font-size: 16px !important;
-    color: #181818 !important;
+    color: var(--oao-ink) !important;
 }
 .uvu-music-sheet:has(.um-character-playlist) .um-character-choice > .um-icon {
     width: 40px !important;
@@ -1731,8 +1663,8 @@
     height: 40px !important;
     min-height: 40px !important;
     border-radius: 12px !important;
-    background: #F4F7F8 !important;
-    color: #181818 !important;
+    background: var(--oao-fill) !important;
+    color: var(--oao-ink) !important;
     padding: 0 !important;
     display: grid !important;
     place-items: center !important;
@@ -1745,7 +1677,7 @@
     min-height: 48px !important;
     margin: 0 !important;
     font-size: 16px !important;
-    color: #181818 !important;
+    color: var(--oao-ink) !important;
 }
 .uvu-music-sheet:has(.um-character-playlist) .um-character-autonomy input[type=checkbox] {
     order: 2 !important;
@@ -1753,7 +1685,7 @@
 .uvu-music-sheet:has(.um-character-playlist) .um-character-tracks > .um-empty {
     padding: 48px 0 !important;
     text-align: center !important;
-    color: #6A6A6A !important;
+    color: var(--oao-ink-2) !important;
     font-size: 14px !important;
 }
 .uvu-music-sheet:has(.um-character-playlist) .um-sheet-foot {
@@ -1772,8 +1704,8 @@
     width: 100% !important;
     min-height: 44px !important;
     border-radius: 16px !important;
-    background: #A6C6E3 !important;
-    color: #181818 !important;
+    background: var(--oao-accent-fill) !important;
+    color: var(--oao-ink) !important;
     font-size: 16px !important;
     font-weight: 500 !important;
     display: inline-flex !important;
@@ -1787,7 +1719,7 @@
    ========================================================================= */
 .gp-panel[data-gemini-panel=mcp] summary,
 .gp-panel[data-gemini-panel=mcp] summary::marker {
-    color: #6A6A6A !important;
+    color: var(--oao-ink-2) !important;
     font-size: 14px !important;
     font-weight: 400 !important;
 }
@@ -1801,26 +1733,12 @@
     gap: 12px !important;
     min-height: 48px !important;
     font-size: 14px !important;
-    color: #6A6A6A !important;
+    color: var(--oao-ink-2) !important;
 }
 .gp-panel[data-gemini-panel=mcp] .mcp-roles-area .mcp-scope-details > summary {
-    color: #6A6A6A !important;
+    color: var(--oao-ink-2) !important;
     font-size: 14px !important;
     font-weight: 400 !important;
-}
-
-/* =========================================================================
-   12. FILES (.gp-panel[data-gemini-panel=files])
-   ========================================================================= */
-.gp-panel.gp-panel[data-gemini-panel=files]:not(:has(.gp-file-queue:not([hidden]))):not(.gp-page-open) {
-    height: min(376px, calc(100dvh - 32px)) !important;
-    max-height: min(376px, calc(100dvh - 32px)) !important;
-}
-.gp-panel[data-gemini-panel=files] .gp-upload-mark {
-    width: 61px !important;
-    height: 61px !important;
-    border-radius: 20px !important;
-    background: #CEE4F1 !important;
 }
 
 /* Only the derivative panel shells and their navigation/fields. */

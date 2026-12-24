@@ -13,6 +13,8 @@
         const paint=()=>{const chat=getChat(),v=read(chat);background.src=v[kind]||defaults[kind];avatar.src=v.avatar||defaults.avatar;name.textContent=chat?.remarkName||chat?.realName||'请选择角色';detail.textContent=chat?.archives?.find(a=>a.id===chat.activeArchiveId)?.name||'';cover.disabled=portrait.disabled=!chat;};
         const edit=target=>{const chat=getChat();if(chat)open(chat,kind,target,()=>getChat()===chat);};cover.onclick=()=>edit('background');portrait.onclick=()=>edit('avatar');
         const selection=panel.querySelector('#uvu-bridge-handoff-character');selection?.addEventListener('change',paint);panel.addEventListener('mono-view-change',paint);
+        // The first render can precede the async population of the role list.
+        if (selection) new MutationObserver(paint).observe(selection, { childList: true });
         hero.refreshPanelArtwork=paint;paint();
     }
     function composition(panel,layout,getOwner){

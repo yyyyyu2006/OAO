@@ -1,44 +1,43 @@
 #uvu-gomoku-screen {
-    --gm-ink: #263744;
-    --gm-muted: #61717c;
-    --gm-blue: #cee4f1;
+    --gm-ink: var(--oao-ink);
+    --gm-muted: var(--oao-ink-2);
+    --gm-blue: var(--oao-accent-fill);
     --gm-line: #d6c7a7;
     min-block-size: 0;
     color: var(--gm-ink);
-    background: #fff;
+    background: var(--oao-surface);
     text-align: start;
 }
 #uvu-gomoku-screen [hidden] { display: none !important; }
 #uvu-gomoku-screen button,
 #uvu-gomoku-screen select { color: inherit; font: inherit; }
 #uvu-gomoku-screen button { -webkit-tap-highlight-color: transparent; }
-#uvu-gomoku-screen :focus-visible { outline: 2px solid #315c7b; outline-offset: 2px; }
+#uvu-gomoku-screen :focus-visible { outline: 2px solid var(--oao-accent); outline-offset: 2px; }
 #uvu-gomoku-screen .gm-header {
     display: grid;
-    grid-template-columns: 44px minmax(0, 1fr) 44px;
+    grid-template-columns: var(--oao-icon-btn) minmax(0, 1fr) var(--oao-icon-btn);
     align-items: center;
     flex: none;
     padding: max(8px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 8px max(16px, env(safe-area-inset-left));
-    border-bottom: 1px solid #e4ebef;
 }
-#uvu-gomoku-screen .gm-header h1 { grid-column: 2; margin: 0; font-size: 20px; line-height: 1.2; text-align: center; }
+#uvu-gomoku-screen .gm-header h1 { grid-column: 2; margin: 0; font-size: var(--oao-fs-title); line-height: 1.2; text-align: center; }
 #uvu-gomoku-screen .gm-icon-btn { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: transparent; cursor: pointer; }
 #uvu-gomoku-screen .gm-main { flex: 1; min-block-size: 0; overflow: auto; overscroll-behavior: contain; padding: 16px max(16px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
 #uvu-gomoku-screen .gm-setup,
 #uvu-gomoku-screen .gm-game { width: min(100%, 520px); margin-inline: auto; }
 #uvu-gomoku-screen .gm-setup { display: grid; gap: 16px; }
 #uvu-gomoku-screen .gm-mode-choice { display: flex; flex-wrap: wrap; gap: 12px 20px; margin: 0; padding: 0; border: 0; }
-#uvu-gomoku-screen .gm-mode-choice legend { margin-block-end: 8px; font-size: 14px; font-weight: 650; }
-#uvu-gomoku-screen .gm-mode-choice label { display: inline-flex; align-items: center; gap: 8px; min-block-size: 40px; font-size: 14px; }
-#uvu-gomoku-screen .gm-mode-choice input { accent-color: #315c7b; }
-#uvu-gomoku-screen .gm-field { display: grid; gap: 6px; min-inline-size: 0; font-size: 14px; }
-#uvu-gomoku-screen .gm-field select { min-block-size: 44px; width: 100%; padding: 8px 12px; border: 1px solid #dbe4e9; border-radius: 8px; background: #fff; }
-#uvu-gomoku-screen .gm-field:has(select:focus-visible) { outline: 2px solid currentColor; outline-offset: 2px; border-radius: 8px; }
+#uvu-gomoku-screen .gm-mode-choice legend { margin-block-end: 8px; font-size: var(--oao-fs-sub); font-weight: 650; }
+#uvu-gomoku-screen .gm-mode-choice label { display: inline-flex; align-items: center; gap: 8px; min-block-size: var(--oao-control-h); font-size: var(--oao-fs-sub); }
+#uvu-gomoku-screen .gm-mode-choice input { accent-color: var(--oao-accent); }
+#uvu-gomoku-screen .gm-field { display: grid; gap: 6px; min-inline-size: 0; font-size: var(--oao-fs-sub); }
+#uvu-gomoku-screen .gm-field select { min-block-size: 44px; width: 100%; padding: 8px 12px; border: 0; border-radius: var(--oao-radius-control); background: var(--oao-fill); font-size: var(--oao-fs-body); }
+#uvu-gomoku-screen .gm-field:has(select:focus-visible) { outline: 2px solid currentColor; outline-offset: 2px; border-radius: var(--oao-radius-control); }
 #uvu-gomoku-screen .gm-settings-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-#uvu-gomoku-screen .gm-api-note { margin: 0; color: var(--gm-muted); font-size: 12px; line-height: 1.6; }
-#uvu-gomoku-screen .gm-primary { min-block-size: 44px; padding: 10px 16px; border: 0; border-radius: 8px; background: var(--gm-blue); font-weight: 650; cursor: pointer; }
-#uvu-gomoku-screen .gm-scoreline { display: flex; justify-content: space-between; gap: 8px; margin-block-end: 12px; color: var(--gm-muted); font-size: 12px; }
-#uvu-gomoku-screen .gm-scoreline [data-gm-turn] { color: var(--gm-ink); font-size: 14px; font-weight: 650; text-align: center; }
+#uvu-gomoku-screen .gm-api-note { margin: 0; color: var(--gm-muted); font-size: var(--oao-fs-micro); line-height: 1.6; }
+#uvu-gomoku-screen .gm-primary { min-block-size: 44px; padding: 10px 16px; border: 0; border-radius: var(--oao-radius-control); background: var(--gm-blue); font-weight: 650; cursor: pointer; }
+#uvu-gomoku-screen .gm-scoreline { display: flex; justify-content: space-between; gap: 8px; margin-block-end: 12px; color: var(--gm-muted); font-size: var(--oao-fs-micro); }
+#uvu-gomoku-screen .gm-scoreline [data-gm-turn] { color: var(--gm-ink); font-size: var(--oao-fs-sub); font-weight: 650; text-align: center; }
 #uvu-gomoku-screen .gm-board-wrap { width: min(100%, 480px); margin-inline: auto; }
 #uvu-gomoku-screen .gm-board {
     display: grid;
@@ -86,20 +85,22 @@
 #uvu-gomoku-screen .gm-cell[data-stone="white"]::before { background: radial-gradient(circle at 35% 30%, #fff, #dbe4e9 78%); box-shadow: 0 1px 2px #0005; }
 #uvu-gomoku-screen .gm-cell[data-last-move="true"]::after { position: absolute; width: 24%; height: 24%; border: 1px solid #d84e4e; border-radius: 50%; content: ""; }
 #uvu-gomoku-screen .gm-cell[data-winning="true"]::before { box-shadow: 0 0 0 2px #5c8e70, 0 1px 2px #0004; }
-#uvu-gomoku-screen .gm-game-message { min-block-size: 24px; margin: 10px 0 6px; color: var(--gm-muted); font-size: 14px; line-height: 1.5; text-align: center; }
-#uvu-gomoku-screen .gm-character-line { margin: 0 0 8px; color: #465d6b; font-size: 14px; line-height: 1.5; text-align: center; }
+#uvu-gomoku-screen .gm-game-message { min-block-size: 24px; margin: 10px 0 6px; color: var(--gm-muted); font-size: var(--oao-fs-sub); line-height: 1.5; text-align: center; }
+#uvu-gomoku-screen .gm-character-line { margin: 0 0 8px; color: #465d6b; font-size: var(--oao-fs-sub); line-height: 1.5; text-align: center; }
 #uvu-gomoku-screen .gm-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
-#uvu-gomoku-screen .gm-actions button { min-block-size: 40px; padding: 8px 14px; border: 1px solid #dbe4e9; border-radius: 20px; background: #fff; cursor: pointer; }
+#uvu-gomoku-screen .gm-actions button { min-block-size: var(--oao-control-h); padding: 8px 14px; border: 0; border-radius: var(--oao-radius-control); background: var(--oao-fill); cursor: pointer; }
 #uvu-gomoku-screen .gm-actions button:disabled { opacity: .55; cursor: not-allowed; }
-#uvu-gomoku-screen .gm-move-log { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 16px; max-block-size: 140px; overflow: auto; margin: 12px 0 0; padding-inline-start: 28px; color: var(--gm-muted); font-size: 12px; }
-#uvu-gomoku-screen .gm-help { width: min(calc(100% - 32px), 420px); max-height: min(80dvh, 520px); padding: 16px; border: 1px solid #e0e7eb; border-radius: 12px; color: var(--gm-ink); }
-#uvu-gomoku-screen .gm-help::backdrop { background: #18293655; }
+#uvu-gomoku-screen .gm-move-log { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 16px; max-block-size: 140px; overflow: auto; margin: 12px 0 0; padding-inline-start: 28px; color: var(--gm-muted); font-size: var(--oao-fs-micro); }
+#uvu-gomoku-screen .gm-help { width: min(calc(100% - 32px), 420px); max-height: min(80dvh, 520px); padding: 16px; border: 0; border-radius: 12px; color: var(--gm-ink); }
+#uvu-gomoku-screen .gm-help::backdrop { background: var(--oao-scrim); }
 #uvu-gomoku-screen .gm-help header { display: flex; align-items: center; justify-content: space-between; }
-#uvu-gomoku-screen .gm-help h2 { margin: 0; font-size: 20px; line-height: 1.4; }
-#uvu-gomoku-screen .gm-help ul { margin: 8px 0; padding-inline-start: 22px; font-size: 14px; line-height: 1.6; }
+#uvu-gomoku-screen .gm-help h2 { margin: 0; font-size: var(--oao-fs-title); line-height: 1.4; }
+#uvu-gomoku-screen .gm-help ul { margin: 8px 0; padding-inline-start: 22px; font-size: var(--oao-fs-sub); line-height: 1.6; }
 #uvu-gomoku-screen .gm-help li + li { margin-block-start: 8px; }
 @media (max-width: 360px) {
     #uvu-gomoku-screen .gm-main { padding-inline: 10px; }
     #uvu-gomoku-screen .gm-cell::before { width: 76%; height: 76%; }
 }
 @media (prefers-reduced-motion: reduce) { #uvu-gomoku-screen *, #uvu-gomoku-screen *::before { scroll-behavior: auto !important; animation-duration: .01ms !important; transition-duration: .01ms !important; } }
+
+#uvu-gomoku-screen .gm-icon-btn svg { width: var(--oao-icon); height: var(--oao-icon); }

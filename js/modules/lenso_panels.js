@@ -34,7 +34,7 @@
             title.setAttribute('role', 'heading');
             title.setAttribute('aria-level', '2');
         }
-        const auditInlineTitle = panel.matches('#uvu-story-bridge-screen,.memory-library > .feature-dialog-card,#environment-settings .derived-settings,.uvu-calendar,.relationship-dialog,.shared-link-dialog,#sticker-description-settings .sticker-description-card,.cc-export-dialog');
+        const auditInlineTitle = panel.matches('#message-forward-picker > .message-forward-dialog,#uvu-story-bridge-screen,.memory-library > .feature-dialog-card,#environment-settings .derived-settings,.uvu-calendar,.relationship-dialog,.shared-link-dialog,#sticker-description-settings .sticker-description-card,.cc-export-dialog');
         if (!auditInlineTitle && !panel.classList.contains('chat-archive-panel')) (q(body,':scope > .draft-form-scroll') || body).prepend(title);
         for (const button of panel.querySelectorAll('footer button[type=submit],.draft-fixed-actions button[type=submit]')) button.classList.add('panel-primary');
         head.prepend(make('span', 'lenso-nav-space'));

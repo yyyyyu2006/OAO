@@ -89,7 +89,7 @@
         for (const comment of post.comments) view.body.append(n('p', `${alias(post, comment.authorRef)}　${comment.content}`));
         const reply = input(view.body, '评论', 'textarea'); reply.maxLength = 1000; reply.rows = 3;
         const rerender = async () => { view.dismiss(); await detail(chat, post.id, refresh); refresh(); };
-        view.body.append(b('发表评论', async () => { await S().comment(chat, post.id, reply.value, post.revision); await rerender(); }),
+        view.body.append(b('发表评论', async () => { await S().comment(chat, post.id, reply.value, post.revision); await rerender(); }, 'panel-primary'),
             b('让角色围观', async () => { await S().react(chat, post.id, controller.signal); if (view.panel.isConnected) await rerender(); }));
         if (post.invitation) {
             view.body.append(n('p', `${post.invitation.date} ${post.invitation.time}　${post.invitation.title}`));
@@ -97,7 +97,7 @@
             else view.body.append(n('p', '已加入日历'));
         }
         view.body.append(b('转朋友圈草稿', async () => { await root.UvULifeSocialUI.compose(chat, post.content); }),
-            b('删除帖子', async () => { if (!confirm('删除这条帖子？')) return; await S().remove(chat, post.id, post.revision); controller.abort(); view.dismiss(); refresh(); }));
+            b('删除帖子', async () => { if (!confirm('删除这条帖子？')) return; await S().remove(chat, post.id, post.revision); controller.abort(); view.dismiss(); refresh(); }, 'panel-danger'));
     }
     async function participants(chat, refresh) {
         const state = await S().read(chat), view = U().dialog('社区参与角色'), choices = [];
@@ -112,7 +112,7 @@
     async function mount(container) {
         mounts.get(container)?.();
         const main = container.querySelector('main'); if (!main) return;
-        main.replaceChildren(); main.removeAttribute('style'); main.classList.add('uvu-panel-layout', 'life-community');
+        main.replaceChildren(); main.removeAttribute('style'); main.classList.remove('community-unavailable'); main.classList.add('uvu-panel-layout', 'life-community');
         const selector = n('select'); selector.setAttribute('aria-label', '社区所属角色');
         const chats = db.characters || [];
         for (const chat of chats) selector.append(new Option(chat.remarkName || chat.realName || chat.name || '角色', String(chat.id)));
@@ -136,6 +136,8 @@
             }
         }
         for (const [value, label] of [['anonymous', '匿名树洞'], ['fandom', '同人墙']]) segment.append(b(label, async () => { mode = value; segment.querySelectorAll('button').forEach(node => node.setAttribute('aria-pressed', String(node.textContent === label))); await paint(); }));
+        segment.firstElementChild.setAttribute('aria-pressed', 'true');
+        segment.lastElementChild.setAttribute('aria-pressed', 'false');
         top.append(selector, b('设置', () => U().settings()), b('参与角色', () => chat() && participants(chat(), paint)), b('发帖', () => chat() ? compose(chat(), { mode, refresh: paint }) : null));
         main.append(top, segment, feed); selector.onchange = paint;
         const unsubscribe = root.UvULifeBus.subscribe('settings', () => { if (container.isConnected) paint(); });

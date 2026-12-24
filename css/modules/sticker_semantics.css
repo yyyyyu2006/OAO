@@ -35,7 +35,7 @@
     border-radius: 8px; background: #fff; color: inherit; font: inherit;
 }
 #sticker-semantic-library [data-close] { min-width: 44px; min-height: 44px; font-size: 20px; }
-#sticker-semantic-library :is([data-run],button[type=submit]) { background: #cee4f1; }
+#sticker-semantic-library :is([data-run],button[type=submit]) { background: var(--oao-accent-fill); }
 #sticker-semantic-library button:disabled { color: #63717c; opacity: .7; }
 #sticker-semantic-library p { margin: 0; overflow-wrap: anywhere; }
 #sticker-semantic-library :is([data-provider],[data-record],details) { font-size: 12px; }

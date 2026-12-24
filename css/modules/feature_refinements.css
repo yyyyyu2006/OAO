@@ -27,10 +27,6 @@
 }
 :is(.derived-help,.mcp-help,.feature-help) { color: var(--feature-muted); }
 :is(.feature-dialog,.derived-settings,.mcp-settings,.resource-health) :is(footer,.mcp-row,.derived-toolbar) { gap: 10px; flex-wrap: wrap; }
-.storage-backup-extras { display: flex; flex-direction: column; gap: 10px; padding: 12px; font-size: 12px; line-height: 1.6; color: var(--feature-ink); }
-.storage-backup-extras label { display: flex; align-items: center; gap: 8px; }
-.storage-backup-extras select { max-width: 100%; min-width: 0; padding: 6px; }
-#storage-backup-progress { font-size: 12px; overflow-wrap: anywhere; padding-inline: 12px; }
 .resource-health { width: min(520px,calc(100vw - 24px)); max-height: 88dvh; display: flex; flex-direction: column; gap: 10px; padding: 14px; }
 .resource-health > p { font-size: 12px; line-height: 1.6; }
 .resource-health-list { overflow: auto; min-height: 0; overscroll-behavior: contain; }

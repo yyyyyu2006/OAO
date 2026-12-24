@@ -215,7 +215,11 @@
         if (category && filters) filters.prepend(category);
         if (more) root.append(more);
         const tools = q(root, '.memory-library-tools'), select = q(toolbar, '[data-action=select]');
-        if (tools && select) tools.append(select);
+        if (tools && select) {
+            tools.append(select);
+            const inspect = q(toolbar, '[data-action=inspect]');
+            if (inspect) tools.append(inspect);
+        }
         if (!toolbar.children.length) toolbar.hidden = true;
         const tuning = q(root, '.memory-library-tuning > summary'); if (tuning) tuning.textContent = '限额与审阅';
     }
@@ -284,7 +288,14 @@
             text.after(read);
             const heading=q(card,'.memory-library-pick strong');if(heading){read.classList.add('draft-memory-title');heading.after(read);read.textContent=heading.textContent;read.setAttribute('aria-label','阅读记忆');heading.hidden=true;}
             const dateValue=Number(card.dataset.memoryCreatedAt);if(dateValue){const date=new Date(dateValue),day=make('time','draft-memory-date',date.toLocaleDateString([],{month:'long',day:'numeric'})),clock=make('time','draft-memory-clock',date.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',hour12:false}));day.dateTime=clock.dateTime=date.toISOString();card.prepend(day,clock);}
-            card.append(make('span','draft-tag draft-memory-source',({manual:'手动记录',summary:'自动总结',sillytavern:'酒馆',moments:'动态','character-memo':'备忘录'})[card.dataset.memorySource]||'记忆'));
+            const source = make('span', 'draft-tag draft-memory-source', ({manual:'手动记录',summary:'自动总结',sillytavern:'酒馆',moments:'动态','character-memo':'备忘录'})[card.dataset.memorySource]||'记忆');
+            const decay = q(card, ':scope > .memory-decay-state');
+            const lock = q(card, ':scope > .memory-decay-lock');
+            if (decay && lock) {
+                const tags = make('div', 'memory-entry-status');
+                decay.before(tags);
+                tags.append(source, decay, lock);
+            } else card.append(source);
             const metadata = [...card.children].filter(el => el.matches('.feature-help,details'));
             if (metadata.length) { const details = make('details', 'draft-memory-metadata'); details.append(make('summary', '', '来源与引用'), ...metadata); card.append(details); }
             for (const button of card.querySelectorAll(':scope > button')) if (/编辑内容/.test(button.textContent)) label(button, '编辑');
@@ -294,7 +305,8 @@
         const connection = q(root, '#uvu-story-bridge-settings > .kkt-item'); if (!connection) return;
         ['uvu-bridge-enabled', 'uvu-bridge-inject-scenes'].forEach(id => asSwitch(q(root, '#' + id)));
         const config = disclose([q(root, '#uvu-bridge-tt-transport'), q(root, '#uvu-bridge-online-controls')], '连接设置', 'panel-bridge-config', true);
-        segment(q(root, '#uvu-bridge-channel'), { st: 'SillyTavern', tt: 'TT / iOS' }, value => { if (config) config.open = value !== 'tt'; });
+        // The connection subpage hides the disclosure summary. Keep the active transport reachable.
+        segment(q(root, '#uvu-bridge-channel'), { st: 'SillyTavern', tt: 'TT / iOS' });
         const intro = q(root, '#uvu-bridge-intro'); disclose([intro], '互通说明', 'panel-bridge-intro');
         const heading = q(connection, '.kkt-item-content'); heading.append(q(root, '#uvu-bridge-enabled').closest('label'));
         const review = q(root, '.uvu-bridge-review'), reviewHeading = q(root, '.uvu-bridge-review-heading');
@@ -459,8 +471,8 @@
         // Compact task actions only; keep original headers, circular controls and lists intact.
         if (root.classList.contains('status-token-panel')) return;
         for (const button of root.querySelectorAll('button')) {
-            if (button.matches('#auto-memory-close,.message-forward-close,[data-action=close],.shared-document-upload,.shared-document-info') ||
-                button.closest('.app-header,.panel-segment,.model-picker-list,.environment-calendar')) continue;
+            if (button.matches('.draft-memory-title,.panel-artwork-dialog > footer > button,#auto-memory-close,.message-forward-close,[data-action=close],.shared-document-upload,.shared-document-info') ||
+                button.closest('.app-header,.panel-segment,.model-picker-list,.environment-calendar,.draft-image-gallery,.draft-image-history-actions')) continue;
             button.classList.add('panel-compact-action');
         }
         if (root.classList.contains('mcp-settings') && root.closest('#mcp-services')) {
@@ -476,7 +488,8 @@
         if (root.classList.contains('shared-link-dialog')) {
             const help = q(root, '.shared-link-help');
             if (help && !root.dataset.sharedLinkHelp) { root.dataset.sharedLinkHelp = 'true'; helpOnly(root, [help]); }
-            const send = q(root, '[data-action=send]'); if (send) label(send, '发送');
+            const send = q(root, '[data-action=send]');
+            if (send?.textContent.trim() === '发送给角色') label(send, '发送');
         }
         if (root.classList.contains('sticker-description-card')) {
             const labels = [...root.querySelectorAll('.sticker-description-toggle')];
@@ -872,7 +885,7 @@
     }
     function tavernPage(root) {
         const head = q(root, '.app-header'), oldTitle = q(head, '.title-container'), close = q(head, '.back-btn'), body = q(root, '.uvu-bridge-page');
-        root.classList.add('mono-bridge-page', 'mono-page'); head.classList.add('mono-page-nav');
+        root.classList.add('mono-bridge-page', 'mono-page', 'oao-ui-surface'); head.classList.add('mono-page-nav');
         close.classList.add('mono-nav-back'); close.setAttribute('aria-label', '返回主屏幕'); navIcon(close, 'chevron-left');
         oldTitle.remove(); q(head, '.placeholder')?.remove();
         head.append(make('h2', 'mono-page-title', '酒馆'));
@@ -1029,7 +1042,10 @@
         for (const node of [select, q(root, '#uvu-bridge-handoff-source'), q(root, '#uvu-bridge-review-count'), q(root, '#uvu-bridge-connection')]) new MutationObserver(refresh).observe(node, { childList: true, characterData: true, subtree: true });
         q(root, '#uvu-bridge-channel').addEventListener('change', () => queueMicrotask(refresh));
         root.addEventListener('mono-view-change', () => {
-            const view = root.dataset.monoView; save.hidden = view !== 'binding'; send.classList.toggle('mono-route-hidden', view !== 'online'); tabs.hidden = !['main','review'].includes(view);
+            const view = root.dataset.monoView;
+            save.hidden = view !== 'binding';
+            // Keep the original one-tap shortcut in the footer. File mode owns send.hidden.
+            tabs.hidden = !['main', 'review'].includes(view);
             footer.hidden = !['main','review','binding','online'].includes(view);
             [...tabs.children].forEach(tab => tab.setAttribute('aria-current', tab.dataset.view === view ? 'page' : 'false')); refresh();
         });
@@ -1675,9 +1691,9 @@
         const gpt = settings.provider === 'gpt';
         const summary = make('div', 'pv-settings-summary');
         for (const [label, value] of [
-            ['当前服务商', gpt ? 'OpenAI 兼容' : 'NovelAI'],
-            ['当前模型', (gpt ? settings.gptModel : settings.novelaiModel) || '默认模型'],
-            ['默认画幅', (gpt ? settings.gptAspectRatio : settings.aspectRatio) || '默认画幅']
+            ['服务商', gpt ? 'OpenAI 兼容' : 'NovelAI'],
+            ['模型', (gpt ? settings.gptModel : settings.novelaiModel) || '默认模型'],
+            ['画幅', (gpt ? settings.gptAspectRatio : settings.aspectRatio) || '默认画幅']
         ]) {
             const row = make('div', 'pv-setting-item');
             row.append(make('span', '', label), make('strong', '', value));
@@ -1789,18 +1805,18 @@
         const d=createMessageForwardDialog('二改界面','draft-appearance-workspace');d.panel.classList.add('derived-settings');
         const body=make('div','derived-body'),footer=make('footer'),state=readAppearance(),status=make('p','panel-operation-status');status.setAttribute('role','status');
         const colorLabel=make('label','draft-appearance-color','配色'),color=make('select');color.setAttribute('aria-label','二改面板配色');color.append(new Option('跟随主题','theme'),new Option('白色','white'));color.value=state.color;colorLabel.append(color);
-        body.append(make('p','draft-notice','仅作用于二改新增面板。'),make('h3','','配色'),colorLabel);segment(color,{});
+        body.append(make('h3','','配色'),colorLabel);segment(color,{});
         const settings=make('section','draft-card'),preview=make('section','draft-card draft-appearance-preview');
         const toggle=(text,value)=>{const row=make('label'),input=make('input');input.type='checkbox';input.checked=value;input.setAttribute('aria-label',text);row.append(make('span','',text),input);settings.append(row);asSwitch(input);return input;};
         const motion=toggle('轻动效',state.motion),reduce=toggle('减少动态效果',state.reduce),sizeLabel=make('label','draft-appearance-size','正文大小'),size=make('select');size.setAttribute('aria-label','二改面板正文大小');for(const n of [12,14,16])size.append(new Option(n+' px',String(n)));size.value=String(state.size);sizeLabel.append(size);settings.append(sizeLabel);
-        preview.append(make('strong','','示例设置'),make('p','','统一间距，保留必要信息。'));
-        const previewActions=make('div','draft-columns'),cancel=make('button','','取消'),sample=make('button','panel-primary','保存');cancel.type=sample.type='button';cancel.disabled=sample.disabled=true;previewActions.append(cancel,sample);preview.append(previewActions);
+        // Preview real body text, without a second, non-interactive Save button.
+        preview.append(make('p', '', '外观设置仅作用于二改新增面板。'));
         const refresh=()=>{preview.style.setProperty('--draft-body-size',size.value+'px');preview.style.fontSize=size.value+'px';motion.disabled=reduce.checked;};
         size.onchange=reduce.onchange=refresh;refresh();
         const persist=value=>{try{localStorage.setItem(appearanceKey,JSON.stringify(value));applyAppearance(value);status.textContent='已保存';return true;}catch{status.textContent='无法保存到此设备，请检查浏览器存储权限。';return false;}};
         const reset=make('button','draft-appearance-reset','恢复二改默认外观');reset.type='button';reset.onclick=()=>{if(!persist({...appearanceDefaults}))return;color.value=appearanceDefaults.color;color.dispatchEvent(new Event('change'));motion.checked=true;reduce.checked=false;size.value='14';refresh();};
         const save=make('button','panel-primary','保存外观');save.type='button';save.onclick=()=>persist({color:color.value,motion:motion.checked,reduce:reduce.checked,size:Number(size.value)});
-        body.append(make('h3','','显示'),settings,make('h3','','布局预览'),preview,reset,status);footer.append(save);d.panel.append(body,footer);
+        body.append(make('h3','','显示'),settings,make('h3','','正文预览'),preview,reset,status);footer.append(save);d.panel.append(body,footer);
     }
     function openDraftHub() {
         const d = createMessageForwardDialog('二改功能', 'uvu-feature-workspace'); d.panel.classList.add('derived-settings');

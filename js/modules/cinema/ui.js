@@ -34,7 +34,7 @@ const destinationLabel = {memory:'记忆日记',couple:'情侣空间'};
 export async function createCinema(root, options) {
     const lifetime = new AbortController(), {signal} = lifetime;
     const [markup, storage] = await Promise.all([
-        fetch(new URL('./view.html',import.meta.url)).then(response => {
+        fetch(new URL('./view.html?v=20261223-oao-ui-system',import.meta.url)).then(response => {
             if (!response.ok) throw new Error('影院界面加载失败');
             return response.text();
         }),
@@ -43,7 +43,7 @@ export async function createCinema(root, options) {
     if (!options.isActive()) return null;
     const style = element('link');
     style.rel = 'stylesheet';
-    style.href = new URL('../../../css/modules/cinema.css', import.meta.url);
+    style.href = new URL('../../../css/modules/cinema.css?v=20261223-oao-ui-system', import.meta.url);
     const styled = new Promise((resolve, reject) => {
         style.addEventListener('load', resolve, { once: true });
         style.addEventListener('error', () => {
@@ -91,7 +91,7 @@ export async function createCinema(root, options) {
         select.disabled = !chats.length;
         const current = owner(), chat = current?.chat, name = chat ? nameOf(chat) : '暂无陪看角色';
         avatar(byId('lobby-avatar'),name,chat?.avatar);
-        set('lobby-char-name',name);
+        select.title = name;
         set('lobby-char-note',chat ? '本地影片可每 60 秒看一眼画面' : '添加私聊角色后即可一起看片');
         try {
             const [movies,tickets] = await listCinema(storage,current);

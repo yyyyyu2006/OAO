@@ -320,7 +320,7 @@ function mountMemoryFactReview({ chat, journal, host, element, button, assertCur
         let guard;
         try { assertCurrent(); guard = memoryFactSnapshot(chat, journal); if (!guard()) throw Error('来源已变化，请重新打开'); }
         catch (error) { body.append(element('p', error.message)); return; }
-        const help = element('details'); help.append(element('summary', '?'), element('p',
+        const help = element('details'); help.append(element('summary', '核对规则'), element('p',
             '仅对方向明确且来源仍有效的人工确认更替关系调整当前事实检索；方向未确认、待核实或来源失效时不压制任何一方。生效日期选填，留空表示未知。事件日期不从日记生成时间推断，不改写原始日记、收藏或聊天提示词。'));
         body.append(help);
         const run = async (action, fields, target) => {

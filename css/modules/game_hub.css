@@ -1,23 +1,22 @@
 #uvu-game-hub-screen {
-    --game-hub-ink: #263744;
-    --game-hub-blue: #cee4f1;
+    --game-hub-ink: var(--oao-ink);
+    --game-hub-blue: var(--oao-accent-fill);
     color: var(--game-hub-ink);
-    background: #fff;
+    background: var(--oao-surface);
     min-block-size: 0;
     text-align: start;
 }
 #uvu-game-hub-screen .game-hub-header {
     display: grid;
-    grid-template-columns: 44px minmax(0, 1fr) 44px;
+    grid-template-columns: var(--oao-icon-btn) minmax(0, 1fr) var(--oao-icon-btn);
     align-items: center;
     flex: none;
     padding: max(8px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 8px max(16px, env(safe-area-inset-left));
-    border-bottom: 1px solid #e4ebef;
 }
 #uvu-game-hub-screen h1 {
     grid-column: 2;
     margin: 0;
-    font-size: 20px;
+    font-size: var(--oao-fs-title);
     line-height: 1.2;
     font-weight: 650;
     text-align: center;
@@ -31,7 +30,7 @@
     -webkit-tap-highlight-color: transparent;
 }
 #uvu-game-hub-screen :focus-visible {
-    outline: 2px solid #315c7b;
+    outline: 2px solid var(--oao-accent);
     outline-offset: -2px;
 }
 #uvu-game-hub-screen .game-hub-back {
@@ -70,15 +69,15 @@
     align-items: center;
     gap: 16px;
     width: 100%;
-    padding: 16px;
-    border: 1px solid #e4ebef;
-    border-radius: 8px;
-    background: #f7fbfd;
+    padding: var(--oao-space-3) var(--oao-space-1);
+    border: 0;
+    border-radius: var(--oao-radius-control);
+    background: transparent;
     text-align: start;
 }
-#uvu-game-hub-screen .game-hub-card:hover {
+#uvu-game-hub-screen .game-hub-card:is(:active, :focus-visible) {
     border-color: var(--game-hub-blue);
-    background: #f0f7fb;
+    background: var(--oao-fill);
 }
 #uvu-game-hub-screen .game-hub-card > img {
     display: block;
@@ -87,17 +86,17 @@
 }
 #uvu-game-hub-screen .game-hub-card strong {
     display: block;
-    font-size: 16px;
+    font-size: var(--oao-fs-body);
     line-height: 1.4;
 }
 #uvu-game-hub-screen .game-hub-description {
     display: block;
     margin-block-start: 4px;
-    color: #526370;
-    font-size: 14px;
+    color: var(--oao-ink-2);
+    font-size: var(--oao-fs-sub);
     line-height: 1.6;
 }
-#uvu-game-hub-screen .game-hub-card svg { color: #3c586b; }
+#uvu-game-hub-screen .game-hub-card svg { color: var(--oao-ink-3); }
 @media (prefers-reduced-motion: reduce) {
     #uvu-game-hub-screen { animation: none; }
 }

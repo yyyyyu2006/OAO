@@ -37,13 +37,13 @@ async function loadCommunityDetail() {
     if (!container) {
         container = document.createElement('div');
         container.id = containerId;
-        container.className = 'screen';
+        container.className = 'screen oao-ui-surface';
         document.querySelector('.phone-screen').appendChild(container);
     }
 
     try {
         // 1. 获取 HTML 内容
-        const response = await fetch('community_detail.html');
+        const response = await fetch('community_detail.html?v=20261223-oao-ui-system');
         if (!response.ok) throw new Error('无法加载社区页面');
         const html = await response.text();
         if (version !== communityLoadVersion || document.querySelector('.screen.active') !== sourceScreen) return;

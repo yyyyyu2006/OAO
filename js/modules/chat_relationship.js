@@ -303,10 +303,20 @@ function setupRelationshipSettings() {
     const container = document.getElementById('setting-tab-func');
     if (!container || document.getElementById('relationship-settings-button')) return;
     const section = document.createElement('div'); section.className = 'kkt-group relationship-settings';
-    const button = document.createElement('button'); button.type = 'button'; button.id = 'relationship-settings-button'; button.className = 'relationship-action'; button.textContent = '好友关系 / 拉黑 / 验证';
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.id = 'relationship-settings-button';
+    button.className = 'relationship-action';
+    button.title = '好友关系 / 拉黑 / 验证';
+    button.setAttribute('aria-label', button.title);
+    button.setAttribute('aria-describedby', 'relationship-settings-status');
+    button.innerHTML = '<span class="kkt-item-title">好友关系</span><span class="kkt-arrow" aria-hidden="true">›</span>';
     button.addEventListener('click', openRelationshipDialog);
-    const status = document.createElement('p'); status.id = 'relationship-settings-status';
-    section.append(button, status); container.prepend(section);
+    const status = document.createElement('p');
+    status.id = 'relationship-settings-status';
+    status.setAttribute('aria-live', 'polite');
+    section.append(button, status);
+    container.prepend(section);
 }
 
 if (typeof document !== 'undefined') {

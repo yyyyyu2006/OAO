@@ -614,6 +614,7 @@ const VideoCallModule = {
             const minBtn = document.createElement('button');
             minBtn.id = 'vc-minimize-btn';
             minBtn.className = 'vc-minimize-btn';
+            minBtn.setAttribute('aria-label', '最小化通话');
             minBtn.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 3H4c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-1 9h-6c-.55 0-1-.45-1-1V5h7v7z"/></svg>`; // 简单的画中画图标
             minBtn.addEventListener('click', () => this.minimizeCall());
             header.appendChild(minBtn);
@@ -1426,7 +1427,7 @@ const VideoCallModule = {
                         }
                     });
                 } else {
-                    logHtml += '<span style="color:#999; font-style:italic;">无详细记录</span>';
+                    logHtml += '<span class="oao-caption">无详细记录</span>';
                 }
                 logHtml += '</div>';
                 
@@ -1512,10 +1513,10 @@ const VideoCallModule = {
         
         sheet.innerHTML = `
             <div class="vc-type-group">
-                <div class="vc-type-label" style="padding: 16px; text-align: center; font-size: 13px; color: #8e8e93; border-bottom: 1px solid rgba(0,0,0,0.1);">
+                <div class="vc-type-label vc-delete-prompt">
                     确定要删除这条通话记录吗？
                 </div>
-                <button class="vc-type-btn" id="vc-confirm-delete-btn" style="color: #ff3b30; font-weight: 600;">删除记录</button>
+                <button class="vc-type-btn vc-delete-action" id="vc-confirm-delete-btn">删除记录</button>
             </div>
             <button class="vc-type-cancel" id="vc-cancel-delete-btn">取消</button>
         `;

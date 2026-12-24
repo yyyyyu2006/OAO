@@ -214,7 +214,7 @@ function openCharacterMemos(target) {
         if(report.truncated||report.sourcesTruncated)requestReport.append(node('p','','明细已达到扫描上限；未匹配不代表未发送'));
     };
     requestToggle.onchange=()=>{try{guard();globalThis.UvURequestDiagnostics.setEnabled(requestToggle.checked);refreshRequestReport();}catch(error){requestToggle.checked=globalThis.UvURequestDiagnostics?.isEnabled()===true;feedback.textContent='诊断设置保存失败：'+error.message;}};
-    actualDiagnostic.append(button('刷新诊断',refreshRequestReport),button('清除诊断',()=>{globalThis.UvURequestDiagnostics?.clear(chat,'private');refreshRequestReport();}),requestReport,node('p','','仅核对最终请求中的文字和位置，不代表模型已采纳。不开额外API调用，不保存正文；本页临时保留1小时，最多16个会话，关闭记录即清除。'));
+    actualDiagnostic.append(button('刷新诊断',refreshRequestReport),button('清除诊断',()=>{globalThis.UvURequestDiagnostics?.clear(chat,'private');refreshRequestReport();}),requestReport,node('p','','仅核对请求内容和位置，不代表模型已采纳。不额外调用 API，不存正文。本页最多保留 16 个会话、1 小时，关闭即清除。'));
     actualDiagnostic.ontoggle=()=>{if(actualDiagnostic.open)refreshRequestReport();};
     globalThis.addEventListener('uvu:request-diagnostics-changed', () => {
         if (d.panel.isConnected) refreshRequestReport();

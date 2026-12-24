@@ -1,6 +1,6 @@
 const chatSettingsHtml = `
         <header class="app-header">
-            <button class="back-btn" data-target="chat-room-screen">‹</button>
+            <button class="back-btn" data-target="chat-room-screen" aria-label="返回聊天">‹</button>
             <div class="title-container">
                 <h1 class="title">聊天设置</h1>
             </div>
@@ -18,10 +18,10 @@ const chatSettingsHtml = `
 
                 <!-- Tab 导航栏 -->
                 <div class="settings-tabs">
-                    <div class="settings-tab-item active" data-tab="setting-tab-basic">设定</div>
-                    <div class="settings-tab-item" data-tab="setting-tab-func">功能</div>
-                    <div class="settings-tab-item" data-tab="setting-tab-style">美化</div>
-                    <div class="settings-tab-item" data-tab="setting-tab-exclusive">专属</div>
+                    <div role="button" tabindex="0" data-oao-key class="settings-tab-item active" data-tab="setting-tab-basic">设定</div>
+                    <div role="button" tabindex="0" data-oao-key class="settings-tab-item" data-tab="setting-tab-func">功能</div>
+                    <div role="button" tabindex="0" data-oao-key class="settings-tab-item" data-tab="setting-tab-style">美化</div>
+                    <div role="button" tabindex="0" data-oao-key class="settings-tab-item" data-tab="setting-tab-exclusive">专属</div>
                 </div>
 
                 <form id="chat-settings-form">
@@ -89,7 +89,7 @@ const chatSettingsHtml = `
                                 <div id="private-bound-worldbooks-wrapper" style="display: none; padding-bottom: 10px;">
                                     <button type="button" id="private-bound-worldbooks-toggle" aria-expanded="false" aria-controls="private-bound-worldbooks-container">
                                         <span>已绑定世界书 (<span id="private-bound-count">0，开启 0</span>) <span id="private-bound-missing"></span></span>
-                                        <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="transition: transform 0.3s;"><polyline points="6 9 12 15 18 9"></polyline></svg>
+                                        <svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
                                     </button>
                                     <div id="private-bound-worldbooks-container" style="display: none; padding-top: 8px;">
                                         <div id="private-bound-worldbooks-list" style="display: flex; flex-direction: column; gap: 4px;"></div>
@@ -125,13 +125,13 @@ const chatSettingsHtml = `
                                 <textarea id="setting-my-persona" style="width:100%; border:1px solid #eee; border-radius:8px; padding:8px; min-height:60px;" placeholder="描述你的形象..."></textarea>
                             </div>
                             <!-- 人设预设 -->
-                            <div class="kkt-item">
-                                 <div class="kkt-item-label">人设预设</div>
-                                 <div class="kkt-item-control">
-                                     <select id="mypersona-preset-select" style="border:none; bg:transparent; width:100px;"><option value="">选择</option></select>
-                                     <button type="button" id="mypersona-apply-btn" class="btn btn-small btn-primary" style="padding:4px 8px; margin-left:5px;">应用</button>
-                                     <button type="button" id="mypersona-save-btn" class="btn btn-small" style="padding:4px 8px; margin-left:5px;">存</button>
-                                     <button type="button" id="mypersona-manage-btn" class="btn btn-small" style="padding:4px 8px; margin-left:5px;">管</button>
+                            <div class="kkt-item oao-field-stack">
+                                 <div id="mypersona-preset-title" class="kkt-item-label">人设预设</div>
+                                 <div class="kkt-item-control oao-field-actions">
+                                     <select id="mypersona-preset-select" aria-labelledby="mypersona-preset-title"><option value="">选择</option></select>
+                                     <button type="button" id="mypersona-apply-btn" class="btn btn-small btn-primary">应用</button>
+                                     <button type="button" id="mypersona-save-btn" class="btn btn-small">保存</button>
+                                     <button type="button" id="mypersona-manage-btn" class="btn btn-small">管理</button>
                                  </div>
                             </div>
                         </div>
@@ -144,7 +144,7 @@ const chatSettingsHtml = `
                             <div class="kkt-item">
                                 <div class="kkt-item-label">最大记忆轮数</div>
                                 <div class="kkt-item-control">
-                                    <input type="number" id="setting-max-memory" value="100" min="1" style="width:50px; text-align:right; border:none;">
+                                    <input type="number" id="setting-max-memory" value="100" min="1" class="oao-number" aria-label="最大记忆轮数">
                                 </div>
                             </div>
                             <div class="kkt-item">
@@ -164,7 +164,6 @@ const chatSettingsHtml = `
                                         <option value="inner">气泡内</option>
                                         <option value="inner-no-line">气泡内 (无分割线)</option>
                                     </select>
-                                    <span class="kkt-arrow">›</span>
                                 </div>
                             </div>
                             <div class="kkt-item">
@@ -180,9 +179,9 @@ const chatSettingsHtml = `
                             <div class="kkt-item" id="setting-reply-count-container" style="display: none;">
                                 <div class="kkt-item-label">回复条数范围</div>
                                 <div class="kkt-item-control" style="gap: 5px;">
-                                    <input type="number" id="setting-reply-count-min" value="3" min="1" style="width:30px; text-align:center; border:none; background: rgba(0,0,0,0.05); border-radius: 4px;">
-                                    <span style="color:#999;">-</span>
-                                    <input type="number" id="setting-reply-count-max" value="8" min="1" style="width:30px; text-align:center; border:none; background: rgba(0,0,0,0.05); border-radius: 4px;">
+                                    <input type="number" id="setting-reply-count-min" value="3" min="1" class="oao-number" aria-label="最少回复条数">
+                                    <span aria-hidden="true">–</span>
+                                    <input type="number" id="setting-reply-count-max" value="8" min="1" class="oao-number" aria-label="最多回复条数">
                                 </div>
                             </div>
                         </div>
@@ -194,7 +193,7 @@ const chatSettingsHtml = `
                             <div class="kkt-item"><div class="kkt-item-label">拍一拍</div><button type="button" class="derived-compact" data-open-pat-pat>设置</button></div>
                         </div>
                         <!-- 互动功能控制中心 -->
-                        <div class="feature-control-center" style="margin-top: 15px;">
+                        <div class="feature-control-center">
                             <div class="feature-grid">
                                 <!-- 真实相册 -->
                                 <div class="feature-card" data-feature="gallery">
@@ -203,13 +202,12 @@ const chatSettingsHtml = `
                                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><polyline points="21 15 16 10 5 21"></polyline></svg>
                                         </div>
                                         <label class="kkt-switch">
-                                            <input type="checkbox" id="setting-use-real-gallery">
+                                            <input type="checkbox" aria-labelledby="gallery-card-title" id="setting-use-real-gallery">
                                             <span class="kkt-slider"></span>
                                         </label>
                                     </div>
                                     <div class="feature-card-body">
-                                        <div class="feature-card-title">真实相册</div>
-                                        <div class="feature-card-desc">匹配相册图片发送</div>
+                                        <div class="feature-card-title" id="gallery-card-title">发送相册照片</div>
                                     </div>
                                 </div>
 
@@ -220,13 +218,12 @@ const chatSettingsHtml = `
                                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"></path><path d="M2 12h20"></path></svg>
                                         </div>
                                         <label class="kkt-switch">
-                                            <input type="checkbox" id="setting-moments-enabled">
+                                            <input type="checkbox" aria-labelledby="moments-card-title" id="setting-moments-enabled">
                                             <span class="kkt-slider"></span>
                                         </label>
                                     </div>
                                     <div class="feature-card-body">
-                                        <div class="feature-card-title">朋友圈互动</div>
-                                        <div class="feature-card-desc">允许角色发动态</div>
+                                        <div class="feature-card-title" id="moments-card-title">角色发布朋友圈</div>
                                     </div>
                                 </div>
 
@@ -237,13 +234,12 @@ const chatSettingsHtml = `
                                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"></path><line x1="3" y1="6" x2="21" y2="6"></line><path d="M16 10a4 4 0 0 1-8 0"></path></svg>
                                         </div>
                                         <label class="kkt-switch">
-                                            <input type="checkbox" id="setting-shop-interaction-enabled">
+                                            <input type="checkbox" aria-labelledby="shop-card-title" id="setting-shop-interaction-enabled">
                                             <span class="kkt-slider"></span>
                                         </label>
                                     </div>
                                     <div class="feature-card-body">
-                                        <div class="feature-card-title">商城互动</div>
-                                        <div class="feature-card-desc">允许角色购买商品</div>
+                                        <div class="feature-card-title" id="shop-card-title">角色购买商品</div>
                                     </div>
                                 </div>
 
@@ -254,13 +250,12 @@ const chatSettingsHtml = `
                                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"></path></svg>
                                         </div>
                                         <label class="kkt-switch">
-                                            <input type="checkbox" id="setting-video-call-enabled">
+                                            <input type="checkbox" aria-labelledby="call-card-title" id="setting-video-call-enabled">
                                             <span class="kkt-slider"></span>
                                         </label>
                                     </div>
                                     <div class="feature-card-body">
-                                        <div class="feature-card-title">主动通话</div>
-                                        <div class="feature-card-desc">允许角色发起通话</div>
+                                        <div class="feature-card-title" id="call-card-title">角色主动通话</div>
                                     </div>
                                 </div>
 
@@ -271,13 +266,12 @@ const chatSettingsHtml = `
                                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"></rect><path d="M6 12h12M6 8h12M6 16h12"></path></svg>
                                         </div>
                                         <label class="kkt-switch">
-                                            <input type="checkbox" id="setting-status-panel-enabled">
+                                            <input type="checkbox" aria-labelledby="status-card-title" id="setting-status-panel-enabled">
                                             <span class="kkt-slider"></span>
                                         </label>
                                     </div>
                                     <div class="feature-card-body">
-                                        <div class="feature-card-title">角色状态栏</div>
-                                        <div class="feature-card-desc">显示角色实时状态</div>
+                                        <div class="feature-card-title" id="status-card-title">角色状态栏</div>
                                     </div>
                                 </div>
 
@@ -288,13 +282,12 @@ const chatSettingsHtml = `
                                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
                                         </div>
                                         <label class="kkt-switch">
-                                            <input type="checkbox" id="setting-auto-reply-enabled">
+                                            <input type="checkbox" aria-labelledby="auto-reply-card-title" id="setting-auto-reply-enabled">
                                             <span class="kkt-slider"></span>
                                         </label>
                                     </div>
                                     <div class="feature-card-body">
-                                        <div class="feature-card-title">自动消息</div>
-                                        <div class="feature-card-desc">后台主动发送消息</div>
+                                        <div class="feature-card-title" id="auto-reply-card-title">后台自动消息</div>
                                     </div>
                                 </div>
 
@@ -322,13 +315,12 @@ const chatSettingsHtml = `
                                             <svg viewBox="0 0 16 16" fill="currentColor"><path d="M10 3a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h4zM6 2a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h4a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H6z"/><path d="M8 12a1 1 0 1 0 0-2 1 1 0 0 0 0 2zM1.599 4.058a.5.5 0 0 1 .208.676A6.967 6.967 0 0 0 1 8c0 1.18.292 2.292.807 3.266a.5.5 0 0 1-.884.468A7.968 7.968 0 0 1 0 8c0-1.347.334-2.619.923-3.734a.5.5 0 0 1 .676-.208zm12.802 0a.5.5 0 0 1 .676.208A7.967 7.967 0 0 1 16 8a7.967 7.967 0 0 1-.923 3.734.5.5 0 0 1-.884-.468A6.967 6.967 0 0 0 15 8c0-1.18-.292-2.292-.807-3.266a.5.5 0 0 1 .208-.676zM3.057 5.534a.5.5 0 0 1 .284.648A4.986 4.986 0 0 0 3 8c0 .642.12 1.255.34 1.818a.5.5 0 1 1-.93.364A5.986 5.986 0 0 1 2 8c0-.769.145-1.505.41-2.182a.5.5 0 0 1 .647-.284zm9.886 0a.5.5 0 0 1 .648.284C13.855 6.495 14 7.231 14 8c0 .769-.145 1.505-.41 2.182a.5.5 0 0 1-.93-.364C12.88 9.255 13 8.642 13 8c0-.642-.12-1.255-.34-1.818a.5.5 0 0 1 .283-.648z"/></svg>
                                         </div>
                                         <label class="kkt-switch">
-                                            <input type="checkbox" id="setting-auto-airdrop-enabled">
+                                            <input type="checkbox" aria-labelledby="auto-airdrop-card-title" id="setting-auto-airdrop-enabled">
                                             <span class="kkt-slider"></span>
                                         </label>
                                     </div>
                                     <div class="feature-card-body">
-                                        <div class="feature-card-title">自动隔空投送</div>
-                                        <div class="feature-card-desc">角色发图时自动接收</div>
+                                        <div class="feature-card-title" id="auto-airdrop-card-title">自动接收隔空投送</div>
                                     </div>
                                 </div>
                             </div>
@@ -360,7 +352,7 @@ const chatSettingsHtml = `
                                     <div class="kkt-item">
                                         <div class="kkt-item-label">仅发送最近 x 个状态栏</div>
                                         <div class="kkt-item-control">
-                                            <input type="number" id="setting-status-history-limit" value="3" min="0" style="width:50px; text-align:right; border:none; background: #f5f5f5; border-radius: 4px; padding: 4px;">
+                                            <input type="number" id="setting-status-history-limit" value="3" min="0" class="oao-number" aria-label="状态栏历史条数">
                                         </div>
                                     </div>
                                 </div>
@@ -387,7 +379,7 @@ const chatSettingsHtml = `
                                     <div class="kkt-item">
                                         <div class="kkt-item-label">无操作检测时间 (分钟)</div>
                                         <div class="kkt-item-control">
-                                            <input type="number" id="setting-auto-reply-interval" value="60" min="1" style="width:50px; text-align:right; border:none; background: #f5f5f5; border-radius: 4px; padding: 4px;">
+                                            <input type="number" id="setting-auto-reply-interval" value="60" min="1" class="oao-number" aria-label="自动消息间隔">
                                         </div>
                                     </div>
                                 </div>
@@ -465,18 +457,17 @@ const chatSettingsHtml = `
                         <div class="kkt-group">
                             <div class="kkt-item">
                                 <div class="kkt-item-label">聊天背景</div>
-                                <div class="kkt-item-control">
-                                    <span onclick="document.getElementById('setting-chat-bg-upload').click()" style="cursor:pointer; color:var(--primary-color);">点击更换</span>
-                                    <span style="margin: 0 8px; color: #eee;">|</span>
-                                    <span id="reset-chat-bg-btn" style="cursor:pointer; color:#999;">恢复默认</span>
+                                <div class="kkt-item-control oao-wallpaper-actions">
+                                    <span onclick="document.getElementById('setting-chat-bg-upload').click()" class="oao-link" role="button" tabindex="0" data-oao-key>点击更换</span>
+                                    <span aria-hidden="true" hidden></span>
+                                    <span id="reset-chat-bg-btn" role="button" tabindex="0" data-oao-key>恢复默认</span>
                                 </div>
                                 <input type="file" id="setting-chat-bg-upload" accept="image/*" style="display:none;">
                             </div>
                             <div class="kkt-item">
                                 <div class="kkt-item-label">主题颜色</div>
                                 <div class="kkt-item-control">
-                                    <select id="setting-theme-color" style="border:none; background:transparent; text-align:right;"></select>
-                                    <span class="kkt-arrow">›</span>
+                                    <select id="setting-theme-color" aria-label="主题颜色" style="border:none; background:transparent; text-align:right;"></select>
                                 </div>
                             </div>
                             <div class="kkt-item">
@@ -488,17 +479,15 @@ const chatSettingsHtml = `
                                         <option value="kkt">KKT模式</option>
                                         <option value="hidden">隐藏头像</option>
                                     </select>
-                                    <span class="kkt-arrow">›</span>
                                 </div>
                             </div>
                             <div class="kkt-item">
                                 <div class="kkt-item-label">顶部标题布局</div>
                                 <div class="kkt-item-control">
-                                    <select id="setting-title-layout" style="border:none; background:transparent; text-align:right;">
+                                    <select id="setting-title-layout" aria-label="顶部标题布局" style="border:none; background:transparent; text-align:right;">
                                         <option value="left">居左 (默认)</option>
                                         <option value="center">居中</option>
                                     </select>
-                                    <span class="kkt-arrow">›</span>
                                 </div>
                             </div>
                             <div class="kkt-item">
@@ -513,11 +502,10 @@ const chatSettingsHtml = `
                             <div class="kkt-item" id="setting-timestamp-style-container">
                                 <div class="kkt-item-label">时间戳位置</div>
                                 <div class="kkt-item-control">
-                                    <select id="setting-timestamp-style" style="border:none; background:transparent; text-align:right;">
+                                    <select id="setting-timestamp-style" aria-label="时间戳位置" style="border:none; background:transparent; text-align:right;">
                                         <option value="bubble">跟随气泡</option>
                                         <option value="avatar">头像下方</option>
                                     </select>
-                                    <span class="kkt-arrow">›</span>
                                 </div>
                             </div>
                             <div class="kkt-item">
@@ -550,9 +538,9 @@ const chatSettingsHtml = `
                             <div class="kkt-item" style="flex-direction: column; align-items: stretch; padding-bottom: 15px;">
                                 <div style="display: flex; justify-content: space-between; margin-bottom: 10px;">
                                     <div class="kkt-item-label">头像圆角</div>
-                                    <span id="setting-avatar-radius-value" style="color: var(--primary-color); font-weight: bold;">50%</span>
+                                    <span id="setting-avatar-radius-value" class="oao-value">50%</span>
                                 </div>
-                                <input type="range" id="setting-avatar-radius" min="0" max="50" step="1" value="50" style="width: 100%; accent-color: var(--primary-color);">
+                                <input type="range" id="setting-avatar-radius" min="0" max="50" step="1" value="50" aria-label="头像圆角" style="width: 100%;">
                             </div>
                         </div>
 
@@ -603,14 +591,14 @@ const chatSettingsHtml = `
                                  </div>
 
                                  <textarea id="setting-custom-bubble-css" rows="4" placeholder="CSS代码..." style="width:100%; border:1px solid #eee; border-radius:8px; padding:5px;" disabled></textarea>
-                                 <div style="display:flex; justify-content:flex-end; gap:5px; margin-top:5px; flex-wrap: wrap;">
-                                     <select id="bubble-preset-select" style="width:100px;"><option value="">预设</option></select>
-                                     <button type="button" id="apply-preset-btn" class="btn btn-small btn-primary" style="padding:4px 8px;">应用</button>
-                                     <button type="button" id="save-preset-btn" class="btn btn-small" style="padding:4px 8px;">存</button>
-                                     <button type="button" id="manage-presets-btn" class="btn btn-small" style="padding:4px 8px;">管</button>
-                                     <button type="button" id="export-preset-btn" class="btn btn-small" style="padding:4px 8px;">导出</button>
-                                     <button type="button" id="import-preset-btn" class="btn btn-small" style="padding:4px 8px;">导入</button>
-                                     <button type="button" id="reset-custom-bubble-css-btn" class="btn btn-small btn-neutral" style="padding:4px 8px;">重置</button>
+                                 <div class="oao-preset-grid">
+                                     <select id="bubble-preset-select" aria-label="气泡预设"><option value="">预设</option></select>
+                                     <button type="button" id="apply-preset-btn" class="btn btn-small btn-primary">应用</button>
+                                     <button type="button" id="save-preset-btn" class="btn btn-small">保存</button>
+                                     <button type="button" id="manage-presets-btn" class="btn btn-small">管理</button>
+                                     <button type="button" id="export-preset-btn" class="btn btn-small">导出</button>
+                                     <button type="button" id="import-preset-btn" class="btn btn-small">导入</button>
+                                     <button type="button" id="reset-custom-bubble-css-btn" class="btn btn-small btn-neutral">重置</button>
                                  </div>
                             </div>
                         </div>

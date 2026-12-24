@@ -102,9 +102,9 @@ async function loadGameModules(gameId) {
 
 const readerScripts = [
     ['js/modules/reader_parser.js?v=20261115-line-chapters', () => typeof window.readerParser?.processTxtFile === 'function'],
-    ['js/modules/reader_html.js?v=20261217-reader-on-open', () => typeof injectReaderHtml === 'function'],
-    ['js/modules/reader_bookshelf.js?v=20261217-reader-on-open', () => typeof setupReaderBookshelf === 'function'],
-    ['js/modules/reader_view.js?v=oao-audit-controls', () => typeof setupReaderView === 'function']
+    ['js/modules/reader_html.js?v=20261223-oao-ui-system', () => typeof injectReaderHtml === 'function'],
+    ['js/modules/reader_bookshelf.js?v=20261223-oao-ui-system', () => typeof setupReaderBookshelf === 'function'],
+    ['js/modules/reader_view.js?v=20261223-oao-ui-system', () => typeof setupReaderView === 'function']
 ];
 let readerAppLoad;
 
@@ -123,13 +123,13 @@ function loadReaderApp() {
 }
 
 const drawingWorkshopScripts = [
-    'js/workshop_html.js?v=20261217-workshop-lazy',
+    'js/workshop_html.js?v=20261223-oao-ui-system',
     'js/modules/image-workshop/settings.js?v=20261217-workshop-lazy',
-    'js/modules/image-workshop/prompts.js?v=20261217-workshop-lazy',
+    'js/modules/image-workshop/prompts.js?v=20261223-oao-ui-system',
     'js/modules/image-workshop/identity_ui.js?v=20261210-identity-full-frame',
-    'js/modules/image-workshop/vibe.js?v=20261115-data-integrity',
-    'js/modules/image-workshop/char.js?v=20261115-data-integrity',
-    'js/workshop.js?v=20261217-workshop-lazy'
+    'js/modules/image-workshop/vibe.js?v=20261223-oao-ui-system',
+    'js/modules/image-workshop/char.js?v=20261223-oao-ui-system',
+    'js/workshop.js?v=20261223-oao-ui-system'
 ];
 let workshopUiLoad;
 let workshopUiReady = false;
@@ -505,25 +505,24 @@ function showGlobalRescuePanel() {
     panel.id = 'global-rescue-panel';
     panel.style.cssText = `
         position: fixed; top: 0; left: 0; width: 100%; height: 100%;
-        background: rgba(0,0,0,0.85); z-index: 999999;
+        background: rgba(18,22,28,0.42); z-index: 999999;
         display: flex; flex-direction: column;
         justify-content: center; align-items: center;
         backdrop-filter: blur(5px);
     `;
 
     panel.innerHTML = `
-        <div style="background: #fff; width: 85%; max-width: 320px; border-radius: 16px; padding: 25px; text-align: center; box-shadow: 0 10px 30px rgba(0,0,0,0.3);">
-            <div style="width: 60px; height: 60px; background: #ffebee; border-radius: 50%; display: flex; align-items: center; justify-content: center; margin: 0 auto 15px;">
-                <svg style="width: 32px; height: 32px; color: #d32f2f;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>
+        <div role="alertdialog" aria-modal="true" aria-labelledby="rescue-title" style="box-sizing:border-box; background:#fff; width:calc(100% - 32px); max-width:360px; max-height:calc(100% - 32px); overflow-y:auto; border-radius:24px; padding:24px 20px 20px; text-align:center;">
+            <div style="width: 52px; height: 52px; background: #fcecec; border-radius: 50%; display: flex; align-items: center; justify-content: center; margin: 0 auto 15px;">
+                <svg style="width: 24px; height: 24px; color: #b83b3b;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>
             </div>
-            <h3 style="margin: 0 0 10px; color: #333; font-size: 18px;">全局样式救援</h3>
+            <h3 id="rescue-title" style="margin: 0 0 8px; color: #333; font-size: 18px;">全局样式救援</h3>
             <p style="margin: 0 0 20px; color: #666; font-size: 14px; line-height: 1.5;">
-                检测到您快速点击了五次屏幕。<br>
-                如果因为错误的全局 CSS 导致界面错乱，您可以在这里一键清空。
+                仅在全局 CSS 导致界面错乱时使用。清空后无法撤销。
             </p>
-            <div style="display: flex; flex-direction: column; gap: 10px;">
-                <button id="rescue-clear-btn" style="background: #d32f2f; color: #fff; border: none; padding: 12px; border-radius: 10px; font-size: 15px; font-weight: 600; cursor: pointer;">清空全局 CSS</button>
-                <button id="rescue-cancel-btn" style="background: #f5f5f5; color: #666; border: none; padding: 12px; border-radius: 10px; font-size: 15px; font-weight: 600; cursor: pointer;">取消</button>
+            <div style="display: flex; flex-direction: column; gap: 8px;">
+                <button id="rescue-clear-btn" style="background: #fcecec; color: #b83b3b; border: none; padding:8px 12px; min-height:44px; border-radius:12px; font-size:16px; font-weight: 600; cursor: pointer;">清空全局 CSS</button>
+                <button id="rescue-cancel-btn" style="background: #f3f5f7; color: #181818; border: none; padding:8px 12px; min-height:44px; border-radius:12px; font-size:16px; font-weight: 600; cursor: pointer;">取消</button>
             </div>
         </div>
     `;

@@ -15,15 +15,10 @@
       <div class="scroll-body">
         <!-- Companion Selector -->
         <div class="companion-bar">
-          <div class="companion-left">
-            <div class="avatar-circle" id="lobby-avatar"></div>
-            <div class="companion-meta">
-              <div class="companion-name" id="lobby-char-name"></div>
-              <div class="companion-sub" id="lobby-char-note">默认每 60 秒看一眼画面</div>
-            </div>
-          </div>
-          <select class="select-compact" id="companion-select" aria-label="选择陪看角色">
-          </select>
+          <div class="avatar-circle" id="lobby-avatar"></div>
+          <label id="lobby-char-name" for="companion-select">陪看角色</label>
+          <select class="select-compact" id="companion-select" aria-label="选择陪看角色"></select>
+          <div class="companion-sub" id="lobby-char-note">默认每 60 秒看一眼画面</div>
         </div>
 
         <!-- Direct Upload Local Video & Paste Link Actions -->
@@ -34,7 +29,6 @@
             </div>
             <div>
               <div class="source-entry-title">上传本地视频</div>
-              <div class="source-entry-sub">相册/文件 · 自动抽帧</div>
             </div>
           </button>
           <button class="source-entry-btn" id="quick-paste-link-btn" type="button">
@@ -43,7 +37,6 @@
             </div>
             <div>
               <div class="source-entry-title">粘贴链接一起看</div>
-              <div class="source-entry-sub">B站 / YouTube / 直链</div>
             </div>
           </button>
         </div>
@@ -166,7 +159,7 @@
             暂停聊这句
           </button>
         </div>
-        <section id="paste-frame-dialog" class="inline-frame-panel" aria-label="贴一帧给 TA 看" hidden><div class="inline-frame-heading"><strong>贴一帧给 TA 看</strong><button class="icon-btn" type="button" id="close-frame-panel" aria-label="收起贴图"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><use href="#lucide-x"></use></svg></button></div><p id="paste-frame-instructions" class="draft-note" tabindex="-1">在这里粘贴截图，或从相册选图。</p><div class="inline-frame-inputs"><label for="manual-frame-time">片中时间（可选）<input class="field-input" id="manual-frame-time" placeholder="12:34"></label><label for="paste-frame-file">选择截图<input class="field-input" type="file" id="paste-frame-file" accept="image/png,image/jpeg,image/webp,image/gif"></label></div></section><form class="input-row" id="comment-form">
+        <section id="paste-frame-dialog" class="inline-frame-panel" aria-label="贴一帧给 TA 看" hidden><div class="inline-frame-heading"><strong>贴一帧给 TA 看</strong><button class="icon-btn" type="button" id="close-frame-panel" aria-label="收起贴图"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><use href="#lucide-x"></use></svg></button></div><p id="paste-frame-instructions" class="draft-note" tabindex="-1">可直接粘贴截图，或从相册选图。</p><div class="inline-frame-inputs"><label for="manual-frame-time">时间（可选）<input class="field-input" id="manual-frame-time" placeholder="12:34"></label><label for="paste-frame-file">选择截图<input class="field-input" type="file" id="paste-frame-file" accept="image/png,image/jpeg,image/webp,image/gif"></label></div></section><form class="input-row" id="comment-form">
           <input type="text" id="comment-input" maxlength="400" aria-label="吐槽内容" placeholder="小声吐槽一句…" autocomplete="off">
           <button class="send-btn" type="submit">
             <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><use href="#lucide-send"></use></svg>
@@ -233,7 +226,7 @@
       </button>
     </div>
     <div class="dialog-body">
-      <div class="segmented" style="width: 100%; display: grid; grid-template-columns: 1fr 1fr;" id="add-mode-seg">
+      <div class="segmented" id="add-mode-seg">
         <button type="button" class="active" data-add-mode="local">本地视频</button>
         <button type="button" data-add-mode="embed">粘贴链接</button>
       </div>
@@ -253,7 +246,7 @@
         <input class="field-input" type="text" id="new-movie-title" maxlength="100" placeholder="例如：海街日记 / 某集动漫">
       </div>
 
-<div class="field-group"><label for="subtitle-file">字幕文件（可选，SRT / VTT）</label><input class="field-input" type="file" id="subtitle-file" accept=".srt,.vtt"></div><div class="field-group"><label for="movie-description">影片简介（可选）</label><textarea class="field-input" id="movie-description" rows="2" maxlength="400" placeholder="外链陪聊时用得上"></textarea></div><label class="cinema-setting">字幕时间修正（秒）<input class="field-input" type="number" id="subtitle-offset" min="-30" max="30" step="0.1" value="0"></label>
+<div class="field-group"><label for="subtitle-file">字幕文件（可选，SRT / VTT）</label><input class="field-input" type="file" id="subtitle-file" accept=".srt,.vtt"></div><div class="field-group"><label for="movie-description">影片简介（可选）</label><textarea class="field-input" id="movie-description" rows="2" maxlength="400" placeholder="外链陪聊时用得上"></textarea></div><label class="cinema-setting cinema-offset">字幕时间修正（秒）<input class="field-input" type="number" id="subtitle-offset" min="-30" max="30" step="0.1" value="0"></label>
       <p class="draft-note" id="add-error" role="alert"></p><button class="btn-primary-full" id="save-new-movie-btn" type="button">加入片单</button>
     </div>
   </dialog>
@@ -397,7 +390,7 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
   <div class="dialog-body">
     <label class="cinema-setting"><input type="checkbox" id="backup-subtitles">同时备份字幕</label>
     <button class="btn-primary-full" id="cinema-export">导出影院 JSON</button>
-    <label class="cinema-setting">导入影院 JSON<input class="field-input" id="cinema-import" type="file" accept=".json,application/json"></label>
+    <label class="cinema-setting cinema-import">导入影院 JSON<input class="field-input" id="cinema-import" type="file" accept=".json,application/json"></label>
     <div class="cinema-backup"><label>清理 <select id="cinema-clear-kind"><option value="playback">续播进度</option><option value="tickets">观影票根</option><option value="movies">片单</option></select></label> <button class="link-btn" id="cinema-clear">清理选中内容</button></div>
     <div class="draft-note" id="backup-status" role="status"></div>
   </div>

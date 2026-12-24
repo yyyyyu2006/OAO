@@ -1,0 +1,840 @@
+/*
+ * OAO UI system · component layer
+ * --------------------------------------------------------------
+ * Loaded in <head> before the original global-css-style. Values come from css/oao-tokens.css.
+ * Scope: settings screens, dialogs, sheets, pickers and derived panels.
+ * Only panel roots / their controls opt in. Media, game canvases and
+ * message cards keep their presentation. KKT rows live in settings.css;
+ * the former derived panel bridges consume tokens at their source.
+ * Docs: docs/oao-ui-system.md
+ */
+
+/* Preserve the 1900 shell and variables. Only the panel-related defaults belong here. */
+/* Keep the original nav geometry for skins and put dialogs above its hit area. */
+.bottom-nav { z-index: 50; }
+:where(html:not(:has(head > #global-css-style:not(:empty)))) .bottom-nav {
+    background-color: var(--oao-surface);
+    border-top-color: transparent;
+    padding-bottom: max(5px, env(safe-area-inset-bottom));
+}
+
+.toast.simple {
+    pointer-events: none;
+    background-color: var(--oao-surface);
+    color: var(--oao-ink);
+    max-width: min(280px, calc(100% - 40px));
+    border: 0;
+    box-shadow: var(--oao-shadow-float);
+    transition: opacity var(--oao-dur) var(--oao-ease);
+}
+.toast.simple .toast-content { min-width: 0; overflow-wrap: anywhere; }
+.toast.simple .toast-message { color: inherit; font-size: var(--oao-fs-sub); }
+
+/* Keep the original KKT rule intact for existing themes. */
+:where(html:not(:has(head > #global-css-style:not(:empty)))) .kkt-danger-btn {
+    min-height: var(--oao-control-h);
+    padding: var(--oao-space-2) var(--oao-space-4);
+    background-color: var(--oao-surface);
+    color: var(--oao-danger);
+    font-size: var(--oao-fs-body);
+    border-radius: var(--oao-radius-control);
+}
+:where(html:not(:has(head > #global-css-style:not(:empty)))) .kkt-danger-btn:active {
+    background-color: var(--oao-danger-fill);
+}
+
+/* The 1900 settings and dialogs are also a skin API. An author-supplied
+ * height must not be clamped by new touch minima, even with !important.
+ * Keep these fallbacks local: other tools, cards and the app shell opt out. */
+:where(html:has(head > #global-css-style:not(:empty)))
+:where(.oao-ui-surface, .modal-window, .action-sheet, #chat-expansion-panel, .reader-paragraph-menu, .reader-settings-panel, .reader-comment-panel) {
+    --oao-skin-min: auto;
+    --oao-skin-button-y: var(--oao-space-2);
+    --oao-skin-compact-y: var(--oao-space-2);
+}
+
+/* Single-line tools need a default hit area even if a skin only changes
+ * the wallpaper. A zero-weight height can be replaced by any author's
+ * height, unlike a minimum. Multi-line actions keep their natural height. */
+:where(html:has(head > #global-css-style:not(:empty)))
+:where(.workshop-tab, .size-nav-item, #widget-add-category-tabs .category-tab,
+    .model-picker-trigger, .storage-select-all-btn, .storage-resource-check-btn,
+    #drawing-workshop-screen .radio-group-pills label, .identity-lock-crop-title button,
+    .identity-lock-preview-actions button) {
+    height: max(var(--oao-control-h-sm), 2em);
+}
+:where(html:has(head > #global-css-style:not(:empty)))
+:where(#drawing-workshop-screen .workshop-section-body,
+    #drawing-workshop-screen .workshop-entry) :where(select, input[type=text], input[type=password], input[type=number]) {
+    height: max(var(--oao-control-h), 2em);
+}
+:where(html:has(head > #global-css-style:not(:empty))) :where(#shop-screen .cart-clear-btn) {
+    width: max(var(--oao-control-h), 2.5em);
+    height: max(var(--oao-control-h), 2em);
+}
+
+/* Visually redundant labels still name the fields. Contain just this
+ * invisible text so it can't increase the size of a dialog. */
+:where(.oao-label-only) { overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* Restore the original chevron alongside its select, without a second arrow. */
+:where(#cot-settings-screen, #drawing-workshop-screen) .kkt-item-control > select:has(+ .kkt-arrow) {
+    appearance: none;
+    -webkit-appearance: none;
+}
+:where(#cot-settings-screen, #drawing-workshop-screen) .kkt-item-control > .kkt-arrow { flex: none; pointer-events: none; }
+
+/* ── Panel screens: shell ───────────────────────────────────── */
+.oao-ui-surface {
+    background-color: var(--oao-surface);
+    color: var(--oao-ink);
+}
+
+:where(.oao-ui-surface) > .app-header {
+    min-height: var(--oao-skin-min, var(--oao-header-h));
+    padding: max(6px, env(safe-area-inset-top)) var(--oao-space-2) 6px;
+    background: var(--oao-surface);
+    border-bottom: 0;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+}
+:where(.oao-ui-surface > .app-header) { gap: var(--oao-space-1); }
+:where(.oao-ui-surface > .app-header .title) {
+    line-height: var(--oao-lh-tight);
+    letter-spacing: 0;
+}
+:where(.oao-ui-surface) > .app-header .title {
+    font-size: var(--oao-fs-title);
+    font-weight: var(--oao-fw-strong);
+    color: var(--global-title-color, var(--oao-ink));
+    white-space: nowrap;
+    max-width: min(100%, calc(100vw - 112px));
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* Content titles need a real grid cell. A long heading grows the bar, never the viewport. */
+.oao-reader-heading > .app-header {
+    display: grid;
+    grid-template-columns: var(--oao-icon-btn) minmax(0, 1fr) var(--oao-icon-btn);
+    height: auto;
+}
+.oao-reader-heading > .app-header > .title-container {
+    position: static;
+    transform: none;
+    min-width: 0;
+}
+.oao-reader-heading > .app-header .title {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    overflow: visible;
+    max-width: 100%;
+    font-size: var(--oao-fs-body);
+    text-wrap: balance;
+}
+
+/* Header icon buttons on functional panels. Core app navigation is intentionally untouched. */
+:where(.oao-ui-surface) > .app-header :is(.back-btn, .action-btn),
+:where(.oao-ui-surface) > .app-header .action-btn-group .action-btn {
+    width: var(--oao-icon-btn);
+    height: var(--oao-icon-btn);
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: background-color var(--oao-dur) var(--oao-ease), transform var(--oao-dur) var(--oao-ease);
+}
+:where(.oao-ui-surface > .app-header :is(.back-btn, .action-btn)) {
+    padding: 0;
+    border-radius: var(--oao-radius-pill);
+    line-height: 1;
+}
+:where(.oao-ui-surface) > .app-header :is(.back-btn, .action-btn):active {
+    background: var(--oao-fill);
+    transform: scale(var(--oao-pressed-scale));
+}
+
+/* The 1900 "‹" glyph sits low and renders differently per font; draw a real chevron instead. */
+:where(html:not(:has(head > #global-css-style:not(:empty)))) :where(.oao-ui-surface) > .app-header .back-btn:not(:has(*)),
+:where(html:not(:has(head > #global-css-style:not(:empty)))) .search-back-btn:not(:has(*)) {
+    font-size: 0;
+    color: var(--func-icon-color, var(--oao-ink));
+}
+:where(html:not(:has(head > #global-css-style:not(:empty)))) :where(.oao-ui-surface) > .app-header .back-btn:not(:has(*))::before,
+:where(html:not(:has(head > #global-css-style:not(:empty)))) .search-back-btn:not(:has(*))::before {
+    content: '';
+    width: var(--oao-icon);
+    height: var(--oao-icon);
+    background: currentColor;
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M15 5l-7 7 7 7'/%3E%3C/svg%3E") center / contain no-repeat;
+            mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M15 5l-7 7 7 7'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+:where(.oao-ui-surface) > .app-header .placeholder { width: var(--oao-icon-btn); }
+:where(.oao-ui-surface) > .app-header .action-btn-group { gap: 0; flex: none; }
+:where(.oao-ui-surface > .app-header :is(.action-btn, .back-btn)) svg,
+:where(.oao-ui-surface) > .app-header .action-btn-group .action-btn svg {
+    width: var(--oao-icon);
+    height: var(--oao-icon);
+    flex: none;
+}
+/* Text actions must not inherit the 28px glyph size of the icon slot. */
+:where(.oao-ui-surface) > .app-header .action-btn-group .oao-nav-text {
+    width: auto;
+    padding-inline: var(--oao-space-2);
+    border-radius: var(--oao-radius-sm);
+    font-size: var(--oao-fs-sub);
+    color: var(--func-icon-color, var(--oao-ink));
+    white-space: nowrap;
+}
+:where(.oao-ui-surface > .app-header .action-btn-group) .oao-nav-text {
+    line-height: var(--oao-lh-tight);
+}
+:where(.oao-ui-surface) > .app-header .oao-nav-text { font-weight: var(--oao-fw-medium); }
+:where(html:not(:has(head > #global-css-style:not(:empty)))) :where(.oao-ui-surface) > .app-header .action-btn-group .oao-nav-text { color: var(--oao-accent-ink); }
+/* Asymmetric tools must take up real space, not float under a centred title. */
+:where(html:not(:has(head > #global-css-style:not(:empty)))) :where(.oao-ui-surface) > .app-header:has(.action-btn-group) > .title-container {
+    position: static;
+    transform: none;
+    min-width: 0;
+    flex: 1;
+    align-items: start;
+}
+
+/* Skins keep 1900's edge-to-edge scroll box and original 10px inner inset. */
+:where(html:has(head > #global-css-style:not(:empty)))
+    :where(#chat-settings-screen, #group-settings-screen) .kkt-settings-container { padding: 10px; }
+:where(html:not(:has(head > #global-css-style:not(:empty))))
+    :is(#chat-settings-screen, #group-settings-screen) > .content,
+:where(html:not(:has(head > #global-css-style:not(:empty))))
+:is(#api-settings-screen, #cot-settings-screen, #customize-screen, #edit-world-book-screen,
+    #status-bar-manager-screen, #status-bar-editor-screen, #storage-analysis-screen) > .content {
+    padding: var(--oao-space-2) var(--oao-space-4) calc(var(--oao-space-8) + env(safe-area-inset-bottom));
+}
+:where(#api-settings-screen, #cot-settings-screen, #chat-settings-screen, #group-settings-screen,
+    #customize-screen, #edit-world-book-screen, #status-bar-manager-screen, #status-bar-editor-screen, #storage-analysis-screen) > :where(.content) {
+    background: var(--oao-surface);
+}
+
+/* ── Buttons ────────────────────────────────────────────────── */
+/* Do not out-rank plain button {} rules for properties absent in 1900. */
+:where(.oao-ui-surface, .modal-window, .action-sheet, .feature-dialog-card, .uvu-panel-layout, .gp-panel) :where(.btn) {
+    font-family: var(--oao-font);
+    line-height: 1.2;
+    letter-spacing: 0;
+    box-shadow: none;
+}
+:where(.oao-ui-surface, .modal-window, .action-sheet, .feature-dialog-card, .uvu-panel-layout, .gp-panel) .btn {
+    min-height: var(--oao-skin-min, var(--oao-control-h));
+    box-sizing: border-box;
+    min-width: 0;
+    gap: var(--oao-space-2);
+    padding: var(--oao-skin-button-y, var(--oao-space-2)) var(--oao-space-4);
+    overflow-wrap: anywhere;
+    border: 0;
+    border-radius: var(--oao-radius-control);
+    font-size: var(--oao-fs-body);
+    font-weight: var(--oao-fw-strong);
+    transition: background-color var(--oao-dur) var(--oao-ease), color var(--oao-dur) var(--oao-ease),
+        transform var(--oao-dur) var(--oao-ease), opacity var(--oao-dur) var(--oao-ease);
+}
+:where(.oao-ui-surface, .modal-window, .action-sheet, .feature-dialog-card, .uvu-panel-layout, .gp-panel) .btn:active:not(:disabled) { transform: scale(var(--oao-pressed-scale)); }
+:where(.oao-ui-surface, .modal-window, .action-sheet, .feature-dialog-card, .uvu-panel-layout, .gp-panel) .btn:where(:disabled, [aria-disabled="true"]) { opacity: 0.45; cursor: not-allowed; }
+:where(.oao-ui-surface, .modal-window, .action-sheet, .feature-dialog-card, .uvu-panel-layout, .gp-panel) .btn-primary { background-color: var(--oao-action-fill, var(--primary-color)); color: var(--white-color, var(--oao-ink)); }
+:where(html:not(:has(head > #global-css-style:not(:empty)))) :where(.oao-ui-surface, .modal-window, .action-sheet, .feature-dialog-card, .uvu-panel-layout, .gp-panel) .btn-secondary:hover { box-shadow: none; }
+.form-group label.btn { display: flex; margin-bottom: 0; color: var(--oao-theme-on-secondary, var(--oao-ink)); }
+@media (hover: none) {
+    :where(.oao-ui-surface, .modal-window, .action-sheet, .feature-dialog-card, .uvu-panel-layout, .gp-panel) .btn-primary:hover {
+        background-color: var(--oao-action-fill, var(--primary-color));
+        box-shadow: none;
+    }
+    :where(.oao-ui-surface, .modal-window, .action-sheet, .feature-dialog-card, .uvu-panel-layout, .gp-panel) :is(.btn-secondary, .btn-neutral):hover {
+        background-color: var(--oao-theme-accent, var(--oao-fill));
+    }
+}
+:where(.oao-ui-surface, .modal-window, .action-sheet, .feature-dialog-card, .uvu-panel-layout, .gp-panel) .btn-small:where(:not(.btn-primary, .btn-danger, .btn-neutral)),
+:where(.oao-ui-surface, .modal-window, .action-sheet, .feature-dialog-card, .uvu-panel-layout, .gp-panel) .btn-secondary { background: var(--oao-theme-accent, var(--oao-fill)); color: var(--oao-theme-on-secondary, var(--oao-ink)); margin-bottom: 0; }
+:where(.oao-ui-surface, .modal-window, .action-sheet, .feature-dialog-card, .uvu-panel-layout, .gp-panel) .btn-neutral { background: var(--oao-theme-accent, var(--oao-fill)); color: var(--oao-theme-on-secondary, var(--oao-ink-2)); }
+:where(.oao-ui-surface, .modal-window, .action-sheet, .feature-dialog-card, .uvu-panel-layout, .gp-panel) .btn-danger { background: var(--oao-danger-fill); color: var(--oao-danger); }
+@media (hover: hover) {
+    :where(.oao-ui-surface, .modal-window, .action-sheet, .feature-dialog-card, .uvu-panel-layout, .gp-panel) .btn-primary:hover { background: color-mix(in srgb, var(--oao-action-fill, var(--primary-color)) 86%, var(--oao-accent)); box-shadow: none; }
+    :where(.oao-ui-surface, .modal-window, .action-sheet, .feature-dialog-card, .uvu-panel-layout, .gp-panel) :is(.btn-secondary, .btn-neutral):hover { background: var(--oao-theme-accent, var(--oao-fill-strong)); }
+    :where(.oao-ui-surface, .modal-window, .action-sheet, .feature-dialog-card, .uvu-panel-layout, .gp-panel) .btn-danger:hover { background: color-mix(in srgb, var(--oao-danger-fill) 80%, var(--oao-danger)); }
+}
+:where(.oao-ui-surface, .modal-window, .action-sheet, .feature-dialog-card, .uvu-panel-layout, .gp-panel) .btn-small {
+    width: auto;
+    min-height: var(--oao-skin-min, var(--oao-control-h-sm));
+    padding: var(--oao-skin-compact-y, var(--oao-space-1)) var(--oao-space-3);
+    border-radius: var(--oao-radius-sm);
+    font-size: var(--oao-fs-sub);
+    font-weight: var(--oao-fw-medium);
+    white-space: normal;
+}
+
+/* Rotate a square chevron, not the full line box of a text glyph. */
+:is(.oao-disclosure, .memory-decay-overlay .memory-decay-advanced, #keep-alive-diagnostics) > summary::after {
+    content: "";
+    flex: 0 0 var(--oao-space-2);
+    box-sizing: border-box;
+    height: var(--oao-space-2);
+    border: solid var(--oao-ink-2);
+    border-width: 1.5px 1.5px 0 0;
+    margin-inline: var(--oao-space-1);
+    transform: rotate(45deg);
+    transition: transform var(--oao-dur) var(--oao-ease);
+}
+:is(.oao-disclosure, .memory-decay-overlay .memory-decay-advanced, #keep-alive-diagnostics)[open] > summary::after { transform: rotate(135deg); }
+
+/* An associated label is the visible target. Retain native file selection and its Tab stop. */
+:where(.oao-label-only, .oao-file-control), .form-group input:where(.oao-file-control) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    min-width: 0;
+    min-height: 0;
+    padding: 0;
+    margin: 0;
+    opacity: 0;
+    pointer-events: none;
+}
+.oao-file-control:focus-visible + label.btn {
+    outline: 2px solid var(--oao-accent);
+    outline-offset: 2px;
+}
+
+/* Form fields: preserve the old .form-group specificity inside forms.
+ * Elsewhere plain input, select and textarea rules from a theme take priority. */
+:where(.oao-ui-surface, .modal-window) .form-group { min-width: 0; margin-bottom: var(--oao-space-4); }
+:where(.oao-ui-surface, .modal-window) .form-group label:where(:not(.btn, :has(input))) {
+    margin-bottom: var(--oao-space-2);
+    color: var(--oao-theme-secondary, var(--oao-ink-2));
+    font-weight: var(--oao-fw-medium);
+}
+:where(.oao-ui-surface, .modal-window) :where(.form-group label):where(:not(.btn, :has(input))) {
+    font-size: var(--oao-fs-sub);
+    line-height: 1.4;
+}
+:where(.modal-window, .kkt-item, .gp-panel, .uvu-mono-panel, .oao-ui-surface > .content, .oao-field-stack)
+    :is(input:where(:not([type=checkbox], [type=radio], [type=range], [type=file], [type=color], [type=hidden], [type=button], [type=submit])), select, textarea):where(:not([style*="background"])),
+:where(.modal-window, .kkt-item, .gp-panel, .uvu-mono-panel, .oao-ui-surface > .content, .oao-field-stack) .form-group
+    :is(input:where(:not([type=checkbox], [type=radio], [type=range], [type=file], [type=color], [type=hidden], [type=button], [type=submit])), select, textarea):where(:not([style*="background"])) {
+    box-sizing: border-box;
+    min-width: 0;
+    max-width: 100%;
+    min-height: var(--oao-skin-min, var(--oao-control-h));
+    border: 1px solid transparent;
+    border-radius: var(--oao-radius-control);
+    transition: background-color var(--oao-dur) var(--oao-ease), box-shadow var(--oao-dur) var(--oao-ease);
+    background-color: var(--oao-fill);
+    font-family: var(--oao-font);
+    font-size: var(--oao-fs-body);
+}
+/* Status preview templates and regular expressions use a code face by default. */
+:where(html:not(:has(head > #global-css-style:not(:empty))))
+:where(#status-bar-editor-form) .form-group :is(input, textarea).code-input {
+    font-family: ui-monospace, Consolas, Monaco, monospace;
+    font-size: var(--oao-fs-sub);
+}
+:where(.modal-window, .kkt-item, .gp-panel, .uvu-mono-panel,
+    .oao-ui-surface > .content, .oao-field-stack)
+    :is(input:where(:not([type=checkbox], [type=radio], [type=range], [type=file], [type=color], [type=hidden], [type=button], [type=submit])), select, textarea):where(:not([style*="background"])) {
+    color: var(--oao-ink);
+    line-height: var(--oao-lh-body);
+    box-shadow: none;
+}
+:where(.modal-window:not(.peek-settings-window), .kkt-item, .gp-panel, .uvu-mono-panel, .oao-ui-surface > .content, .oao-field-stack)
+    :is(input:where(:not([type=checkbox], [type=radio], [type=range], [type=file], [type=color], [type=hidden], [type=button], [type=submit])), select):where(:not([style*="background"])),
+:where(.modal-window, .kkt-item, .gp-panel, .uvu-mono-panel, .oao-ui-surface > .content, .oao-field-stack) .form-group
+    :is(input:where(:not([type=checkbox], [type=radio], [type=range], [type=file], [type=color], [type=hidden], [type=button], [type=submit])), select):where(:not([style*="background"])) {
+    padding: 0 var(--oao-space-3);
+}
+:where(html:has(head > #global-css-style:not(:empty)))
+:where(.modal-window:not(.peek-settings-window), #chat-settings-screen, #group-settings-screen, #customize-screen)
+    :is(input:where(:not([type=checkbox], [type=radio], [type=range], [type=file], [type=color], [type=hidden], [type=button], [type=submit])), select):where(:not([style*="background"])) {
+    height: var(--oao-control-h);
+}
+:is(.modal-window, .kkt-item, .gp-panel, .uvu-mono-panel,
+    :where(.oao-ui-surface) > .content, .oao-field-stack) textarea:where(:not([style*="background"])) {
+    padding: 10px var(--oao-space-3);
+    min-height: var(--oao-skin-min, 88px);
+}
+:is(.modal-window, .kkt-item, .gp-panel, .uvu-mono-panel,
+    :where(.oao-ui-surface) > .content, .oao-field-stack) :is(input, select, textarea):focus:not([type=checkbox], [type=radio], [type=range]) {
+    outline: none;
+    border-color: var(--oao-theme-primary, color-mix(in srgb, var(--oao-accent) 45%, transparent));
+    background-color: var(--oao-surface);
+    box-shadow: var(--oao-focus-ring);
+}
+:is(.modal-window, .kkt-item, .gp-panel, .uvu-mono-panel, .action-sheet,
+    :where(.oao-ui-surface) > .content, .oao-field-stack) :is(input, textarea)::placeholder {
+    color: var(--oao-ink-3);
+    opacity: 1;
+    letter-spacing: 0;
+}
+:where(.modal-window, .kkt-item, .gp-panel, .uvu-mono-panel,
+    .oao-ui-surface > .content, .oao-field-stack) input:where([type=checkbox], [type=radio]):where(:not(.wb-selector-checkbox, .mp-select-checkbox, #drawing-workshop-screen .radio-group-pills input, .kkt-switch input, .panel-switch, [role=switch], .gp-switch, .uvu-am-switch, .pat-pat-switch, #scene-enabled)) { margin: 0; }
+:is(.modal-window, .kkt-item, .gp-panel, .uvu-mono-panel,
+    :where(.oao-ui-surface) > .content, .oao-field-stack) input:where([type=checkbox], [type=radio]):where(:not(.wb-selector-checkbox, .mp-select-checkbox, #drawing-workshop-screen .radio-group-pills input, .kkt-switch input, .panel-switch, [role=switch], .gp-switch, .uvu-am-switch, .pat-pat-switch, #scene-enabled)) {
+    width: 18px;
+    height: 18px;
+    flex: none;
+    accent-color: var(--oao-accent);
+    vertical-align: middle;
+}
+:is(.modal-window, .kkt-item, .gp-panel, .uvu-mono-panel,
+    :where(.oao-ui-surface) > .content, .oao-field-stack) input[type=range] { accent-color: var(--oao-accent); }
+.kkt-item textarea::-webkit-resizer { background: transparent; border: 0; box-shadow: none; }
+
+/* Native checkbox switches in derived modules. KKT and desktop pet use
+ * a sibling track, but share the same knob, inset and travel tokens. */
+input[type=checkbox]:is(.panel-switch, .uvu-am-switch, .gp-switch, .pat-pat-switch, .pa-sw, .identity-lock-toggle input) {
+    appearance: none;
+    -webkit-appearance: none;
+    position: relative;
+    display: inline-block;
+    flex: 0 0 var(--oao-switch-w);
+    box-sizing: border-box;
+    width: var(--oao-switch-w);
+    min-width: var(--oao-switch-w);
+    height: var(--oao-switch-h);
+    min-height: var(--oao-switch-h);
+    padding: 0;
+    margin: 0;
+    border: 0;
+    border-radius: var(--oao-radius-pill);
+    background: var(--oao-fill-strong);
+    cursor: pointer;
+    transition: background-color var(--oao-dur-slow) var(--oao-ease);
+}
+input[type=checkbox]:is(.panel-switch, .uvu-am-switch, .gp-switch, .pat-pat-switch, .pa-sw, .identity-lock-toggle input)::after {
+    content: '';
+    position: absolute;
+    inset: var(--oao-switch-inset) auto auto var(--oao-switch-inset);
+    width: var(--oao-switch-knob);
+    height: var(--oao-switch-knob);
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: var(--oao-switch-shadow);
+    transition: transform var(--oao-dur-slow) var(--oao-ease);
+}
+input[type=checkbox]:is(.panel-switch, .uvu-am-switch, .gp-switch, .pat-pat-switch, .pa-sw, .identity-lock-toggle input):checked {
+    background: var(--oao-switch-on, var(--oao-accent));
+}
+input[type=checkbox]:is(.panel-switch, .uvu-am-switch, .gp-switch, .pat-pat-switch, .pa-sw, .identity-lock-toggle input):checked::after {
+    transform: translateX(var(--oao-switch-travel));
+}
+input[type=checkbox]:is(.panel-switch, .uvu-am-switch, .gp-switch, .pat-pat-switch, .pa-sw, .identity-lock-toggle input):disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+input[type=checkbox]:is(.panel-switch, .uvu-am-switch, .gp-switch, .pat-pat-switch, .pa-sw, .identity-lock-toggle input):focus-visible {
+    outline: 2px solid var(--oao-accent-ink);
+    outline-offset: 2px;
+}
+
+/* ── Dialogs (1900 modal-window) ────────────────────────────── */
+.modal-overlay { background-color: var(--oao-scrim); }
+.modal-window {
+    box-sizing: border-box;
+    width: min(360px, calc(100% - 32px));
+    max-width: 100%;
+    max-height: calc(100dvh - 32px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: var(--oao-space-6) var(--oao-panel-pad) var(--oao-panel-pad);
+    border-radius: var(--oao-theme-radius, var(--oao-radius-panel));
+    background-color: var(--oao-surface);
+    color: var(--oao-ink);
+    box-shadow: var(--oao-shadow-panel);
+}
+.modal-window h3 {
+    margin: 0 0 var(--oao-space-5);
+    color: var(--oao-theme-primary, var(--oao-ink));
+    text-align: center;
+}
+:where(.modal-window h3) {
+    font-size: var(--oao-fs-title);
+    font-weight: var(--oao-fw-strong);
+    line-height: var(--oao-lh-tight);
+}
+:where(.modal-window label.btn) { display: flex; align-items: center; justify-content: center; margin: 0; }
+.modal-window > .btn + .btn,
+.modal-window > form > .btn + .btn { margin-block-start: var(--oao-space-2); }
+:where(html:not(:has(head > #global-css-style:not(:empty)))) .modal-window.oao-wide-dialog { width: min(640px, calc(100% - 32px)); }
+.full-screen-modal > .modal-window { max-height: 100%; }
+/* Name, avatar and checkbox share a full-row label target. */
+.oao-people {
+    list-style: none;
+    margin: 0 0 var(--oao-space-4);
+    padding: 0;
+    overflow-y: auto;
+    max-height: min(40dvh, 400px);
+    overscroll-behavior: contain;
+}
+.oao-people li,
+.oao-people li label {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: var(--oao-space-3);
+    min-width: 0;
+    min-height: var(--oao-row-h);
+    line-height: var(--oao-lh-body);
+}
+.oao-people li label {
+    flex: 1;
+    position: static;
+    margin: 0;
+    padding: var(--oao-space-2) 0;
+    font-size: var(--oao-fs-body);
+    font-weight: var(--oao-fw-regular);
+    color: var(--oao-ink);
+    cursor: pointer;
+    overflow-wrap: anywhere;
+}
+.oao-people label::before { content: ''; position: absolute; inset: 0; }
+.oao-people input { position: relative; z-index: 1; }
+.oao-people input:checked ~ label { color: var(--oao-accent-ink); font-weight: var(--oao-fw-medium); }
+.oao-people img { width: 36px; height: 36px; flex: none; object-fit: cover; border-radius: 50%; }
+
+.oao-option-list { max-height: min(360px, 55dvh); overflow-y: auto; }
+
+.oao-actions-stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--oao-space-2); }
+:where(.oao-actions-stack) > .btn { margin: 0; width: 100%; }
+#error-modal-overlay { z-index: 9999; }
+#update-log-modal-content {
+    padding: 0;
+    margin-block: var(--oao-space-4);
+    background-color: transparent;
+    border: 0;
+}
+#update-log-modal-content h4 { color: var(--oao-ink); }
+#update-log-modal-content li { padding-left: 0; color: var(--oao-ink-2); }
+#update-log-modal-content li::before { content: none; }
+.modal-window.oao-feedback { text-align: center; }
+.oao-feedback-icon {
+    display: grid;
+    place-items: center;
+    width: var(--oao-row-h);
+    height: var(--oao-row-h);
+    margin: 0 auto var(--oao-space-4);
+    background: var(--oao-danger-fill);
+    color: var(--oao-danger);
+    border-radius: 50%;
+}
+.oao-feedback-icon svg { width: 24px; height: 24px; }
+.oao-feedback h3 { margin-block-end: var(--oao-space-2); }
+.oao-feedback p {
+    margin: 0 0 var(--oao-space-5);
+    font-size: var(--oao-fs-sub);
+    color: var(--oao-ink-2);
+    line-height: var(--oao-lh-body);
+    overflow-wrap: anywhere;
+}
+.oao-feedback #copy-error-btn { display: flex; align-items: center; justify-content: center; }
+
+/* ── Action sheet ───────────────────────────────────────────── */
+.action-sheet-overlay { background: var(--oao-scrim); }
+.action-sheet {
+    padding: var(--oao-space-2) var(--oao-space-3) calc(var(--oao-space-3) + env(safe-area-inset-bottom));
+    border-radius: var(--oao-radius-panel) var(--oao-radius-panel) 0 0;
+    background: var(--oao-surface);
+    box-shadow: var(--oao-shadow-panel);
+}
+:where(.action-sheet-button) { margin: 0; }
+.action-sheet-button {
+    min-height: var(--oao-skin-min, var(--oao-row-h));
+    padding: 0 var(--oao-space-4);
+    border-radius: var(--oao-radius-control);
+    background: transparent;
+    color: var(--oao-ink);
+    font-size: var(--oao-fs-body);
+    font-weight: var(--oao-fw-medium);
+    transition: background-color var(--oao-dur) var(--oao-ease);
+}
+.action-sheet-button:active { background: var(--oao-fill); }
+.action-sheet-button.danger { color: var(--oao-danger); }
+.action-sheet-button.cancel { color: var(--oao-ink); }
+.action-sheet-button:where([id*="cancel"], .cancel) { margin-top: var(--oao-space-2); background: var(--oao-fill); }
+
+/* Keyboard access for original skin hooks outside the main panel surfaces. */
+:where([data-oao-key]):focus-visible {
+    outline: 2px solid var(--oao-accent-ink);
+    outline-offset: 2px;
+}
+
+/* ── Shared states ──────────────────────────────────────────── */
+:where(.oao-ui-surface, .modal-window) .placeholder-text { color: var(--oao-ink-3); font-size: var(--oao-fs-sub); }
+:is(.oao-ui-surface, .modal-window, .action-sheet, .gp-panel, .uvu-mono-panel, .feature-dialog-card) :is(button, [role=button], a, summary):focus-visible {
+    outline: 2px solid var(--oao-accent-ink);
+    outline-offset: 2px;
+}
+/* Opt into a visible focus ring without re-framing the borderless text editor or memory panel. */
+:where(.oao-ui-surface, .modal-window, .oao-field-actions)
+    :is(input, select, textarea):focus-visible:not(.editor-find, #auto-memory-modal *, [type=checkbox], [type=radio]) {
+    --oao-field-focus: var(--oao-focus-ring);
+}
+
+/* ── Small shared pieces (opt-in classes) ──────────────────── */
+/* Dialog head: title left, icon toolbar right. */
+.oao-dialog-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: var(--oao-space-2);
+    margin: 0 0 var(--oao-space-3);
+    min-width: 0;
+}
+.modal-window .oao-dialog-head > h3 {
+    margin: 0;
+    min-width: 0;
+    text-align: left;
+    flex: none;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+}
+.oao-icon-toolbar { --oao-icon-btn: 40px; display: flex; align-items: center; gap: 0; flex-wrap: wrap; margin-inline-start: auto; }
+.oao-toolbar-gap { width: var(--oao-space-1); flex: none; }
+:where(.oao-icon-toolbar, .modal-window) :where(.icon-btn-simple) {
+    width: var(--oao-icon-btn);
+    height: var(--oao-icon-btn);
+    border-radius: var(--oao-radius-sm);
+}
+:where(.oao-icon-toolbar, .modal-window) .icon-btn-simple {
+    flex: none;
+    padding: 0;
+    display: inline-grid;
+    place-items: center;
+    border: 0;
+    background: transparent;
+    color: var(--oao-theme-primary, var(--oao-ink-2));
+    cursor: pointer;
+    transition: background-color var(--oao-dur) var(--oao-ease), transform var(--oao-dur) var(--oao-ease);
+}
+:is(.oao-icon-toolbar, .modal-window) .icon-btn-simple:active { background: var(--oao-fill); transform: scale(var(--oao-pressed-scale)); }
+:where(.oao-icon-toolbar, .modal-window) :where(.icon-btn-simple svg) { width: var(--oao-icon); height: var(--oao-icon); }
+
+/* One quiet line of context under a title. */
+.oao-caption {
+    margin: 0 0 var(--oao-space-3);
+    color: var(--oao-ink-3);
+    font-size: var(--oao-fs-micro);
+    line-height: 1.5;
+}
+
+.oao-empty {
+    text-align: center;
+    padding-block: var(--oao-space-3);
+    color: var(--oao-ink-3);
+    font-size: var(--oao-fs-sub);
+}
+.oao-disclosure > summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    list-style: none;
+    cursor: pointer;
+    color: var(--oao-accent-ink);
+    font-weight: var(--oao-fw-medium);
+    line-height: var(--oao-lh-body);
+    padding-block: var(--oao-space-3);
+}
+
+.modal-window:where(:has(.oao-dialog-head)) { padding-inline: var(--oao-space-4); }
+
+/* Controls in a row share space; stack only when the group actually needs it. */
+.oao-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--oao-space-2);
+    align-items: stretch;
+}
+.oao-actions-adaptive { display: flex; flex-wrap: wrap; }
+.oao-actions-adaptive > .btn { flex: 1 1 5em; }
+.oao-actions-three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+:where(html:not(:has(head > #global-css-style:not(:empty)))) .oao-actions > .btn { width: 100%; margin: 0; padding-inline: var(--oao-space-2); }
+/* Preserve the old capture and private-edit button hooks for author skins. */
+:where(html:not(:has(head > #global-css-style:not(:empty)))) :where(#private-msg-edit-form) .btn-small {
+    min-height: var(--oao-control-h);
+    font-size: var(--oao-fs-body);
+    font-weight: var(--oao-fw-strong);
+    border-radius: var(--oao-radius-control);
+}
+:where(html:not(:has(head > #global-css-style:not(:empty)))) #download-capture-btn {
+    background-color: var(--oao-action-fill, var(--primary-color));
+    color: var(--white-color, var(--oao-ink));
+}
+:where(html:not(:has(head > #global-css-style:not(:empty)))) #close-capture-modal-btn {
+    background-color: var(--oao-fill);
+    color: var(--oao-ink-2);
+}
+.oao-image-preview {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    width: 100px;
+    max-width: 100%;
+    height: 100px;
+    margin: 0 auto var(--oao-space-4);
+    border-radius: var(--oao-radius-card);
+    background: var(--oao-fill) center / cover no-repeat;
+    color: var(--oao-ink-3);
+    font-size: var(--oao-fs-sub);
+}
+.oao-image-preview.is-cover { width: 100%; height: 150px; }
+.oao-image-preview.is-avatar { border-radius: 50%; }
+.oao-image-preview.is-photo { width: 150px; height: 150px; }
+.oao-preview {
+    flex: 1 1 auto;
+    min-height: 100px;
+    margin-block: var(--oao-space-3);
+    padding: var(--oao-space-3);
+    border-radius: var(--oao-radius-control);
+    background: var(--oao-fill);
+    font-size: var(--oao-fs-sub);
+    line-height: var(--oao-lh-body);
+    overflow-y: auto;
+    overflow-wrap: anywhere;
+}
+/* Preset reviews must expose the complete resource addresses before consent. */
+:where(#home-preset-preview) ul {
+    padding-inline-start: var(--oao-space-5);
+    overflow-wrap: anywhere;
+}
+
+/* Only the tools menu, not the library, player or lyrics. */
+.uvu-music-sheet.um-tools-menu-sheet .um-wide {
+    justify-content: space-between;
+    text-align: start;
+    font-size: var(--oao-fs-body);
+    line-height: var(--oao-lh-body);
+    min-height: var(--oao-row-h);
+    padding: var(--oao-space-3) 0;
+    border-bottom: 0;
+}
+.uvu-music-sheet.um-tools-menu-sheet .um-wide:not(.um-rank-entry)::after,
+.uvu-music-sheet.um-tools-menu-sheet .um-rank-entry > img {
+    flex: none;
+    width: var(--oao-icon-nav);
+    height: var(--oao-icon-nav);
+    opacity: .7;
+}
+.uvu-music-sheet.um-tools-menu-sheet .um-wide:not(.um-rank-entry)::after {
+    content: "";
+    background: currentColor;
+    -webkit-mask: url("../assets/music/icons/chevron-right.svg") center / contain no-repeat;
+    mask: url("../assets/music/icons/chevron-right.svg") center / contain no-repeat;
+}
+.uvu-music-sheet.um-tools-menu-sheet .um-wide:active { background: var(--oao-fill); }
+
+.oao-field-stack {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--oao-space-3);
+}
+.oao-field-heading, .oao-field-actions {
+    display: flex;
+    gap: var(--oao-space-3);
+    align-items: center;
+    min-width: 0;
+}
+.oao-field-actions { gap: var(--oao-space-2); max-width: 100%; }
+.oao-field-actions > :is(select, input) { flex: var(--oao-field-flex, 1 1 0); min-width: 0; }
+/* Reserve a full line for the selected name. The three actions share the
+ * next line, including at increased font sizes, without a viewport cutoff. */
+.oao-field-actions:where(:has(> #mypersona-preset-select)) {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.oao-field-actions > :where(#mypersona-preset-select) { grid-column: 1 / -1; }
+:where(.oao-field-actions) > .btn { width: auto; flex: none; }
+.oao-field-stack input[type=range] { width: 100%; min-height: var(--oao-skin-min, var(--oao-control-h-sm)); margin: 0; }
+.oao-value, .oao-link {
+    color: var(--oao-accent-ink);
+    font-weight: var(--oao-fw-medium);
+    font-variant-numeric: tabular-nums;
+}
+.oao-link { cursor: pointer; }
+.oao-value { min-width: 3ch; text-align: end; }
+span.oao-value:where(#font-size-value, #temperature-value, #setting-avatar-radius-value, #setting-group-avatar-radius-value) {
+    color: var(--oao-theme-primary, var(--oao-accent-ink));
+}
+:where(.oao-ui-surface, .modal-window) input.form-group { margin-bottom: 0; }
+
+/* Leave room for the native number spinner as well as digits and padding. */
+:where(.kkt-item .kkt-item-control) input.oao-number {
+    width: calc(5ch + 40px);
+    max-width: 100%;
+    padding-inline: var(--oao-space-2);
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+}
+.kkt-item-control:has(.oao-number + *) .oao-number { width: calc(3ch + 40px); }
+.oao-preset-grid {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: var(--oao-space-2);
+    margin-block-start: var(--oao-space-3);
+    min-width: 0;
+    width: 100%;
+}
+.oao-preset-grid > select { grid-column: span 4; min-width: 0; width: 100%; }
+:where(.oao-preset-grid) > .btn { width: 100%; padding-inline: var(--oao-space-1); }
+
+/* Preset management. Keep the name readable and move the entire action group
+   to a second line when there isn't room for both. */
+.oao-preset-dialog { position: fixed; inset: 0; z-index: 9999; }
+.oao-preset-dialog > .modal-window { display: flex; flex-direction: column; }
+.oao-preset-dialog .oao-option-list { min-height: 0; overscroll-behavior: contain; }
+.oao-preset-dialog .oao-caption { text-align: center; font-size: var(--oao-fs-sub); }
+.oao-preset-footer { margin-block-start: var(--oao-space-4); }
+.oao-preset-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--oao-space-2) var(--oao-space-4);
+    padding: var(--oao-space-3) var(--oao-space-1);
+}
+.oao-preset-name {
+    flex: 1 1 10em;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    font-size: var(--oao-fs-body);
+    font-weight: var(--oao-fw-medium);
+    line-height: var(--oao-lh-tight);
+}
+.oao-preset-name .kkt-item-subtitle { font-size: var(--oao-fs-micro); font-weight: var(--oao-fw-regular); }
+.oao-preset-actions {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    gap: var(--oao-space-2);
+    flex: 1 1 200px;
+    min-width: 0;
+}
+.oao-preset-actions > .btn { width: 100%; margin: 0; padding-inline: var(--oao-space-1); }
+.oao-preset-tools { display: grid; gap: var(--oao-space-2); margin-block-start: var(--oao-space-4); }
+.oao-preset-tools label { font-size: var(--oao-fs-sub); font-weight: var(--oao-fw-medium); }
+.oao-preset-tools + .oao-actions { margin-block-start: var(--oao-space-6); }
+.oao-preset-tools + .oao-actions > .btn { min-height: var(--oao-control-h); }
+
+:where(html:not(:has(head > #global-css-style:not(:empty)))) #world-book-selection-modal .app-header { background: var(--oao-surface); border-bottom: 0; }
+#wb-selector-breadcrumb {
+    flex: none;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--oao-space-2);
+    padding: var(--oao-space-2) var(--oao-space-4);
+    font-size: var(--oao-fs-sub);
+    color: var(--oao-ink-2);
+    overflow-wrap: anywhere;
+}
+#wb-selector-current-folder-name { font-weight: var(--oao-fw-strong); }
+
+@media (prefers-reduced-motion: reduce) {
+    .modal-overlay, .modal-window, .action-sheet-overlay, .action-sheet, .settings-tab-content {
+        animation: none;
+        transition: none;
+    }
+}

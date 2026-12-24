@@ -476,8 +476,10 @@ function renderWidgetAddModal() {
             const tab = e.target.closest('.category-tab');
             if (!tab) return;
             
-            categoryTabs.querySelectorAll('.category-tab').forEach(t => t.classList.remove('active'));
-            tab.classList.add('active');
+            categoryTabs.querySelectorAll('.category-tab').forEach(t => {
+                t.classList.toggle('active', t === tab);
+                t.setAttribute('aria-pressed', String(t === tab));
+            });
             
             currentFilter = tab.getAttribute('data-size');
             updateList();
@@ -501,30 +503,27 @@ function renderWidgetGallery(container, templates, isTemplateLibrary = false) {
     if (!isTemplateLibrary) {
         const actionSection = document.createElement('div');
         actionSection.className = 'widget-market-actions-section';
-        actionSection.style.cssText = 'display: grid; grid-template-columns: repeat(2, 1fr); gap: 15px; margin-bottom: 20px;';
         
         // 1. 新建卡片
-        const createCard = document.createElement('div');
+        const createCard = createLegacyPanelButton();
         createCard.className = 'widget-market-card widget-create-card';
-        createCard.style.cssText = 'cursor: pointer; border: 2px dashed #ddd; border-radius: 12px; padding: 15px; display: flex; flex-direction: column; align-items: center; justify-content: center; background: #fff; min-height: 90px;';
         createCard.innerHTML = `
-            <div class="widget-create-icon" style="background: rgba(0, 123, 255, 0.1); color: var(--primary-color); width: 36px; height: 36px; border-radius: 50%; display: flex; align-items: center; justify-content: center;">
+            <div class="widget-create-icon">
                 <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
             </div>
-            <div style="font-size: 12px; font-weight: bold; color: #666; margin-top: 8px;">新建组件</div>
+            <span>新建组件</span>
         `;
         createCard.onclick = () => openWidgetEditor();
         actionSection.appendChild(createCard);
 
         // 2. 导入卡片
-        const importCard = document.createElement('div');
+        const importCard = createLegacyPanelButton();
         importCard.className = 'widget-market-card widget-create-card';
-        importCard.style.cssText = 'cursor: pointer; border: 2px dashed #ddd; border-radius: 12px; padding: 15px; display: flex; flex-direction: column; align-items: center; justify-content: center; background: #fff; min-height: 90px;';
         importCard.innerHTML = `
-            <div class="widget-create-icon" style="background: rgba(76, 175, 80, 0.1); color: #4CAF50; width: 36px; height: 36px; border-radius: 50%; display: flex; align-items: center; justify-content: center;">
+            <div class="widget-create-icon">
                 <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
             </div>
-            <div style="font-size: 12px; font-weight: bold; color: #666; margin-top: 8px;">导入组件</div>
+            <span>导入组件</span>
         `;
         importCard.onclick = () => document.getElementById('widget-import-input').click();
         actionSection.appendChild(importCard);
@@ -541,7 +540,8 @@ function renderWidgetGallery(container, templates, isTemplateLibrary = false) {
     const sizes = [{ id: 'all', name: '全部' }, ...availableSizes.map(id => ({ id, name: id }))];
     
     sizes.forEach(size => {
-        const item = document.createElement('div');
+        const item = createLegacyPanelButton();
+        item.setAttribute('aria-pressed', String(currentWidgetSizeFilter === size.id));
         item.className = `size-nav-item ${currentWidgetSizeFilter === size.id ? 'active' : ''}`;
         item.innerText = size.name;
         item.onclick = () => {
@@ -560,9 +560,8 @@ function renderWidgetGallery(container, templates, isTemplateLibrary = false) {
 
     if (filteredTemplates.length === 0) {
         const empty = document.createElement('div');
-        empty.style.cssText = 'text-align: center; padding: 60px 20px; color: #999;';
+        empty.className = 'widget-empty';
         empty.innerHTML = `
-            <div style="font-size: 40px; margin-bottom: 10px;">📦</div>
             <p>该尺寸下暂无组件</p>
         `;
         container.appendChild(empty);
@@ -581,7 +580,7 @@ function renderWidgetGallery(container, templates, isTemplateLibrary = false) {
     } else {
         // 特定尺寸模式：直接渲染网格
         const grid = document.createElement('div');
-        grid.style.cssText = 'display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 15px;';
+        grid.className = 'widget-filter-results';
         renderWidgetList(grid, filteredTemplates, false, isTemplateLibrary, false);
         container.appendChild(grid);
     }
@@ -594,7 +593,7 @@ function renderGallerySection(container, title, templates, isTemplateLibrary, pr
     section.innerHTML = `
         <div class="widget-gallery-header">
             <div class="widget-gallery-title">${title}</div>
-            <div style="font-size: 12px; color: #999;">${templates.length} 个</div>
+            <div class="oao-caption">${templates.length} 个</div>
         </div>
     `;
     
@@ -616,6 +615,7 @@ function renderWidgetList(container, templates, isModal = false, isTemplateLibra
     templates.forEach(template => {
         const card = document.createElement('div');
         card.className = 'widget-market-card';
+        if (isWidgetMultiSelectMode && !isModal && !isTemplateLibrary) card.classList.add('multi-select-mode');
         card.setAttribute('data-size', template.size); // 用于网格布局跨度
         
         if (isWidgetMultiSelectMode && selectedWidgets.has(template.id)) {
@@ -630,6 +630,18 @@ function renderWidgetList(container, templates, isModal = false, isTemplateLibra
         // 预览区域 (使用新的 True Scale 逻辑)
         const previewCanvas = document.createElement('div');
         previewCanvas.className = 'widget-preview-canvas';
+        previewCanvas.setAttribute('role', 'button');
+        previewCanvas.setAttribute('aria-label', (isModal ? '添加到主屏幕：' : '组件操作：') + template.name);
+        previewCanvas.tabIndex = 0;
+        previewCanvas.onkeydown = event => {
+            if (event.key !== 'Enter' && event.key !== ' ') return;
+            event.preventDefault();
+            if (event.repeat) return;
+            card.click();
+            // An active card replaces its preview with buttons. Don't leave
+            // keyboard focus on a hidden preview or implicitly on the body.
+            if (card.classList.contains('active')) actionsBox.querySelector('button')?.focus();
+        };
         
         // 根据尺寸设置预览框比例
         let aspectRatio = '1';
@@ -666,13 +678,15 @@ function renderWidgetList(container, templates, isModal = false, isTemplateLibra
         scaleWrapper.style.width = `${baseWidth}px`;
         scaleWrapper.style.height = `${baseHeight}px`;
         
-        if (isModal) {
-            scaleWrapper.dataset.baseWidth = String(baseWidth);
-        } else {
-            const availableWidth = 140 - 20;
-            scaleWrapper.style.transform = `scale(${Math.min(1, availableWidth / baseWidth)})`;
-        }
-        
+        // Inactive tabs and a closed chooser have zero width until they are shown.
+        // Fit both from the actual canvas on reveal and rotation, never the viewport.
+        const fitPreview = () => {
+            const width = previewCanvas.clientWidth;
+            if (width > 8) scaleWrapper.style.transform = 'scale(' + Math.min(1, (width - 8) / baseWidth) + ')';
+        };
+        if (typeof ResizeObserver === 'function') new ResizeObserver(fitPreview).observe(previewCanvas);
+        else requestAnimationFrame(fitPreview);
+
         // Importing/browsing is a preview, not permission to run template code.
         // Keep authored markup and CSS in an opaque, script-disabled document.
         const previewFrame = document.createElement('iframe');
@@ -727,7 +741,6 @@ function renderWidgetList(container, templates, isModal = false, isTemplateLibra
             
             const copyBtn = document.createElement('button');
             copyBtn.className = 'widget-card-btn';
-            copyBtn.style.marginTop = '5px';
             copyBtn.innerText = '加入我的组件';
             copyBtn.onclick = async (e) => {
                 e.stopPropagation();
@@ -794,7 +807,14 @@ function renderWidgetList(container, templates, isModal = false, isTemplateLibra
         }
         
         card.appendChild(actionsBox);
-        
+        actionsBox.onkeydown = event => {
+            if (event.key !== 'Escape' || !card.classList.contains('active')) return;
+            event.preventDefault();
+            event.stopPropagation();
+            card.classList.remove('active');
+            previewCanvas.focus();
+        };
+
         // 辅助函数：激活卡片
         const activateCard = (targetCard) => {
             const wasActive = targetCard.classList.contains('active');
@@ -871,20 +891,6 @@ function renderWidgetList(container, templates, isModal = false, isTemplateLibra
 
         container.appendChild(card);
     });
-
-    if (isModal) {
-        // Size modal previews from the rendered canvas. Wide cards span both grid
-        // columns, so a viewport-based half-width estimate would shrink them.
-        const previewSizes = [...container.querySelectorAll('.widget-market-card')].map(card => {
-            const canvas = card.querySelector('.widget-preview-canvas');
-            const wrapper = canvas?.querySelector('.widget-true-scale-wrapper');
-            return wrapper ? { wrapper, width: canvas.clientWidth, baseWidth: Number(wrapper.dataset.baseWidth) || 1 } : null;
-        }).filter(Boolean);
-        previewSizes.forEach(({ wrapper, width, baseWidth }) => {
-            const scale = Math.min(1, Math.max(0, width - 8) / baseWidth);
-            wrapper.style.transform = `scale(${scale})`;
-        });
-    }
 }
 
 // 导出小组件
@@ -986,11 +992,9 @@ document.addEventListener('DOMContentLoaded', () => {
     if (tabMy && tabTemplates) {
         tabMy.addEventListener('click', () => {
             tabMy.classList.add('active');
-            tabMy.style.borderBottomColor = 'var(--primary-color)';
-            tabMy.style.color = 'var(--primary-color)';
+            tabMy.setAttribute('aria-pressed', 'true');
             tabTemplates.classList.remove('active');
-            tabTemplates.style.borderBottomColor = 'transparent';
-            tabTemplates.style.color = '#999';
+            tabTemplates.setAttribute('aria-pressed', 'false');
             
             contentMy.style.display = 'block';
             contentTemplates.style.display = 'none';
@@ -1002,11 +1006,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
         tabTemplates.addEventListener('click', () => {
             tabTemplates.classList.add('active');
-            tabTemplates.style.borderBottomColor = 'var(--primary-color)';
-            tabTemplates.style.color = 'var(--primary-color)';
+            tabTemplates.setAttribute('aria-pressed', 'true');
             tabMy.classList.remove('active');
-            tabMy.style.borderBottomColor = 'transparent';
-            tabMy.style.color = '#999';
+            tabMy.setAttribute('aria-pressed', 'false');
             
             contentTemplates.style.display = 'block';
             contentMy.style.display = 'none';
@@ -1270,6 +1272,10 @@ document.addEventListener('DOMContentLoaded', () => {
         instanceIdInput.value = instanceId;
         keyInput.value = varKey;
         typeInput.value = varType;
+        const imageField = varType === 'image';
+        const label = document.getElementById('widget-var-input-label');
+        if (label) label.textContent = imageField ? '图片链接' : '内容';
+        input.placeholder = imageField ? '粘贴图片链接' : '输入小组件内容';
         input.value = currentValue;
         fileUpload.value = '';
         fileUpload.dataset.base64 = '';

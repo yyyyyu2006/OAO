@@ -335,7 +335,7 @@ function renderStorageUI() {
                     <span class="storage-setting-desc">${cat.desc} (${formatBytes(size)})</span>
                 </div>
                 <label class="kkt-switch">
-                    <input type="checkbox" class="backup-module-checkbox" data-key="${cat.key}" ${isChecked}>
+                    <input type="checkbox" class="backup-module-checkbox" aria-label="${cat.name}" data-key="${cat.key}" ${isChecked}>
                     <span class="kkt-slider"></span>
                 </label>
             </div>
@@ -343,9 +343,7 @@ function renderStorageUI() {
     });
     
     backupOptions.innerHTML += `
-        <div style="font-size: 12px; color: #888; margin-top: 15px; text-align: center;">
-            * 相册／工坊／阅读／影院数据默认不勾选。跨设备迁移时可另外导出；导入只恢复已存在角色与存档的相册，替换包内的工坊／阅读数据表，并合并影院片单、进度和票根。JSON／EE 格式保持兼容，旧版可能忽略此新增分类。
-        </div>
+        <p class="oao-caption">相册只恢复到已有角色与存档。导入会替换包内的工坊、阅读与文游数据表，合并影院片单、进度和票根。旧版可能忽略新增分类。</p>
     `;
 
     // Bind Checkbox Events
@@ -434,14 +432,14 @@ function setupStorageAnalysisScreen() {
             if (!statusContainer) return;
             
             statusContainer.innerHTML = `
-                <div style="padding: 12px; background: #ffffff; border-radius: 10px; margin-top: 16px; display: flex; justify-content: space-between; align-items: center; border: 1px solid #abafb5; box-shadow: 0 1px 2px rgba(0,0,0,0.1);">
-                    <div style="display: flex; flex-direction: column; gap: 4px;">
-                        <div style="font-weight: bold; font-size: 0.9rem; color: #495057;">持久化存储保护</div>
-                        <div style="font-size: 0.8rem; color: ${isPersisted ? '#51cf66' : '#ff922b'}; display: flex; align-items: center; gap: 4px;">
+                <div class="storage-protection">
+                    <div>
+                        持久化存储保护
+                        <small class="storage-${isPersisted ? 'safe' : 'warning'}">
                             ${isPersisted ? '已开启 (数据受保护)' : '未开启 (容易被清理)'}
-                        </div>
+                        </small>
                     </div>
-                    ${!isPersisted ? '<button id="manual-persist-btn" class="storage-action-btn" style="width: auto; padding: 6px 12px; font-size: 0.85rem; background: #f8f9fa; border: 1px solid #ced4da; color: #495057;">立即开启</button>' : ''}
+                    ${!isPersisted ? '<button id="manual-persist-btn" class="storage-action-btn btn btn-secondary">立即开启</button>' : ''}
                 </div>
             `;
 
@@ -2076,15 +2074,12 @@ function showPersistencePrompt() {
     modal.className = 'modal-overlay visible';
     modal.style.zIndex = '10000';
     modal.innerHTML = `
-        <div class="modal-window" style="max-width: 320px;">
-            <h3 style="margin-bottom: 10px;">🛡️ 防止数据丢失</h3>
-            <p style="color: #666; line-height: 1.6; margin-bottom: 20px; font-size: 14px;">
-                为了避免聊天记录被浏览器自动清理，建议开启<strong>持久化存储</strong>保护。<br>
-                <span style="font-size: 12px; color: #999; display: block; margin-top: 8px;">(开启后，浏览器将不会在空间不足时自动删除你的数据)</span>
-            </p>
-            <div style="display: flex; gap: 10px;">
-                <button id="persist-allow-btn" class="btn btn-primary" style="flex: 1;">开启保护</button>
-                <button id="persist-later-btn" class="btn btn-neutral" style="flex: 1;">稍后</button>
+        <div class="modal-window" role="dialog" aria-modal="true" aria-labelledby="storage-protect-label">
+            <h3 id="storage-protect-label">防止数据丢失</h3>
+            <p class="storage-confirm-note">开启持久化存储，避免浏览器在空间不足时自动清理聊天记录。</p>
+            <div class="oao-actions">
+                <button id="persist-allow-btn" class="btn btn-primary">开启保护</button>
+                <button id="persist-later-btn" class="btn btn-neutral">稍后</button>
             </div>
         </div>
     `;

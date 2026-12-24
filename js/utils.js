@@ -544,21 +544,21 @@ function showErrorModal(friendlyMessage, fullError) {
     }
 
     const modalHtml = `
-    <div id="error-modal-overlay" class="modal-overlay visible" style="z-index: 9999; align-items: center; justify-content: center; display: flex; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.4); backdrop-filter: blur(4px);">
-        <div class="modal-window" style="max-width: 85%; width: 320px; padding: 0; overflow: hidden; display: flex; flex-direction: column; border-radius: 20px; background: #fff; box-shadow: 0 10px 40px rgba(0,0,0,0.2); position: relative;">
-            <div style="padding: 30px 20px 20px; text-align: center;">
-                <div style="width: 60px; height: 60px; background: #ffebee; border-radius: 50%; display: flex; align-items: center; justify-content: center; margin: 0 auto 15px;">
-                    <svg style="width: 32px; height: 32px; color: #d32f2f;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+    <div id="error-modal-overlay" class="modal-overlay visible">
+        <div class="modal-window oao-feedback" role="alertdialog" aria-modal="true" aria-labelledby="error-title" aria-describedby="error-message">
+            <div>
+                <div class="oao-feedback-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
                 </div>
-                <h3 style="margin: 0 0 10px; color: #333; font-size: 18px; font-weight: 700;">出错了</h3>
-                <p class="error-friendly-message" style="margin: 0; color: #666; font-size: 15px; line-height: 1.5;"></p>
+                <h3 id="error-title">出错了</h3>
+                <p class="error-friendly-message" id="error-message"></p>
             </div>
-            <div style="padding: 0 20px 25px; display: flex; flex-direction: column; gap: 10px;">
-                <button id="copy-error-btn" style="width: 100%; border-radius: 12px; font-weight: 600; font-size: 15px; padding: 12px; background: #f5f5f5; color: #555; border: none; display: flex; justify-content: center; align-items: center; cursor: pointer; transition: all 0.2s;">
-                    <svg style="width: 16px; height: 16px; margin-right: 6px;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
+            <div class="oao-actions-stack">
+                <button type="button" id="copy-error-btn" class="btn btn-secondary">
+                    <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
                     一键复制完整日志
                 </button>
-                <button id="close-error-modal-btn" style="width: 100%; border-radius: 12px; font-weight: 600; font-size: 16px; padding: 12px; background: #007aff; color: #fff; border: none; cursor: pointer;">
+                <button type="button" id="close-error-modal-btn" class="btn btn-primary">
                     我知道了
                 </button>
             </div>
@@ -583,13 +583,13 @@ function showErrorModal(friendlyMessage, fullError) {
 
     document.getElementById('copy-error-btn').addEventListener('click', function() {
         navigator.clipboard.writeText(logContent).then(() => {
-            this.innerHTML = `<svg style="width: 16px; height: 16px; margin-right: 6px;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6L9 17l-5-5"></path></svg>已复制`;
-            this.style.background = '#e8f5e9';
-            this.style.color = '#2e7d32';
+            this.innerHTML = `<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6L9 17l-5-5"></path></svg>已复制`;
+            this.style.background = 'var(--oao-success-fill)';
+            this.style.color = 'var(--oao-success)';
             setTimeout(() => {
-                this.innerHTML = `<svg style="width: 16px; height: 16px; margin-right: 6px;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>一键复制完整日志`;
-                this.style.background = '#f5f5f5';
-                this.style.color = '#555';
+                this.innerHTML = `<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>一键复制完整日志`;
+                this.style.background = '';
+                this.style.color = '';
             }, 2000);
         });
     });

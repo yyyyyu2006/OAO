@@ -1,0 +1,134 @@
+/*
+ * OAO UI design tokens.
+ * One source of truth for panel colour, type, size, radius, spacing, elevation and motion.
+ * Components live in css/oao-ui.css. Override any token from 全局 CSS, e.g.
+ *   :root { --oao-accent: #c4708a; --oao-accent-fill: #f6dde5; }
+ */
+:root {
+    /* Colour · surfaces */
+    --oao-surface: #ffffff;
+    --oao-fill: #f3f5f7;            /* input / segmented track / secondary button */
+    --oao-fill-strong: #e8ecf0;     /* pressed fill, switch-off track */
+    --oao-scrim: rgba(18, 22, 28, 0.32);
+
+    /* Colour · ink */
+    --oao-ink: #181818;             /* titles, values, primary text */
+    --oao-ink-2: #5d636b;           /* secondary text, labels */
+    --oao-editor-title: #6e6e76;    /* quiet world book title on white */
+    --oao-ink-3: #646c74;           /* placeholder and quiet status text; readable on white and soft fills */
+    --oao-line: #eceef1;            /* only where a boundary carries meaning */
+
+    /* Colour · accent (one per screen) */
+    --oao-accent: #356b91;          /* switch on, focus, selected icons */
+    --oao-accent-fill: #cee4f1;     /* light selection surface; always paired with ink */
+    --oao-accent-soft: #e6f7ff;     /* quiet selected background */
+    --oao-accent-ink: #20496b;      /* text on accent-soft */
+
+    /* Colour · status */
+    --oao-danger: #b83b3b;
+    --oao-danger-fill: #fcecec;
+    --oao-success: #276c4a;
+    --oao-success-fill: #e6f4ec;
+    --oao-warning: #8e5209;
+    --oao-warning-fill: #fbf1e2;
+
+    /* Type (respects the 1900 global font scale) */
+    --oao-font: var(--font-family, -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif);
+    --oao-fs-title: calc(18px * var(--app-font-scale, 1));
+    --oao-fs-body: calc(16px * var(--app-font-scale, 1));
+    --oao-fs-sub: calc(14px * var(--app-font-scale, 1));
+    --oao-fs-micro: calc(12px * var(--app-font-scale, 1));
+    --oao-fw-regular: 400;
+    --oao-fw-medium: 500;
+    --oao-fw-strong: 600;
+    --oao-lh-tight: 1.3;
+    --oao-lh-body: 1.5;
+
+    /* Size */
+    --oao-control-h: 44px;          /* buttons, single-line inputs, selects */
+    --oao-control-h-sm: 36px;       /* compact row actions; chips may opt into a smaller size */
+    --oao-row-h: 52px;              /* settings row */
+    --oao-header-h: 52px;
+    --oao-icon: 20px;
+    --oao-icon-nav: 18px;
+    --oao-icon-stroke: 1.75;
+    --oao-icon-btn-sm: 32px;       /* paired auxiliary dialog tools */
+    --oao-icon-sm: 16px;
+    --oao-icon-btn: 44px;           /* accessible header / tool hit target */
+    --oao-switch-w: 44px;
+    --oao-switch-h: 26px;
+    --oao-switch-knob: 22px;
+    --oao-switch-inset: calc((var(--oao-switch-h) - var(--oao-switch-knob)) / 2);
+    --oao-switch-travel: calc(var(--oao-switch-w) - var(--oao-switch-h));
+    --oao-switch-shadow: 0 1px 3px rgba(18, 26, 38, 0.18);
+
+    /* Radius */
+    --oao-radius-xs: 6px;
+    --oao-radius-sm: 10px;
+    --oao-radius-control: 12px;
+    --oao-radius-card: 16px;
+    --oao-radius-panel: 24px;
+    --oao-radius-pill: 999px;
+
+    /* Spacing · 4px grid */
+    --oao-space-1: 4px;
+    --oao-space-2: 8px;
+    --oao-space-3: 12px;
+    --oao-space-4: 16px;
+    --oao-space-5: 20px;
+    --oao-space-6: 24px;
+    --oao-space-8: 32px;
+    --oao-panel-pad: 20px;
+    --oao-section-gap: 28px;
+
+    /* Elevation */
+    --oao-shadow-panel: 0 18px 48px rgba(18, 26, 38, 0.10), 0 2px 8px rgba(18, 26, 38, 0.04);
+    --oao-shadow-float: 0 6px 18px rgba(18, 26, 38, 0.08);
+
+    /* Interaction */
+    --oao-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+    --oao-dur: 160ms;
+    --oao-dur-slow: 240ms;
+    --oao-focus-ring: 0 0 0 2px var(--oao-accent-ink);
+    --oao-pressed-scale: 0.97;
+}
+
+/* A stock value used as a light fill isn't necessarily a readable text colour.
+ * Only link these roles to the old palette when the author actually set it.
+ * Do not change any original variable, including on the app shell. */
+/* A legacy primary can be very dark. Keep its exact value on old actions,
+ * including --primary-color scoped to a panel. Tint only the new light
+ * surfaces when a skin hasn't specified its own OAO palette. */
+@container style(--oao-accent-fill: #cee4f1) and (not style(--primary-color: #cee4f1)) {
+    :where(body) { --oao-accent-fill: color-mix(in srgb, var(--primary-color) 18%, white); }
+}
+@container style(--primary-color: #cee4f1) and (not style(--oao-accent-fill: #cee4f1)) {
+    :where(body) { --oao-action-fill: var(--oao-accent-fill); }
+}
+@container not style(--primary-color: #cee4f1) {
+    :where(body) { --oao-theme-primary: var(--primary-color); }
+}
+@container not style(--secondary-color: #b6b6b6) {
+    :where(body) { --oao-theme-secondary: var(--secondary-color); }
+}
+@container not style(--accent-color: #e5eded) {
+    /* Keep light text from a dark primary skin off stock secondary fills. */
+    :where(body) {
+        --oao-theme-accent: var(--accent-color);
+        --oao-theme-on-secondary: var(--white-color);
+    }
+}
+@container not style(--white-color: #2a3032) {
+    :where(body) { --oao-theme-on-fill: var(--white-color); }
+}
+@container not style(--border-radius: 18px) {
+    :where(body) { --oao-theme-radius: var(--border-radius); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    :root {
+        --oao-dur: 0ms;
+        --oao-dur-slow: 0ms;
+        --oao-pressed-scale: 1;
+    }
+}

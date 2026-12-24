@@ -562,7 +562,7 @@ function setupReaderView() {
             if (version !== commentLoadVersion || currentBook !== book || currentChapterIndex !== chapterIndex) return;
             
             if (comments.length === 0) {
-                commentListEl.innerHTML = '<div style="text-align:center; color:#888; padding: 20px;">暂无评论，快来抢沙发吧！</div>';
+                commentListEl.innerHTML = '<div class="reader-comment-empty">暂无段评</div>';
             } else {
                 // 按时间倒序排列
                 comments.sort((a, b) => b.timestamp - a.timestamp);
@@ -584,7 +584,7 @@ function setupReaderView() {
         } catch (error) {
             if (version !== commentLoadVersion || currentBook !== book || currentChapterIndex !== chapterIndex) return;
             console.error("加载评论失败:", error);
-            commentListEl.innerHTML = '<div style="text-align:center; color:red; padding: 20px;">加载评论失败</div>';
+            commentListEl.innerHTML = '<div class="reader-comment-empty reader-comment-error">加载评论失败</div>';
         }
         
         commentOverlay.classList.add('active');
@@ -822,7 +822,10 @@ function setupReaderView() {
                 readerScreen.classList.add(theme);
                 
                 // 更新选中状态
-                themeCircles.forEach(c => c.classList.remove('active'));
+                themeCircles.forEach(c => {
+                    c.classList.remove('active');
+                    c.setAttribute('aria-pressed', String(c === circle));
+                });
                 circle.classList.add('active');
                 
                 // 如果没有自定义字体颜色，则更新颜色选择器的值以匹配主题

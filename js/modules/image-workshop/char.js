@@ -21,7 +21,7 @@ function initWorkshopCharManagement() {
         const boundChars = db.workshopSettings.boundCharacters;
 
         if (boundChars.length === 0) {
-            charListContainer.innerHTML = '<div style="text-align: center; color: #999; padding: 20px;">暂无角色，点击右上角添加</div>';
+            charListContainer.innerHTML = '<div class="workshop-empty">暂无角色</div>';
             return;
         }
 
@@ -30,11 +30,7 @@ function initWorkshopCharManagement() {
             if (!char) return; // 角色可能已被删除
 
             const itemDiv = document.createElement('div');
-            itemDiv.style.border = '1px solid #eee';
-            itemDiv.style.borderRadius = '8px';
-            itemDiv.style.padding = '12px';
-            itemDiv.style.background = '#fff';
-            itemDiv.style.position = 'relative';
+            itemDiv.className = 'workshop-entry';
 
             itemDiv.innerHTML = `
                 <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 10px;">
@@ -43,11 +39,11 @@ function initWorkshopCharManagement() {
                         <div style="font-weight: bold; font-size: 14px;">${escapeDisplayHtml(char.remarkName || char.name || '未知角色')}</div>
                         <div style="font-size: 12px; color: #666;">变量: <code>{{${escapeDisplayHtml(char.realName)}}}</code></div>
                     </div>
-                    <button class="icon-btn-simple danger remove-char-btn" title="移除" style="padding: 4px;">
+                    <button class="icon-btn-simple danger remove-char-btn" title="移除">
                         <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>
                     </button>
                 </div>
-                <textarea class="char-prompt-input" rows="3" style="width: 100%; border: 1px solid #ddd; border-radius: 6px; padding: 8px; font-size: 12px;" placeholder="输入该角色的专属跑图词...">${escapeDisplayHtml(boundChar.prompt || '')}</textarea>
+                <textarea class="char-prompt-input" rows="3" placeholder="输入该角色的专属跑图词...">${escapeDisplayHtml(boundChar.prompt || '')}</textarea>
             `;
 
             // 绑定事件
@@ -106,7 +102,7 @@ function initWorkshopCharManagement() {
         const availableChars = db.characters.filter(c => !boundCharIds.includes(c.id));
 
         if (availableChars.length === 0) {
-            charSelectionList.innerHTML = '<li style="text-align: center; color: #999; padding: 20px;">没有可添加的角色了</li>';
+            charSelectionList.innerHTML = '<li class="workshop-empty">没有可添加的角色了</li>';
         } else {
             availableChars.forEach(char => {
                 const li = document.createElement('li');

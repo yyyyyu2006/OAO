@@ -303,6 +303,25 @@ function setupMoreCardBgModal() {
     });
 }
 
+// Only for legacy div/span controls addressed by existing skins. New controls
+// use native buttons. The opt-in marker keeps other keyboard handlers intact.
+function createLegacyPanelButton() {
+    const element = document.createElement('div');
+    element.setAttribute('role', 'button');
+    element.setAttribute('data-oao-key', '');
+    element.tabIndex = 0;
+    return element;
+}
+
+function activatePanelButton(event) {
+    if (event.defaultPrevented || event.isComposing || (event.key !== 'Enter' && event.key !== ' ')) return;
+    const button = event.target;
+    if (!button.matches('[data-oao-key][role="button"]')) return;
+    event.preventDefault();
+    if (event.repeat || button.getAttribute('aria-disabled') === 'true' || getComputedStyle(button).pointerEvents === 'none') return;
+    button.click();
+}
+
 // 右键菜单
 function createContextMenu(items, x, y) {
     removeContextMenu();
@@ -312,8 +331,9 @@ function createContextMenu(items, x, y) {
     menu.style.visibility = 'hidden';
     document.body.appendChild(menu);
 
+    // Skins may target .context-menu > div.context-menu-item.
     items.forEach(item => {
-        const menuItem = document.createElement('div');
+        const menuItem = createLegacyPanelButton();
         menuItem.className = 'context-menu-item';
         if (item.danger) menuItem.classList.add('danger');
         menuItem.textContent = item.label;
@@ -1919,6 +1939,7 @@ function setupBottomNavigation() {
 }
 
 function setupPhoneScreen() {
+    document.body.addEventListener('keydown', activatePanelButton);
     const bubble = document.getElementById('burnout-bubble');
     if (bubble) {
         bubble.addEventListener('click', () => {

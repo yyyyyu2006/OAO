@@ -219,35 +219,25 @@ function openManagePresetsModal() {
     if (!modal || !list) return;
     list.innerHTML = '';
     const presets = _getBubblePresets();
-    if (!presets.length) list.innerHTML = '<p style="color:#888;margin:6px 0;">暂无预设</p>';
+    if (!presets.length) list.innerHTML = '<p class="oao-caption">暂无预设</p>';
     presets.forEach(p => {
         const row = document.createElement('div');
-        row.style.display = 'flex';
-        row.style.justifyContent = 'space-between';
-        row.style.alignItems = 'center';
-        row.style.padding = '8px 0';
-        row.style.borderBottom = '1px solid #f0f0f0';
+        row.className = 'oao-preset-row';
         const nameDiv = document.createElement('div');
-        nameDiv.style.flex = '1';
-        nameDiv.style.whiteSpace = 'nowrap';
-        nameDiv.style.overflow = 'hidden';
-        nameDiv.style.textOverflow = 'ellipsis';
+        nameDiv.className = 'oao-preset-name';
         nameDiv.textContent = p.name;
         row.appendChild(nameDiv);
 
         const btnWrap = document.createElement('div');
-        btnWrap.style.display = 'flex';
-        btnWrap.style.gap = '6px';
+        btnWrap.className = 'oao-preset-actions';
 
         const applyBtn = document.createElement('button');
-        applyBtn.className = 'btn btn-primary';
-        applyBtn.style.padding = '6px 8px;border-radius:8px';
+        applyBtn.className = 'btn btn-primary btn-small';
         applyBtn.textContent = '应用';
         applyBtn.onclick = function(){ applyPresetToCurrentChat(p.name); modal.style.display = 'none'; };
 
         const renameBtn = document.createElement('button');
-        renameBtn.className = 'btn';
-        renameBtn.style.padding = '6px 8px;border-radius:8px';
+        renameBtn.className = 'btn btn-secondary btn-small';
         renameBtn.textContent = '重命名';
         renameBtn.onclick = async function(){
             const newName = prompt('输入新名称：', p.name);
@@ -260,8 +250,7 @@ function openManagePresetsModal() {
         };
 
         const delBtn = document.createElement('button');
-        delBtn.className = 'btn btn-danger';
-        delBtn.style.padding = '6px 8px;border-radius:8px';
+        delBtn.className = 'btn btn-danger btn-small';
         delBtn.textContent = '删除';
         delBtn.onclick = async function(){
             if (!confirm('确定删除预设 \"' + p.name + '\" ?')) return;
@@ -383,36 +372,26 @@ function openManageMyPersonaModal() {
     if (!modal || !list) return;
     list.innerHTML = '';
     const presets = _getMyPersonaPresets();
-    if (!presets.length) list.innerHTML = '<p style="color:#888;margin:6px 0;">暂无预设</p>';
+    if (!presets.length) list.innerHTML = '<p class="oao-caption">暂无预设</p>';
     presets.forEach((p, idx) => {
         const row = document.createElement('div');
-        row.style.display = 'flex';
-        row.style.justifyContent = 'space-between';
-        row.style.alignItems = 'center';
-        row.style.padding = '8px 0';
-        row.style.borderBottom = '1px solid #f0f0f0';
+        row.className = 'oao-preset-row';
 
         const nameDiv = document.createElement('div');
-        nameDiv.style.flex = '1';
-        nameDiv.style.whiteSpace = 'nowrap';
-        nameDiv.style.overflow = 'hidden';
-        nameDiv.style.textOverflow = 'ellipsis';
+        nameDiv.className = 'oao-preset-name';
         nameDiv.textContent = p.name;
         row.appendChild(nameDiv);
 
         const btnWrap = document.createElement('div');
-        btnWrap.style.display = 'flex';
-        btnWrap.style.gap = '6px';
+        btnWrap.className = 'oao-preset-actions';
 
         const applyBtn = document.createElement('button');
-        applyBtn.className = 'btn btn-primary';
-        applyBtn.style.padding = '6px 8px;border-radius:8px';
+        applyBtn.className = 'btn btn-primary btn-small';
         applyBtn.textContent = '应用';
         applyBtn.onclick = function(){ applyMyPersonaPresetToCurrentChat(p.name); modal.style.display = 'none'; };
 
         const renameBtn = document.createElement('button');
-        renameBtn.className = 'btn';
-        renameBtn.style.padding = '6px 8px;border-radius:8px';
+        renameBtn.className = 'btn btn-secondary btn-small';
         renameBtn.textContent = '重命名';
         renameBtn.onclick = async function(){
             const newName = prompt('输入新名称：', p.name);
@@ -425,8 +404,7 @@ function openManageMyPersonaModal() {
         };
 
         const deleteBtn = document.createElement('button');
-        deleteBtn.className = 'btn';
-        deleteBtn.style.padding = '6px 8px;border-radius:8px;color:#e53935';
+        deleteBtn.className = 'btn btn-danger btn-small';
         deleteBtn.textContent = '删除';
         deleteBtn.onclick = async function(){
             if (!confirm('确认删除该预设？')) return;
@@ -523,21 +501,14 @@ function openFontManageModal() {
     
     list.innerHTML = '';
     const presets = _getFontPresets();
-    if (!presets.length) list.innerHTML = '<p style="color:#888;margin:6px 0;">暂无预设</p>';
+    if (!presets.length) list.innerHTML = '<p class="oao-caption">暂无预设</p>';
     
     presets.forEach((p, idx) => {
         const row = document.createElement('div');
-        row.style.display = 'flex';
-        row.style.justifyContent = 'space-between';
-        row.style.alignItems = 'center';
-        row.style.padding = '8px 0';
-        row.style.borderBottom = '1px solid #f0f0f0';
+        row.className = 'oao-preset-row';
 
         const nameDiv = document.createElement('div');
-        nameDiv.style.flex = '1';
-        nameDiv.style.whiteSpace = 'nowrap';
-        nameDiv.style.overflow = 'hidden';
-        nameDiv.style.textOverflow = 'ellipsis';
+        nameDiv.className = 'oao-preset-name';
         nameDiv.textContent = p.name;
         if (p.isCustom && p.fontFamily) {
             nameDiv.style.fontFamily = p.fontFamily;
@@ -545,18 +516,15 @@ function openFontManageModal() {
         row.appendChild(nameDiv);
 
         const btnWrap = document.createElement('div');
-        btnWrap.style.display = 'flex';
-        btnWrap.style.gap = '6px';
+        btnWrap.className = 'oao-preset-actions';
 
         const applyBtn = document.createElement('button');
-        applyBtn.className = 'btn btn-primary';
-        applyBtn.style.padding = '6px 8px;border-radius:8px';
+        applyBtn.className = 'btn btn-primary btn-small';
         applyBtn.textContent = '应用';
         applyBtn.onclick = function(){ applyFontPreset(p.name); modal.style.display = 'none'; };
 
         const renameBtn = document.createElement('button');
-        renameBtn.className = 'btn';
-        renameBtn.style.padding = '6px 8px;border-radius:8px';
+        renameBtn.className = 'btn btn-secondary btn-small';
         renameBtn.textContent = '重命名';
         renameBtn.onclick = function(){
             const newName = prompt('输入新名称：', p.name);
@@ -569,8 +537,7 @@ function openFontManageModal() {
         };
 
         const deleteBtn = document.createElement('button');
-        deleteBtn.className = 'btn';
-        deleteBtn.style.padding = '6px 8px;border-radius:8px;color:#e53935';
+        deleteBtn.className = 'btn btn-danger btn-small';
         deleteBtn.textContent = '删除';
         deleteBtn.onclick = async function(){
             if (!confirm('确认删除该预设？')) return;
@@ -885,31 +852,22 @@ function openGlobalCssManageModal() {
     if (!modal || !list) return;
     list.innerHTML = '';
     const presets = db.globalCssPresets || [];
-    if (!presets.length) list.innerHTML = '<p style="color:#888;margin:6px 0;">暂无预设</p>';
+    if (!presets.length) list.innerHTML = '<p class="oao-caption">暂无预设</p>';
     
     presets.forEach((p, idx) => {
         const row = document.createElement('div');
-        row.style.display = 'flex';
-        row.style.justifyContent = 'space-between';
-        row.style.alignItems = 'center';
-        row.style.padding = '8px 0';
-        row.style.borderBottom = '1px solid #f0f0f0';
+        row.className = 'oao-preset-row';
         
         const nameDiv = document.createElement('div');
-        nameDiv.style.flex = '1';
-        nameDiv.style.whiteSpace = 'nowrap';
-        nameDiv.style.overflow = 'hidden';
-        nameDiv.style.textOverflow = 'ellipsis';
+        nameDiv.className = 'oao-preset-name';
         nameDiv.textContent = p.name;
         row.appendChild(nameDiv);
 
         const btnWrap = document.createElement('div');
-        btnWrap.style.display = 'flex';
-        btnWrap.style.gap = '6px';
+        btnWrap.className = 'oao-preset-actions';
 
         const renameBtn = document.createElement('button');
-        renameBtn.className = 'btn';
-        renameBtn.style.padding = '6px 8px';
+        renameBtn.className = 'btn btn-secondary btn-small';
         renameBtn.textContent = '重命名';
         renameBtn.onclick = function() {
             const newName = prompt('输入新名称：', p.name);
@@ -921,8 +879,7 @@ function openGlobalCssManageModal() {
         };
 
         const delBtn = document.createElement('button');
-        delBtn.className = 'btn btn-danger';
-        delBtn.style.padding = '6px 8px';
+        delBtn.className = 'btn btn-danger btn-small';
         delBtn.textContent = '删除';
         delBtn.onclick = function() {
             if (!confirm('确定删除预设 "' + p.name + '" ?')) return;
@@ -1007,37 +964,27 @@ function openSoundManageModal() {
     
     list.innerHTML = '';
     const presets = _getSoundPresets();
-    if (!presets.length) list.innerHTML = '<p style="color:#888;margin:6px 0;">暂无预设</p>';
+    if (!presets.length) list.innerHTML = '<p class="oao-caption">暂无预设</p>';
     
     presets.forEach((p, idx) => {
         const row = document.createElement('div');
-        row.style.display = 'flex';
-        row.style.justifyContent = 'space-between';
-        row.style.alignItems = 'center';
-        row.style.padding = '8px 0';
-        row.style.borderBottom = '1px solid #f0f0f0';
+        row.className = 'oao-preset-row';
 
         const nameDiv = document.createElement('div');
-        nameDiv.style.flex = '1';
-        nameDiv.style.whiteSpace = 'nowrap';
-        nameDiv.style.overflow = 'hidden';
-        nameDiv.style.textOverflow = 'ellipsis';
+        nameDiv.className = 'oao-preset-name';
         nameDiv.textContent = p.name;
         row.appendChild(nameDiv);
 
         const btnWrap = document.createElement('div');
-        btnWrap.style.display = 'flex';
-        btnWrap.style.gap = '6px';
+        btnWrap.className = 'oao-preset-actions';
 
         const applyBtn = document.createElement('button');
-        applyBtn.className = 'btn btn-primary';
-        applyBtn.style.padding = '6px 8px;border-radius:8px';
+        applyBtn.className = 'btn btn-primary btn-small';
         applyBtn.textContent = '应用';
         applyBtn.onclick = function(){ applySoundPreset(p.name); modal.style.display = 'none'; };
 
         const renameBtn = document.createElement('button');
-        renameBtn.className = 'btn';
-        renameBtn.style.padding = '6px 8px;border-radius:8px';
+        renameBtn.className = 'btn btn-secondary btn-small';
         renameBtn.textContent = '重命名';
         renameBtn.onclick = function(){
             const newName = prompt('输入新名称：', p.name);
@@ -1050,8 +997,7 @@ function openSoundManageModal() {
         };
 
         const deleteBtn = document.createElement('button');
-        deleteBtn.className = 'btn';
-        deleteBtn.style.padding = '6px 8px;border-radius:8px;color:#e53935';
+        deleteBtn.className = 'btn btn-danger btn-small';
         deleteBtn.textContent = '删除';
         deleteBtn.onclick = function(){
             if (!confirm('确认删除该预设？')) return;
