@@ -72,7 +72,7 @@
 }
 
 #uvu-otome-screen .uvu-otome-button:disabled {
-    color: #92979a;
+    color: var(--oao-ink-2);
     cursor: not-allowed;
     opacity: .72;
 }
@@ -123,7 +123,7 @@
     width: 44px;
     flex: 0 0 auto;
     place-items: center;
-    color: #6a6a6a;
+    color: var(--oao-ink-2);
 }
 
 #uvu-otome-screen .uvu-otome-search-icon svg {
@@ -145,7 +145,7 @@
 }
 
 #uvu-otome-screen .uvu-otome-search::placeholder {
-    color: #777d80;
+    color: var(--oao-ink-2);
 }
 
 #uvu-otome-screen .uvu-otome-search:focus-visible {
@@ -342,14 +342,14 @@
 #uvu-otome-screen .uvu-otome-offline-tag {
     padding: 4px 10px;
     border-radius: 99px;
-    background: #f4f7f8;
-    color: #6a6a6a;
+    background: var(--oao-fill);
+    color: var(--oao-ink-2);
     font-size: 12px;
 }
 
 #uvu-otome-screen .uvu-otome-description {
     margin: 12px 0 16px;
-    color: #555b5e;
+    color: var(--oao-ink-2);
     font-size: 14px;
     line-height: 1.75;
 }
@@ -748,7 +748,7 @@
 
 #uvu-otome-screen .uvu-otome-slot small {
     margin-left: auto;
-    color: #6a6a6a;
+    color: var(--oao-ink-2);
     font-size: 12px;
 }
 
@@ -759,13 +759,13 @@
 
 #uvu-otome-screen .uvu-otome-history-entry p {
     margin: 5px 0 0;
-    color: #555b5e;
+    color: var(--oao-ink-2);
     font-size: 14px;
     line-height: 1.7;
 }
 
 #uvu-otome-screen .uvu-otome-empty {
-    color: #6a6a6a;
+    color: var(--oao-ink-2);
     text-align: center;
 }
 
@@ -1196,14 +1196,14 @@
 }
 
 #uvu-otome-screen .uvu-otome-button-primary {
-    border-color: #fff;
+    border-color: var(--oao-accent-fill);
     background: var(--oao-accent-fill);
-    color: #09090b;
+    color: var(--oao-ink);
 }
 
 #uvu-otome-screen .uvu-otome-button-primary:hover:not(:disabled) {
-    background: #fff;
-    color: #09090b;
+    background: var(--oao-fill);
+    color: var(--oao-ink);
 }
 
 #uvu-otome-screen .uvu-otome-button-secondary {
@@ -1225,7 +1225,7 @@
 
 #uvu-otome-screen .uvu-otome-bottom-nav .uvu-otome-button[aria-current="page"] {
     background: var(--oao-accent-fill);
-    color: #09090b;
+    color: var(--oao-ink);
 }
 
 #uvu-otome-screen .uvu-otome-detail-stage {
@@ -1549,7 +1549,7 @@
 }
 
 #uvu-otome-screen .uvu-otome-history-entry {
-    border-color: rgba(255, 255, 255, .12);
+    border-color: var(--oao-line);
 }
 
 #uvu-otome-screen .uvu-otome-slot-number {
@@ -1558,7 +1558,7 @@
 }
 
 #uvu-otome-screen .uvu-otome-slot.is-filled {
-    border-color: rgba(255, 255, 255, .4);
+    border-color: var(--oao-line);
     background: var(--oao-accent-soft);
 }
 
@@ -1577,7 +1577,7 @@
 }
 
 #uvu-otome-screen .uvu-otome-history-entry[role="button"]:focus-visible {
-    outline: 2px solid #a6c6e3;
+    outline: 2px solid var(--oao-accent);
     outline-offset: 2px;
 }
 

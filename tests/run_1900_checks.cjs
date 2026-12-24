@@ -4,7 +4,7 @@ const { baseline1900 } = require('./helpers/baseline_1900.cjs');
 const env = { ...process.env, UVU_1900_STRICT: '1' };
 try {
     baseline1900(env);
-    const result = spawnSync(process.execPath, ['--test', '--test-isolation=none', 'tests/legacy_1900_compat.test.cjs', 'tests/call_1900_compat.test.cjs'],
+    const result = spawnSync(process.execPath, ['--test', '--experimental-test-isolation=none', 'tests/legacy_1900_compat.test.cjs', 'tests/call_1900_compat.test.cjs'],
         { cwd: path.resolve(__dirname, '..'), env, encoding: 'utf8', windowsHide: true });
     process.stdout.write(result.stdout || ''); process.stderr.write(result.stderr || '');
     if (result.error) throw result.error;

@@ -1,3 +1,11 @@
+/* Size the scrollport from the actual flex header (including safe area and skins).
+   Keep the 1900 height expression usable for layouts that disable flex. */
+#world-book-screen .content {
+    height: calc(100% - 44px - var(--safe-top, env(safe-area-inset-top, 0px)));
+    flex-basis: 0;
+    min-height: 0;
+}
+
 /* Keep item gestures separate from native text selection. */
 #world-book-screen .wb-item-card {
     -webkit-touch-callout: none;

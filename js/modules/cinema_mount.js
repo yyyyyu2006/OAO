@@ -7,7 +7,7 @@
         const shelf = document.getElementById('reader-bookshelf-screen');
         if (!shelf || mountedShelf === shelf) return;
         mountedShelf = shelf;
-        const scriptUrl = new URL('js/modules/cinema/ui.js?v=20261224-soft-groups', document.baseURI).href;
+        const scriptUrl = new URL('js/modules/cinema/ui.js?v=20261224-session-guard', document.baseURI).href;
         let tabs, host, app, pending = false, generation = 0;
         function select(cinema) {
             shelf.dataset.cinemaShell = cinema ? 'cinema' : 'bookshelf';

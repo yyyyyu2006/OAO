@@ -8,7 +8,8 @@ const { indexedDB, IDBKeyRange } = require('fake-indexeddb');
 let serial = 0;
 async function fixture(t) {
  const database = new Dexie(`uvu-audit-backup-${Date.now()}-${serial++}`, { indexedDB, IDBKeyRange });
- database.version(1).stores({characters:'&id',groups:'&id',worldBooks:'&id',myStickers:'&id',globalSettings:'key',customFonts:'&id',workshopHistory:'++id',workshopVibeGroups:'++id',characterPhotos:'++id',reader_books:'&id',reader_chapters:'&id',reader_comments:'++id'});
+ database.version(1).stores({characters:'&id',groups:'&id',worldBooks:'&id',myStickers:'&id',globalSettings:'key',customFonts:'&id',workshopHistory:'++id',workshopVibeGroups:'++id',characterPhotos:'++id',reader_books:'&id',reader_chapters:'&id',reader_comments:'++id',
+  visualMedia:'&mediaId, &sha256', visualShares:'&shareId, mediaId'});
  await database.open(); t.after(()=>database.delete());
  const elements = new Map();
  const element = id => { if (!elements.has(id)) elements.set(id,{value:'',checked:false,innerText:'start',style:{},addEventListener(){}}); return elements.get(id); };
@@ -224,18 +225,25 @@ test('F-28 tutorial backup includes cinema and visual memory and restores both t
   validateCinemaBackup: value => { assert.equal(value.version, 1); calls.push('validate'); return value; },
   importCinema: async () => { calls.push('cinema'); }
  });
- f.c.UvUVisualMemory = { exportBackup: async includeImages => { calls.push(includeImages); return visualMemory; } };
- const commit = f.c.storageCommitImport;
- f.c.storageCommitImport = async (selection, modules) => {
-  assert.ok(selection.visualMemory);
-  assert.equal(modules.visualMemory.version, 1);
+ for (const file of ['visual_memory_storage.js', 'visual_memory.js']) {
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '../js/modules', file), 'utf8'), f.c);
+ }
+ f.c.UvUVisualMemory.exportBackup = async includeImages => { calls.push(includeImages); return visualMemory; };
+ const replace = f.c.UvUVisualMemory.replaceBackup;
+ f.c.UvUVisualMemory.replaceBackup = async payload => {
+  assert.equal(payload.version, 1);
+  await replace(payload);
   calls.push('visual');
-  return commit(selection, modules);
  };
  const backup = await f.c.createFullBackupData({ includeVisualOriginals: false });
  assert.equal(backup.modules.cinema, cinema);
  assert.equal(backup.modules.visualMemory, visualMemory);
+ // An explicit empty snapshot must actually replace both stores, not skip them.
+ await f.database.visualMedia.put({mediaId:'local',sha256:'local'});
+ await f.database.visualShares.put({shareId:'share',mediaId:'local'});
  const result = await f.c.importBackupData(backup);
- assert.equal(result.success, true);
+ assert.equal(result.success, true, result.message);
+ assert.equal(await f.database.visualMedia.count(), 0);
+ assert.equal(await f.database.visualShares.count(), 0);
  assert.deepEqual(calls, [false, 'validate', 'visual', 'cinema']);
 });

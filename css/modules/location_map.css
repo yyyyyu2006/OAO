@@ -1,5 +1,5 @@
 .uvu-location-map.message-forward-dialog {
-    width: min(560px, calc(100vw - 24px)) !important;
+    width: min(560px, calc(100% - 24px)) !important;
     max-width: 560px !important;
     max-height: min(92dvh, calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 24px), 900px) !important;
     display: flex !important;
@@ -8,8 +8,8 @@
     border: 0 !important;
     border-radius: 26px !important;
     padding: 0 !important;
-    background: #fff !important;
-    color: #20242a;
+    background: var(--oao-surface) !important;
+    color: var(--oao-ink);
     box-shadow: 0 16px 52px #172b461c !important;
 }
 
@@ -21,7 +21,7 @@
     display: flex;
     flex-direction: column;
     gap: 16px;
-    color: #303943;
+    color: var(--oao-ink);
     font-size: 14px;
     line-height: 1.6;
 }
@@ -39,8 +39,8 @@
     min-width: 0;
     padding: 10px 12px;
     border-radius: 14px;
-    background: #f3f7fc;
-    color: #35475b;
+    background: var(--oao-fill);
+    color: var(--oao-ink);
 }
 
 .uvu-location-map .location-map-person strong {
@@ -76,13 +76,13 @@
     min-height: 260px;
     overflow: hidden;
     border-radius: 18px;
-    background: #edf3f8;
+    background: var(--oao-fill);
 }
 
 .uvu-location-map .location-map-canvas {
     width: 100%;
     height: clamp(280px, 42dvh, 440px);
-    background: #edf3f8;
+    background: var(--oao-fill);
     cursor: zoom-in;
 }
 
@@ -97,12 +97,19 @@
     margin: 0 auto;
     padding: 5px 9px;
     border-radius: 10px;
-    background: #ffffffeb;
-    color: #586879;
+    background: var(--oao-surface);
+    color: var(--oao-ink-2);
     font-size: 12px;
     text-align: center;
     pointer-events: none;
 }
+
+.uvu-location-map .location-map-sharing-content .location-map-status {
+    position: static;
+    padding: 0;
+    overflow-wrap: anywhere;
+}
+.uvu-location-map .location-map-sharing-content .location-map-status:empty { display: none; }
 
 .uvu-location-map .location-map-status-loaded {
     top: auto;
@@ -118,10 +125,10 @@
     z-index: 600;
     min-height: 44px;
     padding: 9px 18px;
-    border: 1px solid #d2e1f2;
+    border: 1px solid var(--oao-line);
     border-radius: 999px;
-    background: #fff;
-    color: #3e6797;
+    background: var(--oao-surface);
+    color: var(--oao-accent-ink);
     font: inherit;
     font-size: 14px;
     font-weight: 600;
@@ -137,15 +144,15 @@
 .uvu-location-map .location-map-sharing {
     flex: none;
     padding: 0;
-    border: 1px solid #edf1f6;
+    border: 1px solid var(--oao-line);
     border-radius: 16px;
-    background: #fff;
+    background: var(--oao-surface);
 }
 
 .uvu-location-map .location-map-sharing > summary {
     min-height: 48px;
     padding: 12px 16px;
-    color: #455260;
+    color: var(--oao-ink);
     font-size: 14px;
     font-weight: 600;
     cursor: pointer;
@@ -153,7 +160,7 @@
 }
 
 .uvu-location-map .location-map-sharing > summary::-webkit-details-marker { display: none; }
-.uvu-location-map .location-map-sharing > summary::after { content: '＋'; float: right; color: #71839a; }
+.uvu-location-map .location-map-sharing > summary::after { content: '＋'; float: right; color: var(--oao-ink-2); }
 .uvu-location-map .location-map-sharing[open] > summary::after { content: '－'; }
 
 .uvu-location-map .location-map-sharing-content {
@@ -163,18 +170,18 @@
     padding: 0 14px 14px;
 }
 
-.uvu-location-map .location-map-note { color: #788594; font-size: 12px; line-height: 1.6; }
+.uvu-location-map .location-map-note { color: var(--oao-ink-2); font-size: 12px; line-height: 1.6; }
 .uvu-location-map .location-map-check,
-.uvu-location-map .location-map-expiry { display: flex; align-items: center; gap: 10px; min-height: 44px; color: #455260; font-size: 14px; }
-.uvu-location-map .location-map-check input { width: 18px; height: 18px; flex: none; accent-color: #6388b6; }
+.uvu-location-map .location-map-expiry { display: flex; align-items: center; gap: 10px; min-height: 44px; color: var(--oao-ink); font-size: 14px; }
+.uvu-location-map .location-map-check input { width: 18px; height: 18px; flex: none; accent-color: var(--oao-accent); }
 .uvu-location-map .location-map-expiry { justify-content: space-between; }
-.uvu-location-map .location-map-expiry select { width: auto; min-width: 96px; min-height: 40px; padding: 6px 10px; border: 1px solid #e3eaf2; border-radius: 10px; background: #f8fafd; color: #364657; font: inherit; }
+.uvu-location-map .location-map-expiry select { width: auto; min-width: 96px; min-height: 40px; padding: 6px 10px; border: 1px solid var(--oao-line); border-radius: 10px; background: var(--oao-fill); color: var(--oao-ink); font: inherit; }
 .uvu-location-map .location-map-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .uvu-location-map .location-map-actions button { min-height: 44px; padding: 8px 16px; border: 0; border-radius: 999px; font: inherit; font-size: 14px; cursor: pointer; }
-.uvu-location-map .location-map-save { background: #eaf2fc; color: #3b6392; }
-.uvu-location-map .location-map-revoke { background: #f5f5f7; color: #626a73; }
+.uvu-location-map .location-map-save { background: var(--oao-accent-soft); color: var(--oao-accent-ink); }
+.uvu-location-map .location-map-revoke { background: var(--oao-fill); color: var(--oao-ink-2); }
 .uvu-location-map .location-map-revoke:disabled { opacity: .5; }
-.uvu-location-map .leaflet-container { width: 100%; height: 100%; font: inherit; background: #e8eef4; }
+.uvu-location-map .leaflet-container { width: 100%; height: 100%; font: inherit; background: var(--oao-fill-strong); }
 .uvu-location-map .leaflet-control-attribution { font-size: 10px; }
 
 .uvu-location-map .location-map-expanded-header { display: none; }
@@ -182,19 +189,21 @@
     align-items: stretch !important;
     justify-content: stretch !important;
     padding: 0 !important;
-    background: #e8eef4 !important;
+    background: var(--oao-fill-strong) !important;
 }
 .uvu-location-map.location-map-expanded.message-forward-dialog,
 .uvu-location-map.uvu-sheet-v2.uvu-mono-panel.mono-page.location-map-expanded {
-    width: 100vw !important;
+    box-sizing: border-box;
+    width: 100% !important;
     max-width: none !important;
+    height: 100vh !important;
     height: 100dvh !important;
     max-height: 100dvh !important;
     min-height: 100dvh !important;
     margin: 0 !important;
     border-radius: 0 !important;
     gap: 0;
-    background: #e8eef4 !important;
+    background: var(--oao-fill-strong) !important;
     box-shadow: none !important;
 }
 .uvu-location-map.uvu-sheet-v2.uvu-mono-panel.mono-page.location-map-expanded > .mono-page-nav,
@@ -217,22 +226,22 @@
     display: grid;
     gap: 8px;
     padding: 16px 18px 18px;
-    border: 1px solid #ffffffd9;
+    border: 1px solid var(--oao-line);
     border-radius: 30px;
-    background: #fffffff5;
-    color: #263a50;
+    background: var(--oao-surface);
+    color: var(--oao-ink);
     box-shadow: 0 8px 32px #172b4626;
     box-sizing: border-box;
     pointer-events: none;
 }
 .uvu-location-map .location-map-distance-card { display: none; }
 .uvu-location-map.location-map-expanded .location-map-distance-card { display: grid; }
-.uvu-location-map .location-map-distance-handle { width: 56px; height: 5px; justify-self: center; border-radius: 999px; background: #d7e1e7; }
-.uvu-location-map .location-map-distance-label { margin: 4px 0 0; color: #687e8f; font-size: 14px; }
-.uvu-location-map .location-map-distance-value { color: #263a50; font-size: clamp(26px, 7vw, 40px); line-height: 1.15; font-weight: 700; letter-spacing: -.03em; }
-.uvu-location-map .location-map-distance-caption { margin: -7px 0 2px; color: #71899a; font-size: 13px; }
-.uvu-location-map .location-map-distance-places { display: flex; justify-content: space-between; gap: 12px; padding-top: 10px; border-top: 1px solid #e7eef2; }
-.uvu-location-map .location-map-distance-place { display: flex; align-items: center; gap: 8px; min-width: 0; color: #536c7d; font-size: 13px; }
+.uvu-location-map .location-map-distance-handle { width: 56px; height: 5px; justify-self: center; border-radius: 999px; background: var(--oao-line); }
+.uvu-location-map .location-map-distance-label { margin: 4px 0 0; color: var(--oao-ink-2); font-size: 14px; }
+.uvu-location-map .location-map-distance-value { color: var(--oao-ink); font-size: clamp(26px, 7vw, 40px); line-height: 1.15; font-weight: 700; letter-spacing: -.03em; }
+.uvu-location-map .location-map-distance-caption { margin: -7px 0 2px; color: var(--oao-ink-2); font-size: 13px; }
+.uvu-location-map .location-map-distance-places { display: flex; justify-content: space-between; gap: 12px; padding-top: 10px; border-top: 1px solid var(--oao-line); }
+.uvu-location-map .location-map-distance-place { display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--oao-ink-2); font-size: 13px; }
 .uvu-location-map .location-map-distance-place > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .uvu-location-map .location-map-distance-avatar { display: grid; place-items: center; flex: none; width: 24px; height: 24px; border-radius: 50%; background: #f7e3ed; color: #895c73; font-size: 11px; object-fit: cover; }
 .uvu-location-map .location-map-distance-place:nth-child(2) .location-map-distance-avatar { background: #dceafa; color: #486b98; }
@@ -261,7 +270,18 @@
 .uvu-location-map .location-map-expanded-person:nth-child(2) .location-map-expanded-avatar { background: #e9e4fa; color: #7765a2; }
 .uvu-location-map .location-map-expanded-share { color: #fff; font-size: 15px; font-weight: 500; text-align: center; }
 #shared-location-map .uvu-location-map .location-map-expanded-share { color: #fff !important; font-size: 14px !important; font-weight: 600; text-shadow: 0 1px 4px #172b4670; }
-.uvu-location-map .location-map-recenter { position: absolute; z-index: 1000; left: max(16px, env(safe-area-inset-left)); bottom: calc(24px + env(safe-area-inset-bottom)); display: grid; place-items: center; width: 52px; height: 52px; padding: 0; border: 0; border-radius: 16px; background: #fff; color: #263a50; font: inherit; font-size: 30px; line-height: 1; box-shadow: 0 3px 16px #172b4630; cursor: pointer; }
+.uvu-location-map .location-map-recenter { position: absolute; z-index: 1000; left: max(16px, env(safe-area-inset-left)); bottom: calc(24px + env(safe-area-inset-bottom)); display: grid; place-items: center; width: 52px; height: 52px; padding: 0; border: 0; border-radius: 16px; background: var(--oao-surface); color: var(--oao-ink); font: inherit; font-size: 30px; line-height: 1; box-shadow: 0 3px 16px #172b4630; cursor: pointer; }
+#shared-location-map .uvu-location-map :is(.location-map-expanded-back, .location-map-recenter) {
+    min-height: var(--oao-icon-btn);
+    min-width: var(--oao-icon-btn);
+    padding: 0;
+    display: grid;
+    place-items: center;
+}
+#shared-location-map :is(.location-map-expanded-back, .location-map-recenter) > svg {
+    width: var(--oao-icon);
+    height: var(--oao-icon);
+}
 .uvu-location-map .location-map-recenter[hidden] { display: none !important; }
 .uvu-location-map .location-map-marker { padding: 0; border: 0; background: transparent; }
 .location-map-marker > span { display: grid; place-items: center; width: 48px; height: 48px; box-sizing: border-box; border: 3px solid #fff; border-radius: 50%; background: #628fc4; color: #fff; font-size: 13px; font-weight: 700; box-shadow: 0 2px 12px #172b4650; }

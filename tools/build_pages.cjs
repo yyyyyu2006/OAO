@@ -38,10 +38,32 @@ function configureOfflineShell(site, version) {
     const otomeScript = main.match(/loadLocalScript\('(js\/modules\/otome_app\.js(?:\?[^']*)?)'\)/)?.[1];
     if (!otomeScript) throw Error('Missing offline Otome script entry');
     assets.add(otomeScript);
+    // Old preview branches keep their original worker and manifest format.
+    const pinned = worker.includes('oao-apply-release') ? new Set() : null;
+    if (pinned) {
+        const entry = path.join(site, 'index.html');
+        const html = fs.readFileSync(entry, 'utf8');
+        fs.writeFileSync(entry, html.replace(/<head(?:\s[^>]*)?>/i, '$&\n<meta name="oao-release" content="' + version + '">'));
+        // Only local, literal loader URLs. Never cache API traffic or user media.
+        const collectLoader = source => {
+            for (const [, url] of source.matchAll(/['"]((?:js|css)\/[\w./-]+\.(?:js|css)(?:\?v=[\w.-]+)?)['"]/g)) pinned.add(url);
+        };
+        collectLoader(main);
+        collectLoader(fs.readFileSync(path.join(site, 'js/modules/cinema_mount.js'), 'utf8'));
+        const cinema = 'js/modules/cinema/';
+        for (const file of ['ui.js', 'media.js']) {
+            const source = fs.readFileSync(path.join(site, cinema, file), 'utf8');
+            for (const [, url] of source.matchAll(/['"](\.\/[\w-]+\.(?:js|html)(?:\?v=[\w.-]+)?|\.\.\/\.\.\/\.\.\/css\/modules\/cinema\.css\?v=[\w.-]+)['"]/g)) {
+                pinned.add(path.posix.normalize(cinema + url));
+            }
+        }
+        for (const url of assets) if (/^css\/modules\/(?:otome_app|reader|gomoku|minesweeper|couple_space)\.css\b/.test(url)) pinned.add(url);
+        for (const url of pinned) assets.add(url);
+    }
     for (const asset of assets) {
         if (!fs.existsSync(path.join(site, asset.split('?')[0]))) throw Error('Missing offline asset: ' + asset);
     }
-    const release = JSON.stringify({ version, assets: [...assets] });
+    const release = JSON.stringify({ version, assets: [...assets], ...(pinned && { pinned: [...pinned] }) });
     fs.writeFileSync(workerPath, worker.replace(marker, () => 'const offlineRelease = ' + release + ';'));
 }
 async function build() {

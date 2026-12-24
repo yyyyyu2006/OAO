@@ -171,11 +171,11 @@ html :is(.gp-panel,#auto-memory-form,#environment-settings,.pat-pat-dialog,#scen
 html .gp-panel .gp-search {height:var(--oao-control-h)!important;background:var(--review-soft)!important}
 html .gp-panel .gp-search input {background:transparent!important}
 html :is(.gp-panel,#scene-mode-form,#auto-memory-form,#environment-settings,.pat-pat-dialog,.uvu-calendar,.wallet-screen,#uvu-story-bridge-screen,.uvu-pet-dialog) input[type=range] {accent-color:var(--oao-accent)!important;}
-html :is(.gp-panel .gp-foot,#auto-memory-modal .uvu-am-footer,.pat-pat-footer,#scene-mode-modal .scene-panel-footer,.uvu-calendar .draft-calendar-footer,#environment-settings footer,#uvu-story-bridge-screen .mono-bridge-footer,.um-sheet-card:has(>.um-character-playlist)>.um-sheet-foot) {
+html :is(.gp-panel .gp-foot,.pat-pat-footer,#scene-mode-modal .scene-panel-footer,.uvu-calendar .draft-calendar-footer,#environment-settings footer,#uvu-story-bridge-screen .mono-bridge-footer,.um-sheet-card:has(>.um-character-playlist)>.um-sheet-foot) {
   box-sizing:border-box!important;
   padding:10px 16px 16px!important;
 }
-html :is(.gp-panel .gp-foot,.gp-panel .gp-avatar-foot,#auto-memory-modal .uvu-am-footer,.pat-pat-footer,#scene-mode-modal .scene-panel-footer,#environment-settings footer,#uvu-story-bridge-screen .mono-bridge-footer) > button:not(.gp-icon-button) {
+html :is(.gp-panel .gp-foot,.gp-panel .gp-avatar-foot,.pat-pat-footer,#scene-mode-modal .scene-panel-footer,#environment-settings footer,#uvu-story-bridge-screen .mono-bridge-footer) > button:not(.gp-icon-button) {
   box-sizing:border-box!important;
   height:var(--oao-control-h)!important;
   min-height:var(--oao-control-h)!important;
@@ -183,7 +183,7 @@ html :is(.gp-panel .gp-foot,.gp-panel .gp-avatar-foot,#auto-memory-modal .uvu-am
   color:var(--review-ink)!important;
   background:var(--review-soft)!important;
 }
-html :is(.gp-panel button:is(.panel-primary,.um-primary,[type=submit],[data-action=send]),#auto-memory-modal .uvu-am-footer .btn-primary,.pat-pat-dialog .pat-pat-footer .pat-pat-save,#scene-mode-form button[type=submit],#environment-settings .panel-primary,#uvu-story-bridge-screen .panel-primary) {
+html :is(.gp-panel button:is(.panel-primary,.um-primary,[type=submit],[data-action=send]),.pat-pat-dialog .pat-pat-footer .pat-pat-save,#scene-mode-form button[type=submit],#environment-settings .panel-primary,#uvu-story-bridge-screen .panel-primary) {
   box-sizing:border-box!important;
   height:var(--oao-control-h)!important;
   min-height:var(--oao-control-h)!important;
@@ -285,23 +285,23 @@ html #scene-mode-modal .scene-panel-header > button svg {
   width:18px; height:18px; stroke-width:1.75;
 }
 
-html #auto-memory-modal :is(.uvu-am-footer,.draft-fixed-actions) {
+html #auto-memory-modal .draft-fixed-actions {
   display:grid!important; grid-template-columns:repeat(2,minmax(0,1fr)); align-items:center;
   gap:8px!important; padding:10px 16px 16px!important;
 }
-html #auto-memory-modal :is(.uvu-am-footer,.draft-fixed-actions):not(:has(#auto-memory-run:not([hidden]))) {
+html #auto-memory-modal .draft-fixed-actions:not(:has(#auto-memory-run:not([hidden]))) {
   grid-template-columns:minmax(0,1fr);
 }
-html #auto-memory-modal :is(.uvu-am-footer,.draft-fixed-actions) > button:not([hidden]) {
+html #auto-memory-modal .draft-fixed-actions > button:not([hidden]) {
   display:inline-flex!important; justify-content:center!important; align-items:center!important;
   margin:0!important; width:100%!important; min-width:0!important; max-width:none!important;
   height:var(--oao-control-h)!important; min-height:var(--oao-control-h)!important; white-space:nowrap!important;
 }
-html #auto-memory-modal :is(.uvu-am-footer,.draft-fixed-actions) > button[hidden],
-html #auto-memory-modal :is(.uvu-am-footer,.draft-fixed-actions) > button[type=submit] svg {
+html #auto-memory-modal .draft-fixed-actions > button[hidden],
+html #auto-memory-modal .draft-fixed-actions > button[type=submit] svg {
   display:none!important;
 }
-html #auto-memory-modal :is(.uvu-am-footer,.draft-fixed-actions) > #auto-memory-run:not([hidden]) {
+html #auto-memory-modal .draft-fixed-actions > #auto-memory-run:not([hidden]) {
   background:var(--review-accent)!important; color:var(--review-ink)!important;
 }
 

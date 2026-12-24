@@ -208,6 +208,17 @@ let selectedWidgets = new Set();
 let currentWidgetSizeFilter = 'all'; // 'all', '1x1', '2x2', '4x2', '4x4'
 
 // 提取的内置组件模板
+// Match the two released stock scripts exactly. Never rewrite a user-edited clock.
+const stockClockBody = `function updateClock() {
+    const now = new Date();
+    const timeEl = document.getElementById('time-display-{{id}}');
+    const dateEl = document.getElementById('date-display-{{id}}');
+    if(timeEl) timeEl.innerText = now.getHours().toString().padStart(2, '0') + ':' + now.getMinutes().toString().padStart(2, '0');
+    if(dateEl) {
+        dateEl.innerText = now.getFullYear() + '年' + (now.getMonth() + 1) + '月' + now.getDate() + '日';
+    }
+}`;
+const previousStockClock = stockClockBody + '\nsetInterval(updateClock, 1000);\nupdateClock();';
 const extractedBuiltInTemplates = [
     {
         id: "builtin-ins-2x2",
@@ -320,17 +331,29 @@ const extractedBuiltInTemplates = [
 #{{id}} .widget-time { color: #333; font-family: sans-serif; text-shadow: 0 1px 2px rgba(0,0,0,0.1); position: absolute; left: 50%; transform: translateX(-50%); bottom: 5px; font-size: 25px; font-weight: 600; }
 #{{id}} .widget-date { color: #666; font-family: sans-serif; text-shadow: 0 1px 2px rgba(0,0,0,0.1); position: absolute; width: 130px; text-align: center; bottom: 10px; left: 15%; font-size: 15px; }
 #{{id}} .widget-signature { color: #333; font-family: sans-serif; text-shadow: 0 1px 2px rgba(0,0,0,0.1); position: absolute; left: 50%; transform: translateX(-50%); bottom: -25px; font-size: 14px; font-weight: 500; width: 90%; max-width: 300px; text-align: center; padding: 5px; border-radius: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }`,
-        js: `function updateClock() {
-    const now = new Date();
-    const timeEl = document.getElementById('time-display-{{id}}');
-    const dateEl = document.getElementById('date-display-{{id}}');
-    if(timeEl) timeEl.innerText = now.getHours().toString().padStart(2, '0') + ':' + now.getMinutes().toString().padStart(2, '0');
-    if(dateEl) {
-        dateEl.innerText = now.getFullYear() + '年' + (now.getMonth() + 1) + '月' + now.getDate() + '日';
-    }
+        js: `${stockClockBody}
+const script = document.currentScript;
+let timer;
+function stop() {
+    if (timer !== undefined) clearInterval(timer);
+    timer = undefined;
 }
-setInterval(updateClock, 1000);
-updateClock();`,
+function resume() {
+    if (timer !== undefined || !script.isConnected) return;
+    updateClock();
+    timer = setInterval(updateClock, 1000);
+}
+const observer = new MutationObserver(() => {
+    if (script.isConnected) return;
+    stop();
+    observer.disconnect();
+    window.removeEventListener('pagehide', stop);
+    window.removeEventListener('pageshow', resume);
+});
+observer.observe(script.parentNode, {childList:true});
+window.addEventListener('pagehide', stop);
+window.addEventListener('pageshow', resume);
+resume();`,
         defaultVars: {
             "centralImage": "https://i.postimg.cc/GtbTnxhP/o-o-1.jpg",
             "tlEmoji": "❤️", "tlText": "Love",
@@ -356,7 +379,8 @@ async function initBuiltInWidgets() {
         if (!existing) {
             db.widgetTemplates.push(JSON.parse(JSON.stringify(tpl)));
             changed = true;
-        } else if (tpl.id === 'builtin-top-panel-4x2' && existing.js === tpl.js.replace(/updateClock/g, 'updateClock_{{id}}')) {
+        } else if (tpl.id === 'builtin-top-panel-4x2' && typeof existing.js === 'string' &&
+            existing.js !== tpl.js && [previousStockClock, tpl.js].includes(existing.js.replace(/updateClock_{{id}}/g, 'updateClock'))) {
             existing.js = tpl.js;
             changed = true;
         }

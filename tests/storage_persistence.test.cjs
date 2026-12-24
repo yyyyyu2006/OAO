@@ -16,6 +16,8 @@ async function fixture(t) {
     const database = new Dexie(`uvu-regression-${Date.now()}-${serial++}`, { indexedDB, IDBKeyRange });
     database.version(1).stores({ characters: '&id', groups: '&id', worldBooks: '&id', myStickers: '&id', globalSettings: 'key', customFonts: '&id',
         workshopHistory: '++id', workshopVibeGroups: '++id', characterPhotos: '++id', otomeSaves: '&id', otomeProjects: '&id', reader_books: '&id', reader_chapters: '&id', reader_comments: '++id',
+        otomePlayerData: '&id, projectId', otomeAssets: '&id, projectId', workshopIdentityProfiles: '&id', workshopIdentityAssets: '&id, profileId',
+        lifeEvents: '&eventId', lifeReceipts: '[owner+consumer+eventId]', lifeDedupe: '[owner+type+dedupeKey]',
         visualMedia: '&mediaId, &sha256', visualShares: '&shareId, mediaId, chatId, archiveId, messageId, createdAt, [chatId+archiveId], [chatId+messageId]', visualReferenceAlbum: '&refId' });
     await database.open();
     t.after(() => database.delete());
@@ -145,6 +147,10 @@ test('visual memory backup restores native record IDs and rejects duplicate or b
     assert.deepEqual([...new Uint8Array(await image.originalBlob.arrayBuffer())], [0]);
     assert.deepEqual([...new Uint8Array(await photo.originalBlob.arrayBuffer())], [0]);
     assert.deepEqual(await f.database.visualShares.get(share.shareId), share);
+    const ordinary = await f.c.UvUVisualMemoryStorage.makeBackup([image],[share],false,[photo]);
+    for (const row of [ordinary.media[0], ordinary.referenceAlbum.items[0]]) {
+        for (const key of ['originalBlob','originalData','thumbnail','thumbnailData']) assert.ok(!Object.hasOwn(row,key));
+    }
 
     const { originalData: mediaData, ...textImage } = media;
     const { originalData: refData, ...textPhoto } = reference;
@@ -168,6 +174,63 @@ test('visual memory backup restores native record IDs and rejects duplicate or b
     assert.equal(await f.database.visualMedia.count(), 1);
     assert.equal(await f.database.visualShares.count(), 1);
     assert.equal(await f.database.visualReferenceAlbum.count(), 1);
+});
+
+test('mixed restore preflights missing tables and rolls back visual, life, identity and story records together', async t => {
+    const { c, database, writes } = await fixture(t);
+    Object.assign(c, {EventTarget, TextEncoder, UvUOtomeEngine:require('../js/modules/otome_engine.js')});
+    vm.runInContext(fs.readFileSync(path.join(__dirname,'../js/modules/life_bus.js'),'utf8'),c);
+    c.UvULifeBus = c.window.UvULifeBus;
+    const owner = c.UvULifeBus.owner(c.db.characters[0]);
+    const projectId = 'winter', type = 'chat.turn.completed', eventId = 'turn', expiresAt = 1000;
+    const life = {
+        version:1,
+        events:[{schema:1, owner, type, eventId, occurredAt:1, expiresAt, source:'chat', payload:{messageId:'m'}}],
+        dedupe:[{owner, type, eventId, dedupeKey:'m', expiresAt}],
+        receipts:[{owner, eventId, consumer:'test', status:'done', attempts:1}],
+        states:[{key:'lifeBusSettings',value:{internal:true,chatContext:false}}]
+    };
+    const tables = {
+        otomeProjects:[{id:projectId, schema:'uvuvn-1', metadata:{id:projectId,version:1,title:'冬日'}, entryNode:'start',
+            variables:{},flags:[],items:[],routeRules:[],nodes:[{id:'start',type:'dialogue',text:'初雪',next:'end'},{id:'end',type:'ending',title:'结束'}]}],
+        otomePlayerData:[{id:projectId, projectId, cgs:[], endings:[]}],
+        otomeAssets:[{id:'snow',projectId}],
+        workshopIdentityProfiles:[{id:'char:c',subjectType:'char',subjectId:'c',enabled:true,revision:1,referenceAssetIds:['a'],
+            primaryAssetId:'a',anchorTraits:'',preference:{strength:0.4}}],
+        workshopIdentityAssets:[{id:'a',profileId:'char:c',width:1,height:1,bytes:1,imageData:'data:image/png;base64,AA=='}]
+    };
+    const visualMemory = {version:1,media:[],shares:[],referenceAlbum:{version:1,items:[]}};
+    const payload = {visualMemory,mediaCache:{version:1,tables,life}};
+    const all = {visualMemory:true,other:true,otome:true};
+    const rows = {
+        visualMedia:{mediaId:'old',sha256:'old'}, visualReferenceAlbum:{refId:'old'}, visualShares:{shareId:'old'},
+        lifeEvents:{eventId:'old'}, lifeReceipts:{owner,consumer:'old',eventId:'old'}, lifeDedupe:{owner,type,dedupeKey:'old'},
+        ...Object.fromEntries(Object.keys(tables).map(name => [name,{id:'old'}]))
+    };
+    for (const [name,row] of Object.entries(rows)) await database[name].put(row);
+    writes.length = 0;
+    for (const missing of Object.keys(rows)) {
+        c.dexieDB = Object.create(database,{[missing]:{value:undefined}});
+        await assert.rejects(c.storageCommitImport(all,payload),/缺少.*数据表/);
+    }
+    c.dexieDB = database;
+    assert.deepEqual(writes,[]);
+    const fail = (_, row) => { if (row.key === 'lifeBusSettings') throw new Error('late write failed'); };
+    database.globalSettings.hook('creating',fail);
+    await assert.rejects(c.storageCommitImport(all,payload),/late write failed/);
+    assert.ok(writes.some(k => k.startsWith('lifeReceipts:')));
+    for (const [name,row] of Object.entries(rows)) assert.deepEqual(await database[name].toArray(),[row],name);
+    database.globalSettings.hook('creating').unsubscribe(fail);
+    await c.storageCommitImport({otome:true},payload);
+    for (const [name,row] of Object.entries(rows)) {
+        assert.deepEqual(await database[name].toArray(),name.startsWith('otome') ? tables[name] : [row],name);
+    }
+    await c.storageCommitImport({other:true,otome:false},payload);
+    assert.deepEqual(await database.lifeEvents.toArray(),life.events);
+    assert.deepEqual(await database.lifeDedupe.toArray(),life.dedupe);
+    assert.deepEqual(await database.lifeReceipts.toArray(),life.receipts);
+    assert.ok((await database.workshopIdentityAssets.get('a')).blob instanceof Blob);
+    assert.deepEqual(await database.visualShares.toArray(),[rows.visualShares]);
 });
 
 test('media restore failure rolls back cache and chat tables and preserves live data', async t => {

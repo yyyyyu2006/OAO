@@ -611,6 +611,39 @@ input[type=checkbox]:is(.panel-switch, .uvu-am-switch, .gp-switch, .pat-pat-swit
 }
 .oao-feedback #copy-error-btn { display: flex; align-items: center; justify-content: center; }
 
+/* Only appears after the next release has finished installing. */
+.oao-release-update {
+    position: fixed;
+    inset: max(12px, env(safe-area-inset-top)) 12px auto;
+    z-index: 49000;
+    display: flex;
+    align-items: center;
+    gap: var(--oao-space-2);
+    max-width: 440px;
+    margin-inline: auto;
+    padding: 6px 8px 6px 16px;
+    background: var(--oao-surface);
+    color: var(--oao-ink);
+    border: 1px solid var(--oao-line);
+    border-radius: var(--oao-radius-card);
+    box-shadow: var(--oao-shadow-panel);
+    font-size: var(--oao-fs-sub);
+}
+.oao-release-update span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.oao-release-update button {
+    flex: none;
+    min-height: var(--oao-control-h);
+    padding: 6px 12px;
+    border: 0;
+    background: var(--oao-accent-fill);
+    color: var(--oao-ink);
+    border-radius: var(--oao-radius-control);
+    font: inherit;
+    cursor: pointer;
+}
+.oao-release-update button:last-child { background: transparent; color: var(--oao-ink-2); }
+.oao-release-update button:focus-visible { outline: 2px solid var(--oao-accent); }
+
 /* ── Action sheet ───────────────────────────────────────────── */
 .action-sheet-overlay { background: var(--oao-scrim); }
 .action-sheet {
@@ -634,6 +667,17 @@ input[type=checkbox]:is(.panel-switch, .uvu-am-switch, .gp-switch, .pat-pat-swit
 .action-sheet-button.danger { color: var(--oao-danger); }
 .action-sheet-button.cancel { color: var(--oao-ink); }
 .action-sheet-button:where([id*="cancel"], .cancel) { margin-top: var(--oao-space-2); background: var(--oao-fill); }
+
+/* Keep the three separate 1900 tap rows, even with a wallpaper-only skin. */
+:where(#peek-actionsheet) .action-sheet { background: var(--oao-fill); }
+:where(#peek-actionsheet) .action-sheet-button {
+    height: max(var(--oao-row-h), 2em);
+    margin-top: 0;
+    margin-bottom: var(--oao-space-2);
+    background: var(--oao-surface);
+}
+:where(#peek-actionsheet) .action-sheet-button:last-child { margin-bottom: 0; }
+:where(#peek-actionsheet) .action-sheet-button:active { background: var(--oao-fill-strong); }
 
 /* Keyboard access for original skin hooks outside the main panel surfaces. */
 :where([data-oao-key]):focus-visible {

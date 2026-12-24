@@ -6,11 +6,71 @@ if ('serviceWorker' in navigator) {
         navigator.serviceWorker.register('sw.js')
             .then(registration => {
                 console.log('ServiceWorker registration successful with scope: ', registration.scope);
+                watchAppRelease(registration);
             })
             .catch(err => {
                 console.log('ServiceWorker registration failed: ', err);
             });
     });
+}
+
+// Never reload a draft or interrupt another tab on an automatic update.
+function watchAppRelease(registration) {
+    if (!registration?.addEventListener || typeof MessageChannel !== 'function') return;
+    let offered;
+    function offer(worker) {
+        if (!worker || !registration.active || offered === worker || worker.state !== 'installed') return;
+        offered = worker;
+        document.querySelector('.oao-release-update')?.remove();
+        const banner = document.createElement('div');
+        banner.className = 'oao-release-update';
+        const status = document.createElement('span');
+        status.setAttribute('role', 'status');
+        status.textContent = '新版已就绪，请先保存再刷新';
+        const apply = document.createElement('button'), later = document.createElement('button');
+        apply.type = later.type = 'button';
+        apply.textContent = '刷新';
+        later.textContent = '稍后';
+        later.onclick = () => banner.remove();
+        apply.onclick = () => {
+            if (registration.waiting !== worker) return banner.remove();
+            apply.disabled = later.disabled = true;
+            status.textContent = '正在更新…';
+            const channel = new MessageChannel();
+            function finish(message) {
+                channel.port1.close();
+                clearTimeout(timer);
+                navigator.serviceWorker.removeEventListener('controllerchange', changed);
+                apply.disabled = later.disabled = false;
+                status.textContent = message;
+            }
+            function changed() {
+                if (navigator.serviceWorker.controller !== worker) return;
+                finish('正在刷新…');
+                location.reload();
+            }
+            const retry = () => finish('更新未完成，请稍后重试');
+            const timer = setTimeout(retry, 12000);
+            navigator.serviceWorker.addEventListener('controllerchange', changed);
+            channel.port1.onmessage = event => {
+                if (event.data === 'other-tabs') finish('请先关闭其他 OAO 页面，再点刷新');
+            };
+            try { worker.postMessage({ type: 'oao-apply-release' }, [channel.port2]); }
+            catch { retry(); }
+        };
+        worker.addEventListener('statechange', () => {
+            if (worker.state === 'redundant' || worker.state === 'activated') banner.remove();
+        });
+        banner.append(status, apply, later);
+        document.body.append(banner);
+    }
+    function observe() {
+        const installing = registration.installing;
+        installing?.addEventListener('statechange', () => offer(installing));
+        offer(registration.waiting);
+    }
+    registration.addEventListener('updatefound', observe);
+    observe();
 }
 
 const gameModules = {

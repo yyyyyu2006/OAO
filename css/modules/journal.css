@@ -366,7 +366,7 @@
 .memory-library .memory-decay-state { display: inline-flex; width: fit-content; margin: 0; padding: 4px 9px; border-radius: 999px; background: var(--oao-fill); color: var(--oao-ink-2); font-size: var(--oao-fs-micro); }
 .memory-library .memory-decay-state-永久,.memory-library .memory-decay-state-收藏保护 { background: var(--oao-accent-soft); color: var(--oao-accent-ink); }
 .memory-library .memory-decay-lock { margin: 0; }
-.memory-decay-overlay { box-sizing: border-box; width: 100vw; max-width: none; max-height: none; height: 100dvh; margin: 0; padding: 16px; border: 0; background: #171b2426; color: var(--oao-ink); }
+.memory-decay-overlay { box-sizing: border-box; inset: 0; width: 100%; max-width: none; max-height: none; height: 100vh; height: 100dvh; margin: 0; padding: 16px; border: 0; background: #171b2426; color: var(--oao-ink); }
 .memory-decay-overlay[open] { display: flex; align-items: center; justify-content: center; }
 .memory-decay-overlay::backdrop { background: #171b2440; }
 .memory-decay-overlay:modal { overscroll-behavior: contain; }
@@ -393,11 +393,11 @@
 .memory-decay-overlay .memory-decay-grid label { min-width: 0; font-size: var(--oao-fs-sub); display: grid; gap: var(--oao-space-2); align-content: end; margin: 0; color: var(--oao-ink-2); }
 #memory-decay-dialog .memory-decay-grid input[type=number] { width: 100%; min-width: 0; color: var(--oao-ink); background: var(--oao-fill); font-variant-numeric: tabular-nums; }
 .memory-decay-overlay .memory-library-toolbar { justify-content: flex-end; }
-.memory-decay-help-dialog { box-sizing: border-box; width: 100vw; max-width: none; max-height: none; height: 100dvh; margin: 0; padding: 16px; border: 0; background: #171b2426; color: var(--oao-ink); }
+.memory-decay-help-dialog { box-sizing: border-box; inset: 0; width: 100%; max-width: none; max-height: none; height: 100vh; height: 100dvh; margin: 0; padding: 16px; border: 0; background: #171b2426; color: var(--oao-ink); }
 .memory-decay-help-dialog[open] { display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; }
 .memory-decay-help-dialog::backdrop { background: #171b2440; overflow: hidden; overscroll-behavior: contain; }
 .memory-decay-help-dialog:modal { overscroll-behavior: contain; }
-.memory-decay-help-dialog .feature-dialog-card { box-sizing: border-box; width: min(520px, calc(100vw - 28px)); max-height: min(88dvh, 760px); overflow: auto; overscroll-behavior: contain; }
+.memory-decay-help-dialog .feature-dialog-card { box-sizing: border-box; width: min(520px, 100%); max-height: min(88dvh, 760px); overflow: auto; overscroll-behavior: contain; }
 .memory-decay-help-dialog .feature-dialog-card > header { position: static; display: flex; align-items: center; justify-content: space-between; padding: 0 0 12px; }
 .memory-decay-help-dialog h2 { margin: 0; font-size: var(--oao-fs-title); font-weight: var(--oao-fw-strong); }
 .memory-decay-help-dialog .feature-dialog-card > header [data-action="close"] { min-height: 36px; padding: 6px 12px; border: 0; border-radius: 999px; background: var(--oao-fill); color: #526a7c; }

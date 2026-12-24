@@ -5,6 +5,7 @@ const appIndex = new URL('index.html', appScope).href;
 const offlineCachePrefix = `oao-offline:${appScope.href}:`;
 const offlineCacheName = offlineRelease && offlineCachePrefix + offlineRelease.version;
 const offlineAssets = new Set(offlineRelease?.assets.map(asset => new URL(asset, appScope).href));
+const pinnedAssets = new Set(offlineRelease?.pinned?.map(asset => new URL(asset, appScope).href));
 
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
@@ -12,7 +13,28 @@ self.addEventListener('install', (event) => {
       const cache = await caches.open(offlineCacheName);
       await cache.addAll([...offlineAssets].map(url => new Request(url, { cache: 'reload' })));
     }
+    // Let active tabs finish with their own shell. First installation (or
+    // closing the last controlled tab) activates normally without a prompt.
+  })());
+});
+
+function isAppWindow(client) {
+  if (!client?.url) return false;
+  const url = new URL(client.url);
+  return url.origin === appScope.origin &&
+    (url.pathname === appScope.pathname || url.pathname === appScope.pathname + 'index.html');
+}
+
+self.addEventListener('message', event => {
+  if (event.data?.type !== 'oao-apply-release' || !isAppWindow(event.source) || !event.ports?.[0]) return;
+  event.waitUntil((async () => {
+    const pages = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    if (pages.some(page => page.id !== event.source.id && isAppWindow(page))) {
+      event.ports[0].postMessage('other-tabs');
+      return;
+    }
     await self.skipWaiting();
+    event.ports[0].postMessage('activating');
   })());
 });
 
@@ -48,7 +70,7 @@ self.addEventListener('fetch', (event) => {
   const isAppNavigation = request.mode === 'navigate' && url.origin === appScope.origin &&
     (url.pathname === appScope.pathname || url.pathname === appScope.pathname + 'index.html');
   // Only handle navigation and known static resources. API/proxy fetches stay on the original path.
-  if (!isAppNavigation && (!request.destination || !offlineAssets.has(url.href))) return;
+  if (!isAppNavigation && !pinnedAssets.has(url.href) && (!request.destination || !offlineAssets.has(url.href))) return;
   const key = isAppNavigation ? appIndex : url.href;
   const isShell = isAppNavigation || ['script', 'style'].includes(request.destination);
   event.respondWith(fetchReleaseAsset(request, key, isShell));
@@ -56,6 +78,12 @@ self.addEventListener('fetch', (event) => {
 
 async function fetchReleaseAsset(request, key, isShell) {
   const cached = () => caches.match(key, { cacheName: offlineCacheName });
+  // Even an unchanged import URL (e.g. cinema/session.js) must resolve to
+  // this tab's release. Do not mix network responses into the release cache.
+  if (pinnedAssets.has(key) || self.registration.waiting || self.registration.installing) {
+    const installed = await cached().catch(() => undefined);
+    if (installed) return installed;
+  }
   const fallback = isShell ? await cached().catch(() => undefined) : null;
   if (!fallback) {
     try { return await fetch(request); }
@@ -75,10 +103,18 @@ async function fetchReleaseAsset(request, key, isShell) {
       controller.abort();
       return fallback;
     }
-    if (response.body) {
-      // Headers can arrive while the shell body is still stalled. Keep the timeout until EOF.
-      const reader = response.clone().body.getReader();
-      while (!(await reader.read()).done) {}
+    if (response.ok && response.body) {
+      // A partial shell must still time out, even after the headers arrive.
+      // Consume once instead of teeing a second, unread response stream.
+      const body = await response.blob();
+      if (key === appIndex && offlineRelease.pinned) {
+        const start = await body.slice(0, 2048).text();
+        if (!start.includes('name="oao-release" content="' + offlineRelease.version + '"')) return fallback;
+      }
+      const headers = new Headers(response.headers);
+      headers.delete('content-encoding');
+      headers.delete('content-length');
+      return new Response(body, { status: response.status, statusText: response.statusText, headers });
     }
     return response;
   } catch (error) {
@@ -97,10 +133,7 @@ self.addEventListener('notificationclick', event => {
   event.waitUntil((async () => {
     const scope = new URL(self.registration.scope);
     const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-    const client = windows.find(item => {
-      const url = new URL(item.url);
-      return url.origin === scope.origin && (url.pathname === scope.pathname || url.pathname === scope.pathname + 'index.html');
-    });
+    const client = windows.find(isAppWindow);
     if (client) {
       await client.focus();
       if (!opensApp) client.postMessage({ type: 'uvu-open-chat', chatId, chatType });

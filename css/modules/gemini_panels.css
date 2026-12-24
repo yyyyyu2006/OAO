@@ -501,7 +501,6 @@ details[open] > summary > .memo-chevron { transform: rotate(90deg); }
 #auto-memory-modal .uvu-am-dialog,#auto-memory-modal .uvu-am-dialog *{font-family:UvUGeist,'Microsoft YaHei',sans-serif!important}
 #auto-memory-modal .uvu-am-header h1{font-size:18px!important;font-weight:700!important;color:var(--oao-ink)!important;letter-spacing:normal}
 #auto-memory-modal .uvu-am-number-card{ gap:var(--oao-space-2); }
-#auto-memory-modal .uvu-am-footer{gap:12px!important;box-shadow:none!important}
 #auto-memory-modal .uvu-am-detail>summary{padding-block:12px!important}
 .gp-panel.gp-panel .gp-cache-row>label{color:var(--oao-ink)!important}
 .uvu-music-sheet.um-tools :is(.umt-audio-batch,.umt-audio-migration)>input[type=file],.uvu-music-sheet.um-tools :is(.umt-audio-batch,.umt-audio-migration)>input[type=file]+.um-button{margin-top:8px!important}

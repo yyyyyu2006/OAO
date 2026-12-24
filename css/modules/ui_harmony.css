@@ -284,8 +284,10 @@
 .status-token-panel .status-token-worldbook-toggle { min-height: var(--oao-control-h); }
 
 /* Sticker and avatar tools are compact cards, not page-wide action bars. */
-.sticker-suggestions { gap: 8px; padding: 8px; border: 1px solid #e8eaee; border-radius: 20px; background: #fff; color: var(--oao-ink); box-shadow: 0 3px 10px #171b2405; }
-.sticker-suggestions button { flex-basis: 60px; width: 60px; }
+.oao-chat-accessories { flex: none; min-width: 0; }
+.multi-select-active > .oao-chat-accessories { display: none; }
+.sticker-suggestions { gap: 8px; padding: 8px; border: 1px solid var(--oao-line); border-radius: 20px; background: var(--oao-surface); color: var(--oao-ink); box-shadow: 0 3px 10px #171b2405; }
+.sticker-suggestions button { flex-basis: 60px; width: 60px; background: var(--oao-fill); color: var(--oao-ink-2); }
 .sticker-suggestions img { width: 50px; height: 50px; }
 .sticker-import-list { gap: 8px; }
 .sticker-import-row { padding: 8px 0; }

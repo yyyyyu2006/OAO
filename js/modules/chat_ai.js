@@ -89,11 +89,44 @@ function handleAiReplyButton() {
     return getAiReply(currentChatId, currentChatType);
 }
 
+// Never print the raw model response, request URL, credentials or chat text.
+const optionalReplyWarnings = new WeakMap();
+function reportOptionalReplyFailure(chat, task, error) {
+    const memo = task === 'memo';
+    const title = memo ? '角色备忘录自动整理' : '角色日程自动安排';
+    const status = error?.response?.status;
+    const message = String(error?.message || '');
+    let reason = '请检查该功能的设置或稍后重试';
+    if (error?.name === 'AbortError') {
+        console.info(title + '已取消，未采用旧结果。');
+        return;
+    }
+    if (error?.name === 'TimeoutError') reason = '请求超时，请稍后重试';
+    else if (Number.isInteger(status) && status >= 400 && status <= 599) {
+        const hint = status === 429 ? '请求过于频繁或额度受限' :
+            [401, 403].includes(status) ? '请检查 API 密钥和权限' : '请检查模型服务';
+        reason = 'HTTP ' + status + '，' + hint;
+    } else if (error?.name === 'SyntaxError' || /JSON|响应格式|返回结构|返回文本|未返回有效/.test(message)) reason = '模型返回的格式不符合要求';
+    else if (/请先配置|未配置|缺少配置|启用并配置|站点已被屏蔽/.test(message)) reason = '请检查所选 API 的地址、密钥和模型';
+    else if (/日程.*无效|行程.*无效|不能调整|只能调整|只能安排/.test(message)) reason = '日程内容未通过校验，未修改记录';
+    else if (/达到500条/.test(message)) reason = '备忘录已满，请先整理旧记录';
+    else if (error?.name === 'QuotaExceededError') reason = '本机存储空间不足';
+    else if (/Failed to fetch|NetworkError|Load failed/i.test(message)) reason = '网络请求失败，请检查连接';
+    const warnings = optionalReplyWarnings.get(chat) || new Map();
+    const id = JSON.stringify([chat.activeArchiveId, task, reason]);
+    const now = Date.now();
+    for (const [key, at] of warnings) if (now < at || now - at >= 300000) warnings.delete(key);
+    if (warnings.has(id)) return;
+    warnings.set(id, now);
+    optionalReplyWarnings.set(chat, warnings);
+    console.warn(title + '未完成：' + reason + '。本轮聊天回复不受影响。');
+}
+
 function showIncomingMessageNotifications(chat, messages, chatId, chatType) {
     if (!messages?.length || typeof document === 'undefined' || !document.body) return;
     const chatScreen = document.getElementById('chat-room-screen');
     const isViewingChat = currentChatId === chatId && currentChatType === chatType && chatScreen?.classList.contains('active');
-    if (isViewingChat && document.visibilityState !== 'hidden') return;
+    if (isViewingChat && document.visibilityState !== 'hidden' && !document.body.classList?.contains('cs-open')) return;
     if (typeof shouldShowMessageNotification === 'function' && !shouldShowMessageNotification(chatId, chatType)) return;
     let host = document.getElementById('incoming-message-notifications');
     if (!host) {
@@ -124,7 +157,7 @@ function showIncomingMessageNotifications(chat, messages, chatId, chatType) {
         content.append(title, body);
         card.append(avatar, content);
         host.replaceChildren(card);
-        bindIncomingNotificationSwipe(card, () => openChatRoom(chatId, chatType));
+        bindIncomingNotificationSwipe(card, () => openNotifiedChat(chatId, chatType));
         showSystemMessageNotification(titleText, String(message.content || '').replace(/^\[[^：:]+(?:的消息|的语音|发送的表情包|发来的照片\/视频)[：:]\s*/, '').replace(/\]$/, '').trim() || '发送了一条消息', member?.avatar || chat.avatar, chatId, chatType, {chat, message});
         setTimeout(() => card.remove(), 5000);
     });
@@ -1296,7 +1329,11 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
             try { await window.UvUAutonomousMemos.consumeTemporaryContext(chat); } catch (_) { console.warn('Temporary memo context could not be updated'); }
         }
         if (!sceneToken && replyDelivered && !patPatNoResponse && !generationController?.signal.aborted && chatType === 'private' && chat.activeArchiveId === generationRequest.archiveId && chat.history === generationRequest.history && typeof window !== 'undefined' && window.UvUCalendarAI) {
-            window.UvUCalendarAI.afterReply(chat).catch(() => console.warn('Optional calendar planning did not change the reply'));
+            window.UvUCalendarAI.afterReply(chat).catch(error => {
+                if (chat.activeArchiveId === generationRequest.archiveId && chat.history === generationRequest.history) {
+                    reportOptionalReplyFailure(chat, 'calendar', error);
+                }
+            });
         }
         if (!sceneToken && replyDelivered && !patPatNoResponse && !generationController?.signal.aborted && chatType === 'private' && chat.activeArchiveId === generationRequest.archiveId && chat.history === generationRequest.history && typeof checkCharacterAvatar === 'function') {
             checkCharacterAvatar(chat).catch(error => console.warn('Character avatar check failed:', error.message));

@@ -65,7 +65,8 @@
         C().date(date); const s = capture(chat); if (!valid(s)) throw abort(); if (busy.has(s.owner)) throw new Error('此角色的行程正在生成，请稍候');
         busy.add(s.owner); setStatus(s.owner, '正在安排…');
         const controller = new AbortController(), cancel = () => controller.abort(); if (signal?.aborted) cancel(); signal?.addEventListener('abort', cancel, { once: true });
-        const timeout = setTimeout(cancel, 45000);
+        let timedOut = false;
+        const timeout = setTimeout(() => { timedOut = true; cancel(); }, 45000);
         try {
             const profile = C().profile(s.owner), update = options.update === true;
             if (update && !profile.autonomy) throw new Error('尚未允许角色调整行程');
@@ -120,7 +121,14 @@
             }
             try { await apply(chat, proposal); }
             catch (error) { forget(token); throw error; }
-        } catch (e) { setStatus(s.owner, e.name === 'AbortError' ? '安排已取消，原记录保留' : '安排失败，原记录保留'); throw e; }
+        } catch (e) {
+            if (timedOut && !signal?.aborted) {
+                setStatus(s.owner, '安排超时，原记录保留');
+                throw new DOMException('日程请求超时', 'TimeoutError');
+            }
+            setStatus(s.owner, e.name === 'AbortError' ? '安排已取消，原记录保留' : '安排失败，原记录保留');
+            throw e;
+        }
         finally { busy.delete(s.owner); clearTimeout(timeout); signal?.removeEventListener('abort', cancel); }
     }
     async function apply(chat, proposal) {

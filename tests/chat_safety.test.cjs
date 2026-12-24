@@ -378,6 +378,45 @@ test("failed reply save retains a later edit to the new bubble and restores unop
  assert.equal(chat.history[0].isRevealed,false);assert.equal(chat.history.at(-1).content,'NEW USER EDIT');
  assert.equal(chat.archives[0].data.history.length,1);assert.equal(chat.archives[0].data.history[0].isRevealed,false);
 });
+test('optional work reports only safe, rate-limited reasons after a successful reply', async () => {
+    const { c, chats } = fixture(), chat = chats[0], warnings = [], cancelled = [];
+    c.console.warn = (...args) => warnings.push(args.join(' '));
+    c.console.info = message => cancelled.push(message);
+    const failure = Object.assign(new Error('private payload https://mock.invalid/?key=fixture'), {response:{status:429}});
+    c.getMixedContent = text => [{type:'text', content:text}];
+    c.escapeMessageRegex = text => text;
+    c.showIncomingMessageNotifications = () => {};
+    c.fetch = async () => ({ok:true, json:async () => ({choices:[{message:{content:'[a的消息：reply]'}}]})});
+    let rejectPlan;
+    c.window.UvUCalendarAI = { afterReply: () => new Promise((_, reject) => { rejectPlan = reject; }) };
+    await c.getAiReply('a','private',true);
+    assert.equal(chat.history.length,1);
+    assert.match(chat.history[0].content,/reply/);
+    const saved = plain(chat.history);
+    c.Date = {now: () => 1000000};
+    rejectPlan(failure);
+    await tick();
+    assert.equal(warnings.length,1);
+    assert.match(warnings[0],/日程.*HTTP 429.*回复不受影响/);
+    c.reportOptionalReplyFailure(chat, 'calendar', failure);
+    c.reportOptionalReplyFailure(chat, 'memo', new SyntaxError(failure.message));
+    c.reportOptionalReplyFailure(chat, 'memo', new DOMException(failure.message, 'TimeoutError'));
+    c.reportOptionalReplyFailure(chat, 'memo', new SyntaxError(failure.message));
+    c.reportOptionalReplyFailure(chat, 'calendar', new DOMException(failure.message, 'AbortError'));
+    assert.equal(warnings.length,3);
+    assert.match(warnings[1],/备忘录.*格式/);
+    assert.match(warnings[2],/备忘录.*超时/);
+    assert.match(cancelled.at(-1),/已取消/);
+    assert.deepEqual(plain(chat.history),saved);
+    c.reportOptionalReplyFailure(chats[1], 'calendar', failure);
+    chat.activeArchiveId = 'another';
+    c.reportOptionalReplyFailure(chat, 'calendar', failure);
+    c.Date.now = () => 1300001;
+    c.reportOptionalReplyFailure(chat, 'calendar', failure);
+    assert.equal(warnings.length,6);
+    assert.doesNotMatch([...warnings,...cancelled].join('\n'),/private|payload|fixture|https|mock|key=/);
+});
+
 test("failed reply save never publishes bridge turns or triggers avatar/blacklist followups", async () => {
  const f=fixture(),chat=f.chats[0];let checks=0;
  f.c.handleAiReplyContent=async()=>false;f.c.checkCharacterAvatar=async()=>{checks++;};f.c.checkCharacterBlacklist=async()=>{checks++;};

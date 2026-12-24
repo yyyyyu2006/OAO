@@ -206,6 +206,21 @@
         document.getElementById('couple-space-action')?.focus({ preventScroll: true });
     }
 
+    function closeForNotification() {
+        if (!host || host.querySelector('.cs-overlay').hidden) return true;
+        // The letter editor is a section, not a form. Don't discard either kind
+        // of draft on an accidental tap, or prompt for an untouched setup screen.
+        const fields = host.querySelectorAll('.cs-panel :is(form, .compose-scene.is-active) :is(input, textarea, select)');
+        const edited = [...fields].some(field => {
+            if (field.type === 'checkbox' || field.type === 'radio') return field.checked !== field.defaultChecked;
+            if (field.tagName === 'SELECT') return field.selectedIndex !== Math.max(0, [...field.options].findIndex(o => o.defaultSelected));
+            return field.value !== field.defaultValue;
+        });
+        if (edited && !confirm('离开情侣空间并打开新消息？尚未保存的编辑将丢失。')) return false;
+        close();
+        return true;
+    }
+
     function baseShell(title, body, options = {}) {
         const panel = host.querySelector('.cs-panel');
         const back = options.back ? `<button type="button" class="cs-icon-btn" data-cs-back aria-label="返回">${icon('back')}</button>` : '<span class="cs-head-spacer"></span>';
@@ -852,6 +867,6 @@
         setActionVisibility();
     }
 
-    root.UvUCoupleSpace = { init, open, close, render, setActionVisibility };
+    root.UvUCoupleSpace = { init, open, close, closeForNotification, render, setActionVisibility };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init, { once: true }); else init();
 })(typeof window !== 'undefined' ? window : globalThis);

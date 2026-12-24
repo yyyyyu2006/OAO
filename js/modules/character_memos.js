@@ -372,7 +372,8 @@ async function runCharacterMemos(chat, force = false, retryInputs = null) {
     if (!sources.length || !force && (unprocessed.length < settings.threshold || Date.now() - state.lastRun < 300000)) return { skipped: true };
     const fingerprints = sources.map(characterMemoFingerprint);
     const controller = new AbortController(); characterMemoJobs.set(key, controller);
-    const timeout = setTimeout(() => controller.abort(), 45000);
+    let timedOut = false;
+    const timeout = setTimeout(() => { timedOut = true; controller.abort(); }, 45000);
     try {
         const taskState=characterMemoState(chat);taskState.task={id:characterMemoId(),owner:owner.persona,status:'running',startedAt:Date.now(),inputs:sources.map(m=>({id:m.id,fingerprint:characterMemoFingerprint(m)}))};
         const taskId=taskState.task.id;
@@ -441,7 +442,11 @@ async function runCharacterMemos(chat, force = false, retryInputs = null) {
         sources.forEach((source, index) => { seen[source.id] = fingerprints[index]; });
         next.processed = { ...next.processed, [owner.persona]:seen }; next.lastRun=Date.now(); next.lastError='';next.task={...next.task,status:'completed',completedAt:Date.now()};
         await saveCharacterMemoState(owner,next); characterMemoFailures.delete(key); return {added};
-    } catch (error) { characterMemoFailures.set(key,{at:Date.now(),message:error.name==='AbortError'?'整理超时，请重试':'整理未完成，请检查所选 API 或重试'});
+    } catch (error) {
+        if (timedOut && error?.name === 'AbortError') error = Object.assign(new Error('整理超时，请重试'), { name: 'TimeoutError' });
+        if (error?.name !== 'AbortError') {
+            characterMemoFailures.set(key, { at: Date.now(), message: error?.name === 'TimeoutError' ? '整理超时，请重试' : '整理未完成，请检查所选 API 或重试' });
+        }
         if(characterMemoCurrent(owner)&&chat.characterMemos?.task?.status==='running'){try{const failed=characterMemoState(chat);failed.task={...failed.task,status:'failed'};await saveCharacterMemoState(owner,failed);}catch(_){} }
         throw error; } finally { clearTimeout(timeout); characterMemoJobs.delete(key); }
 }
@@ -450,7 +455,18 @@ function scheduleCharacterMemos(chat) {
     if (!s.enabled || !s.automatic || s.mode==='manual') return;
     const owner=characterMemoOwner(chat), key=JSON.stringify([chat.id,owner.archive,owner.persona]);
     clearTimeout(characterMemoTimers.get(key));
-    characterMemoTimers.set(key,setTimeout(()=>{characterMemoTimers.delete(key);if(characterMemoCurrent(owner))runCharacterMemos(chat).catch(()=>{if(characterMemoCurrent(owner)){const label=typeof document!=='undefined'&&document.querySelector('#character-memos-dialog .memo-feedback');if(label)label.textContent='自动记录未完成，可点击整理重试';}console.warn('Optional character memo extraction did not change the reply');});},1500));
+    characterMemoTimers.set(key, setTimeout(() => {
+        characterMemoTimers.delete(key);
+        if (!characterMemoCurrent(owner)) return;
+        runCharacterMemos(chat).catch(error => {
+            if (!characterMemoCurrent(owner) || !characterMemoSettings(chat).enabled || error?.name === 'AbortError') return;
+            const label = typeof currentChatId !== 'undefined' && currentChatId === chat.id &&
+                typeof document !== 'undefined' && document.querySelector?.('#character-memos-dialog .memo-feedback');
+            if (label) label.textContent = '自动记录未完成，可点击整理重试';
+            if (typeof reportOptionalReplyFailure === 'function') reportOptionalReplyFailure(chat, 'memo', error);
+            else console.warn('角色备忘录自动整理未完成，本轮聊天回复不受影响。');
+        });
+    }, 1500));
 }
 async function changeCharacterMemo(chat,id,patch) {
     const owner=characterMemoOwner(chat), next=characterMemoState(chat);

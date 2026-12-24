@@ -105,6 +105,10 @@
         expandedHeader.append(backButton, expandedSummary);
         const recenterButton = element('button', '◎', 'location-map-recenter'); recenterButton.type = 'button';
         recenterButton.setAttribute('aria-label', '重新定位到双方城市'); recenterButton.hidden = true;
+        for (const [button, name] of [[backButton, 'x'], [recenterButton, 'map-pin']]) {
+            const icon = root.DerivedIcons?.create(name);
+            if (icon) button.replaceChildren(icon);
+        }
         const distancePanel = element('section', undefined, 'location-map-distance-card'); distancePanel.setAttribute('aria-label', '我与角色的直线距离');
         distancePanel.append(element('span', undefined, 'location-map-distance-handle'), element('p', '我与角色相距', 'location-map-distance-label'));
         const distanceValue = element('strong', target && userLocation && characterLocation

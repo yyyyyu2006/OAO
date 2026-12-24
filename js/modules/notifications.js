@@ -151,11 +151,22 @@ function bindIncomingNotificationSwipe(card, open) {
     });
 }
 
+// Banner taps and system notification clicks must both leave any covering app safely.
+function openNotifiedChat(chatId, chatType) {
+    if (document.body?.classList?.contains('cs-open')) {
+        if (globalThis.UvUCoupleSpace?.closeForNotification?.() === false) return;
+        // Returning to the chat already underneath must not clear a draft quote.
+        if (currentChatId === chatId && currentChatType === chatType &&
+            document.getElementById('chat-room-screen')?.classList.contains('active')) return;
+    }
+    openChatRoom(chatId, chatType);
+}
+
 function navigateMessageNotification(target) {
     if (!target || !['private', 'group'].includes(target.chatType) || typeof target.chatId !== 'string') return;
     if (!notificationNavigationReady) { pendingNotificationTarget = target; return; }
     const chat = (target.chatType === 'private' ? db.characters : db.groups).find(item => item.id === target.chatId);
-    if (chat) openChatRoom(chat.id, target.chatType);
+    if (chat) openNotifiedChat(chat.id, target.chatType);
     else showToast('该聊天已不存在');
 }
 

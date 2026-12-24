@@ -208,6 +208,44 @@ const testSource = path.resolve(process.env.OAO_PAGES_TEST_SOURCE || root);
             await screen.locator('.uvu-otome-dialogue').waitFor({ state: 'visible' });
         }
         assert.deepEqual(errors, []);
+        // Simulate a second build in this temporary site. A waiting worker
+        // must not take over a running game, mix lazy modules, or reload peers.
+        await offline.setOffline(false);
+        const current = 'a'.repeat(40) + ':' + 'a'.repeat(40), next = 'c'.repeat(40) + ':' + 'c'.repeat(40);
+        const release = page => page.locator('meta[name="oao-release"]').getAttribute('content');
+        assert.equal(await release(weakPage), current);
+        const sibling = await offline.newPage();
+        await sibling.goto(mainUrl);
+        await ready(sibling);
+        const oldScript = await weakPage.evaluate(() => fetch('js/modules/cinema/session.js').then(r => r.text()));
+        for (const file of ['index.html', 'sw.js']) {
+            const target = path.join(site, file);
+            fs.writeFileSync(target, fs.readFileSync(target, 'utf8').replaceAll(current, next));
+        }
+        fs.appendFileSync(path.join(site, 'js/modules/cinema/session.js'), '\n// new cinema release');
+        await weakPage.evaluate(async () => (await navigator.serviceWorker.ready).update());
+        const notice = weakPage.locator('.oao-release-update');
+        await notice.waitFor({state:'visible'});
+        assert.equal(await release(weakPage), current);
+        assert.equal(await weakPage.evaluate(() => fetch('js/modules/cinema/session.js').then(r => r.text())), oldScript);
+        await notice.getByText('稍后').click();
+        await weakPage.reload();
+        await ready(weakPage);
+        assert.equal(await release(weakPage), current);
+        await notice.getByRole('button', {name:'刷新'}).click();
+        await notice.getByText(/请先关闭其他/).waitFor();
+        assert.equal(await release(sibling), current);
+        await sibling.close();
+        await Promise.all([weakPage.waitForEvent('load'), notice.getByRole('button', {name:'刷新'}).click()]);
+        await ready(weakPage);
+        assert.equal(await release(weakPage), next);
+        assert.equal(await notice.count(), 0);
+        assert.match(await weakPage.evaluate(() => fetch('js/modules/cinema/session.js').then(r => r.text())), /new cinema release/);
+        const after = await weakPage.evaluate(() => caches.keys());
+        assert.ok(!after.includes('oao-offline:' + mainUrl + ':' + current));
+        assert.ok(after.includes('oao-offline:' + mainUrl + ':' + next));
+        assert.deepEqual(errors, []);
+        console.log('PASS release pinned until explicit refresh, other tabs protected, previous cache retired after activation');
         await offline.close();
         console.log('PASS offline first Otome launch, artwork and save recovery after a full reload');
     } finally { if (browser) await browser.close(); server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); fs.rmSync(dir, { recursive: true, force: true }); }

@@ -1,8 +1,11 @@
 {
   "name": "uvu-regression-checks",
   "private": true,
+  "engines": {
+    "node": ">=22.8.0"
+  },
   "scripts": {
-    "test": "node --test --test-isolation=none tests/*.test.cjs",
+    "test": "node --test --experimental-test-isolation=none tests/*.test.cjs",
     "test:browser": "node tests/run_browser_checks.cjs",
     "test:1900": "node tests/run_1900_checks.cjs",
     "test:browser:prepare": "node tests/prepare_browser.cjs"

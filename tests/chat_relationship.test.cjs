@@ -3,6 +3,29 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
 const read = file => fs.readFileSync(path.join(__dirname, '../js', file), 'utf8');
 const plain = value => JSON.parse(JSON.stringify(value));
+test('relationship polling is singular and stops while hidden or in the page cache', () => {
+    const doc = new EventTarget(), win = new EventTarget(), timers = new Set();
+    const c = vm.createContext({
+        document:doc, addEventListener:win.addEventListener.bind(win),
+        setInterval(fn,ms) { assert.equal(ms,60000);const id = {};timers.add(id);return id; },
+        clearInterval(id) { timers.delete(id); }
+    });
+    vm.runInContext(read('modules/chat_relationship.js'),c);
+    assert.equal(timers.size,1);
+    doc.visibilityState = 'hidden';
+    doc.dispatchEvent(new Event('visibilitychange'));
+    win.dispatchEvent(new Event('pageshow'));
+    assert.equal(timers.size,0);
+    doc.visibilityState = 'visible';
+    doc.dispatchEvent(new Event('visibilitychange'));
+    win.dispatchEvent(new Event('pageshow'));
+    assert.equal(timers.size,1);
+    win.dispatchEvent(new Event('pagehide'));
+    assert.equal(timers.size,0);
+    win.dispatchEvent(new Event('pageshow'));
+    assert.equal(timers.size,1);
+});
+
 function fixture() {
     const chat = { id: 'c', activeArchiveId: 'a', history: [{ id: 'good', role: 'user', content: 'accepted story' }] };
     const requests = [], toasts = [];

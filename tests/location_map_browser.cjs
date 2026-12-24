@@ -75,6 +75,15 @@ const { fullApp, stableUI } = require('./helpers/full_app_browser.cjs');
         assert.equal(await chatPanel.locator('.location-map-expanded-share').evaluate(node => getComputedStyle(node).color), 'rgb(255, 255, 255)', 'expanded title stays readable over map tiles');
         assert.equal(await chatPanel.locator('.location-map-expanded-share').evaluate(node => getComputedStyle(node).fontSize), '14px');
         assert.equal(await chatPanel.getByRole('button', { name: '重新定位到双方城市' }).isVisible(), true);
+        for (const name of ['重新定位到双方城市', '返回位置地图']) {
+            const button = chatPanel.getByRole('button', { name });
+            const box = await button.boundingBox();
+            assert.ok(box.width >= 44 && box.height >= 44, name);
+            assert.ok(await button.locator('svg').isVisible(), name);
+        }
+        if (process.env.UVU_BROWSER_OUTPUT_DIR) {
+            await page.screenshot({path:require('node:path').join(process.env.UVU_BROWSER_OUTPUT_DIR,'expanded-map-controls.png')});
+        }
         await chatPanel.getByRole('button', { name: '重新定位到双方城市' }).click();
         await page.waitForFunction(() => window.mapFitBoundsCalls >= 3);
         const distanceCard = chatPanel.locator('.location-map-distance-card');
@@ -112,6 +121,7 @@ const { fullApp, stableUI } = require('./helpers/full_app_browser.cjs');
 
         await chatPanel.getByRole('button', { name: '立即撤销' }).click();
         await page.waitForFunction(() => mapFixtureChat.environmentProfile?.mapShareEnabled === false);
+        assert.equal(await sharing.locator('.location-map-status').evaluate(node => getComputedStyle(node).position), 'static');
         assert.equal(await share.isChecked(), false);
         assert.equal(await ref.isChecked(), false);
         assert.equal(await ref.isDisabled(), true);

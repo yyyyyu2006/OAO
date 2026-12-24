@@ -68,7 +68,7 @@ export async function createCinema(root, options) {
     const files = new Map(), directUrls = new Map();
     let room, pending, picker, review, toastTimer, renderId = 0, intent = 0, filter = 'all', addMode = 'local';
     const active = () => !signal.aborted && options.isActive();
-    const live = s => active() && room === s && !s.controller.signal.aborted && identityCurrent(s.owner);
+    const live = s => !!s && active() && room === s && !s.controller.signal.aborted && identityCurrent(s.owner);
     const owner = () => identity(globalThis.db.characters.find(chat => String(chat.id) === byId('companion-select').value));
     function toast(text) {
         if (!active()) return;
@@ -398,7 +398,8 @@ export async function createCinema(root, options) {
         const current = () => live(s) && s.turn === job && s.sessionToken === job.sessionToken && !jobSignal.aborted &&
             (!automatic || !document.hidden && s.auto && !video.paused && !video.seeking && !s.waiting);
         const timer = setTimeout(() => job.controller.abort('timeout'),20000);
-        job.preparing = mode === 'image' || mode === 'video' && readable(s);
+        job.samplingVideo = mode === 'video' && readable(s);
+        job.preparing = mode === 'image' || job.samplingVideo;
         s.left = WATCH_INTERVAL;
         const draft = automatic ? null : addMessage(s,'user',text,null,time,true);
         update(s);
@@ -407,8 +408,10 @@ export async function createCinema(root, options) {
             try {
                 try {
                     if (mode === 'image') blob = await captureImage(file,jobSignal);
-                    if (mode === 'video' && readable(s)) {
+                    if (job.samplingVideo) {
+                        if (document.hidden) return;
                         const frame = await captureVideo(video,jobSignal);
+                        if (document.hidden || !current()) return;
                         if (frame) { blob = frame.blob; time = frame.time; }
                     }
                 } catch (error) {
@@ -480,8 +483,9 @@ export async function createCinema(root, options) {
             destinationLabel[destination]+({written:'已同步',failed:'待重试',pending:'待同步',writing:'待核对'})[state]).join(' / ') : '仅留票根');
         for (const destination of ['memory','couple']) byId('retry-'+destination).hidden = !['failed','pending','writing'].includes(status[destination]);
     }
+    const currentReview = item => active() && review === item && byId('sync-dialog').open && identityCurrent(item?.owner);
     function showReview(ticket,current,editing) {
-        if (!active()) return;
+        if (!active() || !identityCurrent(current)) return;
         const self = review = {ticket,owner:current,editing};
         set('sync-movie-name',ticket.title);
         set('sync-char-name',ticket.character);
@@ -490,8 +494,10 @@ export async function createCinema(root, options) {
         set('sync-summary-text',ticket.summary);
         set('sync-status',editing ? '待保存' : '已留档');
         byId('sync-actions').hidden = !editing;
+        byId('confirm-sync-btn').disabled = false;
         for (const key of ['memory','couple']) {
             byId('retry-'+key).hidden = true;
+            byId('retry-'+key).disabled = false;
             byId('sync-opt-'+key).checked = false;
         }
         const couple = byId('sync-opt-couple');
@@ -499,12 +505,12 @@ export async function createCinema(root, options) {
         couple.title = '正在检查当前存档的情侣空间';
         if (!byId('sync-dialog').open) byId('sync-dialog').showModal();
         if (editing) getCinemaSpace(current).then(space => {
-            if (!active() || review !== self) return;
+            if (!currentReview(self)) return;
             couple.disabled = !space;
             couple.title = space ? '' : '当前存档没有可写入的情侣空间';
             couple.closest('label').title = couple.title;
         }).catch(() => {});
-        else ticketStatus(storage,ticket).then(status => { if (active() && review === self) updateSync(status); }).catch(() => {});
+        else ticketStatus(storage,ticket).then(status => { if (currentReview(self)) updateSync(status); }).catch(() => {});
     }
 
     for (const [id,mode] of [['open-add-movie-btn','local'],['quick-upload-local-btn','local'],['quick-paste-link-btn','embed']]) on(id,'click',() => openAdd(mode));
@@ -663,13 +669,15 @@ export async function createCinema(root, options) {
         showReview(ticketFrom(room),room.owner,true);
     });
     on('sync-dialog','close',() => {
+        if (byId('sync-dialog').open) return;
         if (room && review?.saved) returnLobby();
         else if (room) room.reviewing = false;
         review = null;
     });
     on('confirm-sync-btn','click',async event => {
         const current = review, s = room, button = event.currentTarget;
-        if (!current?.editing || !live(s)) return;
+        const valid = () => live(s) && currentReview(current);
+        if (!current?.editing || !valid()) return;
         const destinations = ['memory','couple'].filter(destination => {
             const field = byId('sync-opt-'+destination);
             return field.checked && !field.disabled;
@@ -677,18 +685,22 @@ export async function createCinema(root, options) {
         button.disabled = true;
         try {
             await storeTicket(storage,current.ticket,destinations);
-            if (!live(s) || review !== current) return;
+            if (!valid()) return;
             current.editing = false;
             current.saved = true;
             byId('sync-actions').hidden = true;
             for (const destination of destinations) {
-                if (!live(s) || review !== current) break;
-                await syncTicket(storage,current.ticket,current.owner,destination,() => live(s) && review === current).catch(() => {});
+                if (!valid()) return;
+                await syncTicket(storage,current.ticket,current.owner,destination,valid).catch(() => {});
             }
+            if (!valid()) return;
             const status = await ticketStatus(storage,current.ticket);
-            if (live(s) && review === current) { updateSync(status); toast('纪念票根已保存'); }
-        } catch { toast('票根暂未保存，当前内容仍可重试'); }
-        finally { button.disabled = false; }
+            if (valid()) { updateSync(status); toast('纪念票根已保存'); }
+        } catch {
+            if (valid()) toast(current.saved ? '票根已保存，同步状态暂不可用' : '票根暂未保存，当前内容仍可重试');
+        } finally {
+            if (valid()) button.disabled = false;
+        }
     });
     const actions = byId('sync-actions');
     for (const destination of ['memory','couple']) {
@@ -698,15 +710,20 @@ export async function createCinema(root, options) {
         actions.after(button);
         on(button.id,'click',async () => {
             const current = review;
-            if (!current) return;
+            if (!currentReview(current)) return;
             button.disabled = true;
             try {
-                await syncTicket(storage,current.ticket,current.owner,destination,() => active() && review === current);
-            } catch (error) { toast(error.message || '同步未完成，可以再试'); }
-            finally {
-                const status = await ticketStatus(storage,current.ticket).catch(() => ({}));
-                if (active() && review === current) updateSync(status);
-                button.disabled = false;
+                await syncTicket(storage,current.ticket,current.owner,destination,() => currentReview(current));
+            } catch (error) {
+                if (currentReview(current)) toast(error.message || '同步未完成，可以再试');
+            } finally {
+                if (currentReview(current)) {
+                    const status = await ticketStatus(storage,current.ticket).catch(() => null);
+                    if (currentReview(current)) {
+                        if (status) updateSync(status);
+                        button.disabled = false;
+                    }
+                }
             }
         });
     }
@@ -739,13 +756,21 @@ export async function createCinema(root, options) {
             update(s);
         },{signal});
     }
+    function pauseSampling() {
+        if (!room) return;
+        // Abort a pending frame callback/encode, including a manual "this scene"
+        // capture. Do not interrupt text or an already submitted manual request.
+        if (room.turn?.automatic || (room.turn?.samplingVideo && room.turn.preparing)) cancelTurn(room);
+        room.lastMediaTime = null;
+        progress(room);
+    }
     document.addEventListener('visibilitychange',() => {
         if (!room) return;
-        room.lastMediaTime = null;
-        if (document.hidden) { cancelTurn(room,true); progress(room); }
+        if (document.hidden) pauseSampling();
+        else room.lastMediaTime = null;
         update(room);
     },{signal});
-    window.addEventListener('pagehide',() => { if (room) { cancelTurn(room,true); progress(room); room.lastMediaTime = null; } },{signal});
+    window.addEventListener('pagehide',pauseSampling,{signal});
     on('cinema-backup-open','click',() => { set('backup-status',''); byId('cinema-backup-dialog').showModal(); });
     on('cinema-export','click',async () => {
         try {

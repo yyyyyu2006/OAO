@@ -186,7 +186,8 @@ const GuideSystem = {
             targetEl.closest('[hidden], [inert], .screen:not(.active)') ||
             getComputedStyle(targetEl).visibility !== 'visible') return false;
         const expansion = targetEl.closest('#chat-expansion-panel');
-        return !expansion || expansion.classList.contains('visible');
+        return !expansion || (expansion.classList.contains('visible') &&
+            !document.querySelector('#peek-actionsheet.visible, #peek-confirm-modal.visible'));
     },
 
     show: function(targetEl, config, guideId, nextCallback) {
@@ -317,6 +318,12 @@ const GuideSystem = {
                     attributeFilter: ['class', 'style', 'hidden', 'inert'],
                     childList: true
                 });
+            }
+
+            if (targetEl.closest('#chat-expansion-panel')) {
+                for (const sheet of document.querySelectorAll('#peek-actionsheet, #peek-confirm-modal')) {
+                    this.visibilityObserver.observe(sheet, { attributes: true, attributeFilter: ['class'] });
+                }
             }
 
             // 绑定事件

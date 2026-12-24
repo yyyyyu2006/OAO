@@ -80,7 +80,7 @@
 }
 .uvu-lenso-panel.uvu-mono-panel :is(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=file]),select,textarea) {
     font-size:var(--uvu-panel-body-base);line-height:1.6;color:var(--draft-ink);
-    background:var(--draft-paper);border:0;border-radius:12px;max-width:100%;
+    background:var(--lenso-field-bg,var(--oao-fill));border:1px solid var(--lenso-field-line,var(--oao-line));border-radius:12px;max-width:100%;
 }
 .uvu-lenso-panel.uvu-mono-panel :where(button:not(.calendar-day,.calendar-home,.model-picker-list > button)) {
     min-height:38px;padding:8px 16px;font-size:var(--uvu-panel-body-sm);line-height:1.6;font-weight:400;
@@ -315,8 +315,9 @@
 #auto-memory-modal.uvu-mono-panel .uvu-lenso-panel .draft-fixed-actions > button { flex:0 1 auto;width:auto;background:#e5e5eb; }
 #auto-memory-modal.uvu-mono-panel .uvu-lenso-panel .draft-fixed-actions > button.panel-primary { background:var(--lenso-blue) !important;color:var(--lenso-action-ink) !important; }
 #auto-memory-modal.uvu-mono-panel .uvu-lenso-panel #auto-memory-form { background:transparent !important;padding:0 20px 28px !important;gap:20px; }
-.uvu-lenso-panel.uvu-mono-panel .relationship-dialog-body { background:transparent !important;padding:0 20px 28px !important;gap:20px; }
-.uvu-lenso-panel.uvu-mono-panel .relationship-dialog-body :is(.relationship-section,.draft-relationship-rule) { background:#fff;border-radius:20px;border:0;padding:16px; }
+.uvu-lenso-panel.uvu-mono-panel .relationship-dialog-body { background:transparent !important;padding:0 20px 28px !important;gap:var(--oao-space-4); }
+.uvu-lenso-panel.uvu-mono-panel .relationship-dialog-body :is(.relationship-section,.draft-relationship-rule) { background:var(--oao-surface);border:0;box-shadow:none; }
+.uvu-lenso-panel.uvu-mono-panel .relationship-dialog-body .draft-relationship-rule { border-radius:20px;padding:16px; }
 .uvu-lenso-panel.uvu-mono-panel > .mono-page-nav .lenso-nav-space { display:block !important; }
 #character-memos-dialog .uvu-lenso-panel.uvu-mono-panel .memo-card { padding:18px 0;border-radius:0;border-bottom:1px solid var(--draft-line);background:transparent; }
 #mcp-services .uvu-lenso-panel.uvu-mono-panel .mcp-service-item { border:0;border-bottom:1px solid var(--draft-line);border-radius:0;padding:18px 0;background:transparent; }
@@ -592,7 +593,6 @@
 .uvu-lenso-panel.uvu-mono-panel .lenso-title { margin:0 !important;line-height:1.2 !important; }
 .uvu-lenso-panel.uvu-mono-panel :is(.draft-card,.panel-card,.memo-settings,.relationship-section,.ms-npcs) { padding:0 !important;border-radius:0 !important; }
 .uvu-lenso-panel.uvu-mono-panel .lenso-task-grid > :is(.lenso-task,.draft-card) { border-radius:20px !important;padding:16px !important; }
-.uvu-lenso-panel.uvu-mono-panel :is(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=file]),select,textarea) { background:var(--lenso-field-bg,#f5f5f9);color:var(--draft-ink);border:1px solid var(--lenso-field-line,#ededf2); }
 .uvu-lenso-panel.uvu-mono-panel .panel-artwork :is(.panel-artwork-cover,.panel-artwork-avatar) { padding:0 !important; }
 #character-memos-dialog .uvu-lenso-panel .memo-main { gap:20px; }
 #character-memos-dialog .uvu-lenso-panel .memo-card p { color:#42424a; }
@@ -880,7 +880,7 @@
     padding:14px 16px;border:0;border-radius:18px;background:var(--draft-canvas);
 }
 #mcp-services .uvu-lenso-panel .mcp-workspace-summary > small { grid-column:1 / -1;color:var(--draft-muted);font-size:var(--uvu-panel-caption); }
-#mcp-services .uvu-lenso-panel .mcp-workspace-summary > strong { min-width:0;font-size:var(--uvu-panel-body-base);font-weight:600; }
+#mcp-services .uvu-lenso-panel .mcp-workspace-summary > strong { min-width:0;overflow-wrap:anywhere;font-size:var(--uvu-panel-body-base);font-weight:600; }
 #mcp-services .uvu-lenso-panel .mcp-workspace-state { color:var(--lenso-blue-ink);font-size:var(--uvu-panel-caption);white-space:nowrap; }
 #mcp-services .uvu-lenso-panel .mcp-service-list-heading { display:flex;align-items:center;justify-content:space-between;gap:12px; }
 #mcp-services .uvu-lenso-panel .mcp-service-list-heading > strong { font-size:var(--uvu-panel-body-base);font-weight:500; }
@@ -1044,8 +1044,6 @@
 #auto-memory-modal .uvu-am-detail-body .auto-memory-help { font-size:12px; }
 #auto-memory-modal .uvu-am-range-details > summary { border:0;font-size:14px; }
 #auto-memory-modal .uvu-am-range-details .auto-memory-range { border:0; }
-#auto-memory-modal .uvu-am-footer { box-shadow:none;border:0;gap:8px;padding:12px 24px max(12px,env(safe-area-inset-bottom)); }
-#auto-memory-modal .uvu-am-footer .btn { border-radius:16px;font-size:14px; }
 
 /* Memory: keep the four-photo artwork; soften cards and separate the action row. */
 .memory-library > .uvu-lenso-panel.uvu-mono-panel .panel-composition-gallery { gap:12px; }
@@ -1064,8 +1062,6 @@
 .uvu-calendar.uvu-lenso-panel .calendar-day-number { font-size:14px; }
 
 /* Relationships, sticker settings and export: reduce duplicate explanation and visual weight. */
-.uvu-lenso-panel.uvu-mono-panel .relationship-dialog-body { gap:16px; }
-.uvu-lenso-panel.uvu-mono-panel .relationship-dialog-body :is(.relationship-section,.draft-relationship-rule) { border:0;box-shadow:none; }
 #sticker-description-settings .uvu-lenso-panel .sticker-description-options { gap:8px;padding:0 !important;border:0; }
 #sticker-description-settings .uvu-lenso-panel .sticker-description-toggle { gap:12px;min-height:48px;font-size:14px; }
 #sticker-description-settings .uvu-lenso-panel .sticker-description-limit { gap:8px;font-size:14px; }

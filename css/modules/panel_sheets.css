@@ -10,7 +10,7 @@
     height:min(800px,calc(100dvh - 120px)) !important;
     max-height:calc(100dvh - 48px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) !important;
     min-height:0;margin:auto !important;border-radius:26px !important;overflow:hidden;
-    border:0 !important;background:#fff !important;box-shadow:0 12px 40px #0000000b !important;
+    border:0 !important;background:var(--oao-surface) !important;box-shadow:0 12px 40px #0000000b !important;
 }
 .mono-page-overlay:has(.uvu-sheet-v2),.draft-workspace-overlay:has(.uvu-sheet-v2) {
     padding:0 !important;align-items:center !important;justify-content:center !important;
@@ -21,7 +21,7 @@ body:has(#uvu-notification-preferences[open]) { overflow:hidden;overscroll-behav
 .uvu-sheet-v2.uvu-mono-panel.mono-page > .mono-page-nav {
     position:relative;display:flex !important;align-items:center;justify-content:flex-start;
     flex:0 0 auto;min-height:76px;height:auto;gap:8px;padding:24px 24px 20px !important;
-    border:0;background:#fff !important;
+    border:0;background:var(--oao-surface) !important;
 }
 .uvu-sheet-v2.uvu-mono-panel .mono-page-nav > .mono-page-title,
 .uvu-sheet-v2.uvu-mono-panel .mono-page-nav .calendar-home {
@@ -33,14 +33,14 @@ body:has(#uvu-notification-preferences[open]) { overflow:hidden;overscroll-behav
     display:inline-flex !important;flex:0 0 40px;width:40px !important;height:40px !important;
     min-height:40px !important;min-width:40px !important;margin:-6px -8px -6px 0 !important;
     padding:10px !important;background:var(--oao-fill) !important;border:0;border-radius:50% !important;
-    color:#555b62;
+    color:var(--oao-ink-2);
 }
 .uvu-sheet-v2.uvu-mono-panel .mono-page-nav > .sheet-back { margin-left:-12px !important;background:transparent !important;flex-basis:32px; }
 .uvu-sheet-v2.uvu-mono-panel .mono-page-nav > .sheet-back[hidden] { display:none !important; }
 .uvu-sheet-v2 .mono-page-nav > :is(.mono-nav-help,.mono-nav-spacer) { display:none !important; }
 .uvu-sheet-v2.uvu-mono-panel.mono-page > :is(.shared-document-body,.mcp-body,.derived-body,.calendar-body,.calendar-editor-body,.ms-dialog-body,.cc-body,.mono-memory-body,.draft-scroll),
 #auto-memory-modal.uvu-mono-panel .uvu-sheet-v2 #auto-memory-form {
-    padding:0 24px 24px !important;gap:24px;background:#fff !important;
+    padding:0 24px 24px !important;gap:24px;background:var(--oao-surface) !important;
     overflow-x:hidden;min-height:0;scrollbar-gutter:auto;
 }
 .uvu-sheet-v2 .mono-subview { gap:24px; }
@@ -48,7 +48,7 @@ body:has(#uvu-notification-preferences[open]) { overflow:hidden;overscroll-behav
     border:0;border-radius:0;padding:0;background:transparent;box-shadow:none;gap:12px;
 }
 .uvu-sheet-v2.uvu-mono-panel :is(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=file]),select,textarea) {
-    background:#f7f7f8;border:1px solid #e9eaed;border-radius:12px;
+    background:var(--oao-fill);border:1px solid var(--oao-line);border-radius:12px;
 }
 .uvu-sheet-v2.uvu-mono-panel :where(button:not(.sheet-close,.sheet-aux,.sheet-back,.calendar-day,.calendar-home,.model-picker-list > button)) {
     min-height:40px;border-radius:22px;padding:8px 18px;font-size:13px;font-weight:400;

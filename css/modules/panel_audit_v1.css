@@ -597,34 +597,6 @@
     padding: 8px 0 16px !important;
     border: 0 !important;
 }
-#auto-memory-modal .uvu-am-footer {
-    flex: none !important;
-    display: flex !important;
-    gap: 12px !important;
-    justify-content: flex-end !important;
-    align-items: center !important;
-    padding: 12px 20px 20px !important;
-    background: #FFFFFF !important;
-    border: 0 !important;
-}
-#auto-memory-modal .uvu-am-footer .btn {
-    border: 0 !important;
-    border-radius: 16px !important;
-    min-height: 44px !important;
-    padding: 8px 20px !important;
-    font-size: 16px !important;
-    font-weight: 500 !important;
-    color: var(--oao-ink) !important;
-}
-#auto-memory-modal .uvu-am-footer .btn-secondary {
-    background: var(--oao-fill) !important;
-    flex: none !important;
-}
-#auto-memory-modal .uvu-am-footer .btn-primary {
-    background: var(--oao-accent-fill) !important;
-    flex: 1 !important;
-    font-weight: 500 !important;
-}
 
 /* =========================================================================
    2. MEMORY LIBRARY (.memory-library > .feature-dialog-card)

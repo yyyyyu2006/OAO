@@ -166,6 +166,50 @@ function getStickerDescriptionContext(chat, queryText) {
     return getStickerDescriptionPlan(chat, queryText).context;
 }
 
+// Keep direct-child selectors working for the original layout and skins.
+// Only move the two accessories out of a toolbar that cannot fit them.
+function mountChatAccessories(composer, suggestions) {
+    const wrapper = composer.closest('.chat-input-wrapper');
+    const quote = document.getElementById('reply-preview-bar');
+    quote.before(suggestions);
+    const area = composer.closest('.message-input-area');
+    if (!wrapper || !area) return;
+    const tray = document.createElement('div');
+    tray.className = 'oao-chat-accessories';
+    const align = () => {
+        if (suggestions.hidden && !quote.classList.contains('visible')) {
+            if (tray.isConnected) {
+                area.before(suggestions, quote);
+                tray.remove();
+                tray.style.marginBottom = '';
+            }
+            return;
+        }
+        if (!composer.getClientRects().length) return;
+        if (!tray.isConnected) {
+            const bar = area.getBoundingClientRect(), input = composer.getBoundingClientRect();
+            const preview = quote.getBoundingClientRect(), list = suggestions.getBoundingClientRect();
+            if (Math.max(list.bottom, preview.bottom) <= Math.min(bar.top, input.top) + 0.5 &&
+                Math.max(bar.bottom, input.bottom) <= wrapper.getBoundingClientRect().bottom + 0.5 &&
+                (!preview.height || list.bottom <= preview.top + 0.5)) return;
+            wrapper.before(tray);
+            tray.append(suggestions, quote);
+        }
+        // Floating or raised toolbars need exactly the overlap reserved above them.
+        const top = Math.min(...[wrapper, area, composer].map(el => el.getBoundingClientRect().top));
+        const gap = Math.max(0, Math.round(tray.getBoundingClientRect().bottom + (parseFloat(tray.style.marginBottom) || 0) - top));
+        const value = gap ? gap + 'px' : '';
+        if (tray.style.marginBottom !== value) tray.style.marginBottom = value;
+    };
+    const visibility = new MutationObserver(align);
+    visibility.observe(quote, { attributeFilter: ['class'] });
+    visibility.observe(suggestions, { attributeFilter: ['hidden'] });
+    if (typeof ResizeObserver === 'function') {
+        const observer = new ResizeObserver(align);
+        for (const el of [wrapper.parentElement, tray, wrapper, area, composer]) observer.observe(el);
+    } else window.addEventListener('resize', align);
+}
+
 function setupStickerAssist() {
     const host = document.getElementById('setting-char-sticker-groups-container');
     if (host && !document.getElementById('sticker-description-settings-open')) {
@@ -215,7 +259,7 @@ function setupStickerAssist() {
     document.getElementById('batch-add-sticker-form').prepend(importButton);
     const composer = document.getElementById('message-input');
     const bar = document.createElement('div'); bar.id = 'sticker-suggestions'; bar.className = 'sticker-suggestions'; bar.hidden = true; bar.setAttribute('aria-label', '表情联想');
-    document.getElementById('reply-preview-bar').before(bar);
+    mountChatAccessories(composer, bar);
     let composing = false, selectedChat = currentChatId, selectedType = currentChatType, selectedArchive;
     let timer, previous = [], moreButton, activeSuggestions = [], rendered = 0;
     const clear = () => { clearTimeout(timer); bar.hidden = true; bar.replaceChildren(); previous = []; activeSuggestions = []; rendered = 0; moreButton = null; };

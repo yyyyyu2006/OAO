@@ -27,7 +27,8 @@
     margin-bottom: var(--oao-space-3);
 }
 .community-search-input-container {
-    height: auto;
+    /* Keep the 1900 search height even if an unrelated skin lifts touch minima. */
+    height: var(--oao-control-h);
     min-height: var(--oao-skin-min, var(--oao-control-h));
     background-color: var(--oao-fill);
     border-radius: var(--oao-radius-control);
@@ -41,7 +42,7 @@
 .community-search-icon { margin-right: var(--oao-space-2); color: var(--oao-ink-2); }
 .community-search-input-container input {
     min-width: 0;
-    min-height: var(--oao-skin-min, var(--oao-control-h));
+    height: 100%;
     font-size: var(--oao-fs-body);
     color: var(--oao-ink);
 }

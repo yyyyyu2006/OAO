@@ -320,9 +320,22 @@ function setupRelationshipSettings() {
 }
 
 if (typeof document !== 'undefined') {
-    setInterval(() => {
+    let recoveryTimer;
+    const check = () => {
         if (document.visibilityState === 'hidden' || typeof currentChatType === 'undefined' || currentChatType !== 'private' || !document.getElementById('chat-room-screen')?.classList.contains('active')) return;
         const chat = db.characters.find(c => c.id === currentChatId);
         checkRelationshipRecovery(chat).catch(() => {});
-    }, 60000);
+    };
+    const stop = () => {
+        if (recoveryTimer !== undefined) clearInterval(recoveryTimer);
+        recoveryTimer = undefined;
+    };
+    const resume = () => {
+        if (document.visibilityState === 'hidden') return stop();
+        if (recoveryTimer === undefined) recoveryTimer = setInterval(check, 60000);
+    };
+    globalThis.addEventListener?.('pagehide', stop);
+    globalThis.addEventListener?.('pageshow', resume);
+    document.addEventListener?.('visibilitychange', resume);
+    resume();
 }

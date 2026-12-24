@@ -3,6 +3,24 @@ const {test}=require('node:test'),assert=require('node:assert/strict'),fs=requir
 function fixture(){const c=vm.createContext({Date,Intl,console,structuredClone,AbortController,DOMException,setTimeout,clearTimeout,crypto:require('node:crypto').webcrypto,db:{characters:[],apiSettings:{url:'https://fixture.test',key:'fixture',model:'test'}},calls:0,persisted:new Map()});c.window=c;c.dexieDB={globalSettings:{get:async key=>c.persisted.has(key)?structuredClone(c.persisted.get(key)):undefined,put:async row=>{const copy=structuredClone(row);c.persisted.set(row.key,copy);}},transaction:async(...a)=>a.at(-1)()};c.runDataPersistence=f=>f();c.buildChatApiRequest=(api,messages)=>({requestBody:{messages},headers:{},endpoint:api.url});c.fetchAiResponse=async()=>{c.calls++;return JSON.stringify({events:[{title:'备课',start:'2026-11-07',end:'2026-11-07',time:'09:00',endTime:'10:00'}],mood:{mood:'calm'}});};
 for(const f of ['calendar_core.js','calendar_ai.js']){const p=path.join(__dirname,'../js/modules',f);if(fs.existsSync(p))vm.runInContext(fs.readFileSync(p,'utf8'),c);}c.chat={id:'a',activeArchiveId:'one',persona:'教师',realName:'甲',history:[{id:'m1',role:'user',content:'明天见'}]};c.db.characters=[c.chat];return c;}
 test('calendar AI disabled after-reply path makes zero external calls',async()=>{const c=fixture();assert.ok(c.UvUCalendarAI);await c.UvUCalendarAI.afterReply(c.chat);assert.equal(c.calls,0);assert.equal(c.UvUCalendar.context(c.chat),'');});
+test('calendar distinguishes a real planning timeout from a newly edited conversation', async () => {
+    const c = fixture(), C = c.UvUCalendar, A = c.UvUCalendarAI, key = C.owner(c.chat);
+    await C.saveProfile(key, {autonomy:true});
+    let expire;
+    c.setTimeout = (fn, ms) => { if (ms === 45000) expire = fn; };
+    c.fetchAiResponse = async (...args) => {
+        const {signal} = args.at(-1);
+        expire();
+        signal.throwIfAborted();
+    };
+    await assert.rejects(A.afterReply(c.chat), { name:'TimeoutError' });
+    assert.match(A.status(key), /超时/);
+    c.fetchAiResponse = async () => { c.chat.history[0].content = '计划改变'; return '{"events":[]}'; };
+    await assert.rejects(A.afterReply(c.chat), { name:'AbortError' });
+    assert.match(A.status(key), /取消/);
+    assert.deepEqual(Array.from(C.state().events),[]);
+});
+
 test('calendar generation and adjustment allow a free day without copying a fixed occupation', async () => {
     const c = fixture(), C = c.UvUCalendar, A = c.UvUCalendarAI;
     const owner = C.owner(c.chat), date = C.addDays(C.today(), 1);

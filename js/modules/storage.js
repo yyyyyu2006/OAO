@@ -1711,13 +1711,19 @@ async function storagePersistImportedSelection(selection, modules, pending) {
     const hasWorldBooks = selection.worldbooks && Array.isArray(modules.worldBooks);
     const hasStickers = selection.wallpapers && Array.isArray(modules.myStickers);
     const hasFonts = selection.fonts && Array.isArray(modules.customFonts) && (selection.replaceAll || modules.customFonts.length > 0);
-    const hasVisualMemory = selection.visualMemory && modules.visualMemory && dexieDB.visualMedia && dexieDB.visualShares;
-    const hasReferenceAlbum = hasVisualMemory && modules.visualMemory.referenceAlbum && dexieDB.visualReferenceAlbum;
+    const hasVisualMemory = selection.visualMemory && modules.visualMemory;
+    const hasReferenceAlbum = hasVisualMemory && modules.visualMemory.referenceAlbum;
+    if (hasVisualMemory && (!dexieDB.visualMedia || !dexieDB.visualShares || (hasReferenceAlbum && !dexieDB.visualReferenceAlbum))) {
+        throw new Error('当前版本缺少视觉记忆或参考相册数据表，未导入任何数据');
+    }
     const selectedSettingKeys = Object.entries(STORAGE_IMPORT_CATEGORY_KEYS)
         .flatMap(([category, keys]) => selection[category] ? keys : [])
         .filter(key => modules[key] !== undefined);
 
     const lifeBackup = selection.other || selection.replaceAll ? modules.mediaCache?.life : null;
+    if (lifeBackup && (!dexieDB.lifeEvents || !dexieDB.lifeReceipts || !dexieDB.lifeDedupe)) {
+        throw new Error('当前版本缺少生活联动数据表，未导入任何数据');
+    }
     const tables = [];
     if (lifeBackup) tables.push(dexieDB.lifeEvents, dexieDB.lifeReceipts, dexieDB.lifeDedupe, dexieDB.globalSettings);
     if (includeChats && hasChatData) tables.push(dexieDB.characters, dexieDB.groups);

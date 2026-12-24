@@ -180,6 +180,27 @@ async function main() {
             assert.equal(await player.isVisible(),true);
             assert.equal(await page.locator('button[data-tab="cinema"]').isHidden(),true);
             assert.equal(Math.round((await player.boundingBox()).width),390);
+            // Hold the next frame while the tab is backgrounded. A manual
+            // capture must be cancelled too, with no text fallback request.
+            const cancelled = await player.evaluate(async video => {
+                let pending = false, stopped = false;
+                video.requestVideoFrameCallback = () => { pending = true; return 812; };
+                video.cancelVideoFrameCallback = id => { stopped = id === 812; };
+                try {
+                    video.getRootNode().getElementById('capture-look-btn').click();
+                    Object.defineProperty(document, 'hidden', { value:true, configurable:true });
+                    document.dispatchEvent(new Event('visibilitychange'));
+                    await new Promise(requestAnimationFrame);
+                    return [pending, stopped, video.getRootNode().querySelectorAll('#comment-feed .msg-row.user').length];
+                } finally {
+                    delete video.requestVideoFrameCallback;
+                    delete video.cancelVideoFrameCallback;
+                    delete document.hidden;
+                    document.dispatchEvent(new Event('visibilitychange'));
+                }
+            });
+            assert.deepEqual(cancelled,[true,true,0]);
+            assert.equal(requests.length,0);
             await player.evaluate(video => {
                 window.mediaEvents = [];
                 for (const type of ['pause','waiting','stalled','seeking','emptied']) video.addEventListener(type,()=>window.mediaEvents.push(type));
@@ -219,6 +240,26 @@ async function main() {
         await click('confirm-sync-btn');
         await page.locator('#sync-status').filter({hasText:'情侣空间待重试'}).waitFor();
         assert.match(await text('sync-status'),/记忆日记已同步/);
+        // Close and revisit the same ticket before the previous retry fails.
+        await page.evaluate(() => {
+            const write = UvUCoupleSpaceStorage.putCinemaTicketEvent;
+            UvUCoupleSpaceStorage.putCinemaTicketEvent = () => new Promise((_, reject) => {
+                UvUCoupleSpaceStorage.putCinemaTicketEvent = write;
+                window.rejectOldSync = () => reject(new Error('旧窗口同步异常'));
+            });
+        });
+        await click('retry-couple');
+        await page.waitForFunction(() => !!window.rejectOldSync);
+        await page.keyboard.press('Escape');
+        await page.locator('#history-list .ticket-row').click();
+        await page.locator('#retry-couple').waitFor();
+        assert.equal(await page.locator('#retry-couple').isEnabled(),true);
+        await page.evaluate(() => window.rejectOldSync());
+        await page.waitForFunction(async () => {
+            const cinema = await (await UvUCinemaBackup()).openCinema();
+            return (await cinema.sync.toArray()).some(r => r.destination === 'couple' && r.status === 'failed');
+        });
+        assert.doesNotMatch(await text('toast'),/旧窗口同步异常/);
         await click('retry-couple');
         await page.locator('#sync-status').filter({hasText:'情侣空间已同步'}).waitFor();
         assert.match(await text('sync-status'),/记忆日记已同步/);

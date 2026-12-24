@@ -5,6 +5,9 @@
  *   :root { --oao-accent: #c4708a; --oao-accent-fill: #f6dde5; }
  */
 :root {
+    /* Full-screen apps sit below chat actions (20000) and notifications (50000). */
+    --oao-z-app-overlay: 19000;
+
     /* Colour · surfaces */
     --oao-surface: #ffffff;
     --oao-fill: #f3f5f7;            /* input / segmented track / secondary button */

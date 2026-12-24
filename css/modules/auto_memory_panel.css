@@ -113,19 +113,48 @@
 #auto-memory-modal #auto-memory-range-preview { max-height:170px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;line-height:1.5; }
 #auto-memory-modal .auto-memory-actions { display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px; }
 #auto-memory-modal .auto-memory-actions .btn { min-height:44px; }
-#auto-memory-modal .uvu-am-footer { display:grid;grid-template-columns:4fr 5fr;gap:10px;padding:10px 24px max(12px,env(safe-area-inset-bottom));background:#fff;box-shadow:0 -6px 18px #ffffffed; }
-#auto-memory-modal.uvu-am-vector-mode .uvu-am-footer { grid-template-columns:1fr; }
-#auto-memory-modal #auto-memory-run[hidden] { display:none!important; }
-#auto-memory-modal .uvu-am-footer .btn { min-width:0;min-height:46px;height:auto;margin:0;padding:8px 12px;border:0;border-radius:26px;font-size:14px; }
-#auto-memory-modal .uvu-am-footer .btn-secondary { color:#293943;background:#e5eded; }
-#auto-memory-modal .uvu-am-footer .btn-primary { color:var(--uvu-am-blue-ink);background:var(--uvu-am-blue);font-weight:700; }
+/* Current summary/vector footer. The older draft layout uses .draft-fixed-actions. */
+#auto-memory-modal .uvu-am-footer {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: center;
+    gap: var(--oao-space-2);
+    flex: none;
+    padding: 10px 16px max(16px, env(safe-area-inset-bottom));
+    background: var(--oao-surface);
+}
+#auto-memory-modal.uvu-am-vector-mode .uvu-am-footer,
+#auto-memory-modal .uvu-am-footer:not(:has(#auto-memory-run:not([hidden]))) { grid-template-columns: minmax(0, 1fr); }
+#auto-memory-modal .uvu-am-footer > button[hidden],
+#auto-memory-modal .uvu-am-footer > button[type=submit] svg { display: none; }
+#auto-memory-modal .uvu-am-footer .btn:not([hidden]) {
+    box-sizing: border-box;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    min-width: 0;
+    min-height: var(--oao-control-h);
+    height: auto;
+    padding: 8px min(5vw, 20px);
+    margin: 0;
+    border: 0;
+    border-radius: var(--oao-radius-control);
+    background: var(--oao-fill);
+    color: var(--oao-ink);
+    font-size: var(--oao-fs-body);
+    font-weight: var(--oao-fw-medium);
+    line-height: var(--oao-lh-tight);
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+#auto-memory-modal .uvu-am-footer .btn-primary:not([hidden]) { background: var(--oao-accent-fill); }
 #auto-memory-modal .uvu-am-footer .btn:disabled,#auto-memory-modal .auto-memory-actions .btn:disabled { opacity:.55; }
 @media(max-width:380px) {
  #auto-memory-modal .uvu-am-dialog { border-radius:24px; }
  #auto-memory-modal .uvu-am-header { padding-inline:18px; }
  #auto-memory-modal .uvu-am-header h1 { font-size:30px; }
  #auto-memory-modal .uvu-am-scroll { padding-inline:18px; }
- #auto-memory-modal .uvu-am-footer { padding-inline:18px; }
  #auto-memory-modal .uvu-am-coverage { padding-inline:13px; }
  #auto-memory-modal .uvu-am-numbers { gap:8px; }
 }

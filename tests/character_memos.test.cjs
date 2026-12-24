@@ -3,6 +3,33 @@ const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('nod
 function fixture(){const chat={id:'a',activeArchiveId:'x',myName:'我',myPersona:'喜欢书',realName:'晴',persona:'温和',history:[{id:'u1',role:'user',content:'我不喜欢喝咖啡，喜欢喝茶',timestamp:1},{id:'a1',role:'assistant',content:'我记下了',timestamp:2}]};let requests=0,saves=0;const c=vm.createContext({console,AbortController,setTimeout,clearTimeout,crypto:require('node:crypto').webcrypto,db:{characters:[chat],apiSettings:{}},saveData:async()=>{saves++},resolveAutoMemoryApi:()=>({url:'https://test',key:'fake',model:'mock'}),buildChatApiRequest:(_,messages)=>({requestBody:messages}),fetchAiResponse:async()=>{requests++;return JSON.stringify({notes:[{fact:'喜欢喝茶',note:'下次记得给你泡茶。',category:'偏好',subject:'user',sourceIds:['u1'],evidence:[{id:'u1',quote:'喜欢喝茶'}]}]})}});vm.runInContext(fs.readFileSync('js/modules/character_memos.js','utf8'),c);return {c,chat,get requests(){return requests},get saves(){return saves}};}
 function enable(f){f.chat.characterMemos={settings:{enabled:true,automatic:true,useContext:true,mode:'auto',threshold:2},notes:[],processed:{},blocked:[]};}
 
+test('automatic memo errors preserve the reply, respect cooldown and skip stale feedback', async () => {
+    for (const mode of ['invalid','timeout','other-archive','disabled']) {
+        const f = fixture(), { c, chat } = f;
+        enable(f);
+        const history = JSON.stringify(chat.history), timers = new Map(), reports = [];
+        c.setTimeout = (fn, ms) => { timers.set(ms,fn); return ms; };
+        c.clearTimeout = ms => timers.delete(ms);
+        c.reportOptionalReplyFailure = (_, task, error) => reports.push([task, error.name]);
+        c.fetchAiResponse = async () => {
+            if (mode === 'timeout') { timers.get(45000)(); return new Promise(() => {}); }
+            if (mode === 'other-archive') chat.activeArchiveId = 'new';
+            if (mode === 'disabled') chat.characterMemos.settings.enabled = false;
+            throw new SyntaxError('fixture');
+        };
+        c.scheduleCharacterMemos(chat);
+        timers.get(1500)();
+        await new Promise(setImmediate);
+        if (mode === 'other-archive' || mode === 'disabled') assert.deepEqual(reports, []);
+        else {
+            assert.deepEqual(reports,[['memo', mode === 'timeout' ? 'TimeoutError' : 'SyntaxError']]);
+            assert.equal((await c.runCharacterMemos(chat)).skipped,true);
+        }
+        assert.equal(JSON.stringify(chat.history),history);
+        assert.equal(chat.characterMemos.notes.length,0);
+    }
+});
+
 test('pinned temporary states use the original evidence time throughout recall and preview', () => {
     const f = fixture(), { c, chat } = f;
     enable(f);
