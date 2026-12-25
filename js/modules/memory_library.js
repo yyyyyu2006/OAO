@@ -115,17 +115,18 @@ async function readMemoryRecallSource(chat, type, reference, assertCurrent) {
         saved = await Promise.race([table?.get(chat.id), new Promise(resolve => { timer = setTimeout(resolve, 1000); })]);
     } finally { clearTimeout(timer); }
     assertCurrent();
-    const savedArchive = (saved?.activeArchiveId || 'default') === archiveId ? saved :
-        saved?.archives?.find(item => item.id === archiveId)?.data;
-    if (!savedArchive) return null;
-    const persisted = { ...savedArchive, id: chat.id, activeArchiveId: archiveId };
-    const readableJournal = (owner, source) => source && !source.vectorSupersededBy && source.qualityReview?.status !== 'pending' &&
+    if (!saved || (saved.activeArchiveId || 'default') !== archiveId ||
+        ![saved, chat].every(owner => getAutoMemorySettings(owner).vectorSearchEnabled)) return null;
+    const persisted = saved;
+    const readableJournal = (owner, source) => source && !source.localOnly && source.useContext !== false &&
+        !source.vectorSupersededBy && source.qualityReview?.status !== 'pending' &&
         memoryJournalSourcesAllowed(owner, source) && (!source.autoMemory || getAutoMemoryState(owner).validIds.has(source.id));
     const currentMessages = (history, hashes) => {
         const messages = new Map((history || []).map(message => [message.id, message]));
         return hashes.every(({ id, hash }) => {
             const live = messages.get(id);
-            return live && isAutoMemoryFloor(live) && autoMemoryMessageHash(live) === hash;
+            return live && !live.isHidden && !live.isWithdrawn && !live.isContextDisabled &&
+                isAutoMemoryFloor(live) && autoMemoryMessageHash(live) === hash;
         });
     };
     let source;
@@ -763,6 +764,9 @@ function openMemoryLibrary() {
             catch (_) { reportFallback.value = text; reportFallback.hidden = false; reportFallback.focus(); reportFallback.select(); diagnosticStatus.textContent = '浏览器不允许自动复制，请复制已选中的脱敏报告。'; }
         } catch (error) { diagnosticStatus.textContent = error.message; }
     }), reportFallback, diagnosticStatus, cacheDetails);
+    const disposeEvidence = globalThis.OAOContextInsights?.mountEvidence({
+        chat, type, panel, cacheDetails, cacheToggle, assertCurrent: assertCacheScope, readSource: readMemoryRecallSource
+    });
     const trial = element('details'), trialInput = element('input'), trialOutput = element('pre');
     trialInput.type = 'search'; trialInput.maxLength = 500; trialInput.setAttribute('aria-label', '试查记忆');
     trialOutput.setAttribute('aria-live', 'polite');
@@ -1369,6 +1373,7 @@ function openMemoryLibrary() {
     const toastObserver = toastHome && new MutationObserver(placeToast);
     const closeLibrary = () => {
         closed = true;
+        disposeEvidence?.();
         clearTimeout(searchTimer);
         for (const job of jobs) { job.cancelled = true; job.controller?.abort(); }
         toastObserver?.disconnect();

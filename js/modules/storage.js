@@ -322,6 +322,8 @@ function renderStorageUI() {
     });
     // Keep both entry points visible even when the category selector is off-screen.
     document.getElementById('storage-export-btn').hidden = false;
+    const shortcut = document.getElementById('storage-health-export');
+    if (shortcut) shortcut.hidden = storageBackupMode !== 'export';
     document.getElementById('storage-export-format-row').hidden = storageBackupMode !== 'export';
     document.getElementById('storage-import-control').hidden = false;
     backupOptions.innerHTML = '';
@@ -369,12 +371,13 @@ function setupStorageAnalysisScreen() {
     const screen = document.getElementById('storage-analysis-screen');
     if (!screen) return;
 
-    const observer = new MutationObserver(async (mutations) => {
+    globalThis.OAOStorageHealth?.setup(screen);
+    const observer = new MutationObserver(async () => {
         if (screen.classList.contains('active')) {
+            globalThis.OAOStorageHealth?.refresh();
             showToast('正在分析存储空间...');
             currentStorageSizes = await calculateStorageSize();
             renderStorageUI();
-            updatePersistenceStatus();
         }
     });
 
@@ -425,38 +428,6 @@ function setupStorageAnalysisScreen() {
         });
     }
 
-    async function updatePersistenceStatus() {
-        if (navigator.storage && navigator.storage.persisted) {
-            const isPersisted = await navigator.storage.persisted();
-            let statusContainer = document.getElementById('storage-persistence-container');
-            if (!statusContainer) return;
-            
-            statusContainer.innerHTML = `
-                <div class="storage-protection">
-                    <div>
-                        持久化存储保护
-                        <small class="storage-${isPersisted ? 'safe' : 'warning'}">
-                            ${isPersisted ? '已开启 (数据受保护)' : '未开启 (容易被清理)'}
-                        </small>
-                    </div>
-                    ${!isPersisted ? '<button id="manual-persist-btn" class="storage-action-btn btn btn-secondary">立即开启</button>' : ''}
-                </div>
-            `;
-
-            const btn = document.getElementById('manual-persist-btn');
-            if (btn) {
-                btn.onclick = async () => {
-                    const persisted = await navigator.storage.persist();
-                    if (persisted) {
-                        showToast("已成功开启持久化存储！");
-                        updatePersistenceStatus();
-                    } else {
-                        showToast("开启失败，可能是浏览器策略限制。");
-                    }
-                };
-            }
-        }
-    }
 }
 
 // 将设定和运行数据分开；存档也遵循同一勾选范围。
@@ -1976,6 +1947,7 @@ async function handleExport() {
         downloadAnchorNode.click();
         downloadAnchorNode.remove();
         setTimeout(() => URL.revokeObjectURL(url), 1000);
+        globalThis.OAOStorageHealth?.recordExport(exportSelection.chats ? 'chats' : 'partial');
         const exportNotice = exportOptions.socialWarnings.length ? '导出成功；原动态数据已保留，导入前仍需处理：' + exportOptions.socialWarnings[0] : extension === 'ee' ? '导出成功' : '导出成功 (未压缩 JSON)';
         const progress = document.getElementById('storage-backup-progress');
         if (progress) progress.textContent = exportNotice;
@@ -2058,23 +2030,24 @@ async function handleImport(event) {
 
 // --- 持久化存储逻辑 ---
 async function checkAndRequestPersistence() {
-    if (navigator.storage && navigator.storage.persist) {
-        const isPersisted = await navigator.storage.persisted();
-        if (isPersisted) {
-            console.log("Storage is already persisted.");
-            return;
-        }
+    if (!navigator.storage?.persist || !navigator.storage.persisted || localStorage.getItem('storage_persist_prompted')) return;
+    const protectedStorage = globalThis.OAOStorageHealth
+        ? await OAOStorageHealth.probe('persisted') : await navigator.storage.persisted();
+    if (protectedStorage !== false) return;
+    // The user may have opened a guide, switched tabs or granted permission
+    // manually while the browser was checking the storage policy.
+    if (typeof waitForStartupTurn === 'function') await waitForStartupTurn();
+    if (!localStorage.getItem('storage_persist_prompted') && !document.querySelector('#storage-analysis-screen.active')) showPersistencePrompt();
+}
 
-        // A guide can open while persisted() is waiting on the browser.
-        // Recheck immediately before showing, not only at startup.
-        const ahead = '#update-log-modal.visible, .guide-overlay.visible';
-        while (typeof waitForStartupModal === 'function' && document.querySelector(ahead)) {
-            await waitForStartupModal(ahead);
-        }
-        const hasPrompted = localStorage.getItem('storage_persist_prompted');
-        if (hasPrompted) return;
-
-        showPersistencePrompt();
+async function requestStorageProtection() {
+    try {
+        const granted = await navigator.storage.persist();
+        showToast(granted ? '已开启持久化保护，仍需定期备份' : '浏览器未授予保护，请定期备份');
+        return granted === true;
+    } catch (_) {
+        showToast('无法申请保护，请在数据管理中重试');
+        return false;
     }
 }
 
@@ -2088,30 +2061,38 @@ function showPersistencePrompt() {
     modal.innerHTML = `
         <div class="modal-window" role="dialog" aria-modal="true" aria-labelledby="storage-protect-label">
             <h3 id="storage-protect-label">防止数据丢失</h3>
-            <p class="storage-confirm-note">开启持久化存储，避免浏览器在空间不足时自动清理聊天记录。</p>
+            <p class="storage-confirm-note">减少浏览器在空间不足时清理本站数据的风险。保护不能替代备份。</p>
             <div class="oao-actions">
                 <button id="persist-allow-btn" class="btn btn-primary">开启保护</button>
                 <button id="persist-later-btn" class="btn btn-neutral">稍后</button>
             </div>
         </div>
     `;
+    const previous = document.activeElement;
     document.body.appendChild(modal);
-
-    document.getElementById('persist-allow-btn').onclick = async () => {
-        const persisted = await navigator.storage.persist();
-        if (persisted) {
-            showToast("已成功开启持久化存储！");
-        } else {
-            showToast("开启失败，可能是浏览器策略限制。");
+    const allow = modal.querySelector('#persist-allow-btn');
+    const later = modal.querySelector('#persist-later-btn');
+    const dismiss = () => {
+        if (!modal.isConnected) return;
+        try { localStorage.setItem('storage_persist_prompted', 'true'); } catch (_) { /* Storage can be restricted. */ }
+        modal.remove();
+        if (previous?.isConnected) previous.focus({ preventScroll: true });
+    };
+    allow.onclick = async () => {
+        allow.disabled = true;
+        try { await requestStorageProtection(); }
+        finally { dismiss(); }
+    };
+    later.onclick = dismiss;
+    modal.addEventListener('click', e => { if (e.target === modal) dismiss(); });
+    modal.addEventListener('keydown', e => {
+        if (e.key === 'Escape') dismiss();
+        if (e.key === 'Tab') {
+            e.preventDefault();
+            (document.activeElement === later && !allow.disabled ? allow : later).focus();
         }
-        localStorage.setItem('storage_persist_prompted', 'true');
-        modal.remove();
-    };
-
-    document.getElementById('persist-later-btn').onclick = () => {
-        localStorage.setItem('storage_persist_prompted', 'true');
-        modal.remove();
-    };
+    });
+    later.focus({ preventScroll: true });
 }
 
 // --- 清理图片缓存逻辑 ---

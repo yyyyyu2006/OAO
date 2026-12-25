@@ -1,5 +1,5 @@
-// Fallbacks only for known built-in addresses. Keep the original src: settings
-// screens read it back on save, and custom images still use the normal retry UI.
+// Keep src intact: settings read it back on save. Custom home images still
+// use the normal retry UI. Never substitute a stock photo for user content.
 (function installDefaultImages() {
     'use strict';
     if (typeof defaultIcons === 'undefined' || typeof peekScreenApps === 'undefined') return;
@@ -51,17 +51,33 @@
         if (data.url.startsWith(host)) icons.set(data.url, id);
     }
     const peekIcons = new Map(Object.entries(peekScreenApps).map(([id, data]) => [data.url, id]));
+    const placeholder = (width, height, body) => 'data:image/svg+xml,' + encodeURIComponent(
+        '<svg xmlns="http://www.w3.org/2000/svg" width="' + width + '" height="' + height + '" viewBox="0 0 ' +
+        width + ' ' + height + '"><path fill="#eef2f5" d="M0 0H' + width + 'V' + height + 'H0Z"/>' + body + '</svg>');
+    const person = placeholder(64, 64, '<g fill="#a8b7c3"><circle cx="32" cy="24" r="11"/><path d="M11 60a21 21 0 0 1 42 0v4H11z"/></g>');
+    const unavailable = placeholder(240, 180,
+        '<g transform="translate(99 54)" fill="none" stroke="#738594" stroke-width="2.5" stroke-linejoin="round">' +
+        '<rect width="42" height="34" rx="6"/><path d="m1 27 12-12 10 10 6-6 12 12"/><circle cx="30" cy="10" r="3"/></g>' +
+        '<text x="120" y="119" text-anchor="middle" font-family="sans-serif" font-size="17" fill="#516675">图片暂不可用</text>');
+    const avatarSelector = [
+        '#chat-list-screen .chat-avatar', '#message-area .message-avatar', '.moment-avatar', '#moments-user-avatar',
+        '#contacts-my-avatar', '#pc-avatar', '.profile-avatar', '.mp-tag-avatar', '.mp-select-avatar',
+        '#mp-panel-char-avatar', '.mp-avatar-card',
+        '#setting-char-avatar-preview', '#setting-my-avatar-preview', '#setting-group-avatar-preview', '#setting-group-my-avatar-preview'
+    ].join(',');
+    const photoSelector = '#moments-cover-img, #moments-feed-container .moment-img, .ms-post-images img, .ms-full-image';
     function fallback(image) {
-        if (image.tagName !== 'IMG' || !image.complete || image.naturalWidth || image.hasAttribute('srcset')) return;
+        if (image.tagName !== 'IMG' || !image.complete || image.naturalWidth || image.hasAttribute('srcset') || image.closest('picture')) return;
         const src = image.getAttribute('src');
-        if (!src?.startsWith(host)) return;
+        if (src == null || image.closest('#home-screen') && !src.startsWith(host)) return;
         // The bag and tavern share a remote URL, but not a function.
         const peek = image.closest('#peek-screen, #peek-wallpaper-modal');
         const key = (peek && peekIcons.get(src)) || icons.get(src);
         const symbol = ({ album: 'wallpaper-screen', drafts: 'customize-screen' })[key] || key;
         const momentPhoto = (image.id === 'moments-cover-img' || image.closest('.moment-image-curtain')) &&
             typeof MOMENT_PLACEHOLDER_IMAGES !== 'undefined' && MOMENT_PLACEHOLDER_IMAGES.includes(src);
-        const local = files.get(src) || (momentPhoto && photo) || (symbols[symbol] && glyph(symbol));
+        const local = files.get(src) || (momentPhoto && photo) || (symbols[symbol] && glyph(symbol)) ||
+            (image.matches(avatarSelector) && person) || (image.matches(photoSelector) && unavailable);
         if (!local) return;
         image.srcset = local;
         // Reused avatar and icon nodes must immediately pick up later user edits.
@@ -74,7 +90,7 @@
         observer.observe(image, { attributes: true, attributeFilter: ['src','srcset'] });
     }
     document.addEventListener('error', event => fallback(event.target), true);
-    document.querySelectorAll('img[src^="https://i.postimg.cc/"]').forEach(fallback);
+    document.querySelectorAll('img[src^="https://i.postimg.cc/"],' + avatarSelector + ',' + photoSelector).forEach(fallback);
 }());
 
 (function () {

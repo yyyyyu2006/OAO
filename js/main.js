@@ -392,7 +392,6 @@ const init = async startup => {
     if (typeof setupHomePresets === 'function') { try { measureStartupPhase('module.setupHomePresets', () => setupHomePresets()); } catch(e) { console.error("setupHomePresets failed:", e); } }
     try { measureStartupPhase('module.setupTutorialApp', () => setupTutorialApp()); } catch(e) { console.error("setupTutorialApp failed:", e); }
     
-    try { measureStartupPhase('module.checkForUpdates', () => checkForUpdates()); } catch(e) { console.error("checkForUpdates failed:", e); }
     try { measureStartupPhase('module.setupPeekFeature', () => setupPeekFeature()); } catch(e) { console.error("setupPeekFeature failed:", e); }
     try { measureStartupPhase('module.setupMemoryJournalScreen', () => setupMemoryJournalScreen()); } catch(e) { console.error("setupMemoryJournalScreen failed:", e); }
     try { measureStartupPhase('module.setupAutoMemory', () => setupAutoMemory()); } catch(e) { console.error("setupAutoMemory failed:", e); }
@@ -454,43 +453,59 @@ function measureStartupPhase(name, task) {
 }
 
 let startupPromptsPending = true;
+let startupQueue;
+const startupBlockers = '.modal-overlay.visible, .action-sheet-overlay.visible, .guide-overlay.visible, dialog[open], :is(body, .phone-screen) > .feature-dialog:not([hidden]), body.cs-open';
 
-function waitForStartupModal(selector) {
-    const modal = document.querySelector(selector);
-    if (!modal?.classList.contains('visible')) return;
-    // Both backdrop dismissal and navigation may hide a modal without a button click.
-    return new Promise(resolve => {
-        const observer = new MutationObserver(() => {
-            if (modal.isConnected && modal.classList.contains('visible')) return;
-            observer.disconnect();
-            resolve();
+// Observe only the current blocker and its parents. A second sheet can take
+// its place during dismissal, so re-check on every turn (also after tab resume).
+async function waitForStartupTurn() {
+    while (true) {
+        if (document.hidden) {
+            await new Promise(resolve => document.addEventListener('visibilitychange', resolve, { once: true }));
+            continue;
+        }
+        const modal = document.querySelector(startupBlockers);
+        if (!modal) return;
+        await new Promise(resolve => {
+            const observer = new MutationObserver(() => {
+                if (modal.isConnected && modal.matches(startupBlockers)) return;
+                observer.disconnect();
+                resolve();
+            });
+            observer.observe(modal, { attributes: true, attributeFilter: ['class', 'open', 'hidden'] });
+            for (let parent = modal.parentElement; parent; parent = parent.parentElement) {
+                observer.observe(parent, { childList: true });
+            }
         });
-        observer.observe(modal, { attributes: true, attributeFilter: ['class'] });
-        observer.observe(modal.parentElement, { childList: true });
-    });
+    }
 }
 
-async function runStartupPrompts(runScheduled) {
+function runStartupPrompts(runScheduled) {
+    if (startupQueue) return startupQueue;
     const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
-    const backupDelay = delay(5000);
-    try {
-        await delay(2000);
-        await waitForStartupModal('#update-log-modal');
-        await waitForStartupModal('.guide-overlay.visible');
-        if (typeof checkAndRequestPersistence === 'function') await checkAndRequestPersistence();
-        await waitForStartupModal('#persistence-modal');
-    } catch (error) {
-        console.warn('无法检查持久化存储:', error);
-    } finally {
-        await backupDelay;
-        startupPromptsPending = false;
-    }
-    await runScheduled('backup', checkBackupReminder);
+    // Delays run from startup, not from the user's previous dismissal.
+    const queue = [
+        [delay(500), () => measureStartupPhase('module.checkForUpdates', () => checkForUpdates())],
+        [delay(2000), () => window.checkAndRequestPersistence?.()],
+        [delay(5000), () => {
+            startupPromptsPending = false;
+            return runScheduled('backup', checkBackupReminder);
+        }]
+    ];
+    startupQueue = (async () => {
+        for (const [ready, show] of queue) {
+            await ready;
+            await waitForStartupTurn();
+            try { await show(); }
+            catch (error) { console.warn('跳过不可用的启动提醒:', error); }
+        }
+    })();
+    return startupQueue;
 }
 
 async function checkBackupReminder() {
     if (!db.backupReminderSettings || !db.backupReminderSettings.enabled) return;
-    if (startupPromptsPending || document.hidden || document.querySelector('.guide-overlay.visible, #update-log-modal.visible, #persistence-modal.visible')) return;
+    if (startupPromptsPending || document.hidden || document.querySelector(startupBlockers)) return;
 
     const now = Date.now();
     const lastTime = db.backupReminderSettings.lastReminderTime || 0;

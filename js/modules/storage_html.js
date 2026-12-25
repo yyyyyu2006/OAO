@@ -14,6 +14,20 @@ function injectStorageHTML() {
         </header>
 
         <div class="storage-content-scroll">
+            <section class="ios6-grouped-card storage-health" id="storage-persistence-container" aria-labelledby="storage-health-title">
+                <div class="storage-group-title">
+                    <span id="storage-health-title">存储健康</span>
+                    <button type="button" class="storage-resource-check-btn" id="storage-health-refresh">刷新</button>
+                </div>
+                <div class="storage-health-row"><span>本站用量估算</span><span id="storage-health-space">读取中</span></div>
+                <div class="storage-health-row"><span>持久化保护</span><span id="storage-health-persistence">读取中</span></div>
+                <div class="storage-health-row"><span>最近发起导出</span><span id="storage-health-last">暂无记录</span></div>
+                <p id="storage-health-alert" class="storage-warning" role="status"></p>
+                <div class="storage-health-actions">
+                    <button type="button" id="manual-persist-btn" hidden>开启保护</button>
+                    <button type="button" id="storage-health-export">按下方选项导出</button>
+                </div>
+            </section>
             <!-- 存储空间可视化 -->
             <div class="storage-card ios6-grouped-card" role="group" aria-labelledby="storage-usage-heading">
                 <div id="storage-usage-heading" class="storage-group-title oao-label-only">存储空间使用情况</div>
@@ -105,7 +119,6 @@ function injectStorageHTML() {
                 </div>
             </div>
             
-            <div id="storage-persistence-container"></div>
         </div>
     `;
 }

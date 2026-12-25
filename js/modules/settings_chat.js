@@ -354,6 +354,7 @@ function renderBoundWorldBooks(type, worldBookIds) {
     
     if (!wrapper || !list) return;
 
+    globalThis.OAOContextInsights?.mountPreviews(wrapper, type);
     const bindingStats = typeof getWorldBookBindingStats === 'function'
         ? getWorldBookBindingStats(worldBookIds) : { entries: (worldBookIds || []).map(id => db.worldBooks.find(book => book.id === id)).filter(Boolean), missingIds: [], enabled: (worldBookIds || []).length };
     if (!bindingStats.entries.length && !bindingStats.missingIds.length) {
@@ -362,7 +363,7 @@ function renderBoundWorldBooks(type, worldBookIds) {
     }
 
     wrapper.style.display = 'block';
-    if (countSpan) countSpan.textContent = `${bindingStats.entries.length}，原版位置 ${bindingStats.enabled}`;
+    if (countSpan) countSpan.textContent = String(bindingStats.entries.length);
     const missingSpan = document.getElementById(type === 'private' ? 'private-bound-missing' : 'group-bound-missing');
     if (missingSpan) missingSpan.textContent = bindingStats.missingIds.length ? `（失效 ${bindingStats.missingIds.length}）` : '';
     list.innerHTML = '';

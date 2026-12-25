@@ -114,7 +114,7 @@ function readReportedChatCacheTokens(usage) {
 function renderTokenUsagePanel(container, chat, chatType = 'private') {
     if (!container || !chat) return;
     const snapshot = typeof getChatTokenUsageSnapshot === 'function'
-        ? getChatTokenUsageSnapshot(chat.id, chatType)
+        ? globalThis.OAOContextInsights?.usageSnapshot(chat, chatType) ?? getChatTokenUsageSnapshot(chat.id, chatType)
         : null;
     const data = snapshot || { baseSystem: 0, cot: 0, worldBook: 0, charPersona: 0, userPersona: 0, memory: 0, vectorMemory: 0, history: 0, worldBookDetails: [], totalTokens: 0, floorCount: 0, source: '暂无数据' };
     container.replaceChildren();
@@ -163,7 +163,7 @@ function renderTokenUsagePanel(container, chat, chatType = 'private') {
         ['角色人设（估算）', data.charPersona],
         ['用户人设（估算）', data.userPersona],
         ['记忆总结（估算）', data.memory],
-        ['向量记忆（估算）', data.vectorMemory],
+        ['检索记忆（估算）', data.vectorMemory],
         ...(data.environment ? [['真实环境（估算）', data.environment]] : []),
         ...(data.mcp ? [['MCP 外部资料（估算）', data.mcp]] : []),
         ['世界书合计（估算）', data.worldBook],
@@ -214,7 +214,7 @@ function renderTokenUsagePanel(container, chat, chatType = 'private') {
             const name = document.createElement('span');
             name.textContent = item.name || '未命名世界书';
             const included = document.createElement('span');
-            included.textContent = item.preview ? '预估包含' : '请求内资料';
+            included.textContent = item.preview ? '预估包含' : '当时绑定';
             const amount = document.createElement('b');
             amount.textContent = `约 ${formatTokens(item.tokenEstimate)} token`;
             row.append(name, included, amount);
@@ -238,7 +238,9 @@ function renderTokenUsagePanel(container, chat, chatType = 'private') {
             appendRow(name, difference, `${formatTokens(Math.abs(difference))} token`, 'status-token-difference');
         }
     }
-    container.append(heading, summary, context, note, list);
+    container.append(heading, summary, context);
+    globalThis.OAOContextInsights?.appendUsage(container, data);
+    container.append(note, list);
 }
 
 function cacheChatRoomElements() {

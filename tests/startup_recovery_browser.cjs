@@ -41,18 +41,30 @@ async function startup(app) {
     assert.ok(anchor.start > 0 && anchor.stored === anchor.start, 'first-run interval is persisted');
     await page.locator('#close-update-log-modal').click({timeout:15000});
     await page.waitForFunction(() => !!window.finishPersistenceRead);
+    assert.equal(await page.evaluate(() => runStartupPrompts(() => {}) === startupQueue), true);
     await page.evaluate(() => GuideSystem.show(document.querySelector('#home-screen .app-icon[data-target="chat-list-screen"]'),
         { text:'打开聊天列表', position:'bottom' }, 'guide_startup_test'));
     await stableUI(page, '.guide-overlay.visible');
     await page.evaluate(() => window.finishPersistenceRead());
     await stableUI(page, '.guide-overlay.visible');
     assert.equal(await page.locator('#persistence-modal').count(), 0, 'slow storage may not displace an active guide');
+    await page.evaluate(() => {
+        const dialog = document.createElement('dialog');
+        dialog.id = 'test-foreground';
+        document.body.append(dialog);
+        dialog.show();
+    });
     await page.locator('.guide-btn-primary').tap();
+    await page.waitForFunction(() => !document.querySelector('.guide-overlay.visible'));
+    assert.equal(await page.locator('#persistence-modal').count(), 0, 'wait for the remaining foreground dialog');
+    await page.evaluate(() => document.getElementById('test-foreground').close());
     await stableUI(page, '#persistence-modal.visible');
     await page.screenshot({path:path.join(out,'persistence-375.png')});
     assert.equal(await page.evaluate(() => window.stacked), false);
     assert.deepEqual(dialogs, []);
-    await page.locator('#persist-later-btn').tap();
+    await page.keyboard.press('Tab');
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'persist-allow-btn');
+    await page.keyboard.press('Escape');
     await page.waitForFunction(() => !startupPromptsPending);
     await page.evaluate(() => checkBackupReminder());
     assert.deepEqual(dialogs, [], 'no three-day warning for a new install');
@@ -88,6 +100,20 @@ async function startup(app) {
     assert.equal(await icon.getAttribute('src'), 'https://images.test/my-signed-icon.png?v=123');
     await page.evaluate(() => { delete db.customIcons['chat-list-screen']; setupHomeScreen(); });
     await page.locator('#home-image-retry').waitFor({state:'hidden'});
+    await page.evaluate(() => {
+        document.getElementById('pc-avatar').src = '';
+        document.getElementById('mp-panel-char-avatar').src = 'https://images.test/unavailable-persona.jpg';
+        document.getElementById('moments-cover-img').src = 'https://images.test/unavailable.jpg';
+    });
+    await page.waitForFunction(() => ['pc-avatar', 'mp-panel-char-avatar', 'moments-cover-img'].every(id => {
+        const el = document.getElementById(id);
+        return el.currentSrc.startsWith('data:image/svg+xml,') && el.naturalWidth > 0;
+    }));
+    assert.equal(await page.locator('#pc-avatar').getAttribute('src'), '');
+    assert.equal(await page.locator('#moments-cover-img').getAttribute('src'), 'https://images.test/unavailable.jpg');
+    await page.evaluate(() => { document.getElementById('pc-avatar').src = 'assets/home/default-friend.jpg'; });
+    await page.waitForFunction(() => document.getElementById('pc-avatar').currentSrc.endsWith('default-friend.jpg'));
+    assert.equal(await page.locator('#pc-avatar').getAttribute('srcset'), null);
     console.log('PASS fresh install, ordered dialogs, reminder clock + reload, offline default icons and custom retries');
     return {page, errors, dialogs};
 }
@@ -222,8 +248,10 @@ async function clearPeek(page) {
     const app = await fullApp();
     try {
         const {page,errors} = await startup(app);
-        await navigation(page);
-        await clearPeek(page);
+        if (!process.argv.includes('--startup-only')) {
+            await navigation(page);
+            await clearPeek(page);
+        }
         assert.deepEqual(errors,[]);
     } finally { await app.close(); }
 })().catch(error => { console.error(error); process.exitCode=1; });

@@ -2,6 +2,19 @@
 (function(root){
     'use strict';
     const records=new Map(), recalls=new Map(), cacheInputs=new Map(), SETTING='uvu-request-diagnostics.v1',MAX_FIELDS=256,MAX_CHARS=2*1024*1024,TTL=60*60*1000;
+    // Excerpts never travel through get(), copied diagnostics or backups.
+    const journalRefs = new WeakMap();
+    const observers = new Set();
+    function watchReports(update, signal) {
+        if (signal.aborted) return;
+        observers.add(update);
+        signal.addEventListener('abort', () => observers.delete(update), { once: true });
+    }
+    function reportsChanged() {
+        if (!observers.size) return;
+        // Never run view code in the request/response stack.
+        queueMicrotask(() => { for (const update of observers) update(); });
+    }
     let enabled=false,sequence=0,attemptSequence=0;
     function readEnabled() {
         try { return root.localStorage?.getItem(SETTING) === 'true'; } catch (_) { return false; }
@@ -160,6 +173,11 @@
         const report={id:++sequence,timestamp:Date.now(),status:'dispatched',textChars,fieldCount,opaqueParts,fields,truncated,
             blocks,journals:sources(options.journals,true),worldBooks:sources(options.worldBooks,false),memoryFactReplacement,
             sourcesTruncated:(options.journals?.length>100||options.worldBooks?.length>100)===true};
+        report.journals.forEach((row, index) => {
+            if (row.matched !== true) return;
+            const { id, fragment } = options.journals[index];
+            if (typeof id === 'string' || typeof id === 'number') journalRefs.set(row, { id, stamp: hash(fragment) });
+        });
         if (options.eventRecall) {
             const events = root.UvUMemoryEventRecall?.diagnostic(options.eventRecall);
             if (events) {
@@ -186,6 +204,7 @@
         }
         if (report.attemptId && (records.get(id)?.attemptId ?? 0) > report.attemptId) return null;
         records.delete(id); records.set(id, report); prune();
+        reportsChanged();
         return { key: id, id: report.id };
     }
     function observeCache(ticket, wire, route) {
@@ -210,9 +229,46 @@
         if (report?.id !== ticket.id || terminal.has(report.status) || !terminal.has(status)) return;
         report.status = status;
         if (report.cache && usage != null) report.cache.usage = root.UvURequestCacheObservation.usage(usage);
+        reportsChanged();
     }
     function get(chat,type='private'){if(!enabled||!chat)return null;prune();const value=records.get(key(chat,type));return value?JSON.parse(JSON.stringify(value)):null;}
+    async function readJournal(chat, type, row) {
+        const ref = journalRefs.get(row);
+        if (!ref || typeof getContextMemoryJournals !== 'function') return null;
+        const saved = await root.UvUMemoryEventRecall?.readSaved(chat, type);
+        if (!enabled || !saved || key(saved, type) !== key(chat, type)) return null;
+        const find = owner => {
+            const matches = getContextMemoryJournals(owner).filter(j => j.id === ref.id);
+            const j = matches[0];
+            if (matches.length !== 1 || j.localOnly || j.useContext === false ||
+                (typeof memoryBranchSourceAllowed === 'function' && !memoryBranchSourceAllowed(owner, j))) return null;
+            if (j.sourceMessageIds?.length) {
+                const messages = new Map((owner.history || []).map(m => [m.id, m]));
+                if (j.sourceMessageIds.some(id => {
+                    const m = messages.get(id);
+                    return !m || m.isWithdrawn || m.isHidden || m.isContextDisabled;
+                })) return null;
+            }
+            const fragment = `标题：${j.title}\n内容：${j.content}`;
+            return fragment.length === row.chars && hash(fragment) === ref.stamp ? j : null;
+        };
+        const current = find(saved) && find(chat);
+        if (!current || typeof current.content !== 'string' || !current.content.trim()) return null;
+        return [{ label: current.title || '收藏日记', quote: current.content }];
+    }
+    async function readEvidence(chat, type, reportId, index, journal) {
+        if (!enabled || !chat || !Number.isSafeInteger(index) || index < 0) return null;
+        prune();
+        const report = records.get(key(chat, type));
+        if (!report || report.id !== reportId || report.status === 'stale' || report.status === 'cancelled') return null;
+        const item = journal ? report.journals[index] : report.eventRecall?.selected[index];
+        if (!item) return null;
+        const evidence = journal ? await readJournal(chat, type, item) : await root.UvUMemoryEventRecall?.readEvidence(chat, type, item);
+        prune();
+        return enabled && records.get(key(chat, type)) === report && !['stale','cancelled'].includes(report.status) ? evidence : null;
+    }
     function clear(chat, type = 'private') {
+        reportsChanged();
         if (!chat) { records.clear(); recalls.clear(); cacheInputs.clear(); return; }
         const id = key(chat, type);
         records.delete(id);
@@ -220,5 +276,8 @@
         for (const [attemptId, row] of recalls) if (row.key === id) recalls.delete(attemptId);
     }
     root.UvURequestDiagnostics = { isEnabled: () => enabled, setEnabled, begin, observeCache, finish, get, clear,
-        startRecall, updateRecall, finishRecall, getRecalls, flagRecall, setRecallFeedback, recallFeedback };
+        startRecall, updateRecall, finishRecall, getRecalls, flagRecall, setRecallFeedback, recallFeedback,
+        watchReports, reportLifetime: TTL,
+        readEventEvidence: (chat, type, id, index) => readEvidence(chat, type, id, index, false),
+        readJournalEvidence: (chat, type, id, index) => readEvidence(chat, type, id, index, true) };
 })(typeof globalThis!=='undefined'?globalThis:window);

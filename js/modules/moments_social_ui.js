@@ -463,6 +463,11 @@
         if (!posts.length) feed.append(node('p', 'ms-empty', '暂无动态'));
         for (const post of posts) {
             const author = M().actor(chat, post.authorRef) || { name: post.author || '未知作者' }, item = node('article', 'ms-post'), main = node('div', 'ms-post-main'); item.dataset.postId = post.id;
+            // Predictable height only. Expanded comments, media and long posts
+            // stay in normal layout so returning to a scroll position is reliable.
+            if (posts.length >= 30 && !post.images?.length && !post.imageDescription &&
+                !post.comments.length && !post.likes.length && !post.likeActors.length &&
+                post.content?.length <= 56 && !/[\r\n]/.test(post.content)) item.classList.add('ms-post-compact');
             item.append(avatar(author)); main.append(actorLabel(chat, post.authorRef, post.author), node('p', 'ms-post-content', post.content));
             if (post.imageDescription) { const description = node('details', 'ms-image-description'); description.append(node('summary', '', '查看配图'), node('p', '', post.imageDescription)); main.append(description); }
             if (post.images?.length) { const images = node('div', 'ms-post-images'); for (const url of post.images) { if (!safeImage(url)) continue; const image = node('img'); image.src = safeImage(url); image.alt = '动态配图'; image.loading = 'lazy'; image.onclick = () => { const d = dialog('配图', chat), full = node('img', 'ms-full-image'); full.src = safeImage(url); full.alt = '动态配图'; d.body.append(full); }; images.append(image); } main.append(images); }

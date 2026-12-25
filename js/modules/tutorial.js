@@ -115,7 +115,8 @@ function checkForUpdates() {
             });
         }
 
-        setTimeout(showUpdateModal, 500);
+        // The startup queue owns the delay and waits for any foreground UI.
+        showUpdateModal();
     }
 }
 
@@ -183,7 +184,8 @@ const GuideSystem = {
 
     canShow: function(targetEl, guideId) {
         if (document.body.classList.contains('cs-open') || localStorage.getItem(guideId) === 'true') return false;
-        if (document.querySelector('#update-log-modal.visible, #persistence-modal.visible')) return false;
+        // A late guide must not scroll the user away from an open inspection.
+        if (document.hidden || document.querySelector('#update-log-modal.visible, #persistence-modal.visible, .screen.active .oao-context-preview[open]')) return false;
         if (!targetEl?.isConnected || !targetEl.getClientRects().length ||
             targetEl.closest('[hidden], [inert], .screen:not(.active)') ||
             getComputedStyle(targetEl).visibility !== 'visible') return false;
@@ -978,6 +980,7 @@ async function triggerManualBackup() {
         a.click();
         document.body.removeChild(a);
         URL.revokeObjectURL(url);
+        if (db === backupDb) globalThis.OAOStorageHealth?.recordExport('manual');
         showToast('聊天记录导出成功');
         
         // 更新提醒时间

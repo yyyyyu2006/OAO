@@ -19,6 +19,21 @@
         limit: '已达条数上限', selection: '精挑未选', empty: '没有可靠证据', greeting: '寒暄跳过', error: '本轮不可用'
     };
     const sources = { message: '原文', journal: '日记', memo: '备忘录', fact: '确认事实' };
+    // Private, short-lived locators only. No source text, chat references or
+    // identifiers are attached to a diagnostic, a backup or an outgoing request.
+    const locators = new WeakMap();
+    function revision(node) {
+        return autoMemoryFingerprint([node.id, node.revision, node.offset, node.quote, node.floor, node.recordedAt,
+            node.state, node.speaker, node.actor, node.eventDay, node.knowledge, node.validFrom, node.validUntil]);
+    }
+    function rememberEvidence(item, plan, needed, evidence) {
+        try {
+            if (!root.UvURequestDiagnostics?.isEnabled()) return;
+            locators.set(item, { owner: plan.owner, mode: plan.mode, rows: needed.map(n => ({
+                floor: n.floor, source: n.source, offset: n.offset, stamp: revision(n), present: !evidence.includes(n)
+            })) });
+        } catch (_) { /* An optional inspector must not change selection. */ }
+    }
     const stop = new Set(['朋友','同事','同学','室友','姐姐','哥哥','妹妹','弟弟','爸爸','妈妈','闺蜜','家人','同桌',
         '还有','那次','最后','时候','怎么','最近','之后','觉得','小事','帮忙','是不是','一起','发生','经历','次数',
         '知道','听说','事情','当时','能不','不能','到底','前面','重新','消息','原文','多少','后来','一下','之前',
@@ -301,7 +316,9 @@
             const reason = plan.intent === 'quote' ? 'source' : corrections.has(chain.id) || last.previous ? 'update' :
                 first !== last ? 'chain' : last.knowledge ? 'knowledge' : plan.followUp ? 'previous' :
                 last.source === 'fact' ? 'confirmed' : plan.when ? 'date' : nominated ? 'vector' : 'keyword';
-            report.selected.push({ reason, source: last.source, state: last.state, floor: first.floor || 0, end: last.floor || 0 });
+            const item = { reason, source: last.source, state: last.state, floor: first.floor || 0, end: last.floor || 0 };
+            report.selected.push(item);
+            rememberEvidence(item, plan, needed, evidence);
         }
         report.tokens = context ? Math.ceil(VectorMemoryTools.tokens(overhead + context)) : 0;
         if (!context && !Object.keys(excluded).length) reject('empty');
@@ -337,7 +354,11 @@
         if (!valid(intents, value.intent)) return null;
         return { mode: value.mode, intent: value.intent, tokens: number(value.tokens), budget: number(value.budget),
             selected: value.selected.slice(0, 3).filter(item => valid(reasons, item?.reason) && valid(sources, item.source) && valid(states, item.state))
-                .map(item => ({ source: item.source, state: item.state, reason: item.reason, floor: number(item.floor), end: number(item.end) })),
+                .map(item => {
+                    const clean = { source: item.source, state: item.state, reason: item.reason, floor: number(item.floor), end: number(item.end) };
+                    if (locators.has(item)) locators.set(clean, locators.get(item));
+                    return clean;
+                }),
             excluded: Object.fromEntries(Object.keys(reasons).filter(key => number(value.excluded?.[key])).map(key => [key, number(value.excluded[key])])) };
     }
     function describe(report) {
@@ -353,5 +374,50 @@
         return ['事件记忆 · ' + intents[value.intent] + ' · ' + mode + ' · 约 ' + value.tokens + '/' + value.budget + ' Token',
             rows.length ? '入选：' + rows.join('；') : '', excluded.length ? '排除：' + excluded.join('、') : ''].filter(Boolean).join('。');
     }
-    root.UvUMemoryEventRecall = Object.freeze({ start, readSaved, assemble, diagnostic, describe });
+    // Re-read only on explicit disclosure. A floor number alone is not
+    // evidence: edits, deletions and archive switches can reuse that number.
+    function resolveRows(chat, type, locator) {
+        if (!chat || events.scope(chat, type) !== locator.owner || getAutoMemorySettings(chat).eventRecallMode !== locator.mode) return null;
+        const index = events.build(chat, type);
+        if (!index) return null;
+        const found = [];
+        for (const ref of locator.rows) {
+            let match;
+            for (const chain of index.chains) {
+                for (const n of chain.nodes) {
+                    if (ref.floor !== n.floor || ref.source !== n.source || ref.offset !== n.offset ||
+                        index.invalidFacts.has(n.id) || revision(n) !== ref.stamp) continue;
+                    if (match) return null;
+                    match = n;
+                }
+            }
+            if (!match) return null;
+            found.push({ label: sources[match.source] + (match.floor ? ' · 第 ' + match.floor + ' 楼' : ''),
+                status: states[match.state], present: ref.present, speaker: credited(chat, match.speaker),
+                eventDay: match.validFrom || match.eventDay || '', recordedDay: match.day || '', quote: match.quote });
+        }
+        return found;
+    }
+    async function readEvidence(chat, type, item) {
+        const locator = locators.get(item);
+        if (!locator || !root.UvURequestDiagnostics?.isEnabled()) return null;
+        const saved = await readSaved(chat, type);
+        // A cold persisted history can be large. Use the existing cooperative
+        // parser, but perform both permission/identity checks on the final pass.
+        const current = () => root.UvURequestDiagnostics.isEnabled() && events.scope(chat, type) === locator.owner;
+        if (!saved || !current() || events.scope(saved, type) !== locator.owner) return null;
+        for (const owner of [saved, chat]) {
+            if (owner.history?.length >= 512) await events.warm(owner, type, owner.history, current);
+        }
+        if (!root.UvURequestDiagnostics.isEnabled() || !resolveRows(saved, type, locator)) return null;
+        return resolveRows(chat, type, locator);
+    }
+    function explanation(report) {
+        const value = diagnostic(report?.eventRecall);
+        if (!value) return null;
+        return { ...value, intent: intents[value.intent], selected: value.selected.map(item => ({
+            ...item, state: states[item.state], reason: reasons[item.reason], source: sources[item.source]
+        })), excluded: Object.entries(value.excluded).map(([key, count]) => reasons[key] + ' ' + count) };
+    }
+    root.UvUMemoryEventRecall = Object.freeze({ start, readSaved, assemble, diagnostic, describe, explanation, readEvidence });
 })(globalThis);
