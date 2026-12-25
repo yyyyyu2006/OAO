@@ -238,7 +238,13 @@
     }
 }
 :where(#chat-settings-screen) .settings-tabs {
+    background-color: var(--oao-surface);
     box-shadow: inset 0 0 0 1px var(--oao-tab-edge);
+}
+:where(#chat-settings-screen) .settings-tab-item.active {
+    background-color: var(--oao-chat-tab-active-bg, #2a3032);
+    color: var(--oao-chat-tab-active-ink, #fff);
+    box-shadow: none;
 }
 
 /* Keep the scope weightless: unrelated custom CSS (e.g. a font) shouldn't
@@ -774,6 +780,17 @@ input[type=checkbox]:is(.panel-switch, .uvu-am-switch, .gp-switch, .pat-pat-swit
 }
 :is(.oao-icon-toolbar, .modal-window) .icon-btn-simple:active { background: var(--oao-fill); transform: scale(var(--oao-pressed-scale)); }
 :where(.oao-icon-toolbar, .modal-window) :where(.icon-btn-simple svg) { width: var(--oao-icon); height: var(--oao-icon); }
+
+/* Reserve the photo's square while loading so the toolbar stays in place. */
+:where(#airdrop-preview-container) .airdrop-album-status { cursor: pointer; text-wrap: balance; }
+:where(#airdrop-preview-container[aria-busy="true"]) .airdrop-album-status {
+    aspect-ratio: 1;
+    box-sizing: border-box;
+    display: grid;
+    place-items: center;
+    cursor: progress;
+}
+:where(#airdrop-save-btn):disabled { opacity: 0.45; cursor: not-allowed; }
 
 /* One quiet line of context under a title. */
 .oao-caption {

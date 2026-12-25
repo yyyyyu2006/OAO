@@ -2,9 +2,14 @@
 let currentGeneratedImage = null;
 let currentGeneratedPayload = null;
 function workshopImageDownload(image) {
-    const href = /^(?:https?:|data:image\/(?:png|jpeg|webp|gif);base64,)/i.test(image) ? image : `data:image/png;base64,${image}`;
-    const mime = /^data:image\/(png|jpeg|webp|gif);/i.exec(href)?.[1]?.toLowerCase();
-    return { href, extension: mime === 'jpeg' ? 'jpg' : mime || 'png' };
+    // The workshop and AirDrop can both receive a URL, a data URL or bare Base64.
+    const value = typeof image === 'string' ? image.trim() : '';
+    const remote = /^https?:\/\//i.test(value);
+    const type = /^data:image\/(png|jpe?g|webp|gif|avif);base64,/i.exec(value)?.[1]?.toLowerCase();
+    const format = type || (value.startsWith('/9j/') ? 'jpeg' : value.startsWith('UklGR') ? 'webp' :
+        value.startsWith('R0lGOD') ? 'gif' : 'png');
+    const href = remote || type ? value : `data:image/${format};base64,${value}`;
+    return { href, extension: format === 'jpeg' ? 'jpg' : format, remote };
 }
 async function workshopReadBytes(response, max = 24 * 1024 * 1024) {
     if (Number(response.headers?.get('content-length')) > max) { await response.body?.cancel(); throw new Error('图片响应过大'); }
@@ -47,11 +52,11 @@ function initWorkshopGeneration() {
             }
             const a = document.createElement('a');
             const download = workshopImageDownload(currentGeneratedImage);
-            if (currentGeneratedImage.startsWith('http')) {
-                a.href = currentGeneratedImage;
+            a.href = download.href;
+            if (download.remote) {
                 a.target = '_blank'; // URL 可能跨域，最好在新窗口打开
+                a.rel = 'noopener noreferrer';
             } else {
-                a.href = download.href;
                 a.download = `workshop_${Date.now()}.${download.extension}`;
             }
             document.body.appendChild(a);
@@ -963,14 +968,8 @@ function renderPreviewImage(imageData, payload) {
     const previewArea = document.getElementById('workshop-preview-area');
     if (!previewArea) return;
     
-    let src = '';
-    if (imageData.startsWith('http') || imageData.startsWith('data:')) {
-        src = imageData;
-    } else {
-        src = `data:image/png;base64,${imageData}`;
-    }
-    
-    const image = document.createElement('img'); image.src = src;
+    const image = document.createElement('img');
+    image.src = workshopImageDownload(imageData).href;
     image.style.cssText = 'max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 8px;';
     previewArea.replaceChildren(image);
 }

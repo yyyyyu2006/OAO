@@ -445,14 +445,41 @@ function showAirDropPreview(photoItem, chat) {
     errorDiv.style.display = 'none';
     windowEl.classList.remove('collapsed');
     
-    const src = `data:image/png;base64,${photoItem.image}`;
-    previewImg.src = src;
+    const { href: src, extension, remote } = workshopImageDownload(photoItem.image);
+    const previewContainer = document.getElementById('airdrop-preview-container');
+    const status = document.getElementById('airdrop-preview-status');
+    const saveBtn = document.getElementById('airdrop-save-btn');
+    const loadPreview = () => {
+        saveBtn.disabled = true;
+        previewContainer.setAttribute('aria-label', '正在加载投送照片');
+        previewContainer.setAttribute('aria-busy', 'true');
+        previewImg.style.display = 'none';
+        status.textContent = '正在加载照片…';
+        status.hidden = false;
+        previewImg.src = src;
+    };
+    previewImg.onload = previewImg.onerror = () => {
+        if (!isAirDropViewVisible(view) || view.busy || !previewImg.complete) return;
+        previewContainer.removeAttribute('aria-busy');
+        if (previewImg.naturalWidth) {
+            previewImg.style.removeProperty('display');
+            status.hidden = true;
+            saveBtn.disabled = false;
+            previewContainer.setAttribute('aria-label', '查看原图');
+        } else {
+            status.textContent = remote ? '图片加载失败，可能是网络问题或链接已过期。点按重试' : '图片数据无法读取。点按重试';
+            previewContainer.setAttribute('aria-label', '重新加载投送照片');
+        }
+    };
+    loadPreview();
     resultArea.style.display = 'flex';
     modal.classList.add('visible');
 
     // 绑定预览图点击事件，打开全屏查看器
-    const previewContainer = document.getElementById('airdrop-preview-container');
     previewContainer.onclick = () => {
+        if (!isAirDropViewVisible(view) || view.busy) return;
+        if (previewContainer.hasAttribute('aria-busy')) return;
+        if (!status.hidden) return loadPreview();
         const fullModal = document.getElementById('full-image-modal');
         const fullImg = document.getElementById('full-image-view');
         fullImg.src = src;
@@ -467,15 +494,20 @@ function showAirDropPreview(photoItem, chat) {
     };
 
     // 绑定保存按钮
-    const saveBtn = document.getElementById('airdrop-save-btn');
     saveBtn.onclick = () => {
+        if (!isAirDropViewVisible(view) || view.busy || saveBtn.disabled) return;
         const a = document.createElement('a');
         a.href = src;
-        a.download = `airdrop_${photoItem.timestamp}.png`;
+        a.download = remote ? '' : `airdrop_${photoItem.timestamp}.${extension}`;
+        // Cross-origin links may open instead of downloading. Keep the chat open.
+        if (remote) {
+            a.target = '_blank';
+            a.rel = 'noopener noreferrer';
+        }
         document.body.appendChild(a);
         a.click();
         document.body.removeChild(a);
-        showToast('已保存到本地');
+        if (!remote) showToast('已发起下载');
     };
 
     // 绑定重新生成按钮
@@ -612,7 +644,7 @@ async function openAirDropHistory(charId) {
             const img = document.createElement('input');
             img.type = 'image';
             img.alt = '查看第 ' + (index + 1) + ' 张照片';
-            img.src = `data:image/png;base64,${photo.image}`;
+            img.src = workshopImageDownload(photo.image).href;
             img.onclick = () => {
                 if (!ownsHistory()) return;
                 airDropHistoryView = null;

@@ -84,13 +84,17 @@ async function checkChat(page) {
     const tabs = '#chat-settings-screen .settings-tabs';
     await stableUI(page, tabs);
     await shot(page, 'chat-basic');
-    for (const tab of ['style', 'exclusive', 'basic']) {
+    for (const tab of ['style', 'exclusive', 'basic', 'func']) {
         await page.locator(tabs + ' [data-tab=setting-tab-' + tab + ']').click();
         await stableUI(page, '#setting-tab-' + tab + '.active');
-        assert.equal(await style(page, tabs + ' .active', 'backgroundColor'), 'rgb(255, 255, 255)');
-        if (tab !== 'basic') await shot(page, 'chat-' + tab);
+        await stableUI(page, tabs);
+        assert.equal(await style(page, tabs, 'backgroundColor'), 'rgb(255, 255, 255)');
+        const active = tabs + ' [data-tab=setting-tab-' + tab + '].active';
+        assert.equal(await page.locator(tabs + ' .active').count(), 1);
+        assert.equal(await style(page, active, 'backgroundColor'), 'rgb(42, 48, 50)');
+        assert.equal(await style(page, active, 'color'), 'rgb(255, 255, 255)');
+        if (tab === 'style' || tab === 'exclusive') await shot(page, 'chat-' + tab);
     }
-    await page.locator(tabs + ' [data-tab=setting-tab-func]').click();
     await checkGroups(page, 'chat-settings-screen');
     assert.match(await style(page, tabs, 'boxShadow'), /inset/);
     const card = page.locator('.relationship-settings');

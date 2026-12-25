@@ -1048,7 +1048,14 @@
 .pc-content { overflow-wrap: anywhere; }
 .pc-name { font-size: var(--oao-fs-title); color: var(--oao-ink); }
 .pc-remark { font-size: var(--oao-fs-sub); color: var(--oao-ink-3); }
-.pc-stats-grid { margin-bottom: var(--oao-space-6); background: transparent; padding: 0; gap: var(--oao-space-2); }
+.pc-stats-grid {
+    margin-bottom: var(--oao-space-6);
+    padding: var(--oao-space-3) var(--oao-space-2);
+    gap: var(--oao-space-2);
+    background: transparent;
+    border: 1px solid var(--oao-tab-edge);
+    border-radius: var(--oao-radius-control);
+}
 .pc-stat-item { min-width: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .pc-stat-value { font-size: var(--oao-fs-body); color: var(--oao-ink); }
 .pc-stat-label { font-size: var(--oao-fs-micro); color: var(--oao-ink-3); }
@@ -1081,7 +1088,7 @@
     min-width: 0;
     font-size: var(--oao-fs-body);
     font-weight: var(--oao-fw-strong);
-    color: var(--white-color, var(--oao-ink));
+    color: var(--oao-theme-on-fill, #fff);
     background-color: var(--oao-action-fill, var(--primary-color));
 }
 :where(html:not(:has(head > #global-css-style:not(:empty)))) .pc-btn-primary { flex: 1; }
