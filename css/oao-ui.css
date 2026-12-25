@@ -213,9 +213,22 @@
     #status-bar-manager-screen, #status-bar-editor-screen, #storage-analysis-screen) > .content {
     padding: var(--oao-space-2) var(--oao-space-4) calc(var(--oao-space-8) + env(safe-area-inset-bottom));
 }
-:where(#api-settings-screen, #cot-settings-screen, #chat-settings-screen, #group-settings-screen,
-    #customize-screen, #edit-world-book-screen, #status-bar-manager-screen, #status-bar-editor-screen, #storage-analysis-screen) > :where(.content) {
+:where(#edit-world-book-screen, #status-bar-manager-screen, #status-bar-editor-screen) > :where(.content) {
     background: var(--oao-surface);
+}
+
+/* Only the scrolling layer behind groups, not the shell, header or editor. */
+:where(#api-settings-screen, #cot-settings-screen, #chat-settings-screen, #group-settings-screen,
+       #customize-screen, #drawing-workshop-screen, #storage-analysis-screen) > :where(.content),
+:where(#storage-analysis-screen > .storage-content-scroll, #uvu-game-hub-screen > .game-hub-content) {
+    background-color: var(--oao-grouped-bg);
+    :is(.kkt-group, .feature-grid, .mcp-entry, .visual-reference-panel),
+    & > .ios6-grouped-card {
+        background-color: var(--oao-surface);
+    }
+}
+:where(#chat-settings-screen) .settings-tabs {
+    box-shadow: inset 0 0 0 1px var(--oao-tab-edge);
 }
 
 /* Keep the scope weightless: unrelated custom CSS (e.g. a font) shouldn't
@@ -670,6 +683,17 @@ input[type=checkbox]:is(.panel-switch, .uvu-am-switch, .gp-switch, .pat-pat-swit
 .action-sheet-button.danger { color: var(--oao-danger); }
 .action-sheet-button.cancel { color: var(--oao-ink); }
 .action-sheet-button:where([id*="cancel"], .cancel) { margin-top: var(--oao-space-2); background: var(--oao-fill); }
+
+/* A wallpaper-only skin must not collapse either payment target.
+ * Height, not a minimum, lets a skin still choose its own row size. */
+:where(#receive-transfer-actionsheet) .action-sheet {
+    display: grid;
+    gap: var(--oao-space-1);
+}
+:where(#receive-transfer-actionsheet) .action-sheet-button {
+    height: max(var(--oao-row-h), 2.5em);
+    margin: 0;
+}
 
 /* Keep the three separate 1900 tap rows, even with a wallpaper-only skin. */
 :where(#peek-actionsheet) .action-sheet { background: var(--oao-fill); }

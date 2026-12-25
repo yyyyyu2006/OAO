@@ -15,7 +15,7 @@
 .uvu-mono-panel.mono-page > :is(.shared-document-body,.mcp-body,.derived-body,.calendar-body,.calendar-editor-body,.ms-dialog-body,.cc-body,.mono-memory-body,.draft-scroll),#auto-memory-modal.uvu-mono-panel #auto-memory-form,#uvu-story-bridge-screen.uvu-mono-panel .uvu-bridge-page { flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-gutter:auto;display:flex;flex-direction:column;gap:16px;padding:20px 16px !important;margin:0;max-height:none;background:var(--draft-canvas); }
 .uvu-mono-panel :is(h2,h3,h4,p,pre) { margin:0; }
 .uvu-mono-panel :is(h3,.panel-section-title) { font-size:16px;line-height:1.5;font-weight:500;letter-spacing:0;margin:0; }
-.uvu-mono-panel :is(p,pre,textarea) { font-size:var(--draft-body-size);line-height:1.85;overflow-wrap:anywhere; }
+.uvu-mono-panel :is(p,pre,textarea):where(:not(#relationship-settings-status)) { font-size:var(--draft-body-size);line-height:1.85;overflow-wrap:anywhere; }
 .uvu-mono-panel :is(pre,textarea) { white-space:pre-wrap; }
 .uvu-mono-panel :is(small,.feature-help,.mcp-help,.derived-help,.calendar-muted,.auto-memory-help,.shared-document-help,.panel-inline-help,.panel-save-note,.panel-operation-status) { font-size:12px;line-height:1.7;color:var(--draft-muted); }
 .uvu-mono-panel :is(button,input,select,textarea) { font-family:inherit;max-width:100%;min-width:0; }
@@ -616,7 +616,7 @@
 #draft-backup-workspace .uvu-mono-panel .storage-backup-extras { display:flex;flex-direction:column;gap:16px; }
 #draft-backup-workspace .uvu-mono-panel .storage-backup-extras label { display:flex;gap:8px;align-items:center;flex-wrap:wrap; }
 #draft-backup-workspace .uvu-mono-panel .storage-backup-extras p { font-size:12px;color:var(--draft-muted); }
-.home-preset-card.uvu-mono-panel { display:flex; align-items:center; justify-content:space-between; gap:var(--oao-space-3); padding:var(--oao-space-2) var(--oao-space-1); min-height:var(--oao-row-h); background:transparent; border:0; }
+.home-preset-card.uvu-mono-panel { display:flex; align-items:center; justify-content:space-between; gap:var(--oao-space-3); padding:var(--oao-space-2) var(--oao-space-1); min-height:var(--oao-row-h); border:0; }
 .home-preset-card.uvu-mono-panel > h2 { font-size:var(--oao-fs-body); margin:0; }
 .home-preset-card.uvu-mono-panel > button { font:inherit; font-size:var(--oao-fs-sub); min-height:var(--oao-control-h-sm); border:0; border-radius:var(--oao-radius-sm); background:var(--oao-fill); color:var(--oao-ink); }
 .draft-preset-workspace.uvu-mono-panel .draft-preset-name { display:flex;flex-direction:column;gap:8px; }

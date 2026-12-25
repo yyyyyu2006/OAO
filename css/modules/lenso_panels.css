@@ -403,7 +403,9 @@
 #shared-document-dialog .uvu-lenso-panel .lenso-file-more button { display:block;background:transparent;text-align:left;min-height:40px;width:100%; }
 #uvu-story-bridge-screen.uvu-lenso-panel .draft-bottom-nav > button[aria-current=page] { background:#e5e5eb;color:var(--draft-ink); }
 #uvu-story-bridge-screen.uvu-mono-panel.mono-bridge-page.uvu-lenso-panel { background:var(--draft-canvas) !important; }
-#uvu-story-bridge-screen.uvu-mono-panel.uvu-lenso-panel :is(.uvu-bridge-page,.mono-subview) { background:transparent; }
+#uvu-story-bridge-screen.uvu-mono-panel.uvu-lenso-panel .uvu-bridge-page { background-color:var(--oao-grouped-bg); }
+:root[data-uvu-derived-color=theme] #uvu-story-bridge-screen.uvu-lenso-panel .uvu-bridge-page { background-color:var(--draft-canvas); }
+#uvu-story-bridge-screen.uvu-mono-panel.uvu-lenso-panel .mono-subview { background:transparent; }
 #uvu-story-bridge-screen.uvu-mono-panel.uvu-lenso-panel :is(.draft-bridge-identity,.draft-bridge-controls,.draft-role-choices,.draft-bound-archive) { background:var(--draft-paper);border-radius:20px;padding:16px; }
 #uvu-story-bridge-screen.uvu-mono-panel.uvu-lenso-panel .draft-bridge-controls { gap:0; }
 .uvu-lenso-panel.uvu-mono-panel .lenso-title,#auto-memory-modal .uvu-lenso-panel .lenso-title { font-weight:600 !important; }
@@ -549,7 +551,7 @@
 #minimax-tts-settings .minimax-speech-group > details + details { border-top:0 !important; }
 #minimax-tts-settings .minimax-speech-group > details > summary { min-height:48px;padding:14px 0 !important;font-size:var(--uvu-panel-body-sm);line-height:1.6;color:#666;font-weight:400; }
 #minimax-tts-settings .minimax-speech-group > details[open] { padding-bottom:16px !important; }
-#minimax-tts-settings.uvu-fusion-inline { --fusion-blue:var(--oao-accent-fill);--fusion-ink:var(--oao-accent-ink);background:transparent; }
+#minimax-tts-settings.uvu-fusion-inline { --fusion-blue:var(--oao-accent-fill);--fusion-ink:var(--oao-accent-ink);background-color:var(--oao-surface); }
 #minimax-tts-settings.uvu-fusion-inline :is(.draft-voice-workspace,.draft-scroll,.minimax-director-settings,.minimax-settings-section) { background:transparent;border:0;border-radius:0;box-shadow:none; }
 #minimax-tts-settings.uvu-fusion-inline .minimax-tts-actions {
     display: grid;
@@ -591,7 +593,9 @@
 #minimax-tts-settings.uvu-fusion-inline :is(input,select,textarea) { font-size:var(--uvu-panel-body-sm); }
 .uvu-lenso-panel.uvu-mono-panel.mono-page > .mono-page-nav { padding:16px 20px 8px !important;min-height:64px;height:64px;flex-basis:64px; }
 .uvu-lenso-panel.uvu-mono-panel .lenso-title { margin:0 !important;line-height:1.2 !important; }
-.uvu-lenso-panel.uvu-mono-panel :is(.draft-card,.panel-card,.memo-settings,.relationship-section,.ms-npcs) { padding:0 !important;border-radius:0 !important; }
+/* Tavern cards sit on a contrasting canvas, not in a flat white sheet. */
+.uvu-lenso-panel.uvu-mono-panel:where(:not(.mono-bridge-page)) .draft-card,
+.uvu-lenso-panel.uvu-mono-panel :is(.panel-card,.memo-settings,.relationship-section,.ms-npcs) { padding:0 !important;border-radius:0 !important; }
 .uvu-lenso-panel.uvu-mono-panel .lenso-task-grid > :is(.lenso-task,.draft-card) { border-radius:20px !important;padding:16px !important; }
 .uvu-lenso-panel.uvu-mono-panel .panel-artwork :is(.panel-artwork-cover,.panel-artwork-avatar) { padding:0 !important; }
 #character-memos-dialog .uvu-lenso-panel .memo-main { gap:20px; }
@@ -602,7 +606,6 @@
 .uvu-lenso-panel.panel-artwork-dialog > footer { border:0 !important; }
 .uvu-lenso-panel .panel-artwork { border:0 !important; }
 .uvu-lenso-panel.uvu-mono-panel .memo-main > .panel-artwork { margin-top:-4px; }
-#uvu-story-bridge-screen.uvu-lenso-panel .draft-bridge-controls { padding:0 !important;border:0; }
 #uvu-story-bridge-screen.uvu-lenso-panel .draft-bridge-controls > button { min-height:48px;padding-inline:0;background:transparent; }
 .uvu-lenso-panel.uvu-mono-panel .draft-bottom-nav { background:#f7f7fbbf;box-shadow:inset 0 0 0 1px #e8e8ee,0 4px 16px #24243a08; }
 .uvu-lenso-panel.uvu-mono-panel .draft-bottom-nav > button[aria-current=page] { background:white !important;color:var(--lenso-blue-ink) !important;box-shadow:0 1px 5px #25253a0a; }

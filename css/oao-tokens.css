@@ -12,6 +12,7 @@
 
     /* Colour · surfaces */
     --oao-surface: #ffffff;
+    --oao-grouped-bg: #f6f6f6;     /* scrolling canvas behind independent groups */
     --oao-fill: #f3f5f7;            /* input / segmented track / secondary button */
     --oao-fill-strong: #e8ecf0;     /* pressed fill, switch-off track */
     --oao-scrim: rgba(18, 22, 28, 0.32);
@@ -24,6 +25,7 @@
     --oao-line: #eceef1;            /* only where a boundary carries meaning */
     --oao-group-rule: #f0f0f0;      /* inset divider between peer settings */
     --oao-settings-edge: rgb(18 26 38 / 6%);
+    --oao-tab-edge: rgb(18 26 38 / 10%);
 
     /* Colour · accent (one per screen) */
     --oao-accent: #356b91;          /* focus, selected icons, data marks */
@@ -101,6 +103,11 @@
     --oao-dur-slow: 240ms;
     --oao-focus-ring: 0 0 0 2px var(--oao-accent-ink);
     --oao-pressed-scale: 0.97;
+}
+
+/* Adapt to a custom card surface unless the author also chose a canvas. */
+@container style(--oao-grouped-bg: #f6f6f6) and (not style(--oao-surface: #ffffff)) {
+    :where(body) { --oao-grouped-bg: color-mix(in srgb, var(--oao-surface) 96.47%, black); }
 }
 
 /* A stock value used as a light fill isn't necessarily a readable text colour.

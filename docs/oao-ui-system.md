@@ -14,7 +14,9 @@
 
 | 变量 | 默认值 | 用法 |
 | --- | --- | --- |
-| surface | #FFFFFF | 面板、列表和编辑底面；不在白底上再叠白卡 |
+| surface | #FFFFFF | 独立功能分组、标题栏、弹窗及普通列表和编辑底面 |
+| grouped-bg | #F6F6F6 | 只铺在分组设置、数据管理和游戏大厅的滚动层，不改聊天背景、编辑页或应用外壳 |
+| tab-edge | 黑蓝 10% | 聊天设置四个页签共用一圈 1px 内描边，不改变按钮尺寸 |
 | ink / ink-2 / ink-3 | #181818 / #5D636B / #646C74 | 正文、次级状态、提示，浅色不承担关键动作 |
 | editor-title / line | #6E6E76 / #ECEEF1 | 世界书编辑标题、确有意义的边界 |
 | fill / fill-strong | #F3F5F7 / #E8ECF0 | 输入区域、次操作、分段底轨及按下反馈；不用作整屏灰底 |
@@ -28,6 +30,8 @@
 | scrim / shadow-panel / shadow-float | 黑蓝 32% / 面板 / 悬浮层 | 只区分覆盖关系，不为普通列表项加投影 |
 
 同一任务区一般保留一个主色。用位置、文字、勾选或图标同步传达状态，不让颜色成为唯一线索。危险、错误、权限和原生业务状态不为追求统一而降级。
+
+需要自定分组底色时，在全局 CSS 中设置 `:root { --oao-grouped-bg: #f2f2f2; }`（示例）。仅改根级 `--oao-surface` 时，支持样式容器查询的浏览器会用该颜色调暗约 3.5% 作为底色。酒馆互通选择「跟随主题」时，外底仍取 `--secondary-bg`，卡片沿用 `--oao-surface`，不只依赖旧的 `--primary-bg`。
 
 ## 字体、空间与触控
 
@@ -44,6 +48,8 @@
 | 场景 | 组合方式 |
 | --- | --- |
 | 面板导航 | `.app-header`、`.title-container`、`.back-btn` 和原工具组；长标题给文字真实列宽，不把动作绝对定位到标题上 |
+| 好友状态 | 入口只显示实时状态和箭头；保留原按钮名称、`aria-describedby` 和独立的实时状态节点。文字换行时整行可点 |
+| 收款抽屉 | 接收、退回各占一行，默认 52px，间隔 4px；随大字增高，允许主题自定高度 |
 | 对话框 | `.modal-window`，长文可用 `.oao-wide-dialog`；`.oao-dialog-head` + `.oao-icon-toolbar`；`.oao-option-list` 管内容滚动，关闭与提交可达 |
 | 主次动作 | 原 `.btn.btn-primary` / `.btn-secondary` / `.btn-neutral` / `.btn-danger`，紧凑型用 `.btn-small`；保留非提交按钮的 `type="button"` |
 | 并排操作 | `.oao-actions` 两等份，`.oao-actions-three` 三等份；长中文或动态数量使用 `.oao-actions-adaptive`，按实际可用宽度换行 |
