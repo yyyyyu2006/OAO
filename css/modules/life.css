@@ -1,16 +1,18 @@
 .uvu-life-panel.uvu-panel-layout { --panel-space:var(--oao-space-4); --panel-card-radius:var(--oao-radius-card); --panel-ink:var(--oao-ink); --panel-muted:var(--oao-ink-2); --panel-line:var(--oao-line); --panel-canvas:var(--oao-surface); --panel-quick:160ms; --panel-ease:cubic-bezier(.2,0,0,1); width:var(--uvu-derivative-panel-width); height:var(--uvu-derivative-panel-height); max-height:calc(100dvh - 32px); background:var(--panel-canvas); color:var(--panel-ink); font-family:UvUGeist,'Microsoft YaHei',sans-serif; color-scheme:light; }
-.uvu-life-panel .life-body { display:grid; gap:var(--oao-space-4); padding: var(--oao-space-3) var(--oao-panel-pad) var(--oao-space-6); overflow:auto; min-height:0; align-content: start; }
+.uvu-life-panel .life-body { display:grid; grid-template-columns:minmax(0,1fr); gap:var(--oao-space-4); padding: var(--oao-space-3) var(--oao-space-1) var(--oao-space-6); overflow:auto; min-height:0; align-content: start; }
 .uvu-life-panel .panel-card { box-sizing:border-box; min-width:0; border:0; border-radius:var(--panel-card-radius); background: transparent; }
-.uvu-life-panel .panel-section-title { margin:0 0 16px; font-size: var(--oao-fs-body); line-height:1.5; font-weight:600; }
+:is(.uvu-life-panel, .life-community) .panel-section-title { margin:0 0 var(--oao-space-4); font-size:var(--oao-fs-body); line-height:var(--oao-lh-body); font-weight:var(--oao-fw-strong); }
 .uvu-life-panel .panel-disclosure { min-width:0; border:0; background:transparent; padding:0; }
 .uvu-life-panel .panel-disclosure > summary { min-height:var(--oao-control-h); align-content:center; padding:4px 0; font-size: var(--oao-fs-sub); color:var(--panel-muted); cursor:pointer; }
 .uvu-life-panel .panel-switch-row { display:flex; flex-direction:row; align-items:center; justify-content:space-between; gap:var(--oao-space-4); min-height:var(--oao-control-h); margin:0; }
 .uvu-life-panel .panel-switch-row > span { flex:1; }
-.uvu-life-panel :is(button,summary):focus-visible { outline:2px solid var(--oao-accent); outline-offset:2px; }
-.uvu-life-panel .life-body p { line-height:1.6; margin:8px 0; overflow-wrap:anywhere; }
+.uvu-life-panel :is(button,summary,input,textarea,select):focus-visible { outline:2px solid var(--oao-accent); outline-offset:2px; }
+.uvu-life-panel .message-forward-close { color:var(--oao-ink-2); min-height:var(--oao-control-h-sm); }
+.uvu-life-panel .life-body p { line-height:1.6; margin:var(--oao-space-2) 0; overflow-wrap:anywhere; }
 .uvu-life-panel .life-actions { display:flex; gap:var(--oao-space-2); align-items:center; flex-wrap:wrap; }
-.uvu-life-panel .life-actions strong { flex:1; font-variant-numeric: tabular-nums; flex-basis: 6em; }
-.uvu-life-panel .life-body button { border:0; border-radius:var(--oao-radius-control); background:var(--oao-fill); padding:8px 16px; min-height:var(--oao-control-h); color:var(--oao-ink); font-size: var(--oao-fs-sub); }
+.uvu-life-panel .life-actions strong { flex:1 0 auto; font-variant-numeric: tabular-nums; }
+.uvu-life-panel .life-body button { border:0; border-radius:var(--oao-radius-control); background:var(--oao-fill); padding:var(--oao-space-2) var(--oao-space-4); min-height:var(--oao-control-h); max-width:100%; overflow-wrap:anywhere; color:var(--oao-ink); font-size: var(--oao-fs-sub); }
+.uvu-life-panel .life-actions > button { min-height:var(--oao-control-h-sm); padding:var(--oao-inline-pad); }
 .uvu-life-panel .life-body button:disabled { opacity:.5; }
 .uvu-life-panel .life-body button.panel-primary { background:var(--oao-accent-fill); color:var(--oao-ink); }
 .uvu-life-panel .life-body :is(textarea,input:not([type=checkbox]),select) { box-sizing:border-box; width:100%; min-width:0; padding:12px; border: 0; border-radius:var(--oao-radius-control); font:inherit; color:inherit; background: var(--oao-fill); min-height: var(--oao-control-h); }
@@ -21,7 +23,6 @@
 .life-community { padding:var(--oao-space-2) var(--oao-panel-pad); display:grid; grid-template-columns:minmax(0,1fr); align-content:start; gap:var(--oao-space-5); overflow:auto; background: var(--oao-surface); color:var(--oao-ink); }
 .life-community.uvu-panel-layout { --panel-space:var(--oao-space-4); --panel-card-radius:var(--oao-radius-card); --panel-ink:var(--oao-ink); --panel-muted:var(--oao-ink-2); --panel-line:var(--oao-line); --panel-canvas:var(--oao-surface); font-family:UvUGeist,'Microsoft YaHei',sans-serif; color-scheme:light; }
 .life-community .panel-card { box-sizing:border-box; min-width:0; padding: 0; border:0; border-radius:24px; background: transparent; }
-.life-community .panel-section-title { margin:0 0 16px; font-size: var(--oao-fs-body); line-height:1.5; font-weight:600; }
 .life-community .life-actions { display:grid; gap:var(--oao-space-2); grid-template-columns:repeat(3,minmax(0,1fr)); }
 .life-community :is(button,select) { min-height:var(--oao-control-h); border:0; border-radius:var(--oao-radius-control); padding:8px 12px; background:var(--oao-fill); font:inherit; color:inherit; }
 .life-community select { grid-column:1 / -1; width:100%; min-width:0; }

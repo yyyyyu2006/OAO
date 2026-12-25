@@ -746,6 +746,12 @@ function setupChatRoom() {
 }
 
 function openChatRoom(chatId, type, { preview = false } = {}) {
+    // A direct navigation can bypass the notification handler. Ask before
+    // touching the current chat, quote, history or unread state.
+    if (typeof closeCharacterMemosForSwitch === 'function' && document.getElementById('character-memos-dialog')) {
+        const targets = type === 'private' ? db.characters : db.groups;
+        if (!targets?.some(item => item.id === chatId) || !closeCharacterMemosForSwitch()) return false;
+    }
     if (!preview && type === 'private' && typeof checkRelationshipRecovery === 'function') {
         const target = db.characters.find(c => c.id === chatId);
         checkRelationshipRecovery(target).catch(() => {});

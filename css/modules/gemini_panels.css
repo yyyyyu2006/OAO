@@ -1,10 +1,12 @@
 /* Only the ten approved derivative workspaces opt into these tokens. */
 @font-face{font-family:UvUGeist;src:url('../../assets/fonts/Geist-Variable.woff2') format('woff2');font-weight:100 900;font-style:normal;font-display:swap}
-.gp-overlay{position:fixed!important;inset:0!important;display:flex!important;align-items:center!important;justify-content:center!important;padding:16px!important;background:rgba(24,24,24,.16)!important;z-index:4000!important}
+.gp-overlay{position:fixed!important;inset:0!important;display:flex!important;align-items:center!important;justify-content:center!important;padding:16px!important;background:rgba(24,24,24,.16)!important}
+/* Memo overlays and their life editors share the chat dialog layer. */
+.gp-overlay:where(:not([data-memo-surface])){z-index:4000!important}
 .gp-panel,.gp-panel *{box-sizing:border-box;font-family:UvUGeist,'Microsoft YaHei',-apple-system,BlinkMacSystemFont,sans-serif!important}
 .gp-panel{--gp-blue:var(--oao-accent-fill);--gp-soft:var(--oao-fill);--gp-accent:var(--oao-accent-fill);--gp-muted:var(--oao-ink-2);--um-text:var(--oao-ink);--um-muted:var(--oao-ink-2);--um-control:var(--oao-fill);--um-accent:var(--oao-accent-fill);--um-surface:var(--oao-surface);--um-border:transparent;--ms-text:#181818;--ms-muted:#6A6A6A;--accent-color:var(--oao-accent);--primary-color:#A6C6E3;--primary-color-rgb:166,198,227;--text-color:var(--oao-ink);--secondary-text-color:var(--oao-ink-2);--surface-color:#FFFFFF;--border-color:transparent;--card-bg:#FFFFFF;display:flex!important;flex-direction:column!important;position:relative!important;inset:auto!important;width:min(420px,100%)!important;height:min(844px,calc(100dvh - 32px))!important;max-width:420px!important;max-height:calc(100dvh - 32px)!important;min-width:0!important;min-height:0!important;margin:auto!important;padding:0!important;border:0!important;border-radius:32px!important;box-shadow:none!important;background:#FFFFFF!important;color:var(--oao-ink)!important;font:400 14px/1.6 UvUGeist,'Microsoft YaHei',-apple-system,BlinkMacSystemFont,sans-serif!important;overflow:hidden!important}
 dialog.gp-panel:not([open]){display:none!important}dialog.gp-panel::backdrop{background:rgba(24,24,24,.16)}
-.gp-panel :is(button,input,textarea,select){font:inherit!important;color:inherit;letter-spacing:normal!important;min-width:0;box-shadow:none!important}
+.gp-panel :is(button:where(:not([data-autonomous-memo-id] *)),input,textarea,select){font:inherit!important;color:inherit;letter-spacing:normal!important;min-width:0;box-shadow:none!important}
 .gp-panel :is(h2,h3,h4,strong){color:var(--oao-ink);line-height:1.4}
 .gp-panel :is(h2,h3,h4){font-size:16px!important;font-weight:600!important;margin:0 0 12px!important}
 .gp-panel p{font-size:14px!important;line-height:1.6!important;overflow-wrap:anywhere}
@@ -21,7 +23,7 @@ dialog.gp-panel:not([open]){display:none!important}dialog.gp-panel::backdrop{bac
 .gp-panel .gp-help-summary{display:none!important}
 .gp-panel .gp-foot{display:flex!important;align-items:center!important;gap:12px!important;flex:none!important;flex-wrap:wrap!important;background:white!important;border:0!important;padding:8px 20px 16px!important;margin:0!important}
 .gp-panel .gp-foot:empty{display:none!important}.gp-panel .gp-foot>button:only-child{width:100%!important}
-.gp-panel button{cursor:pointer;border:0!important;box-shadow:none!important;border-radius:16px!important;background:var(--gp-soft);color:var(--oao-ink)!important;min-height:40px!important;padding:8px 16px!important;font-size:14px!important;font-weight:500!important;line-height:1.4!important;width:auto!important;max-width:100%;white-space:nowrap!important;flex:none;transition:background 160ms ease}
+.gp-panel button:where(:not([data-autonomous-memo-id] *)){cursor:pointer;border:0!important;box-shadow:none!important;border-radius:16px!important;background:var(--gp-soft);color:var(--oao-ink)!important;min-height:40px!important;padding:8px 16px!important;font-size:14px!important;font-weight:500!important;line-height:1.4!important;width:auto!important;max-width:100%;white-space:nowrap!important;flex:none;transition:background 160ms ease}
 .gp-panel button:disabled{cursor:default;opacity:.45}
 .gp-panel button:is(.panel-primary,.um-primary,[type=submit],[data-action=send]){background:var(--gp-accent)!important;color:var(--oao-ink)!important}
 .gp-panel .gp-icon-button{display:inline-flex!important;align-items:center!important;justify-content:center!important;width:40px!important;min-width:40px!important;max-width:40px!important;height:40px!important;min-height:40px!important;padding:8px!important;flex:none!important;border-radius:12px!important}
@@ -73,7 +75,7 @@ dialog.gp-panel:not([open]){display:none!important}dialog.gp-panel::backdrop{bac
 @media (max-width: 360px) {
     .gp-panel .memo-fact-header .gp-memo-banner > button.gp-memo-cover { --memo-cover-width: 64px; }
 }
-.gp-panel .memo-toolbar {
+.gp-panel .memo-toolbar:where(:not(.autonomous-memo-toolbar)) {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: var(--oao-space-2);
@@ -88,7 +90,8 @@ dialog.gp-panel:not([open]){display:none!important}dialog.gp-panel::backdrop{bac
 .gp-panel .gp-chips{display:flex;gap:8px;overflow:auto;margin:16px 0;scrollbar-width:none}
 .gp-panel .gp-chips>button{border-radius:12px!important;padding:8px!important;min-height:36px!important;font-weight:400!important;color:var(--gp-muted)!important}
 .gp-panel .gp-chips>button[aria-pressed=true]{background:var(--gp-blue)!important;color:var(--oao-ink)!important}
-.gp-panel .memo-list{display:grid!important;gap:12px!important}.gp-panel .gp-memo-time-row{display:grid;grid-template-columns:48px minmax(0,1fr);gap:12px;align-items:start}
+.gp-panel .memo-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--oao-space-3); }
+.gp-panel .gp-memo-time-row { display: grid; grid-template-columns: 48px minmax(0, 1fr); gap: var(--oao-space-3); align-items: start; }
 .gp-panel .gp-memo-time{padding-top:var(--oao-space-3);color:var(--gp-muted);font-size:var(--oao-fs-sub);font-variant-numeric:tabular-nums}
 .gp-panel .gp-memo-fact{position:relative;background:var(--oao-surface);padding:var(--oao-space-1) 0!important;border:0!important;box-shadow:none!important;border-radius:24px!important;margin:0 10px 0 0!important;min-width:0}
 .gp-panel .gp-memo-fact.gp-pinned{background:var(--gp-blue)!important}.gp-panel .gp-memo-fact>h3,.gp-panel .memo-card-copy>h3{font-size:15px!important;line-height:1.6!important;font-weight:400!important;margin:0 0 12px!important;overflow-wrap:anywhere}
@@ -99,8 +102,7 @@ dialog.gp-panel:not([open]){display:none!important}dialog.gp-panel::backdrop{bac
 .gp-panel .gp-memo-fact .memo-card-view .derived-icon{width:18px;height:18px}
 .gp-panel .memo-more{margin:0!important}.gp-panel .memo-more summary{padding:0!important;list-style:none}.gp-panel .memo-more summary>img{width:24px;height:24px}
 .gp-panel .memo-more>div{position:absolute;top:32px;right:0;width:200px;max-height:300px;overflow:auto;padding:12px;background:white;border-radius:16px}
-.gp-panel .memo-card-actions{display:flex;justify-content:space-between;align-items:center;gap:8px;color:var(--gp-muted);min-height:24px;margin:0!important;padding:0!important;border:0!important}
-.gp-panel .memo-card-actions>button{background:transparent!important;min-height:24px!important;height:24px!important;width:24px!important;min-width:24px!important;padding:0!important}
+.gp-panel .memo-card-actions { align-items: center; justify-content: space-between; color: var(--gp-muted); min-height: var(--oao-space-6); }
 .gp-panel .gp-memo-quick{position:static;display:flex;gap:8px;align-items:center;padding:8px 0 8px;margin:0;background:var(--oao-surface);width:100%}
 .gp-panel .gp-memo-quick>input{flex:1!important;min-width:0!important;width:0!important;min-height:44px!important;border-radius:24px!important;background:var(--gp-soft)!important;padding-inline:16px!important}
 .gp-panel .gp-memo-quick>button{width:44px!important;min-width:44px!important;height:44px!important;border-radius:50%!important;background:var(--gp-accent)!important}
@@ -541,7 +543,6 @@ details[open] > summary > .memo-chevron { transform: rotate(90deg); }
 .gp-panel[data-gemini-panel=memo] .memo-review-quote{margin:10px 0;padding:10px 12px;border-left:2px solid var(--gp-accent);white-space:pre-wrap}
 .gp-panel[data-gemini-panel=memo] .memo-review-actions{display:flex;gap:8px;flex-wrap:wrap}
 .gp-panel[data-gemini-panel=memo] .memo-review-actions>button{flex:1}
-.gp-panel[data-gemini-panel=memo] .autonomous-memo-context{display:flex;align-items:center;justify-content:space-between;gap:12px;position:sticky;top:0;z-index:3;padding:8px 12px;border-radius:14px;background:var(--gp-blue)}
 /* These settings already use a flex gap. Do not add general disclosure
  * margins to both sides of every 44px summary. */
 .gp-panel[data-gemini-panel=memo] :is(.memo-fact-settings, .memo-autonomous-settings, .memo-management-settings) {

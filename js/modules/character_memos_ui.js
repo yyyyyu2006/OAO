@@ -26,8 +26,8 @@ function closeCharacterMemosForSwitch() {
         showToast('备忘录正在处理中，请稍后再切换');
         return false;
     }
-    if (dialogs.some(dialog => dialog.hasDraft?.()) &&
-        !confirm((library ? '记忆管理或备忘录' : '备忘录') + '有未保存的修改。确定放弃修改并切换吗？')) return false;
+    const draft = dialogs.find(dialog => dialog.hasDraft?.());
+    if (draft && !confirm((draft.draftLabel || (library ? '记忆管理或备忘录' : '备忘录')) + '有未保存的修改。确定放弃修改并切换吗？')) return false;
     for (const dialog of dialogs) dialog.dismiss();
     return true;
 }
@@ -199,8 +199,11 @@ function openCharacterMemos(target, parentLibrary) {
     };
     const body=node('div','derived-body'), feedback=node('p','memo-feedback');feedback.setAttribute('aria-live','polite');
     installCharacterMemoGlassMenu(d.panel, lifetime.signal);
-    d.hasDraft = () => Boolean(d.panel.querySelector('.gp-memo-quick input')?.value.trim()) ||
-        [...d.panel.querySelectorAll('.inline-title, [data-memo-draft]')].some(input => input.value !== input.defaultValue);
+    // Tab changes, filters and other edits rebuild the list. Keep draft titles
+    // only for this open memo session, never in the chat or its archived data.
+    const titleDrafts = new Map();
+    d.hasDraft = () => titleDrafts.size > 0 || Boolean(d.panel.querySelector('.gp-memo-quick input')?.value.trim()) ||
+        [...d.panel.querySelectorAll('[data-memo-draft]')].some(input => input.value !== input.defaultValue);
     const guard=()=>{if(!characterMemoCurrent(owner))throw new Error('当前角色、存档或用户已改变，请重新打开备忘录');};
     const impactConfirm=(note,action)=>{const impact=characterMemoImpact(chat,note.id);return !impact.linked||confirm(`${action}将同时停用 ${impact.linked} 篇关联日记／合并记忆的召回。聊天原文保留，是否继续？`);};
     let busy=false,undo=null;
@@ -226,7 +229,10 @@ function openCharacterMemos(target, parentLibrary) {
     const list=node('div','memo-list'),selection=new Set(),actions=node('div','memo-batch-actions');
     const add=button('添加',()=>edit()),run=button('整理聊天',async()=>{const result=await runCharacterMemos(chat,true);feedback.textContent=result?.skipped?'没有可整理的新消息，或当前未启用':`已整理，新增 ${result.added} 条`;});
     tools.append(search, button('写短便签', () => edit(null, { shortNote: true })));
-    if (window.UvULifeUI) tools.append(button('今日动态', () => window.UvULifeUI.open(chat)));
+    if (window.UvULifeUI) tools.append(window.UvULifeUI.button('今日动态', () => {
+        guard();
+        if (!busy) return window.UvULifeUI.open(chat, createCharacterMemoDialog);
+    }));
     window.UvULife?.collect(chat).catch(error => { if (d.panel.isConnected) feedback.textContent = error.message; });
     const selected=()=>characterMemoRecords(chat).filter(n=>selection.has(n.id)&&n.owner===owner.persona);
     actions.append(button('导出所选',()=>{const notes=selected();if(!notes.length)throw new Error('请先选择记录');const blob=new Blob([JSON.stringify({version:1,character:chat.remarkName||chat.realName,notes},null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='备忘录.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}),button('加入日记',async()=>{
@@ -288,7 +294,7 @@ function openCharacterMemos(target, parentLibrary) {
         if(chat.peekData?.memos?.memos){renderMemosList(chat.peekData.memos.memos);switchScreen('peek-memos-screen');}
         else generateAndRenderPeekContent('memos',{forceRefresh:true});
     });
-    let activeView=0,listView=0,category='active',favoritesOnly=false,editingEntryId=null;
+    let activeView=0,listView=0,category='active',favoritesOnly=false,editingEntryId=null,savingTitleId=null;
     const autonomousPanel=node('section','memo-main autonomous-memo-main'),autonomousToolbar=node('div','memo-toolbar autonomous-memo-toolbar');
     const autonomousIdentity=node('div','memo-identity');autonomousIdentity.append(node('span','draft-avatar',(chat.remarkName||chat.realName||'角').slice(0,1)),node('span','',chat.remarkName||chat.realName),node('small','',chat.archives?.find(a=>a.id===owner.archive)?.name||'当前存档'));
     const autonomousFilter=node('div','memo-tabs autonomous-memo-filters'),allEntries=node('button','','全部'),favoriteEntries=node('button','','已收藏');allEntries.type=favoriteEntries.type='button';autonomousFilter.append(allEntries,favoriteEntries);
@@ -312,8 +318,12 @@ function openCharacterMemos(target, parentLibrary) {
     const autoSettingsPage=node('section','memo-settings-page memo-autonomous-settings');autoSettingsPage.append(node('h3','','AI 自主手记设置'),autoSettings,autoGuide);
     allEntries.onclick=()=>{favoritesOnly=false;renderAutonomous();};favoriteEntries.onclick=()=>{favoritesOnly=true;renderAutonomous();};
     function renderAutonomous(){
-        const state=window.UvUAutonomousMemos.state(chat),entries=state.entries.filter(entry=>!favoritesOnly||entry.favorite).slice().reverse();
+        // Searching facts should not build hundreds of hidden AI journal cards.
+        if (activeView!==1 && activeView!==3) return;
+        const state=window.UvUAutonomousMemos.state(chat);
         autoEnabled.checked=state.settings.enabled;autoAutomatic.checked=state.settings.automatic;autoAutomatic.disabled=!state.settings.enabled;autoApi.value=state.settings.apiSource;
+        if (activeView!==1) return;
+        const entries=state.entries.filter(entry=>!favoritesOnly||entry.favorite).reverse();
         allEntries.setAttribute('aria-pressed',String(!favoritesOnly));favoriteEntries.setAttribute('aria-pressed',String(favoritesOnly));
         autonomousList.replaceChildren();autonomousStatus.replaceChildren(node('span','',`${state.entries.length} 页 · 今天 ${state.entries.filter(entry=>new Date(entry.createdAt).toDateString()===new Date().toDateString()).length}/${state.settings.maxPerDay}`));
         const temporary=chat.autonomousMemoContext;
@@ -333,16 +343,53 @@ function openCharacterMemos(target, parentLibrary) {
                 if(editingEntryId===entry.id){
                     const editor=node('div','entry-title-edit'),input=node('input','inline-title'),actions=node('div','title-edit-actions'),saveTitle=node('button','','保存'),cancelTitle=node('button','','取消');
                     input.defaultValue=entry.title;input.maxLength=48;input.setAttribute('aria-label','手记标题');saveTitle.type=cancelTitle.type='button';
-                    saveTitle.onclick=()=>execute(async()=>{const title=input.value.trim();if(!title)throw new Error('请填写手记标题');editingEntryId=null;await window.UvUAutonomousMemos.patchEntry(chat,entry.id,{title});});
-                    cancelTitle.onclick=()=>{editingEntryId=null;renderAutonomous();};actions.append(saveTitle,cancelTitle);editor.append(input,actions);card.append(editor);
+                    input.value=titleDrafts.get(entry.id) ?? entry.title;
+                    input.readOnly=savingTitleId===entry.id;
+                    input.oninput=()=>{
+                        if(input.value===entry.title)titleDrafts.delete(entry.id);
+                        else titleDrafts.set(entry.id,input.value);
+                    };
+                    saveTitle.onclick=()=>execute(async()=>{
+                        const title=input.value.trim();
+                        if(!title)throw new Error('请填写手记标题');
+                        savingTitleId=entry.id;
+                        input.readOnly=true;
+                        try { await window.UvUAutonomousMemos.patchEntry(chat,entry.id,{title}); }
+                        finally {
+                            savingTitleId=null;
+                            const current=autonomousList.querySelector('.inline-title');
+                            if(current)current.readOnly=false;
+                        }
+                        titleDrafts.delete(entry.id);
+                        editingEntryId=null;
+                    });
+                    cancelTitle.onclick=()=>{if(busy)return;titleDrafts.delete(entry.id);editingEntryId=null;renderAutonomous();};
+                    actions.append(saveTitle,cancelTitle);editor.append(input,actions);card.append(editor);
                 } else {const title=node('button','autonomous-entry-toggle',entry.title);title.type='button';title.setAttribute('aria-expanded','false');const content=node('p','memo-note autonomous-entry-content',entry.content);content.hidden=true;title.onclick=()=>{content.hidden=!content.hidden;title.setAttribute('aria-expanded',String(!content.hidden));};card.append(title,content);}
             }
             const controls=node('div','memo-card-actions'),entryInContext=contextActive&&temporary.entryId===entry.id;
             if(entryInContext)controls.append(node('span','memo-note','已带入当前聊天'));
             controls.append(button(entry.favorite?'已收藏':'收藏',async()=>{await window.UvUAutonomousMemos.patchEntry(chat,entry.id,{favorite:!entry.favorite});}));
             if(sealed)controls.append(button('揭晓',async()=>{await window.UvUAutonomousMemos.patchEntry(chat,entry.id,{revealed:true});}));
-            else {controls.append(button(editingEntryId===entry.id?'收起标题编辑':'改标题',async()=>{editingEntryId=editingEntryId===entry.id?null:entry.id;}));controls.append(button(entryInContext?'重新带入聊天':'带入聊天',async()=>{await window.UvUAutonomousMemos.useInChat(chat,entry.id);const settings=window.UvUAutonomousMemos.state(chat).settings;feedback.textContent=`已带入当前会话，最多保留 ${settings.contextTurns} 轮或 ${settings.contextTtlMinutes} 分钟`;}));}
-            controls.append(button('删除',async()=>{if(!confirm('删除这页自主手记？'))return;await window.UvUAutonomousMemos.patchEntry(chat,entry.id,{deleted:true});}));card.append(controls);autonomousList.append(card);
+            else {
+                const editing=editingEntryId===entry.id;
+                const rename=button(editing?'收起':titleDrafts.has(entry.id)?'继续编辑':'改标题',()=>{
+                    editingEntryId=editing?null:entry.id;
+                });
+                rename.setAttribute('aria-expanded',String(editing));
+                if(editing)rename.setAttribute('aria-label','收起标题编辑');
+                controls.append(rename,button(entryInContext?'重新带入聊天':'带入聊天',async()=>{
+                    await window.UvUAutonomousMemos.useInChat(chat,entry.id);
+                    const settings=window.UvUAutonomousMemos.state(chat).settings;
+                    feedback.textContent=`已带入当前会话，最多保留 ${settings.contextTurns} 轮或 ${settings.contextTtlMinutes} 分钟`;
+                }));
+            }
+            controls.append(button('删除',async()=>{
+                if(!confirm('删除这页自主手记？'))return;
+                await window.UvUAutonomousMemos.patchEntry(chat,entry.id,{deleted:true});
+                titleDrafts.delete(entry.id);
+                if(editingEntryId===entry.id)editingEntryId=null;
+            },'autonomous-delete'));card.append(controls);autonomousList.append(card);
         }
     }
     const identity=node('div','memo-identity'),avatar=node('span','draft-avatar',(chat.remarkName||chat.realName||'角').slice(0,1));
@@ -398,13 +445,14 @@ function openCharacterMemos(target, parentLibrary) {
         const failure=characterMemoFailures.get(JSON.stringify([chat.id,owner.archive,owner.persona]));if(failure&&!feedback.textContent)feedback.textContent=failure.message;
         undoButton.hidden=!undo;
         ignored.querySelectorAll(':scope > div').forEach(el=>el.remove());
-        for(const block of characterMemoState(chat).blocked.filter(b=>b.owner===owner.persona)){const row=node('div','memo-ignored-row');row.append(node('span','',block.fact||'已清除正文的屏蔽规则'),button('允许重新记录',async()=>{const next=characterMemoState(chat);next.blocked=next.blocked.filter(b=>b!==block);const processed={...(next.processed[owner.persona]||{})};for(const id of block.sourceIds||[])delete processed[id];next.processed={...next.processed,[owner.persona]:processed};await saveCharacterMemoState(owner,next);}));ignored.append(row);}
-        ignored.hidden=!characterMemoState(chat).blocked.some(b=>b.owner===owner.persona);
+        const blocked=characterMemoState(chat).blocked.filter(b=>b.owner===owner.persona);
+        for(const block of blocked){const row=node('div','memo-ignored-row');row.append(node('span','',block.fact||'已清除正文的屏蔽规则'),button('允许重新记录',async()=>{const next=characterMemoState(chat);next.blocked=next.blocked.filter(b=>b!==block);const processed={...(next.processed[owner.persona]||{})};for(const id of block.sourceIds||[])delete processed[id];next.processed={...next.processed,[owner.persona]:processed};await saveCharacterMemoState(owner,next);}));ignored.append(row);}
+        ignored.hidden=!blocked.length;
         const notes=characterMemoRecords(chat).filter(n=>n.owner===owner.persona);
         const term=listView===2?'':search.value.trim().toLowerCase();
         syncPending(notes.filter(note=>note.status==='pending').length);
         list.replaceChildren();
-        const invalid=inspectCharacterMemos(chat).invalid;
+        const report=inspectCharacterMemos(chat), invalid=report.invalid;
         if(invalid){const warning=node('p','memo-data-warning',`已隔离 ${invalid} 条异常记录，请先导出完整备份后修复。`);warning.setAttribute('role','status');list.append(warning);}
         const visible=notes.filter(note=>{
             if(listView===2)return note.status==='pending';
@@ -487,7 +535,7 @@ function openCharacterMemos(target, parentLibrary) {
                 if(paths[label]){const icon=node('span','gp-icon');icon.setAttribute('aria-hidden','true');icon.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">'+paths[label]+'</svg>';action.prepend(icon);action.setAttribute('aria-label',label);action.title=label;}
             }
         }
-        const report=inspectCharacterMemos(chat);capacity.textContent=`当前身份 ${report.current} 条 · 本存档 ${report.total}/${report.limit} 条`+(report.invalid?` · 已隔离 ${report.invalid} 条异常记录，请先导出完整备份后修复`:report.remaining<=50?' · 可导出后整理已完成或到期记录':'');
+        capacity.textContent=`当前身份 ${report.current} 条 · 本存档 ${report.total}/${report.limit} 条`+(report.invalid?` · 已隔离 ${report.invalid} 条异常记录，请先导出完整备份后修复`:report.remaining<=50?' · 可导出后整理已完成或到期记录':'');
         const vector=typeof getVectorMemoryDiagnostics==='function'?getVectorMemoryDiagnostics(chat):{};
         const vectorChars=(vector.selected||[]).reduce((count,item)=>count+String(item.content||'').length,0);
         diagnosticText.textContent=`按当前消息预览：${report.selected} 条 · 上限 ${report.budget} 字符；实际请求还会扣除其他上下文中的重复内容。\n备忘录 ${report.preview.memoChars} 字符，约 ${report.preview.estimatedTokens} Token（本机估算）；上次向量候选 ${vectorChars} 字符。两者统计时点不同，不代表最终请求。仅约束新增资料，不截短原版历史。\n`+report.rows.map(n=>n.fact+'：'+n.reason).join('\n');

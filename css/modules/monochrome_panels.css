@@ -1355,16 +1355,11 @@ body:has(.feature-dialog .mono-page,.message-forward-overlay .mono-page,.draft-w
 .character-memos-panel .memo-options > summary { min-height:40px;padding:8px 0;cursor:pointer; }
 .character-memos-panel .memo-setting { display:grid;grid-template-columns:1fr minmax(0,160px);align-items:center;gap:12px;padding:8px 0; }
 .character-memos-panel .memo-setting select,.character-memos-panel .memo-setting input { min-height:36px;font-size:13px; }
-.character-memos-panel .memo-toolbar { display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px; }
-.character-memos-panel .memo-toolbar input { grid-column:1/-1; }
-.character-memos-panel .memo-toolbar select { min-height:36px; }
-.character-memos-panel .memo-list { display:flex;flex-direction:column;gap:16px; }
-.character-memos-panel .memo-card { padding:16px;border:1px solid var(--draft-line);border-radius:20px;display:flex;flex-direction:column;gap:12px; }
-.character-memos-panel .memo-card-head { display:flex;align-items:center;gap:8px; }
-.character-memos-panel .memo-category { font-size:12px;color:var(--draft-muted); }
-.character-memos-panel .memo-note { color:#626972;white-space:pre-wrap; }
-.character-memos-panel .memo-card-actions,.character-memos-panel .memo-batch-actions { display:flex;flex-wrap:wrap;gap:8px; }
-.character-memos-panel .memo-card-actions button { min-height:32px;padding:6px 10px;font-size:12px; }
+.character-memos-panel .memo-card { min-width:0;padding:var(--oao-space-3);border:1px solid var(--oao-line);border-radius:var(--oao-radius-card);display:flex;flex-direction:column;gap:var(--oao-space-3); }
+.character-memos-panel .memo-card-head { display:flex;align-items:center;gap:var(--oao-space-2); }
+.character-memos-panel .memo-category { font-size:var(--oao-fs-micro);color:var(--oao-ink-2); }
+.character-memos-panel .memo-note { color:var(--oao-ink-2);white-space:pre-wrap; }
+.character-memos-panel .memo-card-actions { display:flex;flex-wrap:wrap;gap:var(--oao-space-2); }
 .character-memos-panel .memo-sources,.character-memos-panel .memo-guide,.character-memos-panel .memo-diagnostics { font-size:12px;color:var(--draft-muted); }
 .character-memos-panel :is(.memo-sources,.memo-guide,.memo-diagnostics) p { font-size:12px;white-space:pre-wrap;margin-top:8px; }
 .memo-feedback:empty { display:none; }

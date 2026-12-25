@@ -581,6 +581,7 @@ function setupGlobalRescueGesture() {
     const CLICK_TIMEOUT = 400; // 400ms 间隔
     const controls = [
         'button, input, select, textarea, summary, a, label, [contenteditable], [onclick]',
+        'header, h1, h2, h3, h4, h5, h6, [role="heading"], .title-container, [data-oao-key], [tabindex="0"]',
         '[role="button"], [role="switch"], [role="tab"], [role="menuitem"], .kkt-item, .nav-item, .tab-item, .app-icon',
         '.modal-overlay, .action-sheet-overlay, .feature-dialog, .relationship-dialog, .message-forward-overlay, .uvu-sheet-v2',
         '.wallet-screen, .wallet-backdrop, .wallet-sheet, #global-rescue-panel, #uvu-pet-feature, #uvu-pet-settings-entry',
@@ -588,22 +589,26 @@ function setupGlobalRescueGesture() {
         '.identity-lock-test-picker, .identity-lock-strategy-card, #uvu-minesweeper-screen, #uvu-gomoku-screen',
         '#uvu-game-hub-screen, #uvu-otome-screen, #uvu-cinema-root, .uvu-cinema-tabs, #private-bound-worldbooks-toggle'
     ].join(', ');
-    let startX, startY;
+    let startX, startY, surface;
 
     document.addEventListener('click', (e) => {
         // Count physical taps in one small background area, never label-forwarded
         // clicks, keyboard activations, or a sequence across unrelated controls.
-        if (!e.isTrusted || !e.detail || e.target.closest?.(controls)) {
+        const target = e.target;
+        if (!e.isTrusted || !e.detail || !target.matches?.('html, body, main, section, article, aside, div, ul, ol') ||
+            target.closest(controls) || [...target.childNodes].some(node => node.nodeType === Node.TEXT_NODE && node.textContent.trim())) {
             globalRescueClickCount = 0;
             globalRescueLastClickTime = 0;
+            surface = null;
             return;
         }
         const now = performance.now();
         const gap = now - globalRescueLastClickTime;
-        if (globalRescueClickCount && gap >= 0 && gap < CLICK_TIMEOUT &&
+        if (globalRescueClickCount && surface?.has(target) && gap >= 0 && gap < CLICK_TIMEOUT &&
             Math.hypot(e.clientX - startX, e.clientY - startY) <= 32) {
             globalRescueClickCount++;
         } else {
+            surface = new WeakSet([target]); // Do not retain a removed screen after the last tap.
             startX = e.clientX;
             startY = e.clientY;
             globalRescueClickCount = 1;
@@ -614,6 +619,7 @@ function setupGlobalRescueGesture() {
             console.log('[GlobalGesture] Triggering rescue panel!');
             showGlobalRescuePanel();
             globalRescueClickCount = 0;
+            surface = null;
         }
     }, true); // 使用捕获阶段，确保尽早触发
 }

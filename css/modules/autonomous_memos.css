@@ -1,18 +1,84 @@
-#character-memos-dialog .autonomous-memo-main { gap: 12px; }
-#character-memos-dialog .autonomous-memo-main .memo-identity { margin-bottom: 0; }
-#character-memos-dialog .autonomous-memo-toolbar,
-#character-memos-dialog .autonomous-memo-filters {
-    display: flex !important;
+/* AI 手记：正文标题可以换行，文字操作不使用事实记录的图标尺寸。 */
+.character-memos-panel .autonomous-memo-main {
+    gap: var(--oao-space-3);
+    min-width: 0;
+}
+.autonomous-memo-main .memo-identity,
+.autonomous-memo-main .autonomous-memo-toolbar,
+.autonomous-memo-main .autonomous-memo-filters,
+.autonomous-memo-main .title-edit-actions {
+    display: flex;
     flex-flow: row wrap;
     align-items: center;
-    gap: 8px !important;
-    margin: 0 !important;
-    padding: 0 !important;
+    gap: var(--oao-space-2);
+    margin: 0;
+    padding: 0;
 }
-#character-memos-dialog .autonomous-memo-filters > button { background: var(--gp-soft) !important; }
-#character-memos-dialog .autonomous-memo-filters > button[aria-pressed=true] { background: var(--gp-blue) !important; }
-#character-memos-dialog .autonomous-entry-toggle { display: block; width: 100%; padding: 0; border: 0; background: transparent; color: inherit; text-align: left; font: inherit; font-weight: 600; cursor: pointer; }
-#character-memos-dialog .autonomous-entry-content { margin-top: 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
-#character-memos-dialog .autonomous-memo-sealed { background: #f7f7f8; }
-#character-memos-dialog .autonomous-memo-sealed .memo-card-head { color: #777; }
-#character-memos-dialog .autonomous-memo-main .memo-feedback { margin: 0; }
+.autonomous-memo-main .memo-identity { overflow-wrap: anywhere; }
+.autonomous-memo-main .memo-identity small { margin-inline-start: auto; }
+.autonomous-memo-main .draft-avatar {
+    display: grid;
+    place-items: center;
+    width: var(--oao-inline-h);
+    height: var(--oao-inline-h);
+    border-radius: 50%;
+    background: var(--oao-fill);
+}
+.autonomous-memo-main .memo-feedback { margin: 0; }
+.autonomous-memo-main .autonomous-memo-filters button[aria-pressed=true] { background: var(--oao-accent-fill); }
+.autonomous-memo-main .autonomous-memo-context:not([hidden]) {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: var(--oao-space-2);
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    padding: var(--oao-space-2) var(--oao-space-3);
+    border-radius: var(--oao-radius-control);
+    background: var(--oao-accent-fill);
+}
+.autonomous-memo-main .memo-card-head { color: var(--oao-ink-2); overflow-wrap: anywhere; }
+.autonomous-memo-main .memo-card-head time { margin-inline-start: auto; flex: none; }
+.autonomous-memo-main .entry-title-edit { display: grid; gap: var(--oao-space-2); }
+.autonomous-memo-main .title-edit-actions { justify-content: flex-end; }
+.autonomous-memo-main [data-autonomous-memo-id] button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--oao-space-1);
+    min-width: 0;
+    max-width: 100%;
+    min-height: var(--oao-control-h-sm);
+    height: auto;
+    padding: var(--oao-inline-pad);
+    border: 0;
+    border-radius: var(--oao-radius-sm);
+    background: var(--oao-fill);
+    color: var(--oao-ink);
+    font: inherit;
+    font-size: var(--oao-fs-sub);
+    line-height: var(--oao-lh-body);
+    white-space: normal;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+}
+.autonomous-memo-main [data-autonomous-memo-id] .autonomous-entry-toggle {
+    justify-content: flex-start;
+    text-align: start;
+    width: 100%;
+    font-weight: var(--oao-fw-strong);
+    padding: 0;
+    background: transparent;
+}
+.autonomous-memo-main .title-edit-actions button:first-child { background: var(--oao-accent-fill); }
+.autonomous-memo-main .memo-card-actions button { flex: 1 1 auto; padding-inline: var(--oao-space-2); }
+.autonomous-memo-main .memo-card-actions .autonomous-delete { color: var(--oao-danger); }
+.autonomous-memo-main .memo-card-actions .memo-note { flex-basis: 100%; }
+.autonomous-memo-main .memo-card-actions:has(.memo-note) button { flex-basis: 45%; }
+@media (max-width: 360px) {
+    .autonomous-memo-main .memo-card:not(.autonomous-memo-sealed) .memo-card-actions button { flex-basis: 45%; }
+}
+.autonomous-memo-main [data-autonomous-memo-id] button:active { background: var(--oao-fill-strong); }
+.autonomous-memo-main .autonomous-entry-content { white-space: pre-wrap; overflow-wrap: anywhere; }

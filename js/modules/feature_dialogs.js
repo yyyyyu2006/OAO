@@ -6,7 +6,7 @@
     const selector = '.feature-dialog:not(#expanded-text-editor), .message-forward-overlay, #char-status-overlay.visible, ' + inlineSelector;
     const active = el => el.isConnected && (el.id !== 'char-status-overlay' || el.classList.contains('visible')) &&
         (!el.matches('.draft-inline-workspace') || el.parentElement.open && el.getClientRects().length > 0);
-    const allowed = el => el.id === 'char-status-overlay' || el.matches('.feature-dialog,.draft-inline-workspace') || !!el.querySelector('.mcp-settings,.derived-settings,.resource-health');
+    const allowed = el => el.id === 'char-status-overlay' || el.matches('.feature-dialog,.draft-inline-workspace,[data-memo-surface]') || !!el.querySelector('.mcp-settings,.derived-settings,.resource-health');
     const isolated = new Map();
     let isolationRoot = null, syncing = false;
     // The native rescue window must remain interactive above a derived dialog.

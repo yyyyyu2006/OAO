@@ -360,24 +360,49 @@ let loadingBtn = false
 function renderTutorialContent() {
     const tutorialContentArea = document.getElementById('tutorial-content-area');
     const tutorials = [
-        {title: '写在前面', imageUrls: ['https://i.postimg.cc/3RJfvgzq/xie-zai-qian-mian(1).jpg']},
+        {
+            title: '写在前面',
+            offline: '聊天数据保存在当前浏览器中。换设备、清理网站数据或重新安装前，请在本页点「备份数据」，把下载的文件妥善保存。恢复时点「导入数据」，核对内容后再确认。',
+            imageUrls: ['https://i.postimg.cc/3RJfvgzq/xie-zai-qian-mian(1).jpg']
+        },
         {
             title: '软件介绍',
+            offline: '桌面打开「api」，按服务商提供的信息填写 API 地址和密钥，点「拉取」选择模型，再点「保存设置」。从「404」开始聊天；「自定义」可调整桌面图标，「世界书」可管理背景设定。',
             imageUrls: ['https://i.postimg.cc/VvsJRh6q/IMG-20250713-162647.jpg', 'https://i.postimg.cc/8P5FfxxD/IMG-20250713-162702.jpg', 'https://i.postimg.cc/3r94R3Sn/IMG-20250713-162712.jpg']
         },
         {
             title: '404',
+            offline: '打开「404」，点右上方的「添加新角色」，填写角色姓名、昵称和你希望对方使用的称呼，点「创建」。从列表进入对话，发送消息后点输入框右侧的「AI 回复」。点左侧的「＋」可打开更多聊天功能。',
             imageUrls: ['https://i.postimg.cc/x8scFPJW/IMG-20250713-162756.jpg', 'https://i.postimg.cc/pX6mfqtj/IMG-20250713-162809.jpg', 'https://i.postimg.cc/YScjV00q/IMG-20250713-162819.jpg', 'https://i.postimg.cc/13VfJw9j/IMG-20250713-162828.jpg']
         },
-        {title: '404-群聊', imageUrls: ['https://i.postimg.cc/X7LSmRTJ/404.jpg']}
+        {
+            title: '404-群聊',
+            offline: '先在「404」添加角色，再点聊天列表右上方的「创建群聊」。选择群成员，填写群聊名称并确认。创建后可从聊天列表进入群聊。',
+            imageUrls: ['https://i.postimg.cc/X7LSmRTJ/404.jpg']
+        }
     ];
     tutorialContentArea.innerHTML = '';
     renderUpdateLog();
     tutorials.forEach(tutorial => {
         const item = document.createElement('div');
         item.className = 'tutorial-item';
-        const imagesHtml = tutorial.imageUrls.map(url => `<img src="${url}" alt="${tutorial.title}教程图片">`).join('');
-        item.innerHTML = `<div role="button" tabindex="0" data-oao-key class="tutorial-header" aria-expanded="false">${tutorial.title}</div><div class="tutorial-content">${imagesHtml}</div>`;
+        item.innerHTML = `<div role="button" tabindex="0" data-oao-key class="tutorial-header" aria-expanded="false">${tutorial.title}</div><div class="tutorial-content"></div>`;
+        const content = item.lastElementChild;
+        // One local guide per section, not a generic picture in place of a
+        // tutorial. Keep any pages that did load, in their original order.
+        const guide = document.createElement('p');
+        guide.textContent = tutorial.offline;
+        tutorial.imageUrls.forEach((url, index) => {
+            const image = document.createElement('img');
+            image.loading = 'lazy';
+            image.alt = `${tutorial.title}教程，第 ${index + 1} 页`;
+            image.addEventListener('error', () => {
+                image.remove();
+                if (!guide.parentNode) content.prepend(guide);
+            }, { once: true });
+            image.src = url;
+            content.append(image);
+        });
         tutorialContentArea.appendChild(item);
     });
 

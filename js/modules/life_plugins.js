@@ -77,14 +77,14 @@
         return unique.map((track, index) => ({ track, index, score: words.test(track.title) ? 1 : 0 }))
             .sort((a, b) => b.score - a.score || a.index - b.index).slice(0, 10).map(item => item.track);
     }
-    async function shareMusic(chat) {
+    async function shareMusic(chat, createDialog) {
         const track = root.UvUMusic?.player.snapshot().track;
         if (!track) throw new Error('请先播放一首歌');
-        const view = root.UvULifeUI.dialog('听后动态'), n = root.UvULifeUI.element;
+        const view = root.UvULifeUI.dialog('听后动态', null, createDialog), n = root.UvULifeUI.element;
         const lyric = n('textarea'); lyric.maxLength = 200; lyric.rows = 3; lyric.setAttribute('aria-label', '想分享的歌词');
         view.body.append(n('p', `正在听《${track.title}》`), n('label', '想分享的歌词（选填）'), lyric,
             root.UvULifeUI.button('编辑朋友圈草稿', async () => {
-                await root.UvULifeSocialUI.compose(chat, `听了《${track.title}》${lyric.value.trim() ? `\n${lyric.value.trim()}` : ''}`);
+                await root.UvULifeSocialUI.compose(chat, `听了《${track.title}》${lyric.value.trim() ? `\n${lyric.value.trim()}` : ''}`, createDialog);
             }, 'panel-primary'));
     }
     root.UvULifePlugins = { plugins, orders, receive, finishCall, suggestions, shareMusic };

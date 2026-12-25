@@ -83,6 +83,11 @@ const switchScreen = (targetId) => {
         return openAfterLoad(loadReaderApp, '阅读器', '阅读器暂时无法载入，请检查网络后重试');
     }
 
+    // Wait for lazy screens to load; a failed or stale request is not an exit.
+    if (typeof closeCharacterMemosForSwitch === 'function' && document.getElementById('character-memos-dialog')) {
+        const destination = document.getElementById(targetId);
+        if (!destination || (!destination.classList.contains('active') && !closeCharacterMemosForSwitch())) return false;
+    }
     if (targetId !== 'chat-room-screen' && typeof currentChatId !== 'undefined' && currentChatId) {
         const activeChat = currentChatType === 'private'
             ? db.characters.find(item => item.id === currentChatId)

@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path');
 const { fullApp, stableUI, root } = require('./helpers/full_app_browser.cjs');
 const runtime = require('./helpers/browser_runtime.cjs');
-const out = path.join(root, 'outputs/startup-recovery');
+const out = path.join(process.env.UVU_TEST_OUTPUT_DIR || path.join(root, 'outputs'), 'startup-recovery');
 fs.mkdirSync(out, {recursive:true});
 
 async function startup(app) {
@@ -16,7 +16,8 @@ async function startup(app) {
     });
     await context.addInitScript(() => {
         if (window !== window.top) return;
-        Object.defineProperty(navigator.storage, 'persisted', {value:async()=>false});
+        Object.defineProperty(navigator.storage, 'persisted', {value:async()=>localStorage.getItem('storage_persist_prompted')
+            ? false : new Promise(resolve => { window.finishPersistenceRead = () => resolve(false); })});
         Object.defineProperty(navigator.storage, 'persist', {value:async()=>true});
         window.stacked = false;
         new MutationObserver(() => {
@@ -39,6 +40,14 @@ async function startup(app) {
     });
     assert.ok(anchor.start > 0 && anchor.stored === anchor.start, 'first-run interval is persisted');
     await page.locator('#close-update-log-modal').click({timeout:15000});
+    await page.waitForFunction(() => !!window.finishPersistenceRead);
+    await page.evaluate(() => GuideSystem.show(document.querySelector('#home-screen .app-icon[data-target="chat-list-screen"]'),
+        { text:'打开聊天列表', position:'bottom' }, 'guide_startup_test'));
+    await stableUI(page, '.guide-overlay.visible');
+    await page.evaluate(() => window.finishPersistenceRead());
+    await stableUI(page, '.guide-overlay.visible');
+    assert.equal(await page.locator('#persistence-modal').count(), 0, 'slow storage may not displace an active guide');
+    await page.locator('.guide-btn-primary').tap();
     await stableUI(page, '#persistence-modal.visible');
     await page.screenshot({path:path.join(out,'persistence-375.png')});
     assert.equal(await page.evaluate(() => window.stacked), false);
@@ -83,6 +92,35 @@ async function startup(app) {
     return {page, errors, dialogs};
 }
 
+async function tutorial(page) {
+    const groups = page.locator('#tutorial-content-area .tutorial-item');
+    for (const [name, step] of [['写在前面','备份数据'], ['软件介绍','API 地址'], ['404','AI 回复'], ['404-群聊','选择群成员']]) {
+        const header = page.getByRole('button', {name, exact:true});
+        const section = groups.filter({has:header});
+        await header.tap();
+        await section.getByText(step,{exact:false}).waitFor();
+        await section.locator('img').first().waitFor({state:'detached'});
+        assert.equal(await section.locator('.tutorial-content p').count(), 1, name + ' has a single offline guide');
+        assert.ok(await section.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+    }
+    await page.getByRole('button',{name:'写在前面',exact:true}).scrollIntoViewIfNeeded();
+    await page.waitForFunction(() => !document.querySelector('#toast-notification.show'));
+    await page.screenshot({path:path.join(out,'tutorial-offline-375.png')});
+    // A failed page must not replace another page that loaded successfully.
+    await page.route('**/VvsJRh6q/IMG-20250713-162647.jpg',route => route.fulfill({
+        path:path.join(root,'assets/home/default-photo.jpg'), contentType:'image/jpeg'
+    }));
+    await page.evaluate(() => renderTutorialContent());
+    await page.getByRole('button',{name:'软件介绍',exact:true}).tap();
+    const partial = page.locator('.tutorial-item.open .tutorial-content');
+    await partial.getByText('API 地址',{exact:false}).waitFor();
+    await page.waitForFunction(() => {
+        const imgs = document.querySelectorAll('.tutorial-item.open .tutorial-content img');
+        return imgs.length === 1 && imgs[0].naturalWidth > 0;
+    });
+    console.log('PASS tutorial: nine unavailable images in four sections + mixed loading');
+}
+
 async function navigation(page) {
     for (const id of ['chat-list-screen','storage-analysis-screen','customize-screen','world-book-screen','tutorial-screen','widget-market-screen','api-settings-screen']) {
         await page.evaluate(() => { GuideSystem.cleanup(); switchScreen('home-screen'); });
@@ -92,10 +130,12 @@ async function navigation(page) {
         await page.locator('#'+id+'.active').waitFor();
         assert.equal(await page.evaluate(() => screenRequestId) - before, 1, id+' uses one navigation');
         if (id==='customize-screen') assert.ok(await page.locator('#customize-form .kkt-item').count());
-        if (id==='tutorial-screen') assert.ok(await page.locator('#tutorial-content-area .tutorial-item').count());
+        if (id==='tutorial-screen') await tutorial(page);
     }
     const stream = page.locator('label.kkt-switch:has(#stream-switch) .kkt-slider').first();
     for (let i=0;i<6;i++) await stream.tap();
+    const heading=page.locator('#api-settings-screen h1.title');
+    for (let i=0;i<5;i++) await heading.tap();
     assert.equal(await page.locator('#global-rescue-panel').count(),0);
     await page.evaluate(() => { db.globalCss = '.message-bubble { letter-spacing: 1px; }'; applyGlobalCss(db.globalCss); });
     await page.locator('#api-url').focus();

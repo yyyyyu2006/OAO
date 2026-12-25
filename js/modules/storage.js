@@ -2065,6 +2065,12 @@ async function checkAndRequestPersistence() {
             return;
         }
 
+        // A guide can open while persisted() is waiting on the browser.
+        // Recheck immediately before showing, not only at startup.
+        const ahead = '#update-log-modal.visible, .guide-overlay.visible';
+        while (typeof waitForStartupModal === 'function' && document.querySelector(ahead)) {
+            await waitForStartupModal(ahead);
+        }
         const hasPrompted = localStorage.getItem('storage_persist_prompted');
         if (hasPrompted) return;
 

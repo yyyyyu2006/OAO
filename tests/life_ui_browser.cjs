@@ -34,12 +34,31 @@ const { fullApp, root, stableUI } = require('./helpers/full_app_browser.cjs');
         assert.match(await daily.innerText(), /晚间散步/);
         assert.match(await daily.innerText(), /听歌 雨天的歌/);
         assert.equal(await daily.evaluate(panel => panel.scrollWidth <= panel.clientWidth + 1), true);
+        const row = daily.locator('.life-body > .life-actions');
+        assert.equal(await row.evaluate(el => new Set([...el.children].map(c => Math.round(c.getBoundingClientRect().top + c.offsetHeight / 2))).size), 1,
+            'the date and both actions align in one row');
         const dailyBounds = await daily.boundingBox();
         assert.ok(dailyBounds.width >= 328 && dailyBounds.width <= 331, 'today panel fits the standard 92vw width inside its dialog padding');
         assert.equal(Math.round(dailyBounds.height), 668, 'today panel uses the standard fixed height');
         assert.ok(await daily.evaluate(panel => panel.querySelector('.life-body').scrollHeight > panel.querySelector('.life-body').clientHeight), 'today content scrolls inside the fixed panel');
         await page.screenshot({ path: path.join(out, 'today-360.png') });
 
+        // This is a local, mocked track title. No audio, lyrics or API requests.
+        await page.evaluate(() => {
+            const snapshot = UvUMusic.player.snapshot;
+            UvUMusic.player.snapshot = () => {
+                UvUMusic.player.snapshot = snapshot;
+                return {track:{title:'测试曲目'}};
+            };
+        });
+        await daily.getByRole('button', {name:'听后歌词动态'}).click();
+        const share = page.locator('.uvu-life-panel[aria-label="听后动态"]');
+        await share.getByRole('button',{name:'编辑朋友圈草稿'}).click();
+        const draft=page.locator('.uvu-life-panel[aria-label="朋友圈草稿"]');
+        assert.match(await draft.getByLabel('朋友圈正文').inputValue(),/测试曲目/);
+        assert.equal(await page.locator('[data-memo-surface]').count(),0);
+        await draft.locator('.message-forward-close').click();
+        await share.locator('.message-forward-close').click();
         await daily.getByRole('button', { name: '日终小结' }).click();
         const review = page.locator('.uvu-life-panel').last();
         await stableUI(page, '.uvu-life-panel[aria-label="日终小结"]');
