@@ -71,8 +71,6 @@
     transition: background-color var(--oao-dur);
 }
 .grid-view .wb-item-card:active .wb-icon-wrapper { background: var(--oao-fill-strong); }
-:is(.grid-view, .list-view) .wb-folder-icon { color: var(--oao-warning); fill: currentColor; }
-:is(.grid-view, .list-view) .wb-entry-icon { color: var(--oao-accent); fill: currentColor; }
 .grid-view .wb-item-name { font-size: var(--oao-fs-sub); color: var(--oao-ink); }
 :where(#world-book-screen) .list-view { background-color: var(--oao-surface); border: 0; }
 .list-view .wb-item-card {
@@ -1222,6 +1220,16 @@ textarea.mp-transparent-input { font-size: var(--oao-fs-sub); color: var(--oao-i
     transition: background-color var(--oao-dur), color var(--oao-dur);
 }
 .cot-icon-btn { border-radius: var(--oao-radius-sm); }
+:where(.cot-item-card) .cot-icon-btn {
+    position: relative;
+    width: 28px;
+    height: 28px;
+    border-radius: var(--oao-space-2);
+}
+/* Keep the existing 36px touch target. Each icon uses half the 8px gap. */
+@media (pointer: coarse) {
+    :where(.cot-item-card) .cot-icon-btn::after { content: ""; position: absolute; inset: -4px; }
+}
 .cot-icon-btn:active, .cot-help-btn:active { background: var(--oao-fill-strong); color: var(--oao-ink); }
 .cot-icon-btn:disabled { opacity: .45; }
 .cot-icon-btn:where(.danger) { color: var(--oao-danger); }

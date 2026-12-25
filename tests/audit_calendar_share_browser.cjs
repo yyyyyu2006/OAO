@@ -101,12 +101,19 @@ const { fullApp, stableUI } = require('./helpers/full_app_browser.cjs');
         await page.clock.setFixedTime(new Date('2026-11-12T04:02:00Z'));
         await page.evaluate(async original => {
             await UvUCalendar.saveMood({ ...original, note: '先新增后编辑' }, original);
+            const chat = db.characters[0];
+            chat.myName = '小桐';
+            await UvUCalendar.saveMood({ owner: UvUCalendar.owner(chat), date: original.date,
+                mood: 'happy', note: '和{{user}}去看展，再和{{ USER }}去吃饭。' });
             localStorage.setItem('uvu-calendar-view.v1', JSON.stringify({
                 date: original.date, month: original.date.slice(0, 7), side: 'character:calendar-audit', mode: 'mood'
             }));
             openEnvironmentCalendar();
         }, mood);
         assert.match(await calendar.locator('.calendar-mood-record').first().textContent(), /先新增后编辑/);
+        assert.match(await calendar.locator('.calendar-mood-records').last().textContent(), /和小桐去看展，再和小桐去吃饭。/);
+        assert.equal(await page.evaluate(() => UvUCalendar.state().moods.find(m => m.owner === UvUCalendar.owner(db.characters[0])).note),
+            '和{{user}}去看展，再和{{ USER }}去吃饭。');
         const shareMood = calendar.getByRole('button', { name: '分享我的心情', exact: true });
         if (!await shareMood.isVisible()) await calendar.locator('.draft-calendar-actions > summary').click();
         await shareMood.click();

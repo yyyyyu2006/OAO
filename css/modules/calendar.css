@@ -69,6 +69,7 @@
 .uvu-calendar .calendar-mood-records{padding:16px;border-radius:24px;background:#f7f7f9}
 .uvu-calendar .calendar-mood-record{display:flex;gap:12px;align-items:center;width:100%;padding:8px 0;background:none;text-align:left;border-radius:0}
 .uvu-calendar .calendar-mood-record .calendar-face{width:32px;flex:none}
+.uvu-calendar .calendar-mood-record > strong{flex:none}
 .uvu-calendar .calendar-mood-record span:last-child{color:#8e8e96;font-size:12px;overflow-wrap:anywhere;min-width:0}
 .uvu-calendar .calendar-prediction{padding:20px;background:#fcf5f6;border-radius:24px;color:#86636c}
 .uvu-calendar .calendar-prediction p{margin:6px 0;font-size:14px}

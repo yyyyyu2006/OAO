@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const fs = require('node:fs');
 const { fullApp, root, stableUI } = require('./helpers/full_app_browser.cjs');
-const out = path.join(root, 'outputs/fixes-1224');
+const out = process.env.UVU_BROWSER_OUTPUT_DIR || path.join(root, 'outputs/fixes-1224');
 fs.mkdirSync(out, { recursive: true });
 const skin = `
     .chat-input-wrapper { position:relative; height:84px; background:white; }
@@ -108,11 +108,20 @@ const before = process.argv.includes('--before');
         await tap('#peek-menu-moments-btn');
         await stableUI(page,'#moments-screen');
         await page.evaluate(() => openChatRoom('a', 'private'));
-        for (const [width, css] of [[360, ''], [390, skin + '.chat-input-wrapper{position:fixed;inset:auto 0 0;}'], [430, '.chat-input-wrapper{transform:translateY(-20px)}']]) {
+        for (const [width, css] of [
+            [360, ''],
+            [375, skin + '#message-input-default{display:contents}.chat-input-wrapper{display:flex;align-items:end;justify-content:space-around}'],
+            [390, skin + '.chat-input-wrapper{position:fixed;inset:auto 0 0;}'],
+            [430, '.chat-input-wrapper{transform:translateY(-20px)}']
+        ]) {
             await theme(css);
             await page.setViewportSize({width,height:530});
             await input.fill('晚饭打卡');
             await stickers.waitFor({state:'visible'});
+            if (width === 375) {
+                await check('split-toolbar');
+                assert.ok(await height(page.locator('#message-area')) > 100, 'boxless toolbar must not collapse chat');
+            }
             await page.evaluate(() => startQuoteReply('original'));
             await check('both-' + width);
             if (width === 360) {

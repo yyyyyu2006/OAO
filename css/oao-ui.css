@@ -200,9 +200,12 @@
     align-items: start;
 }
 
-/* Skins keep 1900's edge-to-edge scroll box and original 10px inner inset. */
+/* Keep the skin's edge-to-edge scroller. Match the API screen's .content
+ * inset inside private settings without changing the group settings layout. */
 :where(html:has(head > #global-css-style:not(:empty)))
-    :where(#chat-settings-screen, #group-settings-screen) .kkt-settings-container { padding: 10px; }
+    :where(#chat-settings-screen) .kkt-settings-container { padding: 10px 18px; }
+:where(html:has(head > #global-css-style:not(:empty)))
+    :where(#group-settings-screen) .kkt-settings-container { padding: 10px; }
 :where(html:not(:has(head > #global-css-style:not(:empty))))
     :is(#chat-settings-screen, #group-settings-screen) > .content,
 :where(html:not(:has(head > #global-css-style:not(:empty))))
@@ -863,14 +866,31 @@ input[type=checkbox]:is(.panel-switch, .uvu-am-switch, .gp-switch, .pat-pat-swit
 }
 .oao-field-actions { gap: var(--oao-space-2); max-width: 100%; }
 .oao-field-actions > :is(select, input) { flex: var(--oao-field-flex, 1 1 0); min-width: 0; }
-/* Reserve a full line for the selected name. The three actions share the
- * next line, including at increased font sizes, without a viewport cutoff. */
+/* A long preset name shrinks inside the native picker, never the actions. */
+:where(.oao-field-stack:has(> #mypersona-preset-title)) { container: persona / inline-size; }
 .oao-field-actions:where(:has(> #mypersona-preset-select)) {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: minmax(0, 1fr) repeat(3, max-content);
+    align-items: stretch;
 }
-.oao-field-actions > :where(#mypersona-preset-select) { grid-column: 1 / -1; }
 :where(.oao-field-actions) > .btn { width: auto; flex: none; }
+:where(.oao-field-actions) > select:where(#mypersona-preset-select) {
+    width: 100%;
+    min-height: var(--oao-skin-min, var(--oao-control-h-sm));
+    height: var(--oao-control-h-sm);
+    padding-inline: var(--oao-space-2);
+    font-size: var(--oao-fs-sub);
+    text-overflow: ellipsis;
+}
+:where(.oao-field-actions:has(> #mypersona-preset-select)) > .btn {
+    min-width: var(--oao-control-h);
+    padding: var(--oao-inline-pad);
+}
+/* Only split the row if enlarged type leaves too little room for the picker. */
+@container persona (width < 17em) {
+    .oao-field-actions { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .oao-field-actions > select { grid-column: 1 / -1; }
+}
 .oao-field-stack input[type=range] { width: 100%; min-height: var(--oao-skin-min, var(--oao-control-h-sm)); margin: 0; }
 .oao-value, .oao-link {
     color: var(--oao-accent-ink);

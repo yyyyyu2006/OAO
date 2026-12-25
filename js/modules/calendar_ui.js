@@ -417,9 +417,16 @@ function calendarDayWatcher(readDay, changed) {
                 }));
             } else if (mode === 'mood') {
                 const owners = key === 'user' ? ['user'] : ['user', key];
+                // Only resolve character notes for this calendar, without changing the stored text.
+                const userName = String(chat?.myName || '').trim() || String(chat?.myRemarkName || '').trim() || '我';
                 owners.forEach(who => { const group = node('div', undefined, 'calendar-mood-records'); group.append(node('h4', who === 'user' ? '我' : chat.remarkName || chat.realName)); section.append(group); const records = s.moods.filter(m => m.owner === who && m.date >= span.start && m.date <= span.end).sort((a, b) => b.date.localeCompare(a.date) || b.at - a.at);
                     if (!records.length) group.append(node('span', '未记录', 'calendar-muted'));
-                    records.forEach(m => { const b = button('', () => editMood(who, m.date, m), 'calendar-mood-record'); b.append(face(m.mood, m.color), node('strong', C().moods[m.mood]), node('span', m.note || m.date)); group.append(b); });
+                    records.forEach(m => {
+                        const b = button('', () => editMood(who, m.date, m), 'calendar-mood-record');
+                        const note = who === 'user' ? m.note : String(m.note || '').replace(/\{\{\s*user\s*\}\}/gi, () => userName);
+                        b.append(face(m.mood, m.color), node('strong', C().moods[m.mood]), node('span', note || m.date));
+                        group.append(b);
+                    });
                     if (who !== key) group.append(button('记录我的心情', () => editMood('user', selected)));
                 });
                 if (chat) actions.append(button('分享我的心情', () => { const m = C().state().moods.filter(m => m.owner === 'user' && m.date === selected).sort((a, b) => b.at - a.at)[0]; if (!m) { feedback.textContent = '请先记录我的心情'; return; } share(chat, '心情', C().moods[m.mood] + (m.note ? ' · ' + m.note : '')); }));

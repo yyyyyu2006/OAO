@@ -185,19 +185,23 @@ function mountChatAccessories(composer, suggestions) {
             }
             return;
         }
-        if (!composer.getClientRects().length) return;
+        if (!composer.getBoundingClientRect().height) return;
         if (!tray.isConnected) {
-            const bar = area.getBoundingClientRect(), input = composer.getBoundingClientRect();
+            const bar = area.getBoundingClientRect(), input = composer.getBoundingClientRect(), shell = wrapper.getBoundingClientRect();
             const preview = quote.getBoundingClientRect(), list = suggestions.getBoundingClientRect();
-            if (Math.max(list.bottom, preview.bottom) <= Math.min(bar.top, input.top) + 0.5 &&
-                Math.max(bar.bottom, input.bottom) <= wrapper.getBoundingClientRect().bottom + 0.5 &&
+            if (bar.height && shell.height && Math.max(list.bottom, preview.bottom) <= Math.min(bar.top, input.top) + 0.5 &&
+                Math.max(bar.bottom, input.bottom) <= shell.bottom + 0.5 &&
                 (!preview.height || list.bottom <= preview.top + 0.5)) return;
             wrapper.before(tray);
             tray.append(suggestions, quote);
         }
-        // Floating or raised toolbars need exactly the overlap reserved above them.
-        const top = Math.min(...[wrapper, area, composer].map(el => el.getBoundingClientRect().top));
-        const gap = Math.max(0, Math.round(tray.getBoundingClientRect().bottom + (parseFloat(tray.style.marginBottom) || 0) - top));
+        // Skins using display:contents have no toolbar box. Its zero rect is
+        // not the top of the keyboard; using it here collapses the message list.
+        const boxes = [wrapper, area, composer].map(el => el.getBoundingClientRect()).filter(box => box.height > 0);
+        const top = Math.min(...boxes.map(box => box.top));
+        const unshifted = tray.getBoundingClientRect().bottom + (parseFloat(tray.style.marginBottom) || 0);
+        // Never feed overflow from a previous measurement back into the next one.
+        const gap = Math.max(0, Math.round(Math.min(unshifted, tray.parentElement.getBoundingClientRect().bottom) - top));
         const value = gap ? gap + 'px' : '';
         if (tray.style.marginBottom !== value) tray.style.marginBottom = value;
     };

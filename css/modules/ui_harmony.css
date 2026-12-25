@@ -275,12 +275,17 @@
 
 /* Token surface only: leave original status templates and circular controls alone. */
 .status-flip-back:has(> .status-token-panel) { display: flex; flex-direction: column; padding-bottom: calc(max(80px, env(safe-area-inset-bottom) + 60px) + 60px); }
-.status-token-panel { display: flex; flex-direction: column; max-height: min(68dvh,620px); overflow-y: auto; padding: var(--oao-space-4); border-radius: var(--oao-radius-panel); background: var(--oao-surface); color: var(--oao-ink); box-shadow: var(--oao-shadow-float); }
-.status-token-panel .status-token-heading { position: sticky; top: 0; z-index: 1; padding: 0 0 var(--oao-space-4); background: var(--oao-surface); }
+.status-token-panel { display: flex; flex-direction: column; max-height: min(68dvh,620px); overflow-y: auto; padding: 0 var(--oao-space-4) var(--oao-space-4); border-radius: var(--oao-radius-panel); background: var(--oao-surface); color: var(--oao-ink); box-shadow: var(--oao-shadow-float); }
+/* Put the inset on the sticky heading so scrolled rows never peek above it. */
+.status-token-panel .status-token-heading { position: sticky; top: 0; z-index: 1; flex: none; padding: var(--oao-space-4) 0; background: var(--oao-surface); border-block-end: 1px solid var(--oao-line); }
 .status-token-panel .status-token-summary { margin-top: 8px; padding: 16px 0; }
 .status-token-panel .status-token-note { margin: 4px 0 12px; flex-shrink: 0; }
-.status-token-panel .status-token-list { min-height: 0; flex-shrink: 0; }
-.status-token-panel .status-token-row { gap: 8px; padding: 8px 0; }
+.status-token-panel .status-token-list { min-height: 0; flex-shrink: 0; gap: 0; }
+.status-token-panel .status-token-list > :is(.status-token-row, .status-token-worldbook),
+.status-token-panel .status-token-worldbook-row + .status-token-worldbook-row {
+    border-block-start: 1px solid var(--oao-line);
+}
+.status-token-panel .status-token-row { min-height: var(--oao-control-h); gap: 8px; padding: 8px 0; }
 .status-token-panel .status-token-worldbook-toggle { min-height: var(--oao-control-h); }
 
 /* Sticker and avatar tools are compact cards, not page-wide action bars. */

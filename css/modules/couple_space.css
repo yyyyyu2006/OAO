@@ -88,14 +88,18 @@
 #uvu-couple-space-root .cs-panel[data-theme="night"] .cs-ecg-bridge path { stroke: #9ed2f5; }
 #uvu-couple-space-root .cs-panel[data-theme="night"] .cs-cassette-plate { background: #344351; border-color: #40515e; }
 #uvu-couple-space-root .cs-panel[data-theme="night"] .cs-trap-copy, #uvu-couple-space-root .cs-panel[data-theme="night"] .cs-trap-copy small { color: #b5c3cc; }
-#uvu-couple-space-root .cs-quick-actions { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: var(--oao-space-2); margin: var(--oao-space-4) 0; }
+#uvu-couple-space-root .cs-quick-actions { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: var(--oao-space-3); margin: var(--oao-space-4) 0; }
 #uvu-couple-space-root .cs-quick-actions button, #uvu-couple-space-root .cs-tree-actions button { min-width: 0; min-height: var(--oao-control-h); display: flex; align-items: center; justify-content: center; gap: var(--oao-space-1); padding: var(--oao-space-1) 2px; border: 0; border-radius: var(--oao-radius-control); background: var(--cs-subtle); color: var(--cs-ink); font-size: var(--oao-fs-sub); cursor: pointer; }
-#uvu-couple-space-root .cs-quick-actions svg { width: 17px; height: 17px; }
+#uvu-couple-space-root .cs-quick-actions button { position: relative; min-height: var(--oao-control-h-sm); }
+#uvu-couple-space-root .cs-quick-actions svg { width: var(--oao-icon-sm); height: var(--oao-icon-sm); }
+@media (pointer: coarse) {
+    #uvu-couple-space-root .cs-quick-actions button::after { content: ""; position: absolute; inset: -4px 0; }
+}
 #uvu-couple-space-root .cs-quick-actions button:disabled { opacity: .65; cursor: default; }
 #uvu-couple-space-root .cs-shortcuts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 12px; }
 #uvu-couple-space-root .cs-shortcuts button { min-height: 64px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--oao-space-2); border: 0; background: transparent; color: var(--cs-ink); font-size: var(--oao-fs-micro); cursor: pointer; }
 #uvu-couple-space-root .cs-shortcuts svg { color: var(--cs-accent); }
-#uvu-couple-space-root .cs-tree-card { width: 100%; display: flex; align-items: center; gap: var(--oao-space-3); padding: var(--oao-space-3) 0; border: 0; background: transparent; text-align: left; cursor: pointer; }
+#uvu-couple-space-root .cs-tree-card { width: 100%; display: flex; align-items: center; gap: var(--oao-space-3); background: transparent; text-align: left; }
 #uvu-couple-space-root .cs-tree-icon { width: var(--oao-control-h); height: var(--oao-control-h); flex: none; display: grid; place-items: center; border-radius: var(--oao-radius-control); background: var(--cs-accent-soft); color: var(--cs-accent-deep); }
 #uvu-couple-space-root .cs-tree-copy { min-width: 0; flex: 1; display: grid; gap: 4px; }
 #uvu-couple-space-root .cs-tree-copy strong { font-size: var(--oao-fs-sub); } #uvu-couple-space-root .cs-tree-copy small { font-size: var(--oao-fs-micro); color: var(--cs-muted); }
@@ -114,7 +118,14 @@
     text-align: left;
     overflow-wrap: anywhere;
 }
-#uvu-couple-space-root .cs-preview-row { cursor: pointer; }
+#uvu-couple-space-root :is(.cs-tree-card, .cs-preview-row) {
+    box-sizing: border-box;
+    border: 1px solid var(--cs-line);
+    border-radius: var(--oao-radius-card);
+    padding: var(--oao-space-2) var(--oao-space-3);
+    cursor: pointer;
+}
+#uvu-couple-space-root .cs-tree-card + .cs-preview-row { margin-top: var(--oao-space-2); }
 #uvu-couple-space-root .cs-preview-icon, #uvu-couple-space-root .cs-date-mark { width: var(--oao-control-h); height: var(--oao-control-h); flex: none; display: grid; place-items: center; border-radius: var(--oao-radius-control); background: var(--cs-accent-soft); color: var(--cs-accent-deep); }
 #uvu-couple-space-root .cs-preview-row > span:nth-child(2), #uvu-couple-space-root .cs-date-row > span:nth-child(2) { min-width: 0; flex: 1; display: grid; gap: 2px; }
 #uvu-couple-space-root .cs-preview-row b, #uvu-couple-space-root .cs-date-row b { font-size: var(--oao-fs-sub); } #uvu-couple-space-root .cs-preview-row small, #uvu-couple-space-root .cs-date-row small { color: var(--cs-muted); font-size: var(--oao-fs-micro); }
