@@ -73,6 +73,16 @@
     height: max(var(--oao-control-h), 2em);
 }
 
+:where(#chat-settings-form > button[type="submit"]) { margin-top: var(--oao-space-5); }
+:where(#setting-tab-func.active ~ button[type="submit"]) { margin-top: 18px; }
+
+/* Match the skinned KKT clear action (50px) even when a font changes
+ * its native line box. Explicit theme heights still win. */
+:where(html:has(head > #global-css-style:not(:empty)))
+:where(#clear-chat-history-btn, #chat-settings-form > button[type="submit"]) {
+    height: max(50px, calc(2 * var(--oao-fs-body)));
+}
+
 /* Visually redundant labels still name the fields. Contain just this
  * invisible text so it can't increase the size of a dialog. */
 :where(.oao-label-only) { overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

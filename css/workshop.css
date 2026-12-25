@@ -52,6 +52,15 @@
 }
 .workshop-tab-content.active, .widget-tab-content.active { display: block; }
 .workshop-section { margin-block-end: var(--oao-section-gap); }
+/* These two sections have no inner .kkt-group like the configuration above. */
+:where(#workshop-api-tab) > .workshop-section:where(:has(#workshop-generate-btn, #workshop-history-gallery)) {
+    margin-block-end: 0;
+    padding: var(--oao-space-3);
+    background-color: var(--oao-surface);
+    border-radius: var(--oao-radius-card);
+    box-shadow: var(--oao-group-shadow);
+    & + .workshop-section { margin-block-start: var(--oao-space-4); }
+}
 .workshop-section-header, .workshop-heading, .workshop-section-title, .workshop-prompt-head {
     display: flex;
     align-items: center;
@@ -213,6 +222,10 @@ select:where(.workshop-prompt-edit .role-select) { flex: none; width: 8em; }
     font-size: var(--oao-fs-sub);
     color: var(--oao-ink-3);
 }
+#workshop-preview-area:where(:has(> span:only-child)) {
+    min-height: var(--oao-row-h);
+    box-shadow: inset 0 0 0 1px var(--oao-settings-edge);
+}
 #workshop-preview-area img { max-width: 100%; }
 #workshop-preview-actions { gap: var(--oao-space-2); flex-wrap: wrap; }
 :where(html:not(:has(head > #global-css-style:not(:empty)))) #workshop-preview-actions .btn { flex: 1 1 7em; width: auto; }
@@ -229,6 +242,10 @@ select:where(.workshop-prompt-edit .role-select) { flex: none; width: 8em; }
 }
 
 .identity-lock-test-picker { display: grid; gap: 8px; margin: 0 0 12px; padding: 0; border: 0; border-radius: 9px; background: var(--oao-surface); }
+:where(.identity-lock-test-picker .identity-lock-strength-heading) > span:first-child {
+    font-size: var(--oao-fs-sub);
+    font-weight: var(--oao-fw-medium);
+}
 .identity-lock-test-picker .identity-lock-presets button {
     min-height: var(--oao-skin-min, var(--oao-control-h-sm));
     font-size: var(--oao-fs-sub);

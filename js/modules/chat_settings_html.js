@@ -604,7 +604,7 @@ const chatSettingsHtml = `
                         </div>
                     </div>
 
-                    <button type="submit" class="btn btn-primary" style="margin-top:20px;">保存所有更改</button>
+                    <button type="submit" class="btn btn-primary">保存所有更改</button>
                 </form>
             </div>
         </main>
