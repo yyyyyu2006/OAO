@@ -81,7 +81,7 @@ function createMessageForwardDialog(title, id, onDismiss, mount = document.body)
     document.addEventListener('keydown', onKey);
     header.appendChild(close); panel.appendChild(header); overlay.appendChild(panel); mount.appendChild(overlay);
     close.focus({ preventScroll: true });
-    return { panel, dismiss, setBusy(value) { busy = value; close.disabled = value; } };
+    return { panel, dismiss, get busy() { return busy; }, setBusy(value) { busy = value; close.disabled = value; } };
 }
 
 function openMessageForwardPicker(source, sourceType, ids) {

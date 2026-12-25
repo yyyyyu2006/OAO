@@ -1153,6 +1153,13 @@ function openMemoryLibrary() {
         }
         return () => Object.fromEntries(Object.entries(inputs).map(([key, input]) => [key, input.value]));
     };
+    const manageMemos = () => {
+        assertCurrent();
+        openCharacterMemos(chat, {
+            dismiss: closeLibrary,
+            hasDraft: () => !!overlay.querySelector('.memory-library-groups textarea')
+        });
+    };
     const refresh = focusId => {
         list.replaceChildren();
         const all=chat.memoryJournals||[],memoSource=sourceFilter.value==='character-memo'&&typeof queryCharacterMemoRecords==='function';
@@ -1186,14 +1193,14 @@ function openMemoryLibrary() {
                 card.dataset.memorySource='character-memo';card.dataset.memoryCreatedAt=String(note.recordedAt||note.createdAt||0);
                 heading.append(element('strong',note.fact));card.append(heading,element('p',memoStateLabels[memoryLibraryMemoState(chat,note)],'memo-status'),element('pre',note.content||note.fact));
                 appendEffectiveStatus(card, effectiveStates.get('memo:' + note.id));
-                card.append(button('管理备忘录',()=>{assertCurrent();openCharacterMemos(chat);}));list.append(card);
+                card.append(button('管理备忘录',manageMemos));list.append(card);
             }
             status.textContent=`备忘录 ${result.total} 条`;
             if(!result.total)list.append(element('p','没有匹配的备忘录'));return;
         }
         if(!sourceFilter.value&&search.value.trim()&&typeof queryCharacterMemoRecords==='function'){
             const memos=queryMemoryLibraryMemos(chat,{...options,page:0,pageSize:100,matchesEffective}).items.filter(n=>!all.some(j=>j.characterMemoId===n.id));
-            if(memos.length){const matches=element('section',undefined,'memo-search-results');matches.append(element('strong',`备忘录 ${memos.length}`));for(const note of memos.slice(0,5))matches.append(element('p',note.fact));matches.append(button('查看全部备忘录',()=>{assertCurrent();openCharacterMemos(chat);}));list.append(matches);}
+            if(memos.length){const matches=element('section',undefined,'memo-search-results');matches.append(element('strong',`备忘录 ${memos.length}`));for(const note of memos.slice(0,5))matches.append(element('p',note.fact));matches.append(button('查看全部备忘录',manageMemos));list.append(matches);}
         }
         const valid = getAutoMemoryState(chat).validIds;
         const sourceStates = getVectorMemorySourceStates(chat);
@@ -1360,13 +1367,15 @@ function openMemoryLibrary() {
         else restoreToast();
     };
     const toastObserver = toastHome && new MutationObserver(placeToast);
-    overlay.querySelector('[data-action="close"]').onclick = () => {
+    const closeLibrary = () => {
         closed = true;
+        clearTimeout(searchTimer);
         for (const job of jobs) { job.cancelled = true; job.controller?.abort(); }
         toastObserver?.disconnect();
         restoreToast();
         overlay.remove();
     };
+    overlay.querySelector('[data-action="close"]').onclick = closeLibrary;
     overlay.querySelector('[data-action="pause"]').onclick = () => { if (indexJob) { indexJob.paused = true; status.textContent = '正在暂停；当前批次完成后保存进度。'; } };
     const index = async (event, rebuild = false) => {
         if (indexJob) return;

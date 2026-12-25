@@ -14,6 +14,9 @@
     const overlaySelector = '.feature-dialog,.message-forward-overlay,#char-status-overlay.visible,#global-rescue-panel,' + inlineSelector;
     const topDialog = () => document.querySelector(nativeWeather) || [...document.querySelectorAll(overlaySelector)]
         .filter(el => el.getClientRects().length).pop() || null;
+    // Only a memo surface has a guarded exit via the incoming-message banner.
+    // Keep every other background branch (and the suspended editor) inert.
+    const memoBanner = root => root.hasAttribute('data-memo-surface') ? document.getElementById('incoming-message-notifications') : null;
     function restoreBackground() {
         for (const [element, before] of isolated) {
             if (before.inert === null) element.removeAttribute('inert'); else element.setAttribute('inert', before.inert);
@@ -23,10 +26,11 @@
     }
     function isolateBackground(root) {
         if (!root) return;
+        const banner = memoBanner(root);
         // Isolate sibling branches along the path, never an ancestor of the dialog.
         for (let branch = root; branch.parentElement && branch !== document.body; branch = branch.parentElement) {
             for (const sibling of branch.parentElement.children) {
-                if (sibling === branch || /^(SCRIPT|STYLE|LINK|TEMPLATE)$/.test(sibling.tagName) || isolated.has(sibling)) continue;
+                if (sibling === branch || sibling === banner || /^(SCRIPT|STYLE|LINK|TEMPLATE)$/.test(sibling.tagName) || isolated.has(sibling)) continue;
                 isolated.set(sibling, { inert: sibling.getAttribute('inert'), hidden: sibling.getAttribute('aria-hidden') });
                 sibling.setAttribute('inert', ''); sibling.setAttribute('aria-hidden', 'true');
             }
@@ -40,7 +44,9 @@
         syncing = true;
         try {
         const top = topDialog();
-        if (top !== isolationRoot) restoreBackground();
+        // Initial focus can run before the caller finishes marking its memo
+        // overlay. Revisit an existing notification host isolated in that gap.
+        if (top !== isolationRoot || (top && isolated.has(memoBanner(top)))) restoreBackground();
         for (const [root, record] of records) if (!active(root)) {
             records.delete(root);
             if (record.previous?.isConnected &&
@@ -69,7 +75,7 @@
     document.addEventListener('focusin', event => {
         if (syncing) return;
         sync(); const root = topDialog();
-        if (root && !root.matches(nativeWeather) && !root.contains(event.target)) (focusable(root)[0] || root.querySelector('[role=dialog]') || root).focus({ preventScroll: true });
+        if (root && !root.matches(nativeWeather) && !root.contains(event.target) && !memoBanner(root)?.contains(event.target)) (focusable(root)[0] || root.querySelector('[role=dialog]') || root).focus({ preventScroll: true });
     }, true);
     document.addEventListener('keydown', event => {
         if (event.isComposing || !['Tab', 'Escape'].includes(event.key)) return;
@@ -82,14 +88,22 @@
         if (event.key === 'Escape' && event.target.closest?.('.uvu-calendar .calendar-month.is-range-mode')) return;
         if (event.key === 'Escape') {
             const close = root.querySelector('[data-action="close"],.message-forward-close,[data-close],#close-status-panel-btn,.sheet-close,.mono-nav-back');
-            if (!close || close.disabled) return;
+            if (!close) return;
+            // A locked child must not pass Escape down to a parent dialog.
+            if (close.disabled && root.hasAttribute('data-memo-surface')) { event.stopImmediatePropagation(); return; }
+            if (close.disabled) return;
             event.preventDefault(); event.stopImmediatePropagation(); close.click();
         } else {
             const targets = focusable(root); if (!targets.length) { event.preventDefault(); return; }
+            const banner = memoBanner(root);
+            const incoming = banner && focusable(banner)[0];
             const first = targets[0], last = targets[targets.length - 1];
-            if (!root.contains(document.activeElement) || (event.shiftKey && document.activeElement === first) ||
+            if (incoming && document.activeElement === incoming) {
+                event.preventDefault();
+                (event.shiftKey ? last : first).focus({ preventScroll: true });
+            } else if (!root.contains(document.activeElement) || (event.shiftKey && document.activeElement === first) ||
                 (!event.shiftKey && document.activeElement === last)) {
-                event.preventDefault(); (event.shiftKey ? last : first).focus({ preventScroll: true });
+                event.preventDefault(); (incoming || (event.shiftKey ? last : first)).focus({ preventScroll: true });
             }
         }
     }, true);

@@ -1758,14 +1758,8 @@
     .uvu-music-sheet.um-tools .um-sheet-card)
     :is(input:not([type=checkbox], [type=radio], [type=range], [type=file], [type=color], [type=button], [type=submit]), select, textarea) {
     border-color: transparent !important;
-    box-shadow: none !important;
+    box-shadow: var(--oao-field-focus, none) !important;
     outline: 0 !important;
-}
-:is(.gp-panel, #auto-memory-modal .uvu-am-dialog, .memory-library > .feature-dialog-card,
-    .uvu-lenso-panel.uvu-sheet-v2.uvu-mono-panel.mono-page:not(.screen, .panel-artwork-dialog),
-    .uvu-music-sheet.um-tools .um-sheet-card)
-    :is(input:not([type=checkbox], [type=radio], [type=range], [type=file], [type=color], [type=button], [type=submit]), select, textarea):focus-visible {
-    outline: none !important;
 }
 #mcp-service-editor .mcp-settings :is(input:not([type=checkbox], [type=radio], [type=search], [type=hidden], [type=file], [type=range]), textarea),
 #mcp-tool-call .mcp-settings :is(input:not([type=checkbox], [type=radio], [type=search], [type=hidden], [type=file], [type=range]), textarea),

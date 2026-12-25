@@ -695,8 +695,9 @@ input[type=checkbox]:is(.panel-switch, .uvu-am-switch, .gp-switch, .pat-pat-swit
     outline-offset: 2px;
 }
 /* Opt into a visible focus ring without re-framing the borderless text editor or memory panel. */
-:where(.oao-ui-surface, .modal-window, .oao-field-actions)
-    :is(input, select, textarea):focus-visible:not(.editor-find, #auto-memory-modal *, [type=checkbox], [type=radio]) {
+:where(.oao-ui-surface, .modal-window, .oao-field-actions, .derived-settings, .mcp-settings, .uvu-mono-panel)
+    :is(input, select, textarea):focus-visible:not(.editor-find, #auto-memory-modal *, [type=checkbox], [type=radio],
+        [type=range], [type=file], [type=color], .gp-search *, .draft-search *, .uvu-music-sheet *) {
     --oao-field-focus: var(--oao-focus-ring);
 }
 

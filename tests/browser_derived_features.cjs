@@ -28,7 +28,7 @@ const root = path.join(__dirname, '..');
                 else success({ coords: { latitude: 31.23, longitude: 121.47 } });
             } } });
         });
-        for (const file of ['css/chat.css', 'css/modules/derived_features.css', 'css/modules/panel_layout.css']) await page.addStyleTag({ content: fs.readFileSync(path.join(root, file), 'utf8') });
+        for (const file of require('./helpers/browser_runtime.cjs').panelStyles('derived_features')) await page.addStyleTag({ content: fs.readFileSync(path.join(root, file), 'utf8') });
         await page.evaluate(() => {
             window.db = { characters: [{ id: 'c', activeArchiveId: 'a', realName: '测试角色', history: [], statusPanel: { history: [3, 2, 1].map(n => ({ timestamp: n, html: `<style>body{margin:0;background:#edf3fb}main{padding:32px;height:1800px}</style><main>历史状态 ${n}</main>` })) } }], groups: [] };
             window.currentChatId = 'c'; window.currentChatType = 'private'; window.processTemplate = html => html;

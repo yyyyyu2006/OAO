@@ -43,12 +43,16 @@
     function open(chat,kind,target,isCurrent,options={}){
         let revision=0,busy=false,pending={...read(chat)},active=target;
         if(kind==='memos')pending.memos=chat.derivedPanelAppearance?.memos||'';
-        const d=createMessageForwardDialog('外观','uvu-panel-artwork',()=>{
+        const createDialog=kind==='memos'?createCharacterMemoDialog:createMessageForwardDialog;
+        const d=createDialog('外观','uvu-panel-artwork',()=>{
             revision++;
             if(options.restoreFocus)requestAnimationFrame(options.restoreFocus);
         });
         d.panel.classList.add('derived-settings','panel-artwork-dialog');
-        if(kind==='memos')d.panel.classList.add('memo-cover-artwork');
+        if(kind==='memos'){
+            d.panel.classList.add('memo-cover-artwork');
+            d.hasDraft=()=>pending.memos!==(chat.derivedPanelAppearance?.memos||'');
+        }
         const body=node('div','derived-body'),preview=node('section','panel-artwork-preview'),cover=image('panel-artwork-preview-cover','背景预览'),avatar=image('panel-artwork-preview-avatar','头像预览');preview.append(cover,avatar);body.append(preview);
         const file=node('input');file.type='file';file.accept='image/png,image/jpeg,image/webp';file.hidden=true;
         const fields=options.fields||[['avatar','头像'],['background','背景']];

@@ -73,6 +73,7 @@ function showUpdateModal() {
         <p class="oao-caption">过往更新说明可在“教程”应用内查看。</p>
     `;
 
+    GuideSystem.cleanup();
     modal.classList.add('visible');
 
     // 强制阅读倒计时
@@ -182,6 +183,7 @@ const GuideSystem = {
 
     canShow: function(targetEl, guideId) {
         if (document.body.classList.contains('cs-open') || localStorage.getItem(guideId) === 'true') return false;
+        if (document.querySelector('#update-log-modal.visible, #persistence-modal.visible')) return false;
         if (!targetEl?.isConnected || !targetEl.getClientRects().length ||
             targetEl.closest('[hidden], [inert], .screen:not(.active)') ||
             getComputedStyle(targetEl).visibility !== 'visible') return false;

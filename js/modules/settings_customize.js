@@ -508,7 +508,7 @@ function renderCustomizeForm() {
                         <label for="global-beautification-css">CSS 代码</label>
                         <button type="button" id="apply-global-css-now-btn" class="btn btn-primary btn-small">立即应用</button>
                     </div>
-                    <textarea id="global-beautification-css" class="form-group" rows="8" spellcheck="false" placeholder="在此输入 CSS 代码"></textarea>
+                    <textarea id="global-beautification-css" class="form-group" rows="8" spellcheck="false" placeholder="在此输入 CSS 代码。样式错乱时，在同一处空白快速点 5 下可打开救援面板。"></textarea>
                     <div class="global-css-document-tools">
                         <button type="button" id="global-css-document-import" class="btn btn-small" title="导入 DOCX 或 TXT">导入</button>
                         <button type="button" id="global-css-document-export" class="btn btn-small" aria-expanded="false">导出</button>

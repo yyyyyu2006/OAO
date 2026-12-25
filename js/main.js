@@ -213,6 +213,11 @@ function loadDrawingWorkshop() {
 const init = async startup => {
     const initPhase = window.UvUStartupDiagnostics?.start('startup.init');
     await measureStartupPhase('startup.load-data', () => loadData());
+    // Zero means "no previous reminder", not a backup in January 1970.
+    // Anchor the interval before the normal startup saves, including short visits.
+    if (db.backupReminderSettings?.enabled && !(db.backupReminderSettings.lastReminderTime > 0)) {
+        db.backupReminderSettings.lastReminderTime = Date.now();
+    }
     if (typeof ensureAllChatArchives === 'function') {
         const archivesMigrated = ensureAllChatArchives();
         if (archivesMigrated) await saveData();
@@ -293,7 +298,14 @@ const init = async startup => {
                 showToast('该应用正在开发中，敬请期待！');
                 return;
             }
-            if (target === 'uvu-game-hub-screen' && isHomeEditMode) return;
+            // One delegated route survives home layout rebuilds. World books
+            // already render inside switchScreen, including non-home entries.
+            if (navLink.closest('#home-screen')) {
+                if (isHomeEditMode) return;
+                if (target === 'customize-screen') renderCustomizeForm();
+                else if (target === 'tutorial-screen') renderTutorialContent();
+                else if (target === 'widget-market-screen' && typeof renderWidgetMarket === 'function') renderWidgetMarket();
+            }
             switchScreen(target);
             if (target === 'uvu-game-hub-screen') {
                 document.getElementById('uvu-game-hub-title')?.focus({ preventScroll: true });
@@ -311,7 +323,6 @@ const init = async startup => {
     setInterval(() => runScheduled('autoReply', checkAutoReply), 60000);
     
     // 检查备份提醒
-    setTimeout(() => runScheduled('backup', checkBackupReminder), 5000); // 启动后延迟5秒检查
     setInterval(() => runScheduled('backup', checkBackupReminder), 3600000); // 每小时检查一次
 
     // 应用全局设置
@@ -430,10 +441,8 @@ const init = async startup => {
         }, 1000);
     }
 
-    // 检查并请求持久化存储 (抗系统清理)
-    if (typeof checkAndRequestPersistence === 'function') {
-        setTimeout(checkAndRequestPersistence, 2000); // 延迟一点，避免与初始化逻辑冲突
-    }
+    // Preserve the original minimum delays, but never stack startup prompts.
+    void runStartupPrompts(runScheduled).catch(error => console.warn('启动提醒未完成:', error));
     window.UvUStartupDiagnostics?.end(initPhase);
     window.UvUStartupDiagnostics?.report('init-complete');
     if (window.UvUStartupDiagnostics?.enabled) setTimeout(() => window.UvUStartupDiagnostics.report('post-load'), 2000);
@@ -444,17 +453,58 @@ function measureStartupPhase(name, task) {
     return task();
 }
 
+let startupPromptsPending = true;
+
+function waitForStartupModal(selector) {
+    const modal = document.querySelector(selector);
+    if (!modal?.classList.contains('visible')) return;
+    // Both backdrop dismissal and navigation may hide a modal without a button click.
+    return new Promise(resolve => {
+        const observer = new MutationObserver(() => {
+            if (modal.isConnected && modal.classList.contains('visible')) return;
+            observer.disconnect();
+            resolve();
+        });
+        observer.observe(modal, { attributes: true, attributeFilter: ['class'] });
+        observer.observe(modal.parentElement, { childList: true });
+    });
+}
+
+async function runStartupPrompts(runScheduled) {
+    const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
+    const backupDelay = delay(5000);
+    try {
+        await delay(2000);
+        await waitForStartupModal('#update-log-modal');
+        await waitForStartupModal('.guide-overlay.visible');
+        if (typeof checkAndRequestPersistence === 'function') await checkAndRequestPersistence();
+        await waitForStartupModal('#persistence-modal');
+    } catch (error) {
+        console.warn('无法检查持久化存储:', error);
+    } finally {
+        await backupDelay;
+        startupPromptsPending = false;
+    }
+    await runScheduled('backup', checkBackupReminder);
+}
+
 async function checkBackupReminder() {
     if (!db.backupReminderSettings || !db.backupReminderSettings.enabled) return;
+    if (startupPromptsPending || document.hidden || document.querySelector('.guide-overlay.visible, #update-log-modal.visible, #persistence-modal.visible')) return;
 
     const now = Date.now();
     const lastTime = db.backupReminderSettings.lastReminderTime || 0;
     const intervalDays = db.backupReminderSettings.interval || 3;
     const intervalMs = intervalDays * 24 * 60 * 60 * 1000;
 
-    if (now - lastTime > intervalMs) {
+    if (!(lastTime > 0)) {
+        db.backupReminderSettings.lastReminderTime = now;
+        await saveData();
+        return;
+    }
+    if (now - lastTime >= intervalMs) {
         // 延迟一点弹出，避免刚进应用太突兀
-        if (confirm(`【备份提醒】\n检测到您已有 ${intervalDays} 天未进行手动备份，是否立即下载备份文件以防数据丢失？`)) {
+        if (confirm(`【备份提醒】\n已到您设置的 ${intervalDays} 天提醒周期，是否立即下载备份文件以防数据丢失？`)) {
             if (window.triggerManualBackup) {
                 await window.triggerManualBackup();
             }
@@ -522,31 +572,42 @@ if (!window.UvUStartupLoader) {
     document.addEventListener('DOMContentLoaded', () => startOao());
 }
 
-// === 全局救援手势 (三击清空全局CSS) ===
+// === 在同一片空白处快速点击五次，打开全局 CSS 救援确认框 ===
 // 将变量提升到顶层，防止混淆器错误处理闭包作用域
 let globalRescueClickCount = 0;
 let globalRescueLastClickTime = 0;
 
 function setupGlobalRescueGesture() {
     const CLICK_TIMEOUT = 400; // 400ms 间隔
+    const controls = [
+        'button, input, select, textarea, summary, a, label, [contenteditable], [onclick]',
+        '[role="button"], [role="switch"], [role="tab"], [role="menuitem"], .kkt-item, .nav-item, .tab-item, .app-icon',
+        '.modal-overlay, .action-sheet-overlay, .feature-dialog, .relationship-dialog, .message-forward-overlay, .uvu-sheet-v2',
+        '.wallet-screen, .wallet-backdrop, .wallet-sheet, #global-rescue-panel, #uvu-pet-feature, #uvu-pet-settings-entry',
+        '#scene-mode-modal, #scene-mode-bar, .identity-lock-panel, .identity-lock-details, .identity-lock-crop-modal',
+        '.identity-lock-test-picker, .identity-lock-strategy-card, #uvu-minesweeper-screen, #uvu-gomoku-screen',
+        '#uvu-game-hub-screen, #uvu-otome-screen, #uvu-cinema-root, .uvu-cinema-tabs, #private-bound-worldbooks-toggle'
+    ].join(', ');
+    let startX, startY;
 
     document.addEventListener('click', (e) => {
-        if (e.target.closest?.('.feature-dialog, .relationship-dialog, .message-forward-overlay, .uvu-sheet-v2, .wallet-screen, .wallet-backdrop, .wallet-sheet, #global-rescue-panel, #uvu-pet-feature, #uvu-pet-settings-entry, #scene-mode-modal, #scene-mode-bar, .identity-lock-panel, .identity-lock-details, .identity-lock-crop-modal, .identity-lock-test-picker, .identity-lock-strategy-card, #uvu-minesweeper-screen, #uvu-gomoku-screen, #uvu-game-hub-screen, #uvu-otome-screen, #uvu-cinema-root, .uvu-cinema-tabs, .app-icon[data-target="uvu-game-hub-screen"], #private-bound-worldbooks-toggle, :is(#private-worldbook-bindings,#edit-world-book-screen,#uvu-story-bridge-screen,#storage-analysis-screen,#send-pv-modal) :is(button,input,select,textarea,summary,a,label,[role="button"])')) {
-            // Dialog and derived app controls are ordinary interactions, not background rescue taps.
+        // Count physical taps in one small background area, never label-forwarded
+        // clicks, keyboard activations, or a sequence across unrelated controls.
+        if (!e.isTrusted || !e.detail || e.target.closest?.(controls)) {
             globalRescueClickCount = 0;
             globalRescueLastClickTime = 0;
             return;
         }
-        const now = Date.now();
+        const now = performance.now();
         const gap = now - globalRescueLastClickTime;
-        
-        if (gap < CLICK_TIMEOUT) {
+        if (globalRescueClickCount && gap >= 0 && gap < CLICK_TIMEOUT &&
+            Math.hypot(e.clientX - startX, e.clientY - startY) <= 32) {
             globalRescueClickCount++;
         } else {
+            startX = e.clientX;
+            startY = e.clientY;
             globalRescueClickCount = 1;
         }
-        
-        
         globalRescueLastClickTime = now;
 
         if (globalRescueClickCount === 5) {

@@ -34,15 +34,27 @@ function setupPeekFeature() {
     const peekBatchCancelBtn = document.getElementById('peek-batch-cancel-btn');
     const peekBatchStartBtn = document.getElementById('peek-batch-start-btn');
 
-    document.getElementById('clear-peek-data-btn')?.addEventListener('click', async () => {
-        if (confirm('确定要清空该角色的所有偷看数据吗？清空后下次进入各应用将重新生成。')) {
-            const char = db.characters.find(c => c.id === currentChatId);
-            if (char) {
-                if (!Array.isArray(char.history)) char.history = [];
-                const mutation = beginChatMutation(char, 'private', [], ['peekData']);
-                char.peekData = {};
-                if (await saveChatMutation(mutation, '偷看数据未清空，请重试')) showToast('偷看数据已清空');
+    let settingsTarget;
+    const clearPeek = document.getElementById('clear-peek-data-btn');
+    clearPeek?.addEventListener('click', async () => {
+        const target = settingsTarget;
+        if (!peekWallpaperModal.classList.contains('visible') || !isChatTargetVisible(target)) {
+            return showToast('角色或存档已切换，请重新打开设置');
+        }
+        const char = target.chat;
+        if (generatingPeekApps.size) return showToast('正在生成偷看内容，请稍后再清空');
+        if (!Object.keys(char.peekData || {}).length) return showToast('暂无可清空的偷看数据');
+        if (!confirm(`清空「${char.remarkName || char.realName}」当前存档的偷看数据？\n下次进入将重新生成。聊天、角色备忘录和设置会保留。此操作不可撤销。`)) return;
+        if (!isChatTargetVisible(target)) return;
+        clearPeek.disabled = true;
+        try {
+            const mutation = beginChatMutation(char, 'private', [], ['peekData']);
+            char.peekData = {};
+            if (await saveChatMutation(mutation, '偷看数据未清空，请重试') && isChatTargetVisible(target)) {
+                showToast('偷看数据已清空');
             }
+        } finally {
+            clearPeek.disabled = false;
         }
     });
 
@@ -88,7 +100,11 @@ function setupPeekFeature() {
     });
 
     peekSettingsBtn?.addEventListener('click', () => {
+        if (currentChatType !== 'private') return;
+        settingsTarget = captureChatSendTarget();
+        if (!settingsTarget) return;
         renderPeekSettings();
+        peekWallpaperModal.querySelector('.peek-settings-content').scrollTop = 0;
         peekWallpaperModal.classList.add('visible');
     });
 
@@ -124,6 +140,7 @@ function setupPeekFeature() {
     });
 
     document.getElementById('save-peek-settings-btn')?.addEventListener('click', async () => {
+        if (settingsTarget && !isChatTargetVisible(settingsTarget)) return showToast('角色或存档已切换，请重新打开设置');
         const character = db.characters.find(c => c.id === currentChatId);
         if (!character) {
             showToast('错误：未找到当前角色');
@@ -1066,12 +1083,7 @@ function renderPeekScreen() {
     const character = db.characters.find(c => c.id === currentChatId);
     const peekSettings = character?.peekScreenSettings || { wallpaper: '', customIcons: {} };
 
-    const wallpaper = peekSettings.wallpaper;
-    if (wallpaper) {
-        peekScreen.style.backgroundImage = `url(${wallpaper})`;
-    } else {
-        peekScreen.style.backgroundImage = `url(${db.wallpaper})`; 
-    }
+    peekScreen.style.backgroundImage = wallpaperBackground(peekSettings.wallpaper || db.wallpaper);
     peekScreen.style.backgroundSize = 'cover';
     peekScreen.style.backgroundPosition = 'center';
 

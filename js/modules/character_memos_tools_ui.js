@@ -1,8 +1,8 @@
 // Optional memo tools. Native chat, music, cards and simulated phone notes are untouched.
 function mountCharacterMemoTools(chat,{owner,node,button,execute,guard,settingsPage,actions,list,selection,feedback,refresh,view}) {
     const section=node('details','memo-diagnostics');section.append(node('summary','','整理与隐私'));
-    const privacy=node('textarea');privacy.rows=2;privacy.setAttribute('aria-label','不记录的主题');privacy.placeholder='不记录的主题，每行一个';privacy.value=characterMemoSettings(chat).excludedTopics.join('\n');
-    section.append(privacy,button('保存排除主题',async()=>{const next=characterMemoState(chat);next.settings.excludedTopics=privacy.value.split('\n');await saveCharacterMemoState(owner,next);feedback.textContent='已保存；后续提取与召回跳过这些主题';}));
+    const privacy=node('textarea');privacy.rows=2;privacy.setAttribute('aria-label','不记录的主题');privacy.placeholder='不记录的主题，每行一个';privacy.dataset.memoDraft='';privacy.defaultValue=characterMemoSettings(chat).excludedTopics.join('\n');
+    section.append(privacy,button('保存排除主题',async()=>{const next=characterMemoState(chat),value=privacy.value;next.settings.excludedTopics=value.split('\n');await saveCharacterMemoState(owner,next);privacy.defaultValue=value;feedback.textContent='已保存；后续提取与召回跳过这些主题';}));
     const recall=node('input','panel-switch');recall.type='checkbox';recall.setAttribute('role','switch');recall.checked=characterMemoSettings(chat).semanticRecall;recall.setAttribute('aria-label','缓存语义召回');
     const label=node('label','memo-switch-row');label.append(node('span','','缓存语义召回'),recall);
     recall.onchange=()=>{const desired=recall.checked;execute(async()=>{const next=characterMemoState(chat);next.settings.semanticRecall=desired;await saveCharacterMemoState(owner,next);}).then(()=>recall.checked=characterMemoSettings(chat).semanticRecall);};
@@ -18,7 +18,7 @@ function mountCharacterMemoTools(chat,{owner,node,button,execute,guard,settingsP
     section.append(button('清除本地反馈统计',()=>clearCharacterMemoFeedback(chat)),task);settingsPage.append(section,trash,compare,browse);
     const batchAction=(title,action)=>button(title,()=>{
         const preview=characterMemoBatchPreview(chat,[...selection]);guard();
-        const d=createMessageForwardDialog('确认批量操作','character-memo-batch-confirm'),body=node('div','derived-body'),footer=node('footer'),error=node('p','memo-feedback');d.panel.classList.add('derived-settings');
+        const d=createCharacterMemoDialog('确认批量操作','character-memo-batch-confirm'),body=node('div','derived-body'),footer=node('footer'),error=node('p','memo-feedback');d.panel.classList.add('derived-settings');
         body.append(node('p','',`${chat.remarkName||chat.realName||'当前角色'} · ${preview.items.length} 条 · 冲突 ${preview.conflicts} 条`),node('p','',action==='delete'?'移入回收站，不删除聊天原文。':action==='approve'?'含冲突的记录需单独决定，不会自动替换。':'暂停所选记录及其关联日记的使用。'),error);
         const impact=new Set(preview.items.flatMap(item=>characterMemoImpact(chat,item.id).journalIds));if(impact.size)body.append(node('p','',`影响 ${impact.size} 篇关联日记／合并记忆`));
         const commit=node('button','panel-primary',title);commit.type='button';commit.onclick=async()=>{commit.disabled=true;d.setBusy(true);try{guard();await batchCharacterMemos(chat,preview,action);selection.clear();refresh();d.setBusy(false);d.dismiss();}catch(e){error.textContent=e.message;}finally{d.setBusy(false);commit.disabled=false;}};footer.append(commit);d.panel.append(body,footer);
@@ -26,7 +26,8 @@ function mountCharacterMemoTools(chat,{owner,node,button,execute,guard,settingsP
     actions.prepend(button('选当前页',()=>{for(const input of list.querySelectorAll('input[type="checkbox"]')){input.checked=true;input.dispatchEvent(new Event('change'));}}),button('取消选择',()=>{selection.clear();refresh();}));
     actions.append(batchAction('确认所选','approve'),batchAction('暂停所选','pause'),batchAction('删除所选','delete'));
     actions.append(button('批量主题',()=>{
-        const preview=characterMemoBatchPreview(chat,[...selection]),d=createMessageForwardDialog('批量主题','character-memo-batch-tags'),body=node('div','derived-body'),footer=node('footer'),input=node('input'),diff=node('div'),error=node('p','memo-feedback');d.panel.classList.add('derived-settings');input.placeholder='以逗号分隔';input.setAttribute('aria-label','批量主题');
+        const preview=characterMemoBatchPreview(chat,[...selection]),d=createCharacterMemoDialog('批量主题','character-memo-batch-tags'),body=node('div','derived-body'),footer=node('footer'),input=node('input'),diff=node('div'),error=node('p','memo-feedback');d.panel.classList.add('derived-settings');input.placeholder='以逗号分隔';input.setAttribute('aria-label','批量主题');
+        d.hasDraft=()=>Boolean(input.value.trim());
         const topics=()=>input.value.split(/[、,，\n]/).map(x=>x.trim()).filter(Boolean).slice(0,12),render=()=>{diff.replaceChildren();for(const item of preview.items){const n=JSON.parse(item.snapshot);diff.append(node('p','',n.fact+'\n'+((n.topics||[]).join('、')||'无主题')+' → '+(topics().join('、')||'无主题')));}};input.oninput=render;render();
         const save=node('button','panel-primary','保存主题');save.type='button';save.onclick=async()=>{save.disabled=true;d.setBusy(true);try{guard();await batchCharacterMemos(chat,preview,'tag',{topics:topics()});refresh();d.setBusy(false);d.dismiss();}catch(e){error.textContent=e.message;}finally{d.setBusy(false);save.disabled=false;}};body.append(node('p','',`仅修改 ${preview.items.length} 条记录的主题`),input,diff,error);footer.append(save);d.panel.append(body,footer);
     }));

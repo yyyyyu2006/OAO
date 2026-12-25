@@ -37,4 +37,16 @@ function preflight() {
     browserPath();
     assetMap(fs.readFileSync(path.join(root, 'index.html'), 'utf8'));
 }
-module.exports = { playwright, browserPath, assetMap, preflight };
+// Isolated fixtures still use the production stylesheets and their actual order.
+function panelStyles(...modules) {
+    const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+    const files = new Set(['css/oao-tokens.css', 'css/chat.css', 'css/oao-ui.css',
+        ...[...modules, 'ui_harmony', 'monochrome_panels', 'panel_sheets', 'lenso_panels',
+            'panel_audit_v1', 'panel_navigation_controls', 'input_outline_reset', 'derived_ui_final_draft']
+            .map(name => 'css/modules/' + name + '.css')]);
+    const active = [...html.matchAll(/<link\b[^>]*\bhref="(css\/[^"?]+\.css)(?:\?[^"]*)?"/g)]
+        .map(match => match[1]).filter(file => files.delete(file));
+    if (files.size) throw new Error('夹具引用了入口不再加载的样式：' + [...files].join(', '));
+    return active;
+}
+module.exports = { playwright, browserPath, assetMap, preflight, panelStyles };

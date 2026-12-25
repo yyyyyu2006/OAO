@@ -6,7 +6,33 @@ function characterMemoLocalInput(timestamp) {
     return `${date.getFullYear()}-${pad(date.getMonth()+1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
-function installCharacterMemoGlassMenu(panel) {
+// These overlays are siblings, not descendants. Check the entire stack before
+// removing any surface so cancelling a notification preserves the exact editor.
+function createCharacterMemoDialog(...args) {
+    const dialog = createMessageForwardDialog(...args);
+    const overlay = dialog.panel.parentElement;
+    overlay.dataset.memoSurface = '';
+    overlay.memoDialog = dialog;
+    return dialog;
+}
+
+function closeCharacterMemosForSwitch() {
+    const dialogs = [...document.querySelectorAll('[data-memo-surface]')].map(el => el.memoDialog).reverse();
+    // Opening from the library suspends it. Only navigation (not Back) must
+    // also close that specific parent and release its jobs and toast observer.
+    const library = dialogs.find(dialog => dialog.parentLibrary)?.parentLibrary;
+    if (library) dialogs.push(library);
+    if (dialogs.some(dialog => dialog.busy)) {
+        showToast('备忘录正在处理中，请稍后再切换');
+        return false;
+    }
+    if (dialogs.some(dialog => dialog.hasDraft?.()) &&
+        !confirm((library ? '记忆管理或备忘录' : '备忘录') + '有未保存的修改。确定放弃修改并切换吗？')) return false;
+    for (const dialog of dialogs) dialog.dismiss();
+    return true;
+}
+
+function installCharacterMemoGlassMenu(panel, signal) {
     if (panel.dataset.memoGlassBound) return;
     panel.dataset.memoGlassBound = 'true';
     const overlay = panel.closest('.message-forward-overlay');
@@ -130,7 +156,7 @@ function installCharacterMemoGlassMenu(panel) {
         if(!toward||t<0||t>1||event.clientY<(b.y0-6)+(b.y1-(b.y0-6))*t||event.clientY>(b.y0+6)+(b.y2-(b.y0+6))*t){bridge=null;closeChildSoon();}
         else{clearTimeout(closeTimer);closeTimer=setTimeout(()=>{bridge=null;closeChild();},300);}
     });
-    document.addEventListener('click',event=>{if(trigger&&!menu.contains(event.target)&&!trigger.contains(event.target)&&!child.contains(event.target))close();},true);
+    document.addEventListener('click',event=>{if(trigger&&!menu.contains(event.target)&&!trigger.contains(event.target)&&!child.contains(event.target))close();},{capture:true,signal});
     window.addEventListener('keydown',event=>{
         if(!trigger)return;
         if(event.key==='Escape'){event.preventDefault();event.stopImmediatePropagation();if(!child.hidden)closeChild(true);else close(true);}
@@ -142,19 +168,21 @@ function installCharacterMemoGlassMenu(panel) {
             const items=[...menu.querySelectorAll('[role="menuitem"]')].filter(item=>!item.disabled),index=items.indexOf(event.target),next=event.key==='Home'?0:event.key==='End'?items.length-1:event.key==='ArrowDown'?(index+1)%items.length:(index+items.length-1)%items.length;
             if(items.length){event.preventDefault();focusMenuItem(items[next]);}
         }
-    },true);
+    },{capture:true,signal});
     const closeOnScroll=event=>{if(!trigger||event.target.closest?.('.memo-glass-layer,.memo-glass-menu-open'))return;requestAnimationFrame(()=>{if(!trigger||!triggerPosition)return;const current=rect(trigger);if(Math.abs(current.x-triggerPosition.x)>1||Math.abs(current.y-triggerPosition.y)>1)close();});};
     panel.addEventListener('scroll',closeOnScroll,true);
-    window.addEventListener('resize',()=>trigger&&close(),{passive:true});
+    window.addEventListener('resize',()=>trigger&&close(),{passive:true,signal});
     const observer=new MutationObserver(()=>{const watched=trigger;if(watched&&!watched.isConnected)requestAnimationFrame(()=>{if(trigger===watched&&!watched.isConnected)cleanup();});});observer.observe(panel,{childList:true,subtree:true});
-    return cleanup;
+    signal.addEventListener('abort', () => { observer.disconnect(); cleanup(); }, { once: true });
 }
-function openCharacterMemos(target) {
+function openCharacterMemos(target, parentLibrary) {
     const chat=target || (typeof currentChatType!=='undefined'&&currentChatType==='private' ? db.characters.find(c=>c.id===currentChatId) : null);
     if(!chat)return showToast('请先打开角色私聊');
-    let semanticController,closeGlassMenu=()=>{};
-    const diagnosticEvents = new AbortController();
-    const owner=characterMemoOwner(chat), d=createMessageForwardDialog('他的备忘录','character-memos-dialog',()=>{semanticController?.abort();diagnosticEvents.abort();closeGlassMenu();});
+    if (!closeCharacterMemosForSwitch()) return;
+    let semanticController;
+    const lifetime = new AbortController();
+    const owner=characterMemoOwner(chat), d=createCharacterMemoDialog('他的备忘录','character-memos-dialog',()=>{semanticController?.abort();lifetime.abort();});
+    d.parentLibrary = parentLibrary;
     d.panel.classList.add('derived-settings','character-memos-panel');
     d.panel.classList.add('uvu-memo-glass-enabled');
     d.panel.dataset.panelCharacterId=String(chat.id);
@@ -170,7 +198,9 @@ function openCharacterMemos(target) {
         return el;
     };
     const body=node('div','derived-body'), feedback=node('p','memo-feedback');feedback.setAttribute('aria-live','polite');
-    closeGlassMenu=installCharacterMemoGlassMenu(d.panel);
+    installCharacterMemoGlassMenu(d.panel, lifetime.signal);
+    d.hasDraft = () => Boolean(d.panel.querySelector('.gp-memo-quick input')?.value.trim()) ||
+        [...d.panel.querySelectorAll('.inline-title, [data-memo-draft]')].some(input => input.value !== input.defaultValue);
     const guard=()=>{if(!characterMemoCurrent(owner))throw new Error('当前角色、存档或用户已改变，请重新打开备忘录');};
     const impactConfirm=(note,action)=>{const impact=characterMemoImpact(chat,note.id);return !impact.linked||confirm(`${action}将同时停用 ${impact.linked} 篇关联日记／合并记忆的召回。聊天原文保留，是否继续？`);};
     let busy=false,undo=null;
@@ -230,8 +260,8 @@ function openCharacterMemos(target) {
     actualDiagnostic.ontoggle=()=>{if(actualDiagnostic.open)refreshRequestReport();};
     globalThis.addEventListener('uvu:request-diagnostics-changed', () => {
         if (d.panel.isConnected) refreshRequestReport();
-        else diagnosticEvents.abort();
-    }, { signal: diagnosticEvents.signal });
+        else lifetime.abort();
+    }, { signal: lifetime.signal });
     const capacity=node('p','memo-feedback'),similar=node('details','memo-diagnostics'),similarList=node('div');similar.append(node('summary','','相近记录'),node('p','','仅按文字相近提示，请核对否定、时间和人物。不会自动合并。'),button('检查相近记录',()=>{const hints=findSimilarCharacterMemos(chat);similarList.replaceChildren();for(const hint of hints){const row=node('section');row.append(node('p','',hint.first.fact+'\n'+hint.second.fact),button('查看第一条',()=>view(hint.first)),button('查看第二条',()=>view(hint.second)));similarList.append(row);}if(!hints.length)similarList.append(node('p','','未找到明显相近记录'));}),similarList);
     const semantic=node('details','memo-diagnostics'),semanticStatus=node('p'),semanticList=node('div'),semanticRun=node('button','','检查语义相近'),semanticCancel=node('button','','取消检查');
     semanticRun.type=semanticCancel.type='button';semanticCancel.hidden=true;semanticStatus.setAttribute('aria-live','polite');
@@ -253,7 +283,8 @@ function openCharacterMemos(target) {
     const legacy=button('模拟便签',()=>{
         guard();
         // This synchronous navigation must release the dialog's own busy close lock.
-        d.setBusy(false);d.dismiss();
+        d.setBusy(false);
+        if (!closeCharacterMemosForSwitch()) return;
         if(chat.peekData?.memos?.memos){renderMemosList(chat.peekData.memos.memos);switchScreen('peek-memos-screen');}
         else generateAndRenderPeekContent('memos',{forceRefresh:true});
     });
@@ -301,7 +332,7 @@ function openCharacterMemos(target) {
             else {
                 if(editingEntryId===entry.id){
                     const editor=node('div','entry-title-edit'),input=node('input','inline-title'),actions=node('div','title-edit-actions'),saveTitle=node('button','','保存'),cancelTitle=node('button','','取消');
-                    input.value=entry.title;input.maxLength=48;input.setAttribute('aria-label','手记标题');saveTitle.type=cancelTitle.type='button';
+                    input.defaultValue=entry.title;input.maxLength=48;input.setAttribute('aria-label','手记标题');saveTitle.type=cancelTitle.type='button';
                     saveTitle.onclick=()=>execute(async()=>{const title=input.value.trim();if(!title)throw new Error('请填写手记标题');editingEntryId=null;await window.UvUAutonomousMemos.patchEntry(chat,entry.id,{title});});
                     cancelTitle.onclick=()=>{editingEntryId=null;renderAutonomous();};actions.append(saveTitle,cancelTitle);editor.append(input,actions);card.append(editor);
                 } else {const title=node('button','autonomous-entry-toggle',entry.title);title.type='button';title.setAttribute('aria-expanded','false');const content=node('p','memo-note autonomous-entry-content',entry.content);content.hidden=true;title.onclick=()=>{content.hidden=!content.hidden;title.setAttribute('aria-expanded',String(!content.hidden));};card.append(title,content);}
@@ -462,7 +493,7 @@ function openCharacterMemos(target) {
         diagnosticText.textContent=`按当前消息预览：${report.selected} 条 · 上限 ${report.budget} 字符；实际请求还会扣除其他上下文中的重复内容。\n备忘录 ${report.preview.memoChars} 字符，约 ${report.preview.estimatedTokens} Token（本机估算）；上次向量候选 ${vectorChars} 字符。两者统计时点不同，不代表最终请求。仅约束新增资料，不截短原版历史。\n`+report.rows.map(n=>n.fact+'：'+n.reason).join('\n');
     }
     function view(note){
-        guard();const v=createMessageForwardDialog('记住的事情','character-memo-detail');v.panel.classList.add('derived-settings');
+        guard();const v=createCharacterMemoDialog('记住的事情','character-memo-detail');v.panel.classList.add('derived-settings');
         const content=node('div','derived-body'),footer=node('footer');content.append(node('small','',note.category),node('h3','',note.fact));
         if(note.content)content.append(node('p','memo-detail-note',note.content));
         const sourceStatus=characterMemoSourceStatus(chat,note);
@@ -483,7 +514,8 @@ function openCharacterMemos(target) {
             content.append(node('p','memo-status','到期：'+new Date(note.expiresAt).toLocaleString()));
             if(note.status==='approved'&&sourceStatus.valid){
                 const expiry=node('details','memo-options'), row=node('label','memo-editor-field','新的到期时间'), date=node('input'), expected=JSON.stringify(note);
-                date.type='datetime-local';date.setAttribute('aria-label','新的到期时间');date.value=characterMemoLocalInput(Math.max(Date.now(),note.expiresAt)+86400000);
+                date.type='datetime-local';date.setAttribute('aria-label','新的到期时间');date.defaultValue=characterMemoLocalInput(Math.max(Date.now(),note.expiresAt)+86400000);
+                v.hasDraft=()=>date.value!==date.defaultValue;
                 row.append(date);expiry.append(node('summary','','延长有效期'),row,button('确认续期',async()=>{await renewCharacterMemo(chat,note.id,expected,Date.parse(date.value));v.dismiss();}));content.append(expiry);
             }
         }
@@ -507,7 +539,7 @@ function openCharacterMemos(target) {
                         row=find();
                     }
                     if(!row)return showToast('原话目前折叠或不可显示');
-                    v.dismiss();d.dismiss();row.scrollIntoView({block:'center'});
+                    if (closeCharacterMemosForSwitch()) row.scrollIntoView({block:'center'});
                 };
                 preview.append(jump);
             }
@@ -544,7 +576,7 @@ function openCharacterMemos(target) {
         guard();
         const short = Boolean(note?.shortNote || seed?.shortNote);
         const title = short ? (note ? '编辑短便签' : '写短便签') : (note ? '编辑备忘录' : '添加备忘录');
-        const e=createMessageForwardDialog(title,'character-memo-editor');e.panel.classList.add('derived-settings');const content=node('div','derived-body'),footer=node('footer'),error=node('p','memo-feedback');error.setAttribute('aria-live','polite');
+        const e=createCharacterMemoDialog(title,'character-memo-editor');e.panel.classList.add('derived-settings');const content=node('div','derived-body'),footer=node('footer'),error=node('p','memo-feedback');error.setAttribute('aria-live','polite');
         const field=(label,value,multiline=false)=>{const row=node('label','memo-editor-field',label),input=node(multiline?'textarea':'input');input.value=value||'';input.maxLength=multiline?600:400;input.setAttribute('aria-label',label);row.append(input);content.append(row);return input;};
         const initial=note||seed;
         const fact=field(short ? '短便签正文（最多 50 字）' : '记住的事情',initial?.fact);
@@ -562,6 +594,9 @@ function openCharacterMemos(target) {
         const metadata={};for(const [key,label]of [['attribute','属性'],['value','取值'],['topics','主题'],['relatedPeople','关联人物'],['validFrom','生效时间'],['validTo','失效时间']]){const row=node('label','memo-editor-field',label),input=node('input');input.setAttribute('aria-label',label);input.value=Array.isArray(initial?.[key])?initial[key].join('、'):key.startsWith('valid')?characterMemoLocalInput(initial?.[key]):initial?.[key]||'';if(key.startsWith('valid'))input.type='datetime-local';row.append(input);extra.append(row);metadata[key]=input;}
         const localOnly=node('input');localOnly.type='checkbox';localOnly.checked=initial?.localOnly===true;localOnly.setAttribute('aria-label','仅本地查看');const localRow=node('label','memo-switch-row');localRow.append(node('span','','仅本地查看'),localOnly);if(note)extra.append(localRow);else extra.before(localRow);
         const polarity=node('select');polarity.setAttribute('aria-label','肯定或否定');for(const [value,label]of [['unknown','未标注'],['positive','肯定'],['negative','否定']]){const option=node('option','',label);option.value=value;polarity.append(option);}polarity.value=initial?.polarity||'unknown';extra.append(polarity);
+        const valueOf = field => field.type === 'checkbox' ? field.checked : field.value;
+        const original = [...content.querySelectorAll('input, textarea, select')].map(field => [field, valueOf(field)]);
+        e.hasDraft = () => original.some(([field, value]) => valueOf(field) !== value);
         // Preserve unchanged absolute times, including seconds and the repeated DST hour.
         const parseTime=(value,key)=>value===characterMemoLocalInput(initial?.[key])?(initial?.[key]??null):value?Date.parse(value):null;
         const save=node('button','panel-primary','保存');save.type='button';save.onclick=async()=>{save.disabled=true;e.setBusy(true);try{guard();if(!fact.value.trim())throw new Error('请填写记住的事情');if(characterMemoSecret(fact.value+(text?.value||'')))throw new Error('请勿记录密钥、密码或验证码');const expiry=parseTime(expires.value,'expiresAt');if(expires.value&&!Number.isFinite(expiry))throw new Error('到期时间无效');

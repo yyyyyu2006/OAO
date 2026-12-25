@@ -192,7 +192,9 @@ function renderMoreScreen() {
     // 应用自定义背景图
     const bgLayer = document.querySelector('.glass-background-layer');
     if (bgLayer && db.moreProfileCardBg) {
-        bgLayer.style.backgroundImage = `url('${db.moreProfileCardBg}')`;
+        bgLayer.style.backgroundImage = db.moreProfileCardBg === 'https://i.postimg.cc/XvFDdTKY/Smart-Select-20251013-023208.jpg'
+            ? `url('${db.moreProfileCardBg}'), url('assets/home/default-photo.jpg')`
+            : `url('${db.moreProfileCardBg}')`;
     }
 
     // 触发搜索引导
@@ -1046,24 +1048,7 @@ function setupHomeScreen({ preview = false } = {}) {
         applyHomeScreenMode('night');
     });
     
-    // 绑定应用点击事件
-    homeScreen.querySelectorAll('.app-icon[data-target]').forEach(icon => {
-        icon.addEventListener('click', (e) => {
-            e.preventDefault();
-            if (isHomeEditMode) return; // 编辑模式下禁止点击
-            const target = icon.getAttribute('data-target');
-            if (target === 'uvu-game-hub-screen') return; // The delegated click handles focus for the hub.
-            if (target === 'world-book-screen') renderWorldBookList();
-            else if (target === 'customize-screen') renderCustomizeForm();
-            else if (target === 'tutorial-screen') renderTutorialContent();
-            else if (target === 'widget-market-screen') {
-                if (typeof renderWidgetMarket === 'function') renderWidgetMarket();
-                switchScreen(target);
-            }
-            else switchScreen(target);
-        });
-    });
-
+    // .app-icon[data-target] navigation is delegated once in main.js.
     // 绑定编辑模式按钮
     const addWidgetBtn = document.getElementById('add-widget-btn');
     if (addWidgetBtn) {
@@ -1688,8 +1673,13 @@ function updatePageIndicator(index) {
     });
 }
 
+function wallpaperBackground(url) {
+    return url === 'https://i.postimg.cc/W4Z9R9x4/ins-1.jpg'
+        ? `url(${url}), url('assets/home/default-photo.jpg')` : `url(${url})`;
+}
+
 function applyWallpaper(url) {
-    if (homeScreen) homeScreen.style.backgroundImage = `url(${url})`;
+    if (homeScreen) homeScreen.style.backgroundImage = wallpaperBackground(url);
 }
 
 async function applyHomeScreenMode(mode) {

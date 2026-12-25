@@ -138,7 +138,7 @@ function bindIncomingNotificationSwipe(card, open) {
         if (event.type === 'pointerup' && event.pointerType === 'touch' && !moved) {
             moved = true;
             if (event.cancelable) event.preventDefault();
-            card.remove(); open();
+            if (open() !== false) card.remove();
         }
         start = null; card.style.transform = ''; card.style.opacity = '';
     };
@@ -147,14 +147,21 @@ function bindIncomingNotificationSwipe(card, open) {
     card.addEventListener('keydown', event => { if (event.key === 'Enter' || event.key === ' ') moved = false; });
     card.addEventListener('click', event => {
         if (moved) { event.preventDefault(); event.stopPropagation(); return; }
-        card.remove(); open();
+        if (open() !== false) card.remove();
     });
 }
 
 // Banner taps and system notification clicks must both leave any covering app safely.
 function openNotifiedChat(chatId, chatType) {
+    if (document.getElementById('character-memos-dialog')) {
+        const chats = chatType === 'private' ? db.characters : db.groups;
+        if (!chats?.some(chat => chat.id === chatId)) { showToast('该聊天已不存在'); return; }
+        if (!closeCharacterMemosForSwitch()) return false;
+        if (currentChatId === chatId && currentChatType === chatType &&
+            document.getElementById('chat-room-screen')?.classList.contains('active')) return;
+    }
     if (document.body?.classList?.contains('cs-open')) {
-        if (globalThis.UvUCoupleSpace?.closeForNotification?.() === false) return;
+        if (globalThis.UvUCoupleSpace?.closeForNotification?.() === false) return false;
         // Returning to the chat already underneath must not clear a draft quote.
         if (currentChatId === chatId && currentChatType === chatType &&
             document.getElementById('chat-room-screen')?.classList.contains('active')) return;
