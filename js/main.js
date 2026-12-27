@@ -87,6 +87,33 @@ const gameModules = {
 const localScriptLoads = new Map();
 const appStyleLoads = new Map();
 let otomeAppLoadPromise = null;
+let offlineAppLoadPromise = null;
+
+window.loadOfflineApp = function () {
+    if (offlineAppLoadPromise) return offlineAppLoadPromise;
+    // Literal URLs also let the Pages worker pin this lazy screen to the running release.
+    const modules = [
+        'js/modules/offline_view.js?v=offline-1',
+        'js/modules/offline_prompt.js?v=offline-1',
+        'js/modules/offline_world.js?v=offline-1',
+        'js/modules/offline_preset.js?v=offline-1',
+        'js/modules/offline_request.js?v=offline-1',
+        'js/modules/offline_generation.js?v=offline-1',
+        'js/modules/offline_play.js?v=offline-1',
+        'js/modules/offline_contact.js?v=offline-1',
+        'js/modules/offline_preset_ui.js?v=offline-1',
+        'js/modules/offline_floors.js?v=offline-1',
+        'js/modules/offline_regex.js?v=offline-1',
+        'js/modules/offline_group.js?v=offline-1',
+        'js/modules/offline_theme.js?v=offline-1',
+        'js/modules/offline_review_ui.js?v=offline-1',
+        'js/modules/offline_portable.js?v=offline-1',
+        'js/modules/offline_app.js?v=offline-1'
+    ];
+    offlineAppLoadPromise = Promise.all(modules.map(src => loadLocalScript(src)))
+        .then(() => globalThis.OaoOffline.mount()).finally(() => { offlineAppLoadPromise = null; });
+    return offlineAppLoadPromise;
+};
 
 function loadAppStyles(screenId) {
     const existingLoad = appStyleLoads.get(screenId);
@@ -540,6 +567,7 @@ async function checkAutoReply() {
             
             // 检查上次触发时间
             if (now - lastTriggerTime < intervalMs) continue;
+            const local = globalThis.OaoOffline;
 
             let lastMsgTime = 0;
             if (char.history && char.history.length > 0) {
@@ -551,6 +579,12 @@ async function checkAutoReply() {
 
             // 检查无操作时间 (最后一条消息到现在的时间)
             if (now - lastMsgTime > intervalMs) {
+                if (local?.continuity && local.store.maybe(char)) {
+                    if (local.continuity.resumedRecently(char, intervalMs, now)) continue;
+                    const config = char.autoReply, previous = config.lastTriggerTime;
+                    if (await local.continuity.pause(char) || char.autoReply !== config || !config.enabled ||
+                        config.lastTriggerTime !== previous || char.realReply?.enabled || char.history.at(-1)?.timestamp !== lastMsgTime) continue;
+                }
                 console.log(`Auto-reply triggered for ${char.remarkName}`);
                 char.autoReply.lastTriggerTime = now;
                 await saveData(); // 先保存触发时间，防止重复触发
@@ -566,6 +600,9 @@ async function checkAutoReply() {
 // === 主入口 ===
 async function startOao(startup) {
     initDatabase();
+    // Start alongside loadData. Once the characters are visible, chat controls
+    // must be bound in the same turn as before the offline feature.
+    globalThis.OaoOffline?.store?.refresh().catch(error => console.warn('线下索引暂不可用', error.message));
     await init(startup);
     window.UvULifeBus?.settings().catch(error => console.warn('跨 App 设置暂未载入:', error.message));
     setupWorldBookDocumentTools();
@@ -602,7 +639,7 @@ function setupGlobalRescueGesture() {
         '.wallet-screen, .wallet-backdrop, .wallet-sheet, #global-rescue-panel, #uvu-pet-feature, #uvu-pet-settings-entry',
         '#scene-mode-modal, #scene-mode-bar, .identity-lock-panel, .identity-lock-details, .identity-lock-crop-modal',
         '.identity-lock-test-picker, .identity-lock-strategy-card, #uvu-minesweeper-screen, #uvu-gomoku-screen',
-        '#uvu-game-hub-screen, #uvu-otome-screen, #uvu-cinema-root, .uvu-cinema-tabs, #private-bound-worldbooks-toggle'
+        '#uvu-game-hub-screen, #uvu-otome-screen, #oao-offline-screen, #uvu-cinema-root, .uvu-cinema-tabs, #private-bound-worldbooks-toggle'
     ].join(', ');
     let startX, startY, surface;
 

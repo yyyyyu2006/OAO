@@ -4,6 +4,7 @@
     const records=new Map(), recalls=new Map(), cacheInputs=new Map(), SETTING='uvu-request-diagnostics.v1',MAX_FIELDS=256,MAX_CHARS=2*1024*1024,TTL=60*60*1000;
     // Excerpts never travel through get(), copied diagnostics or backups.
     const journalRefs = new WeakMap();
+    const storyScopes = new WeakMap();
     const observers = new Set();
     function watchReports(update, signal) {
         if (signal.aborted) return;
@@ -154,6 +155,11 @@
         }
         const match=(fragment,systemOnly=false)=>{if(typeof fragment!=='string'||!fragment)return {chars:0,matched:false,paths:[]};const paths=texts.filter(f=>(!systemOnly||f.system)&&f.text.includes(fragment)).map(f=>f.path);return {chars:fragment.length,matched:paths.length?true:truncated?null:false,paths:paths.slice(0,8)};};
         const blocks=[];
+        if (options.offline) {
+            const { fragment, rows, reason } = options.offline;
+            blocks.push({ kind: 'offline', ...match(fragment, true), reason: compact(reason, 60),
+                sources: rows.slice(-10).map(({ index, version, time }) => ({ index, version, time })) });
+        }
         for(const kind of ['memo','autonomousMemo','memoryCommitmentCue','lifeBus','vector','environment','mcp','documents','music','calendar','sticker','stickerKnowledge', ...(options.blocks?.shortNotes ? ['shortNotes'] : [])])blocks.push({kind,...match(options.blocks?.[kind],true)});
         for(const kind of ['visualMemory','visualReferenceAlbum']){
             const block=options.blocks?.[kind];
@@ -173,6 +179,7 @@
         const report={id:++sequence,timestamp:Date.now(),status:'dispatched',textChars,fieldCount,opaqueParts,fields,truncated,
             blocks,journals:sources(options.journals,true),worldBooks:sources(options.worldBooks,false),memoryFactReplacement,
             sourcesTruncated:(options.journals?.length>100||options.worldBooks?.length>100)===true};
+        if (options.offline?.storyId) storyScopes.set(report, options.offline.storyId);
         report.journals.forEach((row, index) => {
             if (row.matched !== true) return;
             const { id, fragment } = options.journals[index];
@@ -231,7 +238,13 @@
         if (report.cache && usage != null) report.cache.usage = root.UvURequestCacheObservation.usage(usage);
         reportsChanged();
     }
-    function get(chat,type='private'){if(!enabled||!chat)return null;prune();const value=records.get(key(chat,type));return value?JSON.parse(JSON.stringify(value)):null;}
+    function get(chat,type='private',storyId) {
+        if (!enabled || !chat) return null;
+        prune();
+        const value = records.get(key(chat,type));
+        if (!value || storyId && storyScopes.has(value) && storyScopes.get(value) !== storyId) return null;
+        return JSON.parse(JSON.stringify(value));
+    }
     async function readJournal(chat, type, row) {
         const ref = journalRefs.get(row);
         if (!ref || typeof getContextMemoryJournals !== 'function') return null;

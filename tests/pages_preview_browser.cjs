@@ -187,6 +187,16 @@ const testSource = path.resolve(process.env.OAO_PAGES_TEST_SOURCE || root);
         await ready(weakPage);
         await offline.setOffline(true);
         for (const [index, page] of pages.entries()) {
+            if (await page.locator('#oao-offline-screen').count()) {
+                assert.equal(await page.evaluate(() => !!OaoOffline.ui), false);
+                await page.locator('#home-screen .app-icon[data-target="oao-offline-screen"]').click();
+                const local = page.locator('#oao-offline-screen');
+                await local.locator('#composerInput').waitFor();
+                await page.waitForFunction(() => !!OaoOffline.ui.root.querySelector('link[rel="stylesheet"]').sheet);
+                assert.equal(await page.evaluate(() => !!OaoOffline.portable),true);
+                await page.evaluate(() => switchScreen('home-screen'));
+                console.log('PASS first local story visit loads modules and styles without a network');
+            }
             const screen = await openOtome(page);
             await screen.getByRole('button', { name: '打开作品 雨停以后' }).click();
             await screen.getByRole('button', { name: '开始新故事' }).click();

@@ -1,0 +1,409 @@
+(() => {
+    'use strict';
+    const app = globalThis.OaoOffline;
+    app.setupPlay = ui => {
+        const { prompt, binding, generation, request } = app;
+        const { $, state, root, host, actions, panels, save, button, panel, field, options, sheet, guard, toast } = ui;
+        const { esc, icons } = app.view;
+        const input = $('#composerInput');
+        const scroll = $('#chatScroll');
+        let timer, job, lastSuccess, frame;
+        const unsaved = new Map();
+        const drafts = new Map();
+        const streamKey = id => 'oao-offline-stream:' + id;
+
+        // Reload can tear down the stream before the request's catch block runs.
+        // This tab's last visible fragment is a draft, never an accepted floor.
+        function checkpoint() {
+            if (job?.progress) {
+                try { sessionStorage.setItem(streamKey(job.storyId),JSON.stringify(job.progress)); }
+                catch { /* The committed pending request still allows a manual retry. */ }
+            }
+            const story = state.story;
+            if (state.active && story && !busyHere() && input.value !== story.draft) {
+                rememberDraft(story,input.value);
+            }
+        }
+
+        // Hold a failed input separately from streaming fragments. Restore it only on
+        // the exact story version the player was editing, never over a newer draft.
+        function rememberDraft(story, value) {
+            const key = 'oao-offline-input:' + story.id;
+            if (value === story.draft) {
+                drafts.delete(story.id);
+                try { sessionStorage.removeItem(key); } catch { /* optional storage */ }
+                return;
+            }
+            const entry = {stamp:story.stamp,value};
+            drafts.set(story.id,entry);
+            try { sessionStorage.setItem(key,JSON.stringify(entry)); } catch { /* keep in memory */ }
+        }
+
+        ui.clearRecovery = id => {
+            drafts.delete(id);
+            unsaved.delete(id);
+            try {
+                sessionStorage.removeItem('oao-offline-input:' + id);
+                sessionStorage.removeItem('offline-recovery:' + id);
+                sessionStorage.removeItem(streamKey(id));
+            } catch { /* optional storage */ }
+        };
+
+        function currentChat() {
+            const member = state.story?.members[0];
+            return member && binding.findChat(member);
+        }
+
+        function connection() {
+            try {
+                const config = request.config(currentChat(), state.story?.settings);
+                const tested = lastSuccess && lastSuccess.url === config.url &&
+                    lastSuccess.provider === config.provider && lastSuccess.model === config.model;
+                return { config, tested };
+            } catch (error) { return { error: error.message }; }
+        }
+        ui.connection = connection;
+
+        ui.greetings = (chats, group) => {
+            const items = chats[0] ? prompt.greetings(chats[0], group) : [];
+            const choices = items.map((item, i) => [String(i), item.slice(0, 65)]);
+            $('#greetings').innerHTML = field('开场白',
+                `<select id="greeting">${options([...choices, ['manual','手写开场'], ['empty','空白开场']], items.length ? '0' : 'empty')}</select>
+                <textarea id="customOpening" aria-label="手写开场" hidden></textarea>`);
+            $('#greeting').onchange = () => { $('#customOpening').hidden = $('#greeting').value !== 'manual'; };
+        };
+
+        ui.addGreeting = (story, chats) => {
+            const choice = $('#greeting').value;
+            if (choice === 'empty') return;
+            const items = choice === 'manual' ? [$('#customOpening').value.trim()] : prompt.greetings(chats[0], chats.length > 1);
+            if (!items[0]) throw new Error('请填写开场白或选择空白开场');
+            const floor = prompt.floor(...items.map(text => prompt.version(story, 'assistant', text, chats[0].id, { greeting: true })));
+            floor.selected = choice === 'manual' ? 0 : Number(choice);
+            story.floors.push(floor);
+        };
+
+        function format(text) {
+            return text.split(/\n{2,}/).map(p => '<p>' + esc(p).replace(/\n/g, '<br>')
+                .replace(/\*([^*]+)\*/g, '<em>$1</em>')
+                .replace(/「([^」]+)」|“([^”]+)”|&quot;(.+?)&quot;/g, '<span class="q">$&</span>') + '</p>').join('');
+        }
+        ui.format = format;
+
+        function article(floor, i) {
+            const story = state.story;
+            const v = prompt.selected(floor);
+            const user = v.role === 'user';
+            const m = story.members.find(m => m.id === v.author);
+            const author = m && binding.findChat(m);
+            const name = user ? story.members[0].player.name || '我' : v.role === 'narrator' ? '旁白' :
+                story.members.length > 1 && m ? app.group.label(story,m) : ui.label(author);
+            const tokens = v.usage?.completion_tokens || v.usage?.candidatesTokenCount;
+            const details = v.reasoning ? `<details class="reasoning"><summary>THINKING · 思考过程</summary>
+                <div class="r-body">${esc(v.reasoning)}</div></details>` : '';
+            return `<article class="mes${user ? ' user' : ''}${floor.hidden ? ' hidden-mes' : ''}${i === story.floors.length - 1 ? ' is-last' : ''}" data-mes="${i}">
+                ${ui.avatar(name, user ? currentChat()?.myAvatar : author?.avatar)}<div class="body">
+                <div class="mes-head"><span class="name">${esc(name)}</span><span class="mes-tag">${user ? 'PLAYER' : v.role === 'narrator' ? '旁白' : '角色'}</span>
+                <span class="mes-dots"></span><span class="floor">#${i}</span><span class="floor">${esc(tokens || '≈' + prompt.estimate(v.text))}t</span></div>
+                <div class="mes-meta"><span class="mt">${new Date(v.time).toLocaleString()}</span>
+                ${floor.hidden ? '<span class="flag">已隐藏 · 不进上下文</span>' : ''}
+                ${v.private ? '<span class="flag">' + (v.audience.length ? '私语' : '仅自己') + '</span>' : ''}</div>
+                ${details}<div class="mes-text" data-text="${i}">${format(v.text)}</div>
+                <div class="mes-foot">${ui.floorButtons?.(floor, i) || ''}</div></div></article>`;
+        }
+
+        function scrollEnd() {
+            cancelAnimationFrame(frame);
+            frame = requestAnimationFrame(() => { scroll.scrollTop = scroll.scrollHeight; });
+        }
+
+        function renderFloors(bottom) {
+            const story = state.story;
+            const nearEnd = scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 80;
+            const title = `<div class="scene-head"><div class="sh-main"><div class="sh-en">OFFLINE STORY</div>
+                <div class="sh-t">${esc(story.title)}</div><div class="sh-s">${esc([story.scene, ui.people(story)].filter(Boolean).join(' · '))}</div></div>
+                <div class="sh-num"><b>${story.floors.length}</b><span>FLOORS</span></div></div>`;
+            const pending = story.pending;
+            const problem = pending && !busyHere() ? `<div class="panel"><h3>${esc(pending.error || '上次生成中断')}</h3>
+                <p class="note">${esc(pending.model)} · 第 ${pending.index + 1} / ${pending.speakers.length} 次</p>
+                <div class="mes-text">${format(pending.fragment || '')}</div>
+                <div class="btn-row">${button('retry','重试','primary')}
+                ${pending.fragment ? button('recover','复制片段') + button('resume','从片段续写') : ''}${button('discard','结束本轮')}</div></div>` : '';
+            const recovery = unsaved.get(story.id);
+            const backup = recovery ? panel('未保存的片段', `<textarea readonly>${esc(recovery)}</textarea>${button('saveFragment','复制片段')}`) : '';
+            const undo = story.beforeImpersonate != null ? button('undoDraft','取消代写') : '';
+            $('#chatBody').innerHTML = title + story.floors.map(article).join('') + problem + backup + undo;
+            ui.renderRegex?.();
+            if (bottom || nearEnd) scrollEnd();
+        }
+        ui.renderFloors = renderFloors;
+
+        function busyHere() { return job && job.storyId === state.story?.id; }
+        ui.busyHere = busyHere;
+
+        function updateSend() {
+            const active = !!busyHere();
+            input.disabled = !state.story || active;
+            $('#sendBtn').disabled = !active && (!!job || !state.story || !input.value.trim());
+            $('#sendBtn').innerHTML = active ? icons.stop : icons.send;
+            $('#sendBtn').setAttribute('aria-label', active ? '停止' : '发送');
+            $('#typing').classList.toggle('on', active);
+            input.style.height = 'auto';
+            input.style.height = Math.min(150, input.scrollHeight) + 'px';
+        }
+        ui.updateSend = updateSend;
+
+        async function flushDraft() {
+            clearTimeout(timer);
+            const story = state.story;
+            if (!story || busyHere()) return;
+            const draft = input.value;
+            if (draft === story.draft) {
+                if (drafts.has(story.id)) rememberDraft(story,draft);
+                return;
+            }
+            try {
+                const saved = await save(row => { row.draft = draft; }, { render: false });
+                rememberDraft(saved,saved.draft);
+            } catch (error) {
+                rememberDraft(story,draft);
+                throw error;
+            }
+        }
+        ui.flushDraft = flushDraft;
+
+        function onSaved(row) {
+            job.progress = null;
+            try { sessionStorage.removeItem(streamKey(row.id)); } catch { /* optional storage */ }
+            if (state.story?.id !== row.id) return;
+            state.story = row;
+            state.list = [row, ...state.list.filter(s => s.id !== row.id)];
+            input.value = row.draft;
+            $('#typingText').textContent = '正在生成…';
+            ui.render(true);
+        }
+
+        async function generate(params = {}) {
+            if (job || !state.story) return;
+            const sending = !params.retry && !params.mode;
+            const text = sending ? input.value.trim() : '';
+            if (sending && !text) return;
+            if (state.story.pending && !params.retry) throw new Error('请先重试或结束未完成的一轮');
+            clearTimeout(timer);
+            const draft = input.value;
+            const startingStory = state.story;
+            let accepted = false;
+            const controller = new AbortController();
+            job = { storyId: state.story.id, controller };
+            state.busy = true;
+            updateSend();
+            try {
+                const saved = await save(row => {
+                    row.draft = draft;
+                    if (sending) delete row.beforeImpersonate;
+                    generation.begin(row, text, params);
+                }, { scroll: true, start:true });
+                accepted = true;
+                rememberDraft(saved,saved.draft);
+                if (state.story?.id === saved.id) input.value = saved.draft;
+                if (!saved.pending) return;
+                await generation.run(saved, {
+                    signal: controller.signal,
+                    onSaved,
+                    onText(text, story) {
+                        job.progress = { stamp:story.stamp, text };
+                        if (state.story?.id !== story.id) return;
+                        const nearEnd = scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 100;
+                        $('#typingText').textContent = text;
+                        if (nearEnd) scrollEnd();
+                    }
+                });
+                if (busyHere() && !state.story.pending) lastSuccess = connection().config;
+            } catch (error) {
+                if (!accepted) rememberDraft(startingStory,draft);
+                if (error.recovery?.text) {
+                    unsaved.set(error.recovery.storyId, error.recovery.text);
+                    try { sessionStorage.setItem('offline-recovery:' + error.recovery.storyId, error.recovery.text); } catch { /* keep in memory */ }
+                }
+                throw error;
+            } finally {
+                const here = busyHere();
+                state.busy = false;
+                job = null;
+                if (here) {
+                    ui.render(true);
+                    if (state.story.pending?.error) toast(state.story.pending.error);
+                }
+                updateSend();
+            }
+        }
+        ui.generate = generate;
+        ui.onSelect = () => {
+            $('#typingText').textContent = '正在生成…';
+            const id = state.story?.id;
+            if (!id) return;
+            try {
+                const saved = sessionStorage.getItem(streamKey(id));
+                if (saved && !busyHere()) {
+                    const progress = JSON.parse(saved);
+                    const story = state.story;
+                    if (story.pending && story.stamp === progress.stamp && typeof progress.text === 'string') {
+                        story.pending.fragment = progress.text;
+                    } else sessionStorage.removeItem(streamKey(id));
+                }
+                const recovered = sessionStorage.getItem('offline-recovery:' + id);
+                if (recovered) unsaved.set(id, recovered);
+                const draft = sessionStorage.getItem('oao-offline-input:' + id);
+                if (draft) drafts.set(id,JSON.parse(draft));
+            } catch { /* optional */ }
+            const draft = drafts.get(id);
+            if (draft?.stamp === state.story.stamp && typeof draft.value === 'string') {
+                input.value = draft.value;
+                toast('已恢复上次输入，待保存');
+            } else if (draft?.value) {
+                sheet('存档已有更新',field('上次待保存的输入',`<textarea readonly>${esc(draft.value)}</textarea>`),
+                    '复制输入', () => copy(draft.value));
+            }
+        };
+
+        async function copy(text) {
+            try {
+                await navigator.clipboard.writeText(text);
+                toast('已复制');
+            } catch {
+                sheet('复制文本', `<div class="field"><textarea readonly>${esc(text)}</textarea></div>`);
+                $('#sheet textarea').select();
+            }
+        }
+        ui.copy = copy;
+        actions.retry = () => generate({ retry: true });
+        actions.resume = () => generate({ retry:true, resume:true });
+        actions.undoDraft = async () => {
+            const row = await save(s => { s.draft = s.beforeImpersonate || ''; delete s.beforeImpersonate; });
+            if (row.id === state.story?.id) { input.value = row.draft; updateSend(); }
+        };
+        actions.discard = async () => {
+            const row = await save(s => { delete s.pending; });
+            try { sessionStorage.removeItem(streamKey(row.id)); } catch { /* optional storage */ }
+        };
+        actions.recover = () => copy(state.story.pending.fragment);
+        actions.saveFragment = () => copy(unsaved.get(state.story.id));
+
+        input.addEventListener('input', () => {
+            updateSend();
+            clearTimeout(timer);
+            timer = setTimeout(guard(flushDraft), 450);
+        });
+        input.addEventListener('keydown', guard(event => {
+            if (event.key !== 'Enter' || event.shiftKey || event.isComposing || event.keyCode === 229) return;
+            event.preventDefault();
+            return generate();
+        }));
+        $('#sendBtn').onclick = guard(() => busyHere() ? job.controller.abort() : generate());
+
+        function closePlus() {
+            $('#optMenu').classList.remove('on');
+            $('#optBtn').classList.remove('on');
+            $('#optBtn').setAttribute('aria-expanded', 'false');
+        }
+        ui.closePlus = closePlus;
+
+        function showPlus() {
+            if ($('#optMenu').classList.contains('on')) return closePlus();
+            const commands = [
+                ['regen','refresh','重新生成'], ['continue','continueIc','续写'], ['impersonate','wand','代写'],
+                ['new','plus','新聊天'], ['note','note','作者注释'], ['preview','eye','拼装预览'], ['export','download','导出聊天']
+            ];
+            const items = commands.filter(([key]) => actions[key] && (state.story || key === 'new')).map(([key,icon,name]) =>
+                `<button class="opt-item" role="menuitem" data-action="${key}">${icons[icon]}<span>${name}</span></button>`);
+            const story = state.story;
+            const quick = story ? ['「」','**','……','（稍后）'].map(text =>
+                `<button data-action="quick" data-value="${text}">${text}</button>`).join('') : '';
+            const info = ui.meta?.() || (story ? '内置预设 · ' + story.floors.length + ' 楼' : '');
+            $('#optMenu').innerHTML = `<div class="plus-lab">QUICK REPLY · 快捷回复</div>
+                <div class="plus-quick">${quick}</div><div class="sep"></div>${items.join('')}
+                <div class="sep"></div><div class="plus-meta">${esc(info)}</div>`;
+            $('#optMenu').classList.add('on');
+            $('#optBtn').classList.add('on');
+            $('#optBtn').setAttribute('aria-expanded', 'true');
+        }
+        actions.quick = el => {
+            const start = input.selectionStart;
+            const text = el.dataset.value;
+            input.setRangeText(text, start, input.selectionEnd, 'end');
+            if (['「」','**'].includes(text)) input.setSelectionRange(start + 1, start + 1);
+            input.focus();
+            input.dispatchEvent(new Event('input'));
+        };
+        actions.note = () => ui.drawer('note');
+        $('#optBtn').onclick = showPlus;
+        root.addEventListener('click', event => {
+            if (!event.target.closest('#optBtn')) closePlus();
+        }, true);
+
+        panels.api = () => {
+            const { config, error, tested } = connection();
+            const settings = state.story.settings;
+            const routes = [['inherit','跟随角色聊天设置'], ['main','OAO 主 API'],
+                ...(db.apiPresets || []).map(p => ['preset:' + p.name, p.name])];
+            return panel('连接状态', `<p class="note">${esc(error || (tested ? '已连接 · ' : '待测试 · ') + (config.model || '请先设置 API'))}</p>` +
+                field('连接方式', `<select id="route">${options(routes, settings.route || 'inherit')}</select>`) +
+                field('线下模型', `<input type="text" id="offlineModel" placeholder="跟随所选连接" value="${esc(settings.model)}">`) +
+                field('输出', `<select id="streaming">${options([['auto','跟随聊天设置'],['true','流式输出'],['false','一次返回']], settings.streaming ?? 'auto')}</select>`) +
+                field('上下文预算（估算 token）', `<input type="text" inputmode="numeric" id="contextLimit" value="${esc(settings.context || app.preset.active(state.story)?.context || 16000)}">`) +
+                `<div class="btn-row">${button('saveApi','保存','primary') + button('checkApi','测试连接 · 1 次')}</div>`);
+        };
+
+        actions.saveApi = () => save(row => {
+            const context = Number($('#contextLimit').value);
+            if (!Number.isInteger(context) || context < 1024 || context > 2000000) throw new Error('上下文预算请填 1024 到 2000000 之间的整数');
+            Object.assign(row.settings, { route: $('#route').value, model: $('#offlineModel').value.trim(), context });
+            if ($('#streaming').value === 'auto') delete row.settings.streaming;
+            else row.settings.streaming = $('#streaming').value === 'true';
+        }, { refresh: true });
+        actions.checkApi = async el => {
+            el.disabled = true;
+            const id = state.story.id;
+            try {
+                await actions.saveApi();
+                if (state.story?.id !== id) return;
+                const config = request.config(currentChat(), state.story.settings);
+                const packet = request.prepare(config, { messages: [{ role: 'user', content: '回复 OK' }], params: { maxTokens: 64 } });
+                await request.send(config, packet, { timeout: 20000 });
+                lastSuccess = config;
+                if (state.story?.id === id) {
+                    ui.top();
+                    if (state.drawer === 'api') ui.drawer('api');
+                    toast('连接成功');
+                }
+            } finally { el.disabled = false; }
+        };
+
+        function viewport() {
+            const vv = window.visualViewport;
+            const focused = root.activeElement?.matches('input, textarea, select');
+            const raised = vv && focused && innerHeight - vv.height > 80;
+            if (!state.active || !raised) {
+                host.style.removeProperty('height');
+                host.style.removeProperty('flex');
+                host.style.removeProperty('transform');
+                return;
+            }
+            host.style.height = Math.floor(vv.height) + 'px';
+            host.style.flex = 'none';
+            host.style.transform = 'translateY(' + Math.round(vv.offsetTop) + 'px)';
+            if (root.activeElement === input) scrollEnd();
+        }
+        ui.viewport = viewport;
+        window.visualViewport?.addEventListener('resize', viewport);
+        window.visualViewport?.addEventListener('scroll', viewport);
+        root.addEventListener('focusout', () => requestAnimationFrame(viewport));
+        root.addEventListener('focusin', viewport);
+        window.addEventListener('pagehide',checkpoint);
+        document.addEventListener('visibilitychange', () => {
+            if (!document.hidden) return;
+            checkpoint();
+            if (state.active) guard(flushDraft)();
+        });
+    };
+})();

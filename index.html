@@ -14,7 +14,7 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <meta name="referrer" content="no-referrer" />
-    <link rel="preload" as="script" href="js/main.js?v=20261225-insights-v1">
+    <link rel="preload" as="script" href="js/main.js?v=offline-1">
 
     <script src="js/modules/resource_health.js?v=oao-audit-controls"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -87,6 +87,7 @@
 </svg>
 <div class="phone-screen">
     <div id="home-screen" class="screen active"></div>
+    <section id="oao-offline-screen" class="screen" aria-label="线下"></section>
     <section id="uvu-game-hub-screen" class="screen" aria-labelledby="uvu-game-hub-title">
         <header class="game-hub-header">
             <button class="game-hub-back back-btn" type="button" data-target="home-screen" aria-label="返回桌面">
@@ -3226,11 +3227,11 @@ node setup-server-plugin.js</code></pre>
 <script src="js/vendor/dompurify/2.3.8/purify.min.js"></script>
 <script src="js/vendor/sortablejs/1.15.7/Sortable.min.js"></script>
 <script src="js/utils.js?v=20261223-oao-ui-system"></script>    <!-- 工具函数：图片压缩、Toast提示、随机数等 -->
-<script src="js/db.js?v=oao-worldbook-presets"></script>       <!-- 数据层：Dexie数据库配置、全局变量定义、数据存取 -->
+<script src="js/db.js?v=offline-1"></script>       <!-- 数据层：Dexie数据库配置、全局变量定义、数据存取 -->
 <script src="js/modules/life_bus.js?v=oao-context-prompts-v3"></script>
 
 <!-- [2. 核心交互层] -->
-<script src="js/ui.js?v=20261225-memo-followup-v2"></script>       <!-- UI交互：界面切换、主屏幕逻辑、右键菜单 -->
+<script src="js/ui.js?v=offline-1"></script>       <!-- UI交互：界面切换、主屏幕逻辑、右键菜单 -->
 <script src="js/modules/home_image_retry.js?v=20261225-insights-v1"></script>
 <!-- Chat Modules -->
 <script src="js/modules/chat_list.js?v=20261223-oao-ui-system"></script>
@@ -3269,12 +3270,12 @@ node setup-server-plugin.js</code></pre>
 <script src="js/modules/chat_archives.js?v=oao-evidence-v1"></script>
     <script src="js/modules/chat_ai_airdrop.js?v=20261225-airdrop-photo-v2"></script>
     <script src="js/modules/chat_ai_prompt.js?v=20261122-worldbook-1900"></script>
-    <script src="js/modules/chat_ai_call.js?v=20261122-worldbook-1900"></script>
+    <script src="js/modules/chat_ai_call.js?v=offline-1"></script>
     <script src="js/modules/notifications.js?v=20261225-memo-startup-v1"></script>
     <script src="js/modules/request_cache_observation.js?v=oao-memory-batch4"></script>
-    <script src="js/modules/request_memory_diagnostics.js?v=20261225-insights-v1"></script>
+    <script src="js/modules/request_memory_diagnostics.js?v=offline-1"></script>
     <script src="js/modules/chat_pat_pat.js?v=oao-context-prompts-v3"></script>
-    <script src="js/modules/chat_ai.js?v=20261224-layout-reliability-v1"></script>
+    <script src="js/modules/chat_ai.js?v=offline-1"></script>
     <script src="js/modules/visual_memory_storage.js?v=oao-memory-audit-v3"></script>
     <script src="js/modules/visual_memory.js?v=oao-memory-audit-v3"></script>
 <script src="js/modules/visual_reference_album.js?v=oao-context-prompts-v3"></script>
@@ -3311,7 +3312,7 @@ node setup-server-plugin.js</code></pre>
 <script src="js/modules/group_settings_html.js?v=20261224-inline-controls"></script> <!-- 群聊设置HTML注入 -->
 <script src="js/modules/my_profile_html.js?v=20261223-oao-ui-system"></script> <!-- 我的档案HTML注入 -->
 <script src="js/modules/shop_html.js?v=20261223-oao-ui-system"></script> <!-- 商城HTML注入 -->
-<script src="js/modules/real_reply.js?v=oao-context-prompts-v3"></script>
+<script src="js/modules/real_reply.js?v=offline-1"></script>
 <script src="js/modules/worldbook_binding_presets.js?v=oao-worldbook-presets"></script>
 <script src="js/modules/context_insights.js?v=20261225-insights-v1"></script>
 <script src="js/modules/settings_chat.js?v=20261225-insights-v1"></script> <!-- 聊天设置与管理 -->
@@ -3319,8 +3320,8 @@ node setup-server-plugin.js</code></pre>
 <script src="js/modules/model_picker.js?v=oao-audit-controls"></script>
 <script src="js/modules/settings_api.js?v=20261223-oao-ui-system"></script> <!-- API 设置与预设 -->
 <script src="js/modules/settings_presets.js?v=20261223-oao-ui-system"></script> <!-- 预设管理 (气泡、人设等) -->
-<script src="js/modules/settings_customize.js?v=20261225-memo-startup-v1"></script> <!-- 个性化与外观设置 -->
-<script src="js/modules/home_presets.js?v=oao-audit-home-bridge-calendar"></script> <!-- 主页预设导入导出 -->
+<script src="js/modules/settings_customize.js?v=offline-1"></script> <!-- 个性化与外观设置 -->
+<script src="js/modules/home_presets.js?v=offline-1"></script> <!-- 主页预设导入导出 -->
 
 <!-- [3. 独立功能模块 (Plugins)] -->
 <script src="js/modules/sticker.js?v=20261223-oao-ui-system"></script>   <!-- 表情包管理系统 -->
@@ -3447,14 +3448,14 @@ node setup-server-plugin.js</code></pre>
 <script src="js/modules/journal.js?v=20261223-oao-ui-system"></script>   <!-- 回忆日记生成 -->
 <script src="js/modules/vector_index_store.js?v=oao-opfs-pilot"></script>
 <script src="js/modules/vector_memory_tools.js?v=oao-evidence-v1"></script>
-<script src="js/modules/auto_memory.js?v=oao-smart-memory-v1"></script>
+<script src="js/modules/auto_memory.js?v=offline-1"></script>
 <script src="js/modules/visual_memory_retrieval.js?v=oao-opfs-pilot"></script>
 <script src="js/modules/visual_memory_context.js?v=oao-context-prompts-v3"></script>
 <script src="js/modules/autonomous_memos.js?v=oao-context-prompts-v2"></script>
 <script src="js/modules/vector_memory_maintenance.js?v=20261122-memory-maintenance"></script>
-<script src="js/modules/character_memos.js?v=20261224-layout-reliability-v1"></script>
+<script src="js/modules/character_memos.js?v=offline-1"></script>
 <script src="js/modules/character_memos_tools_ui.js?v=20261225-memo-startup-v1"></script>
-<script src="js/modules/character_memos_ui.js?v=20261225-memo-followup-v2"></script>
+<script src="js/modules/character_memos_ui.js?v=offline-1"></script>
 <script src="js/modules/bridge_text.js?v=oao-audit-controls"></script>
 <script src="js/modules/bridge_rule_ui.js?v=oao-audit-controls"></script>
 <script src="js/modules/bridge_summary.js?v=20261114-summary-cancel-v2"></script>
@@ -3467,16 +3468,20 @@ node setup-server-plugin.js</code></pre>
 <script src="js/modules/memory_library.js?v=20261225-insights-v1"></script>
 <script src="js/modules/storage_html.js?v=20261225-insights-v1"></script> <!-- 存储空间HTML注入 -->
 <script src="js/modules/storage_health.js?v=20261225-insights-v1"></script>
+<script src="js/modules/offline_binding.js?v=offline-1"></script>
+<script src="js/modules/offline_store.js?v=offline-1"></script>
+<script src="js/modules/offline_continuity.js?v=offline-1"></script>
+<script src="js/modules/offline_review.js?v=offline-1"></script>
 <script src="js/modules/backup_integrity.js?v=20261205-backup-recovery-v2"></script>
-<script src="js/modules/storage.js?v=20261225-insights-v1"></script>
-<script src="js/modules/storage_features.js?v=oao-worldbook-presets"></script>   <!-- 存储空间分析图表 -->
+<script src="js/modules/storage.js?v=offline-1"></script>
+<script src="js/modules/storage_features.js?v=offline-1"></script>   <!-- 存储空间分析图表 -->
 <script src="js/modules/widgets.js"></script>   <!-- 桌面小组件设置 -->
 <script src="js/modules/widget_market.js?v=20261224-layout-reliability-v1"></script> <!-- 小组件市场 -->
-<script src="js/modules/home_default_layout.js?v=oao-audit-home-bridge-calendar"></script>
+<script src="js/modules/home_default_layout.js?v=offline-1"></script>
 <script src="js/modules/otome_engine.js?v=20261210-p2-final"></script>
 <script src="js/modules/otome_storage.js?v=20261210-p2-final"></script>
 <script src="js/modules/otome_ai.js?v=oao-audit-compat"></script>
-<script src="js/modules/tutorial.js?v=20261225-insights-v1"></script>  <!-- 教程、更新日志、GitHub备份 -->
+<script src="js/modules/tutorial.js?v=offline-1"></script>  <!-- 教程、更新日志、GitHub备份 -->
 <script src="js/modules/more_menu.js?v=20261223-oao-ui-system"></script> <!-- 更多菜单与状态栏管理 -->
 <script src="js/modules/couple_space_storage.js?v=20261207-couple-space-p0"></script>
 <script src="js/modules/couple_tree_model.js?v=20261208-couple-tree"></script>
@@ -3561,6 +3566,6 @@ node setup-server-plugin.js</code></pre>
 <link rel="stylesheet" href="css/modules/derived_ui_final_draft.css?v=20261224-layout-reliability-v1">
 <script src="js/modules/gemini_icons.js?v=20261201-approved-v1"></script>
 <script src="js/modules/gemini_panels.js?v=20261224-inline-controls"></script>
-<script src="js/main.js?v=20261225-insights-v1"></script>     <!-- 主入口：初始化(init)、全局事件监听 -->
+<script src="js/main.js?v=offline-1"></script>     <!-- 主入口：初始化(init)、全局事件监听 -->
 </body>
 </html>

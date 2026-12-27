@@ -216,6 +216,7 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
             }
         } catch (error) {
             if (preflight.controller?.signal.aborted) return;
+            storyBridgeMode = { mode: 'unavailable' };
             if (!isBackground) showToast('酒馆模式暂时不可用，已按普通线上聊天继续回复。');
             console.warn('UvU Story Bridge mode check failed; continuing with normal reply:', error.message);
         } finally {
@@ -306,15 +307,25 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
         requestMemoryRecallTracking = recallSettings?.memoryDecayEnabled === true && recallSettings.memoryRecallRefreshEnabled === true;
         if (requestMemoryRecallTracking) requestHistoryMessageIds = new Set(requestHistory.map(message => message.id));
         const requestMemoryJournals = chat.memoryJournals;
+        const local = chatType === 'private' && !sceneToken ? globalThis.OaoOffline : null;
+        const hasLocal = local?.continuity && local.store.maybe(chat);
+        const scheduleRevision = isBackground && local?.continuity ? local.continuity.scheduleRevision(chat) : null;
+        if (hasLocal && isBackground && await local.continuity.pause(chat)) return;
+        const localReason = hasLocal && local.continuity.bridgeReason(storyBridgeMode);
+        const offline = hasLocal && !isBackground && !patPatTrigger && !isRealReplyDecision && !localReason
+            ? await local.continuity.capture(chat) : null;
         const realReplySnapshotIsCurrent = () => !isRealReplyDecision || requestOptions.realReplyWriteStarted === true ||
             globalThis.UvURealReply?.isExpectedLastMessage?.(chat.history, requestOptions.realReplyExpectedLastMessage) === true;
         const regeneration = requestOptions.regeneration;
-        let historySourcesAreCurrent = () => true;
+        const localSourcesAreCurrent = () => (!offline || local.continuity.current(offline)) &&
+            (scheduleRevision === null || scheduleRevision === local.continuity.scheduleRevision(chat));
+        let historySourcesAreCurrent = localSourcesAreCurrent;
         const requestIsCurrent = () => historySourcesAreCurrent() && (!regeneration || regeneration.isCurrent()) && !generationController?.signal.aborted && chat.activeArchiveId === memoryArchiveId && chat.history === requestHistory && realReplySnapshotIsCurrent() && patPatIsCurrent() &&
             (!sceneToken || globalThis.UvUScene.current(sceneToken)) &&
             relationshipIsCurrent() &&
             (chatType === 'private' ? db.characters : db.groups).includes(chat);
         if (recallTicket) recallWasCurrent = requestIsCurrent;
+        if (hasLocal && !requestIsCurrent()) return;
         let systemPrompt, requestBody;
         const contextHistory = regeneration ? chat.history.filter(message => !regeneration.messages.has(message)) : chat.history;
         let historySlice = typeof getAutoMemoryContextHistory === 'function'
@@ -326,6 +337,7 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
         const historySources = historySlice.flatMap((message, index) => message.isContextDisabled || message.relationshipDelivery || message.isThinking
             ? [] : [{ message, fields: sourceFields(message), index: historyStart + index }]);
         historySourcesAreCurrent = () => {
+            if (!localSourcesAreCurrent()) return false;
             let live;
             return historySources.every(({ message, fields, index }) =>
                 (chat.history[index] === message || (live ??= new Set(chat.history)).has(message)) &&
@@ -492,9 +504,12 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
             }
         } catch (_) {}
         let basePrompt;
+        let offlineView;
         const buildBasePrompt = () => {
             if (chatType === 'private') {
-                systemPrompt = sceneToken ? globalThis.UvUScene.prompt(chat, sceneToken.mode) : generatePrivateSystemPrompt(chat);
+                if (offline) offlineView = local.continuity.baseView(offline);
+                systemPrompt = sceneToken ? globalThis.UvUScene.prompt(chat, sceneToken.mode) :
+                    generatePrivateSystemPrompt(offlineView || chat);
             } else {
                 // generateGroupSystemPrompt 应该在 group_chat.js 中定义
                 if (typeof generateGroupSystemPrompt === 'function') {
@@ -1148,6 +1163,28 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
                 return end >= 0 ? text.slice(start, end + '</secondary_life_context>'.length) : '';
             }).find(Boolean) || '';
         }
+        if (offline) {
+            if (!requestIsCurrent()) return;
+            // Resolve only the local reference after existing sources have been
+            // selected. Re-running those selectors could consume a cue twice or
+            // displace a pinned memo when the remaining local budget is zero.
+            const facts = [memoContext, characterMemoReference, shortNoteContext, eventContext,
+                promptWithMemory.slice(basePrompt.length)].join('\n');
+            let localBudget = 400;
+            const contextLimit = offline.story.settings.phoneLimit;
+            if (contextLimit) {
+                const otherChars = JSON.stringify(requestBody).length + facts.length + referenceAlbumText.length +
+                    visualMemoryText.length + replyContext.length + legacySystemSuffix.length;
+                localBudget = Math.max(0, Math.min(400, Math.floor((contextLimit - 1200) * 1.6) - otherChars));
+            }
+            const projected = local.continuity.project(offline, systemBackground + '\n' + facts, localBudget, offlineView);
+            if (offline.bridge.journal) {
+                legacySystem = generatePrivateSystemPrompt(projected).replace('【动态插入: 聊天记录】', () => historyForSystemPrompt);
+            }
+            if (requestDiagnostic) requestDiagnostic.offline = local.continuity.diagnostic(offline);
+        } else if (requestDiagnostic && localReason) {
+            requestDiagnostic.offline = { rows: [], reason: localReason };
+        }
         const extensions = systemBackground + referenceAlbumText + memoContext + characterMemoReference + shortNoteContext + visualMemoryText +
             eventContext + promptWithMemory.slice(basePrompt.length) + replyContext;
         const extensionPriority = extensions ? extensionRule : '';
@@ -1255,6 +1292,7 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
         }
             }
         if (replyDelivered && requestIsCurrent()) {
+            if (offline?.bridge?.rows.length) local.continuity.recordUse(offline);
             if (!patPatNoResponse) regenerationSelection?.stage?.();
             if (smartVectorQueryEnabled && !patPatNoResponse && vectorMemoryRecallSources.length) {
                 const deliveredReply = chat.history.filter(message => message.role === 'assistant' && !message.isWithdrawn && !message.isHidden && !message.isContextDisabled).at(-1);

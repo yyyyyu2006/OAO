@@ -72,6 +72,9 @@ const switchScreen = (targetId) => {
         showToast(retryMessage);
     });
 
+    if (targetId === 'oao-offline-screen' && !globalThis.OaoOffline?.ui?.ready) {
+        return openAfterLoad(globalThis.loadOfflineApp, '线下', '线下暂时无法载入，请重试');
+    }
     if (targetId === 'uvu-otome-screen' && !globalThis.UvUOtomeAppLoaded && typeof globalThis.loadOtomeApp === 'function') {
         return openAfterLoad(globalThis.loadOtomeApp, '文游', '文游暂时无法载入，请检查网络后重试');
     }
@@ -113,6 +116,8 @@ const switchScreen = (targetId) => {
     document.querySelectorAll('.screen').forEach(screen => screen.classList.remove('active'));
     const targetScreen = document.getElementById(targetId);
     if (targetScreen) targetScreen.classList.add('active');
+    if (targetId === 'oao-offline-screen') globalThis.OaoOffline.ui.enter();
+    else globalThis.OaoOffline?.ui?.leave();
     if (typeof window.refreshChatViewport === 'function') window.refreshChatViewport();
     if (typeof positionReplyStopHitArea === 'function' && document.getElementById('reply-stop-hit-area')) {
         positionReplyStopHitArea(targetId === 'chat-room-screen' ? getChatGeneration() : null);
@@ -672,7 +677,8 @@ function setupHomeScreen({ preview = false } = {}) {
         'app-placeholder': `<div class="grid-item-1x1" data-id="app-placeholder"><a href="#" class="app-icon" data-target="uvu-story-bridge-screen"><img src="${getIcon('placeholder-app')}" alt="酒馆" class="icon-img"><span class="app-name">${defaultIcons['placeholder-app'].name}</span></a></div>`,
         'app-uvu-music': `<div class="grid-item-1x1" data-id="app-uvu-music"><a href="#" class="app-icon" data-target="uvu-music-screen"><img src="${getIcon('uvu-music-screen')}" alt="音乐" class="icon-img"><span class="app-name">${defaultIcons['uvu-music-screen'].name}</span></a></div>`,
         'app-minesweeper': `<div class="grid-item-1x1" data-id="app-minesweeper"><a href="#" class="app-icon" data-target="uvu-game-hub-screen"><img src="${getIcon('uvu-minesweeper-screen')}" alt="" class="icon-img"><span class="app-name">游戏大厅</span></a></div>`,
-        'app-otome': `<div class="grid-item-1x1" data-id="app-otome"><a href="#" class="app-icon" data-target="uvu-otome-screen"><img src="${getIcon('uvu-otome-screen')}" alt="" class="icon-img"><span class="app-name">文游</span></a></div>`
+        'app-otome': `<div class="grid-item-1x1" data-id="app-otome"><a href="#" class="app-icon" data-target="uvu-otome-screen"><img src="${getIcon('uvu-otome-screen')}" alt="" class="icon-img"><span class="app-name">文游</span></a></div>`,
+        'app-offline': `<div class="grid-item-1x1" data-id="app-offline"><a href="#" class="app-icon" data-target="oao-offline-screen"><img src="${getIcon('oao-offline-screen')}" alt="" class="icon-img"><span class="app-name">线下</span></a></div>`
     };
 
     // 收集需要执行的 JS 代码
@@ -745,9 +751,10 @@ function setupHomeScreen({ preview = false } = {}) {
     let hasNewItems = false;
     allItemIds.forEach(id => {
         if (!existingIds.has(id)) {
-            // 将新项目添加到第一页，溢出逻辑会自动处理
+            // 保留自定义桌面已有的首页留白，线下入口追加在末页。
             if (!db.homeLayoutPages[0]) db.homeLayoutPages[0] = [];
-            db.homeLayoutPages[0].push(id);
+            const page = id === 'app-offline' ? db.homeLayoutPages.at(-1) : db.homeLayoutPages[0];
+            page.push(id);
             hasNewItems = true;
         }
     });

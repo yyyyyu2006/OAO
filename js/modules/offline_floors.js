@@ -1,0 +1,189 @@
+(() => {
+    'use strict';
+    const app = globalThis.OaoOffline;
+
+    function fork(story, index, change) {
+        const point = story.floors[index];
+        if (!point) throw new Error('分支起点已变更');
+        const at = app.prompt.selected(point);
+        const cutoff = at.eventAt ?? at.time;
+        const branch = structuredClone(story);
+        branch.floors = branch.floors.slice(0, index + 1);
+        // Resolve the player's chosen alternate before removing later versions.
+        change?.(branch.floors[index]);
+        branch.timeAnchor = at.anchor || '';
+        for (const f of branch.floors) {
+            const current = app.prompt.selected(f);
+            f.versions = f.versions.filter(v => v === current || v.time <= cutoff);
+            f.selected = f.versions.indexOf(current);
+        }
+        const keep = new Set(branch.floors.flatMap(f => f.versions.map(v => v.id)));
+        for (const member of branch.members) {
+            app.binding.link(member, null, false);
+            member.phoneCutoff = Math.min(member.phoneCutoff || cutoff, cutoff);
+            delete member.phoneResume;
+            delete member.contactAt;
+            delete member.remoteConfirmed;
+            member.omitVersions = (member.omitVersions || []).filter(id => keep.has(id));
+            member.excerpts = Object.fromEntries(Object.entries(member.excerpts || {}).filter(([id]) => keep.has(id)));
+        }
+        for (const key of ['pending','used','stamp','beforeImpersonate','nextSpeaker','whisper','importId']) delete branch[key];
+        branch.branchFrom = { storyId:story.id, floorId:point.id, versionId:app.prompt.selected(point).id, cutoff };
+        branch.id = app.store.id();
+        branch.title = story.title + ' · 分支 #' + index;
+        branch.rev = 0;
+        branch.createdAt = Date.now();
+        branch.draft = '';
+        branch.targets = [];
+        branch.reviews = [];
+        branch.note.text = '';
+        return branch;
+    }
+
+    function revise(floor, text) {
+        const v = app.prompt.selected(floor);
+        if (!text.trim()) throw new Error('正文不能为空');
+        if (v.text === text) return;
+        const edited = { ...v, id:app.store.id(), text, eventAt:v.eventAt ?? v.time, time:Date.now(), edited:true, source:'edit', from:v.id };
+        for (const key of ['reasoning','usage','shared','model']) delete edited[key];
+        floor.versions.push(edited);
+        floor.selected = floor.versions.length - 1;
+    }
+
+    function cited(story, versionId) {
+        return story.used?.includes(versionId) || story.reviews.some(r => !r.revoked && r.sources?.includes(versionId));
+    }
+
+    app.floors = { fork, revise, cited };
+    app.setupFloors = ui => {
+        const { $, state, actions, save, sheet, field, button, generate } = ui;
+        const { icons, esc } = app.view;
+        const { selected } = app.prompt;
+        const indexOf = el => Number(el.closest('[data-mes]').dataset.mes);
+        const get = el => state.story.floors[indexOf(el)];
+        const latest = () => state.story.floors.findLast(f => !f.hidden);
+
+        ui.floorButtons = (floor,i) => {
+            const count = floor.versions.length;
+            const at = floor.selected;
+            const canGenerate = !floor.hidden && i === state.story.floors.length - 1 && selected(floor).role !== 'user';
+            const icon = (key, title, name, disabled = false) =>
+                `<button data-action="${key}" data-act="${key}" title="${title}" aria-label="${title}" ${disabled ? 'disabled' : ''}>${icons[name]}</button>`;
+            const swipe = count > 1 || canGenerate ? `<span class="swipe">
+                ${icon('swipeL','上一版本','chevL',!at)}<span class="cnt">${at+1} / ${count}</span>
+                ${icon('swipeR',at === count-1 && canGenerate ? '生成新版本' : '下一版本','chevR',at === count-1 && !canGenerate)}</span>` : '';
+            return `<span class="mes-acts">${icon('edit','编辑本楼','edit') + icon('copy','复制原文','copy') +
+                icon('raw','查看原文','code') + icon('branch','从此处分支','branch') +
+                icon('hide',floor.hidden ? '恢复本楼' : '隐藏本楼',floor.hidden ? 'eye' : 'eyeOff') +
+                icon('del','删除本楼','trash')}</span>${swipe}`;
+        };
+
+        function check() {
+            if (state.busy || state.story.pending) throw new Error('请先完成或结束当前生成');
+        }
+
+        async function branch(index, change) {
+            await ui.flushDraft();
+            const base = state.story;
+            const row = fork(base,index,change);
+            const saved = await app.store.save(row);
+            if (state.story?.id === base.id) await ui.select(saved.id);
+            return saved;
+        }
+
+        // Re-read usage markers. A phone reply can reference a version while its editor is open.
+        async function alter(index, change, applyHere) {
+            check();
+            const base = state.story;
+            const latestRow = await app.store.load(base.id);
+            if (!latestRow || state.story?.id !== base.id || latestRow.stamp !== state.story.stamp) throw new Error('剧情已更新，请重新打开');
+            const f = base.floors[index];
+            const used = selected(f).id;
+            const proceed = () => applyHere ? applyHere() : save(s => {
+                const row = s.floors[index];
+                if (!row || selected(row).id !== used) throw new Error('版本已更新，请重试');
+                change(row);
+            });
+            if (!cited(latestRow,used)) return proceed();
+            const count = base.floors.length - index - 1;
+            sheet('这个版本已被引用', `<p class="sub">第 #${index} 楼已有线上回复或小结引用，后面还有 ${count} 楼。
+                从此处分支会保留原线，新分支独立续写。直接改写会让旧引用退出后续请求，已发出的聊天仍可查看。</p>` +
+                button('applyHere','直接改写当前主线','ghost','id="applyHere"'), '创建分支并改写', async () => {
+                const saved = await branch(index,change);
+                if (applyHere && state.story?.id === saved.id) await applyHere();
+            });
+            $('#applyHere').onclick = ui.guard(async () => { ui.closeSheet(); await proceed(); });
+        }
+
+        actions.copy = el => ui.copy(selected(get(el)).text);
+        actions.raw = el => {
+            const f = get(el);
+            const v = selected(f);
+            const report = ui.regexReport?.(v.id) || '';
+            sheet('原文 · ' + (f.selected + 1) + ' / ' + f.versions.length,
+                `<pre class="raw-box">${esc(v.text)}</pre><p class="hint">${esc([v.model,report].filter(Boolean).join(' · '))}</p>`,
+                '复制原文', () => ui.copy(v.text));
+        };
+        actions.edit = el => {
+            check();
+            const index = indexOf(el);
+            const text = selected(get(el)).text;
+            sheet('编辑第 #' + index + ' 楼',field('另存为选中版本',`<textarea rows="9" id="editFloor">${esc(text)}</textarea>`),
+                '保存', () => {
+                    const next = $('#editFloor').value;
+                    if (text === next) return;
+                    if (!next.trim()) throw new Error('正文不能为空');
+                    return alter(index,f => revise(f,next));
+                });
+        };
+        actions.branch = el => {
+            check();
+            const i = indexOf(el);
+            sheet('从第 #' + i + ' 楼分支', '<p class="sub">新档保留到这一楼为止，互通需单独开启。</p>',
+                '创建分支', () => branch(i));
+        };
+        actions.hide = el => {
+            check();
+            const index = indexOf(el);
+            const hidden = !get(el).hidden;
+            const apply = () => save(s => {
+                if (s.floors[index].hidden === hidden) return;
+                s.floors[index].hidden = hidden;
+            });
+            if (!hidden) return apply();
+            sheet('隐藏本楼？','<p class="sub">原文仍可查看。此楼将退出历史、世界书扫描、前情和相关小结。</p>', '隐藏', apply);
+        };
+        actions.del = el => {
+            check();
+            const index = indexOf(el);
+            sheet('删除第 #' + index + ' 楼？', '<p class="sub">此楼的全部版本和关联引用会失效。已发送的消息仍在原聊天中。</p>',
+                '确认删除', () => save(s => { s.floors.splice(index,1); }));
+        };
+        function swipe(el, delta) {
+            const f = get(el);
+            const next = f.selected + delta;
+            if (next >= f.versions.length && f === latest()) return actions.regen();
+            if (!f.versions[next]) return;
+            return alter(indexOf(el),row => { row.selected = next; });
+        }
+        actions.swipeR = el => swipe(el,1);
+        actions.swipeL = el => swipe(el,-1);
+        actions.impersonate = () => {
+            check();
+            return generate({ mode:'impersonate' });
+        };
+        function repeat(mode) {
+            check();
+            const f = latest();
+            if (!f || selected(f).role === 'user') {
+                if (mode === 'continue') throw new Error('请先选择可续写的角色回复');
+                return generate({mode:'reply'});
+            }
+            const v = selected(f);
+            const params = { mode, source:f.id, speakers:[v.author], audience:v.private ? [...v.audience] : undefined };
+            return alter(state.story.floors.indexOf(f), null, () => generate(params));
+        }
+        actions.regen = () => repeat('regen');
+        actions.continue = () => repeat('continue');
+    };
+})();

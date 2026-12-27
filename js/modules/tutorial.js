@@ -670,7 +670,7 @@ async function createFullBackupData(options = {}) {
     delete modules.uvuStoryBridgeSettings;
     delete modules.uvuStoryBridgeState;
     const capturedAt = Date.now();
-    const media = storageExportMediaCache(modules), fonts = storageExportFonts();
+    const media = storageExportMediaCache(modules, undefined, undefined, { other: true, offline: true }), fonts = storageExportFonts();
     const vectors = exportOptions.includeVectorIndex && typeof VectorMemoryTools !== 'undefined' ? VectorMemoryTools.portableExport(modules) : Promise.resolve();
     const visuals = globalThis.UvUVisualMemory?.exportBackup(options.includeVisualOriginals !== false);
     const [mediaCache, customFonts, visualMemory] = await Promise.all([media, fonts, visuals, vectors, storageExportCinemaModule(modules)]);
@@ -680,7 +680,7 @@ async function createFullBackupData(options = {}) {
     modules._exportVersion = '3.0';
     return { version: '3.0', timestamp: new Date(capturedAt).toISOString(), modules,
         backupManifest: { version: 1, categories: ['chats','contacts','worldbooks','personas','wallpapers','fonts','settings','other',
-            ...(modules.visualMemory ? ['visualMemory'] : [])],
+            ...(mediaCache?.tables?.offlineStories ? ['offline'] : []), ...(modules.visualMemory ? ['visualMemory'] : [])],
             ...exportOptions, resources: 'external-links-preserved', capturedAt, snapshotScope: 'detached-app-data-with-portable-stores' } };
 }
 
@@ -689,9 +689,10 @@ function tutorialBackupSelection(manifest) {
     if (!Array.isArray(manifest?.categories)) return { ...full, visualMemory: true, replaceAll: true };
     const selection = Object.fromEntries(Object.keys(full).map(key => [key, manifest.categories.includes(key)]));
     const otome = manifest.categories.includes('otome');
+    const offline = manifest.categories.includes('offline');
     const visualMemory = manifest.categories.includes('visualMemory');
-    if (!otome && !visualMemory && !Object.values(selection).some(Boolean)) throw new Error('备份未声明可导入的分类');
-    return { ...selection, visualMemory, ...(otome ? { otome: true } : {}), replaceAll: Object.values(selection).every(Boolean) };
+    if (!otome && !offline && !visualMemory && !Object.values(selection).some(Boolean)) throw new Error('备份未声明可导入的分类');
+    return { ...selection, visualMemory, ...(otome ? { otome: true } : {}), ...(offline ? { offline: true } : {}), replaceAll: Object.values(selection).every(Boolean) };
 }
 function tutorialConvertBackup(data) {
     const source = data?.modules ?? data;

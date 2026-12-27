@@ -1455,6 +1455,8 @@ function getMemoryUsageExplanation(chat, journal) {
     return { status: getAutoMemorySettings(chat).vectorSearchEnabled ? '向量候选' : '未启用引用', reason: '候选不等于实际命中；此预览不会请求 API。' };
 }
 function getContextMemoryJournals(chat) {
+    const localView = globalThis.OaoOffline?.continuity?.journals(chat);
+    if (localView) return localView;
     const replaced = vectorMemoryPromptChats.get(chat) || new Set();
     const { validIds: valid, consumed } = getAutoMemoryState(chat);
     // An automatic parent does not revoke favorites on its children. Only an explicit

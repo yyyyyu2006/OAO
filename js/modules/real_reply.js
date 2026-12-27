@@ -91,6 +91,13 @@
             const sentCount = config.sentDate === today ? config.sentCount : 0;
             if (sentCount >= config.dailyFrequency) continue;
             const intervalMs = 24 * 60 * 60 * 1000 / config.dailyFrequency;
+            const local = globalThis.OaoOffline;
+            if (local?.continuity && local.store.maybe(chat)) {
+                if (local.continuity.resumedRecently(chat, intervalMs, now)) continue;
+                const before = chat.realReply;
+                if (await local.continuity.pause(chat) || chat.realReply !== before || !before.enabled ||
+                    chat.autoReply?.enabled || !isExpectedLastMessage(chat.history, lastMessage)) continue;
+            }
             if (!config.lastDecisionAt) {
                 chat.realReply = { ...config, lastDecisionAt: now, sentDate: today, sentCount };
                 await saveData();

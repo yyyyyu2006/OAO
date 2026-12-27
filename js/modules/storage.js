@@ -10,7 +10,8 @@ const STORAGE_CATEGORIES = [
     { key: 'visualMemory', name: '视觉记忆', desc: '图片文字描述、OCR 与分享语境' },
     { key: 'settings', name: '基础设置', desc: 'API配置、UI偏好等' },
     { key: 'other', name: '相册／工坊／阅读／影院数据', desc: '可选大数据迁移；导入会按备份快照替换工坊和阅读数据' },
-    { key: 'otome', name: '文游作品与存档', desc: '含作品、游玩存档、图鉴与素材；导入会替换备份中提供的数据表' }
+    { key: 'otome', name: '文游作品与存档', desc: '含作品、游玩存档、图鉴与素材；导入会替换备份中提供的数据表' },
+    { key: 'offline', name: '线下剧情与预设', desc: '含各分支、玩家身份与互通设置，导入会替换本地线下存档和预设' }
 ];
 
 const STORAGE_IMPORT_SETTING_KEYS = [
@@ -40,7 +41,8 @@ let selectedModules = {
     visualMemory: true,
     settings: true,
     other: false,
-    otome: false
+    otome: false,
+    offline: false
 };
 const selectedImportModules = { ...selectedModules };
 let storageBackupMode = 'export';
@@ -146,6 +148,7 @@ async function calculateStorageSize() {
         settings: 0,
         other: 0,
         otome: 0,
+        offline: 0,
         visualMemory: 0,
         total: 0
     };
@@ -229,6 +232,9 @@ async function calculateStorageSize() {
             }
             for (const name of STORAGE_OTOME_TABLES) {
                 if (dexieDB[name]) await dexieDB[name].each(item => { sizes.otome += stringifySize(item); });
+            }
+            for (const name of STORAGE_OFFLINE_TABLES) {
+                if (dexieDB[name]) await dexieDB[name].each(item => { sizes.offline += stringifySize(item); });
             }
 
             for (const name of ['visualMedia', 'visualShares', 'visualReferenceAlbum']) {
@@ -436,11 +442,14 @@ const STORAGE_CHAT_KEYS = ['history', 'callHistory', 'memoryJournals', 'characte
     'momentChatCardsEnabled', 'momentChatCards'];
 const STORAGE_STATUS_KEYS = ['currentStatusRaw', 'currentStatusHtml', 'history'];
 const STORAGE_OTOME_TABLES = ['otomeSaves', 'otomeProjects', 'otomePlayerData', 'otomeAssets'];
-const STORAGE_CACHE_TABLES = ['workshopHistory', 'workshopVibeGroups', 'characterPhotos', 'reader_books', 'reader_chapters', 'reader_comments', ...STORAGE_OTOME_TABLES, 'workshopIdentityProfiles', 'workshopIdentityAssets'];
+const STORAGE_OFFLINE_TABLES = ['offlineStories', 'offlinePresets'];
+const STORAGE_CACHE_TABLES = ['workshopHistory', 'workshopVibeGroups', 'characterPhotos', 'reader_books', 'reader_chapters', 'reader_comments', ...STORAGE_OTOME_TABLES, ...STORAGE_OFFLINE_TABLES, 'workshopIdentityProfiles', 'workshopIdentityAssets'];
 function storageSelectedCacheTables(selection, names = STORAGE_CACHE_TABLES) {
-    return names.filter(name => STORAGE_OTOME_TABLES.includes(name)
-        ? (selection.otome ?? selection.other)
-        : selection.other);
+    return names.filter(name => {
+        if (STORAGE_OFFLINE_TABLES.includes(name)) return selection.offline ?? selection.replaceAll;
+        if (STORAGE_OTOME_TABLES.includes(name)) return selection.otome ?? selection.other;
+        return selection.other;
+    });
 }
 const storageClone = value => value === undefined ? undefined : (typeof structuredClone === 'function' ? structuredClone(value) : JSON.parse(JSON.stringify(value)));
 function storageRuntimeData(chat, options = {}) {
@@ -1240,6 +1249,10 @@ function storageValidateModules(modules) {
                 if (key === 'otomePlayerData' && (typeof item.projectId !== 'string' || item.id !== item.projectId || !Array.isArray(item.cgs) || !Array.isArray(item.endings) || item.cgs.some(id => typeof id !== 'string') || item.endings.some(id => typeof id !== 'string'))) fail(path, '有效的文游图鉴记录');
             });
         }
+        if (STORAGE_OFFLINE_TABLES.some(name => Object.hasOwn(modules.mediaCache.tables, name))) {
+            if (!globalThis.OaoOffline?.store) throw new Error('线下存档验证模块未载入');
+            globalThis.OaoOffline.store.validateTables(modules.mediaCache.tables);
+        }
         const identityProfiles = modules.mediaCache.tables.workshopIdentityProfiles;
         const identityAssets = modules.mediaCache.tables.workshopIdentityAssets;
         if (identityProfiles || identityAssets) {
@@ -1545,7 +1558,7 @@ async function storageBuildRecoveryBackup(selection) {
     const mediaSelection = selection.replaceAll ? { ...selection, other: true, otome: true } : selection;
     const gallerySnapshot = mediaSelection.other ? storageCaptureMediaGalleries(db) : null;
     const portableRows = await storageCapturePortableTables(mediaSelection);
-    if (mediaSelection.other || mediaSelection.otome) modules.mediaCache = await storageExportMediaCache(db, portableRows, gallerySnapshot, mediaSelection);
+    if (mediaSelection.other || mediaSelection.otome || mediaSelection.offline) modules.mediaCache = await storageExportMediaCache(db, portableRows, gallerySnapshot, mediaSelection);
     if ((selection.other || selection.replaceAll) && typeof document !== 'undefined') await storageExportCinemaModule(modules);
     if (selection.fonts) modules.customFonts = await storageExportFonts(portableRows.customFonts || []);
     if (selection.chats && typeof VectorMemoryTools !== 'undefined') await VectorMemoryTools.portableExport(modules);
@@ -1597,7 +1610,7 @@ function storageBackupImportKeys(selection) {
     return ['_uvuBackup', ...(selection.replaceAll ? ['_exportVersion', '__chunks__'] : []),
         ...(selection.contacts || selection.chats ? ['characters', 'groups'] : []),
         ...(selection.worldbooks ? ['worldBooks'] : []), ...(selection.wallpapers ? ['myStickers'] : []),
-        ...(selection.fonts ? ['customFonts'] : []), ...(selection.visualMemory ? ['visualMemory'] : []), ...(selection.other || selection.replaceAll ? ['mediaCache', 'cinema'] : selection.otome ? ['mediaCache'] : []),
+        ...(selection.fonts ? ['customFonts'] : []), ...(selection.visualMemory ? ['visualMemory'] : []), ...(selection.other || selection.replaceAll ? ['mediaCache', 'cinema'] : selection.otome || selection.offline ? ['mediaCache'] : []),
         ...Object.entries(STORAGE_IMPORT_CATEGORY_KEYS).flatMap(([category, items]) => selection[category] ? items : [])];
 }
 async function storageReadBackup(file, selection, { signal, onProgress, onMetadata } = {}) {
@@ -1771,6 +1784,10 @@ async function storagePersistImportedSelection(selection, modules, pending) {
             // Cache IDs and reader relationships form a snapshot; replace selected tables atomically.
             await dexieDB[name].clear();
             let rows = modules.mediaCache.tables[name] || [];
+            // Replacing a snapshot must invalidate even windows opened on that exact version.
+            if (name === 'offlineStories') {
+                rows = rows.map(row => ({ ...row, stamp: globalThis.OaoOffline.store.id() }));
+            }
             if (name === 'workshopIdentityAssets') {
                 rows = rows.map(({ imageData, ...metadata }) => ({
                     ...metadata,
@@ -1801,6 +1818,10 @@ async function storageCommitImport(selection, modules) {
         // Nested transactions resolve before the outer transaction commits; expose restored data only on commit.
         const apply = () => {
             Object.assign(db, pending);
+            if ((selection.offline ?? selection.replaceAll) && modules.mediaCache?.tables?.offlineStories) {
+                globalThis.OaoOffline?.continuity?.restored();
+                globalThis.OaoOffline?.store.refresh(true).catch(error => console.warn('线下索引更新失败', error.message));
+            }
             if (selection.replaceAll && modules.mediaCache?.life) {
                 globalThis.UvULifeBus?.reloadSettings().catch(error => console.warn('跨 App 联动设置未刷新:', error.message));
             }
@@ -1898,7 +1919,7 @@ async function handleExport() {
         await Promise.all([
             // Media captures live galleries synchronously before any external
             // index hydration can yield or switch the active archive.
-            exportSelection.other || exportSelection.otome ? storageExportMediaCache(db, portableRows, gallerySnapshot, exportSelection).then(cache => { exportData.modules.mediaCache = cache; }) : undefined,
+            exportSelection.other || exportSelection.otome || exportSelection.offline ? storageExportMediaCache(db, portableRows, gallerySnapshot, exportSelection).then(cache => { exportData.modules.mediaCache = cache; }) : undefined,
             exportSelection.fonts ? storageExportFonts(portableRows.customFonts || []).then(fonts => { exportData.modules.customFonts = fonts; }) : undefined,
             exportSelection.chats && exportOptions.includeVectorIndex && typeof VectorMemoryTools !== 'undefined' ? VectorMemoryTools.portableExport(exportData.modules) : undefined
         ]);

@@ -88,7 +88,7 @@ function storageResolveImportOptions(modules, options = {}) {
 
 function storageDescribeImport(selection, modules, metadata) {
     const lines = ['仅处理本次勾选的分类；未勾选的聊天、人设、提示词和设置保留。'];
-    const labels = { contacts: '角色资料', chats: '聊天与存档', worldbooks: '世界书', personas: '用户设定', wallpapers: '外观与表情', fonts: '字体', settings: '基础设置', other: '相册／工坊／阅读／影院数据', otome: '文游作品与存档' };
+    const labels = { contacts: '角色资料', chats: '聊天与存档', worldbooks: '世界书', personas: '用户设定', wallpapers: '外观与表情', fonts: '字体', settings: '基础设置', other: '相册／工坊／阅读／影院数据', otome: '文游作品与存档', offline: '线下剧情与预设' };
     if (metadata) {
         const date = metadata.timestamp ? new Date(metadata.timestamp) : null;
         const validDate = date && Number.isFinite(date.getTime());
@@ -134,6 +134,9 @@ function storageDescribeImport(selection, modules, metadata) {
         lines.push('世界书预设：替换为备份中的 ' + modules.worldBookBindingPresets.length + ' 个预设。');
     }
     const otomeTables = modules.mediaCache?.tables;
+    if (otomeTables?.offlineStories && (selection.offline ?? selection.replaceAll)) {
+        lines.push('替换本地线下剧情与预设，导入 ' + otomeTables.offlineStories.length + ' 个剧情存档。');
+    }
     if (otomeTables && (selection.otome ?? selection.other)) {
         const labels = { otomeProjects: '作品', otomeSaves: '存档', otomePlayerData: '图鉴等游玩数据', otomeAssets: '素材' };
         const replacements = STORAGE_OTOME_TABLES.filter(key => Object.hasOwn(otomeTables, key))

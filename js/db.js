@@ -88,6 +88,7 @@ const defaultIcons = {
     // Keep the original icon key so saved layouts and icon presets continue to work.
     'uvu-minesweeper-screen': {name: '游戏大厅', url: 'assets/icons/game-hub.png'},
     'uvu-otome-screen': {name: '文游', url: 'assets/icons/otome.png'},
+    'oao-offline-screen': {name: '线下', url: 'assets/icons/offline.svg'},
     'console-screen': {name: '控制台', url: 'https://i.postimg.cc/sfMwnRvn/ji-lichan-(128).png'},
     'storage-analysis-screen': {name: '存储分析', url: 'https://i.postimg.cc/J0F3Lt0T/chan-107.png'},
     'widget-market-screen': {name: '小组件', url: 'https://i.postimg.cc/NG2k67zS/ji-lichan-(138).png'},
@@ -519,6 +520,15 @@ function initDatabase() {
         visualMedia: '&mediaId, &sha256, analysisStatus, analyzedAt',
         visualShares: '&shareId, mediaId, chatId, archiveId, messageId, createdAt, [chatId+archiveId], [chatId+messageId]',
         visualReferenceAlbum: '&refId, ownerKey, sha256, enabled, createdAt, [ownerKey+enabled], [ownerKey+sha256]'
+    });
+    dexieDB.version(15).stores({
+        offlineStories: '&id, updatedAt, *targets',
+        offlinePresets: '&id, updatedAt'
+    });
+    dexieDB.on('blocked', event => {
+        if (event.newVersion && typeof showToast === 'function') {
+            showToast('请关闭其他 OAO 页面，存档升级会自动继续。');
+        }
     });
     dexieDB.version(8).stores({
         characters: '&id',

@@ -87,6 +87,9 @@ function saveCharacterMemoState(owner, next) {
             }
             throw error;
         }
+        if (next.settings?.excludedTopics?.length) {
+            globalThis.OaoOffline?.continuity?.privacySaved?.(chat.id, owner.archive, before, next);
+        }
     };
     const prior = characterMemoWrites.get(chat);
     const task = prior ? prior.catch(() => {}).then(commit) : commit();

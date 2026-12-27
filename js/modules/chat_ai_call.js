@@ -2,7 +2,11 @@
 
 async function getCallReply(chat, callType, callContext, onStreamUpdate, signal) {
     const archiveId = chat.activeArchiveId, history = chat.history;
-    const isCancelled = () => signal?.aborted || chat.activeArchiveId !== archiveId || chat.history !== history;
+    const local = globalThis.OaoOffline;
+    let offline = null;
+    let offlineReason = '';
+    const isCancelled = () => signal?.aborted || chat.activeArchiveId !== archiveId || chat.history !== history ||
+        offline && !local.continuity.current(offline);
     if (isCancelled()) return null;
     let apiConfig = db.apiSettings;
     
@@ -42,6 +46,12 @@ async function getCallReply(chat, callType, callContext, onStreamUpdate, signal)
     
     if (chat.statusPanel?.enabled && chat.statusPanel.regexPattern) await prepareStatusRegexHistory(chat, chat.history, signal);
     if (isCancelled()) return null;
+    if (local?.continuity && (callType === 'voice' || callType === 'video') && db.characters.includes(chat) && local.store.maybe(chat)) {
+        const access = await local.continuity.call(chat, signal, callContext);
+        offline = access.ticket;
+        offlineReason = access.reason;
+        if (isCancelled()) return null;
+    }
     // 获取世界书
     const worldBooksLimitBreak = (chat.worldBookIds || []).map(id => db.worldBooks.find(wb => wb.id === id && wb.position === 'limit_break')).filter(Boolean).sort((a, b) => (a.depth || 100) - (b.depth || 100)).map(wb => wb.content).join('\n');
     const worldBooksBefore = (chat.worldBookIds || []).map(id => db.worldBooks.find(wb => wb.id === id && wb.position === 'before')).filter(Boolean).sort((a, b) => (a.depth || 100) - (b.depth || 100)).map(wb => wb.content).join('\n');
@@ -56,6 +66,8 @@ async function getCallReply(chat, callType, callContext, onStreamUpdate, signal)
         promptVersion = db.cotSettings.promptVersion;
     }
     
+    const promptChat = offline ? local.continuity.project(offline) : chat;
+    if (offline) promptVersion = promptChat.exclusivePromptVersion;
     let systemPrompt = '';
 
     if (promptVersion === 'tt') {
@@ -94,7 +106,7 @@ async function getCallReply(chat, callType, callContext, onStreamUpdate, signal)
         }
         systemPrompt += `</参考资料>\n\n`;
 
-        const favoritedJournals = getContextMemoryJournals(chat).map(j => `标题：${j.title}\n内容：${j.content}`).join('\n\n---\n\n');
+        const favoritedJournals = getContextMemoryJournals(promptChat).map(j => `标题：${j.title}\n内容：${j.content}`).join('\n\n---\n\n');
         if (favoritedJournals) {
             systemPrompt += `<剧情记忆>\n这是你需要长期记住的、我们之间发生过的往事背景：\n${favoritedJournals}\n</剧情记忆>\n\n`;
         }
@@ -386,8 +398,21 @@ async function getCallReply(chat, callType, callContext, onStreamUpdate, signal)
 
     console.log('[VideoCall] Request:', { provider, stream: streamEnabled, messages: messages.length });
 
+    let callTicket = null;
+    const finishCallReport = status => {
+        if (!callTicket) return;
+        try { globalThis.UvURequestDiagnostics?.finish(callTicket, status); }
+        catch (_) { /* Reporting is independent of the call. */ }
+        callTicket = null;
+    };
     const readCallReply = async config => {
         const request = buildCallRequest(config);
+        if ((offline || offlineReason) && globalThis.UvURequestDiagnostics?.isEnabled()) {
+            try {
+                const detail = offline ? local.continuity.diagnostic(offline) : { rows: [], reason: offlineReason };
+                callTicket = globalThis.UvURequestDiagnostics.begin(chat, 'call', request.body, { offline: detail });
+            } catch (_) { /* Optional diagnostics cannot interrupt the call. */ }
+        }
         const response = await fetch(request.endpoint, { method: 'POST', headers: request.headers, body: JSON.stringify(request.body), signal });
         if (!response.ok) throw new Error(`API Error: ${response.status} ${await response.text()}`);
         return config.streamEnabled
@@ -403,6 +428,7 @@ async function getCallReply(chat, callType, callContext, onStreamUpdate, signal)
         } catch (error) {
             const fallback = apiConfig._auxiliaryFallbackConfig;
             if (!fallback || isCancelled() || error?.name === 'AbortError') throw error;
+            finishCallReport('failed');
             text = await readCallReply(fallback);
         }
 
@@ -418,12 +444,17 @@ async function getCallReply(chat, callType, callContext, onStreamUpdate, signal)
         if (isCancelled()) return null;
         console.log('[VideoCall] Reply received:', { characters: text.length });
         onStreamUpdate(text);
+        if (offline && text) local.continuity.recordUse(offline);
+        finishCallReport('completed');
         return text;
     } catch (e) {
+        if (e?.name === 'AbortError') finishCallReport('cancelled');
         if (isCancelled()) return null;
         console.error("Call API Error:", { name: e.name, code: e.code || null });
         showToast("通话连接不稳定...");
         return null;
+    } finally {
+        if (callTicket) finishCallReport(signal?.aborted ? 'cancelled' : isCancelled() ? 'stale' : 'failed');
     }
 }
 

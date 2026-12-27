@@ -52,6 +52,12 @@ function configureOfflineShell(site, version) {
             for (const [, url] of source.matchAll(/['"]((?:js|css)\/[\w./-]+\.(?:js|css)(?:\?v=[\w.-]+)?)['"]/g)) pinned.add(url);
         };
         collectLoader(main);
+        if (main.includes('js/modules/offline_app.js')) {
+            pinned.add('assets/icons/offline.svg');
+            for (const file of ['offline_view.js', 'offline_regex.js']) {
+                collectLoader(fs.readFileSync(path.join(site, 'js/modules', file), 'utf8'));
+            }
+        }
         collectLoader(fs.readFileSync(path.join(site, 'js/modules/cinema_mount.js'), 'utf8'));
         const cinema = 'js/modules/cinema/';
         for (const file of ['ui.js', 'media.js']) {
