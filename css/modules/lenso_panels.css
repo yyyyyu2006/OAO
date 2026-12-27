@@ -402,9 +402,9 @@
 #shared-document-dialog .uvu-lenso-panel .lenso-file-more summary { padding:10px 18px;min-height:40px;font-size:var(--uvu-panel-caption);color:var(--draft-muted); }
 #shared-document-dialog .uvu-lenso-panel .lenso-file-more button { display:block;background:transparent;text-align:left;min-height:40px;width:100%; }
 #uvu-story-bridge-screen.uvu-lenso-panel .draft-bottom-nav > button[aria-current=page] { background:#e5e5eb;color:var(--draft-ink); }
-#uvu-story-bridge-screen.uvu-mono-panel.mono-bridge-page.uvu-lenso-panel { background:var(--draft-canvas) !important; }
-#uvu-story-bridge-screen.uvu-mono-panel.uvu-lenso-panel .uvu-bridge-page { background-color:var(--oao-grouped-bg); }
-:root[data-uvu-derived-color=theme] #uvu-story-bridge-screen.uvu-lenso-panel .uvu-bridge-page { background-color:var(--draft-canvas); }
+#uvu-story-bridge-screen.uvu-mono-panel.mono-bridge-page.uvu-lenso-panel { background:#fff !important; }
+#uvu-story-bridge-screen.uvu-mono-panel.uvu-lenso-panel .uvu-bridge-page { background-color:#fff; }
+:root[data-uvu-derived-color=theme] #uvu-story-bridge-screen.uvu-lenso-panel .uvu-bridge-page { background-color:#fff; }
 #uvu-story-bridge-screen.uvu-mono-panel.uvu-lenso-panel .mono-subview { background:transparent; }
 #uvu-story-bridge-screen.uvu-mono-panel.uvu-lenso-panel :is(.draft-bridge-identity,.draft-bridge-controls,.draft-role-choices,.draft-bound-archive) { background:var(--draft-paper);border-radius:20px;padding:16px; }
 #uvu-story-bridge-screen.uvu-mono-panel.uvu-lenso-panel .draft-bridge-controls { gap:0; }

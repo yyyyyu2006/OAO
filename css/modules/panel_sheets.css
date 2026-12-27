@@ -236,7 +236,8 @@ body:has(#uvu-notification-preferences[open]) { overflow:hidden;overscroll-behav
 /* Exceptions explicitly requested by the user. */
 #char-status-overlay .status-token-panel,#char-status-overlay .status-token-panel :is(strong,b,span,p,button,summary,small) { font-size:13px; }
 #uvu-story-bridge-screen.uvu-mono-panel.mono-bridge-page { width:100% !important;max-width:none !important;height:100% !important;max-height:none !important;margin:0 !important;border-radius:0 !important;background:#fff !important; }
-#uvu-story-bridge-screen.uvu-mono-panel :is(.uvu-bridge-page,.mono-subview) { background:#fff; }
+#uvu-story-bridge-screen { background:#fff !important; }
+#uvu-story-bridge-screen :is(.uvu-bridge-page,.mono-subview) { background:#fff; }
 #minimax-tts-settings :is(.minimax-settings-section,.minimax-director-settings) { background:transparent;box-shadow:none;border:0;border-radius:0;padding:var(--oao-space-4) 0; }
 
 #minimax-tts-settings .minimax-tts-actions { display:flex;gap:12px;flex-wrap:wrap; }
