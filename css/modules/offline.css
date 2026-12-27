@@ -478,6 +478,8 @@ input[type=range]{width:100%;accent-color:var(--accent);height:34px;margin:0}
 .app.ins .mes:last-child{border-bottom:none}
 .app.ins .mes .ava{width:30px;height:30px;font-size:12px;margin-top:0;background:var(--soft)!important;color:var(--ink2)!important;border:none;font-weight:500}
 .app.ins .mes.user .ava{background:var(--accent)!important;color:var(--accent-ink)!important}
+.app.ins .mes:not(.user){--mes-avatar-size:30px;--mes-avatar-gap:12px}
+.app.ins .mes:not(.user) .mes-text{width:calc(100% + var(--mes-avatar-size) + var(--mes-avatar-gap));margin-left:calc(-1 * (var(--mes-avatar-size) + var(--mes-avatar-gap)))}
 .app.ins .mes-head{gap:8px}
 .app.ins .mes-head .name{font-size:13px;font-weight:600;letter-spacing:.1em}
 .app.ins .mes-tag{font-size:9.5px;letter-spacing:.2em;padding:3px 9px;color:var(--ink3);background:var(--soft)}
@@ -530,6 +532,7 @@ input[type=range]{width:100%;accent-color:var(--accent);height:34px;margin:0}
   .app.ins .chat-inner{padding:2px 18px 10px}
   .app.ins .mes,.app.ins .mes.user{padding:22px 0 18px;gap:10px}
   .app.ins .mes .ava{width:28px;height:28px}
+  .app.ins .mes:not(.user){--mes-avatar-size:28px;--mes-avatar-gap:10px}
   .app.ins .status-card{border-radius:26px;padding:13px 17px}
   .app.ins .composer-inner{padding:4px 12px calc(10px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
   .app.ins .scene-head .sh-t{font-size:17px}

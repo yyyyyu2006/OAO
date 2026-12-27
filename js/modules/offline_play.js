@@ -95,7 +95,13 @@
             const view = state.story.settings.thoughtView || 'fold';
             const notes = reasoning ? [reasoning] : [];
             let unfinished = false;
-            const body = text.replace(/<(think|thinking|reasoning|story-record)\b[^>]*>([\s\S]*?)(<\/\1\s*>|$)/gi,
+            let body = text
+                .replace(/<!--[\s\S]*?-->/g, '')
+                .replace(/<completion_check\b[^>]*>[\s\S]*?<\/completion_check\s*>/gi, '')
+                .replace(/<content\b[^>]*>|<\/content\s*>/gi, '')
+                .replace(/<p\b[^>]*>/gi, '\n')
+                .replace(/<\/p\s*>/gi, '\n');
+            body = body.replace(/<(think|thinking|reasoning|story-record)\b[^>]*>([\s\S]*?)(<\/\1\s*>|$)/gi,
                 (_, tag, inner, end) => {
                     if (!end) unfinished = true;
                     notes.push(inner.trim());

@@ -128,6 +128,7 @@ async function seed(page) {
             if (mode === 'phone') return route.fulfill({ json: { choices: [{ message: { content: '[小林的消息：嗯，早点休息。]' } }] } });
             if (mode === 'returned') return route.fulfill({ json: { choices: [{ message: { content: '小林接过伞，放回门边的伞架。' }, finish_reason:'stop' }] } });
             if (mode === 'thought') return route.fulfill({ json: { choices: [{ message: { content: '<story-record>内部分析内容</story-record>角色走到窗边。' }, finish_reason:'stop' }] } });
+            if (mode === 'wrapped') return route.fulfill({ json: { choices: [{ message: { content: '<content>正文第一段。</content>\n<!-- 自检：这段只供模型自检，不应出现在正文。 -->\n<completion_check>CONTENT_COMPLETE</completion_check>\n<p style="text-align:center;font-size:0.9em;">☾ 故事未定 ☾</p>' }, finish_reason:'stop' }] } });
             if (mode === 'slow') return;
             return route.fulfill({ json: { choices: [{ message: { content: '小林把蓝伞递给阿宁。\n\n「到了告诉我。」' }, finish_reason:'stop' }] } });
         });
@@ -676,6 +677,27 @@ async function seed(page) {
             .flatMap(floor => floor.versions).find(version => version.text.includes('内部分析内容'))?.text);
         assert.match(savedThought, /内部分析内容/);
         console.log('Thought block is folded for display while the original response remains preserved');
+        mode = 'wrapped';
+        const wrappedUserIndex = await at('article').count();
+        await at('#composerInput').fill('检查带包装标签的回复');
+        await click('#sendBtn');
+        await at('[data-mes="' + (wrappedUserIndex + 1) + '"]').waitFor();
+        const wrappedSelector = '[data-mes="' + (wrappedUserIndex + 1) + '"]';
+        const wrappedBody = await at(wrappedSelector + ' .mes-text').textContent();
+        assert.match(wrappedBody, /正文第一段。/);
+        assert.match(wrappedBody, /☾ 故事未定 ☾/);
+        assert.doesNotMatch(wrappedBody, /<content|completion_check|CONTENT_COMPLETE|自检/);
+        const wrappedSource = await page.evaluate(() => OaoOffline.ui.state.story.floors.at(-1).versions[0].text);
+        assert.match(wrappedSource, /<completion_check>/);
+        assert.match(wrappedSource, /<!-- 自检/);
+        const geometry = await at(wrappedSelector + ' .mes-text').evaluate(el => {
+            const box = el.getBoundingClientRect();
+            const parent = el.closest('.chat-inner').getBoundingClientRect();
+            const style = getComputedStyle(el.closest('.chat-inner'));
+            return {left:box.left-parent.left-parseFloat(style.paddingLeft),right:parent.right-parseFloat(style.paddingRight)-box.right};
+        });
+        assert.ok(Math.abs(geometry.left - geometry.right) <= 2, JSON.stringify(geometry));
+        console.log('Presentation wrappers are hidden, original output is preserved, and prose spans symmetrically');
         assert.deepEqual(errors, []);
         console.log('Full app: navigation, saved identity, archive selection, drawers, rename and cancel OK');
     } finally { await site.close(); }
