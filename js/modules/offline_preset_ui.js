@@ -82,7 +82,7 @@
                 id === '100000' ? '默认 · 100000' : '角色 · ' + id]);
             const picker = choices.length > 1 ?
                 field('顺序来源', `<select id="presetOrder">${options(choices, prospective.orderId)}</select>`) : '';
-            sheet(prospective.name + ' · 兼容报告', picker + '<div id="presetReport">' + report(prospective) + '</div>',
+            sheet(prospective.name + ' · 兼容报告', picker + '<div id="presetReport" class="preview-scroll">' + report(prospective) + '</div>',
                 '导入并应用', () => choose(prospective, true));
             if (picker) $('#presetOrder').onchange = guard(() => {
                 prospective = preset.parse(value, name, $('#presetOrder').value);
@@ -140,7 +140,7 @@
                     absolute:$('#pAbsolute').value === '1', depth:numeric('pDepth',0,9999), order:numeric('pOrder',0,9999) })));
         };
         const sampling = [
-            ['maxTokens','回复预留',1,1000000,true], ['temperature','温度',0,2,false], ['topP','Top P',0,1,false],
+            ['maxTokens','回复预留（token）',1,1000000,true], ['temperature','温度',0,2,false], ['topP','Top P',0,1,false],
             ['topK','Top K · Gemini',1,10000,true], ['frequency_penalty','频率惩罚 · 兼容接口',-2,2,false],
             ['presence_penalty','存在惩罚 · 兼容接口',-2,2,false]
         ];
@@ -155,12 +155,25 @@
                 }));
         };
 
+        actions.wordTarget = () => {
+            const target = state.story.settings.wordTarget;
+            sheet('本档正文字数', field('每次新增正文（约）',
+                '<input type="text" inputmode="numeric" id="wordTarget" placeholder="跟随预设" value="' + esc(target) + '">') +
+                note('留空保持预设要求。实际长度由模型决定。'), '保存', () => {
+                const value = $('#wordTarget').value.trim() ? numeric('wordTarget',1,100000) : null;
+                return save(row => {
+                    if (value) row.settings.wordTarget = value;
+                    else delete row.settings.wordTarget;
+                }, { refresh:true });
+            });
+        };
+
         function entry(e,i) {
             const move = (delta, icon, title) => `<button aria-label="${title}" data-action="moveEntry" data-i="${i}" data-delta="${delta}">${icons[icon]}</button>`;
             return `<div class="entry${e.enabled ? '' : ' off'}"><div class="erow">
                 <span class="ord">${i+1}</span><div class="em">
-                <div class="en">${esc(e.name)} <span class="role">${e.marker ? '占位' : esc(e.role)}</span></div>
-                <div class="ec">${esc(e.absolute ? '深度 ' + e.depth + ' · ' + e.order : e.content || e.key)}</div></div>
+                <div class="en" title="${esc(e.name)}">${esc(e.name)}</div>
+                <div class="ec">${e.unsupported ? '不支持' : e.enabled ? '启用' : '停用'} · ${e.marker ? '占位' : esc(e.role)}${e.absolute ? ' · 深度 ' + e.depth : ''}</div></div>
                 ${e.marker || e.unsupported ? '' : '<button aria-label="编辑" data-action="editEntry" data-i="' + i + '">' + icons.edit + '</button>'}
                 <div class="move">${move(-1,'chevU','上移') + move(1,'chevD','下移')}</div>
                 ${toggle(e.name,'data-entry="' + i + '"',e.enabled,e.unsupported)}</div></div>`;
@@ -174,9 +187,12 @@
                 <span class="pn">${esc(item.name)}</span><span class="ps">${item.entries.length} 条目${item.id === story.presetId ? ' · 当前使用' : ''}</span></button>`);
             return panel('导入酒馆预设', importButtons('preset')) +
                 panel('我的预设', `<div class="preset-pick">${choices.join('')}</div>
-                <div class="btn-row">${button('preview','拼装预览')}${p ? button('sampling','采样参数') : ''}</div>`) +
-                (p ? (ui.regexList?.() || '') + panel('兼容报告', `<details><summary>${esc(p.name)} · 查看详情</summary>${report(p)}</details>`) +
-                panel('条目顺序 · 当前档',p.entries.map(entry).join('')) : note('预设丢失，请重新选择'));
+                <div class="btn-row">${button('preview','拼装预览')}${p ? button('sampling','采样参数') : ''}
+                ${button('wordTarget','正文字数 · ' + (story.settings.wordTarget || '跟随预设'))}</div>`) +
+                (p ? (ui.regexList?.() || '') + panel('兼容报告', `<details><summary>${esc(p.name)} · 查看详情</summary><div class="preview-scroll">${report(p)}</div></details>`) +
+                panel('条目顺序 · 当前档',`<details class="preset-list" ${$('#presetEntries')?.parentElement.open ? 'open' : ''}>
+                    <summary>已启用 ${p.entries.filter(e => e.enabled).length} / ${p.entries.length} 条</summary>
+                    <div id="presetEntries">${p.entries.map(entry).join('')}</div></details>`) : note('预设丢失，请重新选择'));
         };
 
         panels.note = () => {
@@ -197,14 +213,24 @@
             ui.toast('已保存作者注释');
         };
 
+        actions.expandCard = el => {
+            const box = el.closest('.panel').querySelector('.card-copy');
+            box.style.removeProperty('height');
+            const expanded = box.classList.toggle('expanded');
+            el.setAttribute('aria-expanded', String(expanded));
+            el.textContent = expanded ? '收起' : '展开';
+        };
+
         panels.card = () => state.story.members.map(m => {
             const chat = binding.findChat(m);
             if (!chat) return panel('待重绑', note(binding.reason(m,chat,false)));
             const card = prompt.card(chat);
-            return panel(ui.label(chat), note(chat.persona || card.description || '暂无设定') +
-                [['玩家',chat.myName],['玩家设定',chat.myPersona],['性格',card.personality],['场景',card.scenario],
-                ['示例',card.mes_example],['创作者备注 · 仅查看',card.creator_notes]].map(([title,value]) =>
-                    value ? `<details class="entry"><summary>${title}</summary>${note(value)}</details>` : '').join('')) +
+            const fields = [['角色设定',chat.persona || card.description || '暂无设定'],['玩家',chat.myName],
+                ['玩家设定',chat.myPersona],['性格',card.personality],['场景',card.scenario],
+                ['示例',card.mes_example],['创作者备注',card.creator_notes]];
+            const copy = fields.filter(([,value]) => value).map(([title,value]) => title + '\n' + value).join('\n\n');
+            return panel(ui.label(chat), `<div class="field"><textarea class="card-copy" readonly aria-label="角色卡内容">${esc(copy)}</textarea></div>` +
+                button('expandCard','展开','ghost small','aria-expanded="false"')) +
                 (ui.regexList?.(m.id) || '');
         }).join('');
 
@@ -251,12 +277,15 @@
             const usage = '估算输入 ' + plan.cost + ' / ' + plan.budget + ' · 回复预留 ' + plan.params.maxTokens;
             const blocks = plan.trace.map(row => note(row.name + ' · ' + (row.reason || row.role + ' ≈' + row.cost)));
             const books = plan.books.map(b => note(b.name + ' · ' + b.position + ' · ' + (b.reason || b.hit)));
+            const disclosure = (title, content) => `<details class="preview-section"><summary>${esc(title)}</summary>
+                <div class="preview-scroll">${content}</div></details>`;
             const detail = body => `<div class="prompt-block"><p>${esc(JSON.stringify(body,null,2))}</p></div>`;
             const explain = connection.provider === 'gemini' ? 'Gemini 合并系统段，跳过频率与存在惩罚。' : '兼容接口跳过 Top K。';
             sheet('拼装预览',note(connection.provider + ' · ' + connection.model + ' · ' + usage) + note(explain) +
                 note('本轮第 ' + (s.pending.index + 1) + ' / ' + s.pending.speakers.length + ' 次生成') +
-                panel('区块来源与去留',blocks.join('')) + panel('世界书命中',books.join('') || note('无')) +
-                '<div id="requestPreview">' + detail(packet.requestBody) + '</div>');
+                disclosure('区块来源与去留 · ' + blocks.length, blocks.join('')) +
+                disclosure('世界书命中 · ' + books.length, books.join('') || note('无')) +
+                disclosure('完整请求', '<div id="requestPreview">' + detail(packet.requestBody) + '</div>'));
         };
     };
 })();

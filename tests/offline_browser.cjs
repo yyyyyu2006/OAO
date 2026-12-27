@@ -39,19 +39,39 @@ async function seed(page) {
             await at('#chatsBtn').waitFor();
         };
         await seed(page);
+        await page.evaluate(async () => {
+            const canvas = document.createElement('canvas');
+            canvas.width = 60;
+            canvas.height = 120;
+            canvas.getContext('2d').fillRect(0, 0, 60, 120);
+            db.characters[0].avatar = canvas.toDataURL('image/png');
+            await saveData();
+        });
         await enter();
         await shot('02-new');
+        await click('#optBtn');
+        assert.ok(await at('#optMenu').evaluate(menu => menu.getBoundingClientRect().width <= 240));
+        await click('#optBtn');
         await click('#chatsBtn');
         await at('#sidebar.on').waitFor();
+        const avatarSize = await at('.char-row .ava img').evaluate(image =>
+            [image.clientWidth, image.clientHeight, image.parentElement.clientWidth, image.parentElement.clientHeight]);
+        assert.deepEqual(avatarSize.slice(0, 2), avatarSize.slice(2));
+        assert.doesNotMatch(await at('.char-row').allTextContents().then(rows => rows.join(' ')), /first|second/);
         await shot('02-sidebar');
         await click('#newChatBtn');
         await click('[data-pick="1"]');
+        assert.doesNotMatch(await at('#pickChars').textContent(), /first|second/);
         await at('[data-archive]').selectOption('other');
         await at('#createTitle').fill('初识测试');
         await click('#sheetApply');
         await at('#topTitle').getByText('初识测试').waitFor();
         await click('[data-drawer="card"]');
         assert.match(await at('#drawerBody').textContent(), /初识档人设/);
+        assert.equal(await at('.card-copy').count(), 1);
+        assert.equal(await at('.card-copy').evaluate(textarea => textarea.readOnly), true);
+        await click('[data-action="expandCard"]');
+        assert.equal(await at('.card-copy').evaluate(textarea => textarea.classList.contains('expanded')), true);
         await click('#drawerClose');
         await at('#composerInput').fill('重命名时仍在输入的草稿');
         await click('#topTitleBtn');
@@ -67,6 +87,11 @@ async function seed(page) {
         await click('#sideFoot [data-action="home"]');
         await enter();
         await at('#topTitle').getByText(/在书店/).waitFor();
+        await page.evaluate(() => {
+            db.apiSettings = { provider:'newapi', url:location.origin + '/offline-model', model:'test', key:'fixture', streamEnabled:false };
+        });
+        await page.route('**/offline-model/**', async route => route.request().method() === 'GET'
+            ? route.fulfill({ json: { data: [{ id:'test' }] } }) : route.continue());
         const saved = await page.evaluate(async () => (await OaoOffline.store.list())[0]);
         assert.equal(saved.members[0].id, 'second');
         assert.equal(saved.members[0].archiveId, 'other');
@@ -74,8 +99,16 @@ async function seed(page) {
         assert.equal(saved.draft,'重命名时仍在输入的草稿');
         assert.equal(await at('#composerInput').inputValue(),saved.draft);
         for (const tab of ['api','world','preset','customize','settings']) {
+            const beforeScroll = await at('#app').evaluate(app => app.scrollLeft);
             await click('[data-drawer="' + tab + '"]');
             await at('#drawer.on').waitFor();
+            await page.waitForTimeout(320);
+            assert.equal(await at('#app').evaluate(app => app.scrollLeft), beforeScroll);
+            if (tab === 'api') {
+                await action('fetchModels');
+                await at('#modelList').waitFor({state:'visible'});
+                assert.deepEqual(await at('#modelList option').allTextContents(), ['选择模型','test']);
+            }
             if (tab === 'settings') await shot('02-settings');
             await click('#drawerClose');
         }
@@ -86,11 +119,15 @@ async function seed(page) {
         const packets = [];
         let mode = 'success';
         await page.route('**/offline-model/**', async route => {
+            if (route.request().method() === 'GET') {
+                return route.fulfill({ json: { data: [{ id:'test' }] } });
+            }
             const body = route.request().postDataJSON();
             packets.push(body);
             if (mode === 'failure') return route.fulfill({ status: 429, body: '{}' });
             if (mode === 'phone') return route.fulfill({ json: { choices: [{ message: { content: '[小林的消息：嗯，早点休息。]' } }] } });
             if (mode === 'returned') return route.fulfill({ json: { choices: [{ message: { content: '小林接过伞，放回门边的伞架。' }, finish_reason:'stop' }] } });
+            if (mode === 'thought') return route.fulfill({ json: { choices: [{ message: { content: '<story-record>内部分析内容</story-record>角色走到窗边。' }, finish_reason:'stop' }] } });
             if (mode === 'slow') return;
             return route.fulfill({ json: { choices: [{ message: { content: '小林把蓝伞递给阿宁。\n\n「到了告诉我。」' }, finish_reason:'stop' }] } });
         });
@@ -221,6 +258,7 @@ async function seed(page) {
         await at('#temperature').fill('0');
         await click('#sheetApply');
         await quiet();
+        assert.equal(await at('#presetEntries').evaluate(entries => entries.parentElement.open), false);
         await click('#drawerClose');
         await click('[data-drawer="world"]');
         await action('paste');
@@ -628,6 +666,16 @@ async function seed(page) {
         await at('[data-mes="5"]').waitFor();
         assert.doesNotMatch(JSON.stringify(packets.at(-1)), /老地址在海棠路/);
         console.log('Explicit, archive-specific selection of favorite and removal from the actual request OK');
+        mode = 'thought';
+        await at('#composerInput').fill('思考段折叠测试');
+        await click('#sendBtn');
+        await at('.mes-text').filter({hasText:'角色走到窗边。'}).waitFor();
+        assert.doesNotMatch(await at('.mes-text').filter({hasText:'角色走到窗边。'}).textContent(), /内部分析内容/);
+        assert.equal(await at('.reasoning').last().evaluate(details => details.open), false);
+        const savedThought = await page.evaluate(() => OaoOffline.ui.state.story.floors
+            .flatMap(floor => floor.versions).find(version => version.text.includes('内部分析内容'))?.text);
+        assert.match(savedThought, /内部分析内容/);
+        console.log('Thought block is folded for display while the original response remains preserved');
         assert.deepEqual(errors, []);
         console.log('Full app: navigation, saved identity, archive selection, drawers, rename and cancel OK');
     } finally { await site.close(); }

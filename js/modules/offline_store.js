@@ -68,6 +68,8 @@
 
     function validSettings(settings) {
         return record(settings) && optionalText(settings.model) && optionalText(settings.route) &&
+            (settings.wordTarget == null || Number.isInteger(settings.wordTarget) && settings.wordTarget >= 1 && settings.wordTarget <= 100000) &&
+            (settings.thoughtView == null || ['fold','hide','show'].includes(settings.thoughtView)) &&
             (settings.streaming == null || typeof settings.streaming === 'boolean') &&
             [settings.context,settings.phoneLimit].every(n => n == null || Number.isInteger(n) && n >= 1024 && n <= 2000000) &&
             (settings.worldBudget == null || Number.isInteger(settings.worldBudget) && settings.worldBudget >= 0);

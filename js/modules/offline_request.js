@@ -49,7 +49,7 @@
 
     // A partial stream must never become a canonical version. Track protocol end
     // and length stops in addition to extracting the provider's display text.
-    async function read(response, provider, onText) {
+    async function read(response, provider, onText, progress) {
         const gemini = provider === 'gemini';
         let text = '', usage = null, complete = false, cut = false, reasoning = '';
         function collect(value, stream) {
@@ -64,12 +64,18 @@
                 if (gemini && candidate?.content?.parts) {
                     candidate.content.parts = candidate.content.parts.filter(p => !p.thought);
                 }
+                const prior = text.length;
                 const exposed = candidate?.delta?.reasoning_content ?? candidate?.message?.reasoning_content;
                 if (!gemini && typeof exposed === 'string') reasoning += exposed;
                 text += extractAiResponseText(part, provider, true);
                 usage = part.usageMetadata || part.usage || usage;
                 if (text.length + reasoning.length > 500000) throw new Error('正文过长，已中止');
-                if (text) onText?.(text);
+                if (text.length > prior) {
+                    progress('已收到部分正文');
+                    onText?.(text);
+                } else if (exposed || gemini && part.candidates?.[0] && !reason) {
+                    progress('正在等待正文');
+                }
                 if (!stream) complete = true;
             }
         }
@@ -91,6 +97,8 @@
                 if (bytes > 16 * 1024 * 1024) throw new Error('响应过大');
                 buffer += decoder.decode(value, { stream: !done });
                 if (!mode && buffer.trim()) mode = /^[{[]/.test(buffer.trimStart()) ? 'json' : 'sse';
+                if (mode === 'json' && value?.length) progress('正在接收完整响应');
+                if (mode === 'sse' && /(?:^|\r?\n)data:/.test(buffer)) progress('正在接收流式响应');
                 if (mode === 'sse') {
                     const chunks = buffer.split(/\r?\n\r?\n/);
                     buffer = chunks.pop();
@@ -121,7 +129,17 @@
         const abort = () => controller.abort();
         if (options.signal?.aborted) abort();
         options.signal?.addEventListener('abort', abort, { once: true });
-        const timer = setTimeout(abort, options.timeout ?? 120000);
+        // Keep explicit connection-test deadlines absolute. A long generation can
+        // continue while model data arrives. SSE heartbeat comments don't count.
+        const idle = options.idleTimeout ?? 300000;
+        let stage = '尚未收到接口响应';
+        let timer = setTimeout(abort, options.timeout ?? idle);
+        function progress(next) {
+            stage = next;
+            if (options.timeout != null || controller.signal.aborted) return;
+            clearTimeout(timer);
+            timer = setTimeout(abort, idle);
+        }
         try {
             if (controller.signal.aborted) throw new Error('已停止生成');
             const pending = fetch(request.endpoint, {
@@ -131,11 +149,16 @@
             try { options.onSend?.(); } catch { /* A diagnostic cannot cancel a sent request. */ }
             const response = await pending;
             if (!response.ok) throw new Error('模型请求失败（HTTP ' + response.status + '）');
-            const reply = await read(response, connection.provider, options.onText);
+            progress('接口已连接，等待输出');
+            const reply = await read(response, connection.provider, options.onText, progress);
             if (controller.signal.aborted) throw new Error();
             return reply;
         } catch (error) {
-            if (controller.signal.aborted) throw new Error(options.signal?.aborted ? '已停止生成' : '等待模型超时');
+            if (controller.signal.aborted) {
+                if (options.signal?.aborted) throw new Error('已停止生成');
+                const reason = options.timeout != null ? '连接测试超时' : '等待模型超时，连续 ' + idle / 1000 + ' 秒无进展';
+                throw new Error(reason + '（' + stage + '）');
+            }
             if (error.name === 'TypeError') throw new Error('连接中断，请检查网络和接口地址');
             throw error;
         } finally {
@@ -144,5 +167,25 @@
         }
     }
 
-    app.request = { config, prepare, send };
+    async function models({ url, key, provider }, signal) {
+        if (!url || !key) throw new Error('请先为所选连接配置地址和密钥');
+        if (typeof BLOCKED_API_DOMAINS !== 'undefined' && BLOCKED_API_DOMAINS.some(domain => url.includes(domain))) {
+            throw new Error('当前接口不可用');
+        }
+        const gemini = provider === 'gemini';
+        const endpoint = resolveApiEndpoint(url, provider, 'models', { key: gemini ? getRandomValue(key) : undefined });
+        try {
+            const response = await fetch(endpoint, {
+                signal, redirect: 'error', headers: gemini ? {} : { Authorization: 'Bearer ' + key }
+            });
+            if (!response.ok) throw new Error('模型列表请求失败（HTTP ' + response.status + '）');
+            return await response.json();
+        } catch (error) {
+            if (signal.aborted) throw new Error('拉取模型超时，可手动填写模型');
+            if (error.name === 'TypeError' || error.name === 'SyntaxError') throw new Error('无法读取模型列表，可手动填写模型');
+            throw error;
+        }
+    }
+
+    app.request = { config, prepare, send, models };
 })();

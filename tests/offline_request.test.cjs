@@ -63,6 +63,42 @@ for (const provider of ['newapi', 'gemini']) {
     });
 }
 
+test('offline model discovery uses the selected provider and streamed progress refreshes idle timeout', async t => {
+    const { c, chat, app: { request } } = await withStore(t, 'request');
+    const connection = { ...request.config(chat), provider: 'newapi', url: 'https://fixture.invalid/v1', key: 'isolated' };
+    let observed;
+    c.fetch = async (url, options) => {
+        observed = { url, options };
+        return new Response(JSON.stringify({ data: [{ id: 'model-a' }, { id: 'model-b' }] }));
+    };
+    assert.deepEqual((await request.models(connection, new AbortController().signal)).data.map(item => item.id),
+        ['model-a', 'model-b']);
+    assert.match(observed.url, /models$/);
+    assert.equal(observed.options.headers.Authorization, 'Bearer isolated');
+
+    const packets = [
+        'data: {"choices":[{"delta":{"content":"一"}}]}\n\n',
+        'data: {"choices":[{"delta":{"content":"二"}}]}\n\n',
+        'data: {"choices":[{"delta":{"content":"三"},"finish_reason":"stop"}]}\n\n'
+    ];
+    const encoder = new TextEncoder();
+    c.fetch = async () => new Response(new ReadableStream({
+        async start(controller) {
+            for (const packet of packets) {
+                await new Promise(resolve => setTimeout(resolve, 20));
+                controller.enqueue(encoder.encode(packet));
+            }
+            controller.enqueue(encoder.encode('data: [DONE]\n\n'));
+            controller.close();
+        }
+    }));
+    const streamed = { ...connection, streamEnabled: true };
+    const reply = await request.send(streamed, request.prepare(streamed, {
+        messages: [{ role: 'user', content: '开始' }]
+    }), { idleTimeout: 50 });
+    assert.equal(reply.text, '一二三');
+});
+
 test('U06: only sent, opted-in requests get a scoped receipt without retaining the private message', async t => {
     const { app, c, story, member, chat } = await withStore(t, 'request','prompt','generation','continuity');
     app.binding.link(member,chat,true);

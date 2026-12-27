@@ -100,6 +100,7 @@
 
         function closePanels() {
             const last = state.drawer;
+            ui.cancelModels?.();
             const inSide = $('#sidebar').classList.contains('on');
             $('#toast').classList.remove('on');
             $('#scrim').classList.remove('on');
@@ -137,7 +138,7 @@
             if (state.drawer !== id) {
                 closePanels();
                 slide('#drawer');
-                $('#drawerClose').focus();
+                $('#drawerClose').focus({preventScroll:true});
             }
             state.drawer = id;
             $('#drawerTitle').textContent = tab.label;
@@ -148,7 +149,10 @@
             const body = $('#drawerBody');
             const top = body.scrollTop;
             const restoreFocus = body.contains(root.activeElement);
+            const entries = !reset && $('#presetEntries');
+            const entryTop = entries?.scrollTop;
             body.innerHTML = !state.story ? panel('开始剧情', button('new', '新建剧情', 'primary')) : panels[id]();
+            if (entries && $('#presetEntries')) $('#presetEntries').scrollTop = entryTop;
             body.scrollTop = reset ? 0 : top;
             if (restoreFocus || !root.activeElement) $('#drawerClose').focus({preventScroll:true});
             ui.afterPanel?.(id);
@@ -197,8 +201,7 @@
                 const name = label(chat);
                 if (!(name + chat.remarkName).toLowerCase().includes(query)) return '';
                 return `<button class="char-row" data-action="new" data-index="${i}">${avatar(name, chat.avatar)}
-                    <span class="main"><span class="t">${esc(name)}</span>
-                    <span class="d" style="display:block">${esc(chat.remarkName || '')} · ${esc(chat.id.slice(-6))}</span></span><span class="go">新聊天 ›</span></button>`;
+                    <span class="main"><span class="t">${esc(name)}</span></span></button>`;
             });
             $('#sideBody').innerHTML = `<div class="seg">${segments.join('')}</div>
                 <div class="side-label"><span>CHATS · 聊天记录</span><span>${list.length} 段剧情</span></div>
@@ -279,7 +282,7 @@
             function renderChoices() {
                 const buttons = db.characters.map((chat, i) =>
                     `<button data-pick="${i}" class="${chosen.includes(chat) ? 'on' : ''}">${avatar(label(chat), chat.avatar)}
-                    ${esc(label(chat))} · ${esc(chat.id.slice(-6))}</button>`);
+                    <span>${esc(label(chat))}</span></button>`);
                 $('#pickChars').innerHTML = buttons.join('');
                 $('#createArchives').innerHTML = chosen.map(chat => {
                     const source = archiveFor(chat);

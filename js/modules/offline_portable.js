@@ -31,7 +31,7 @@
         row.targets = [];
         for (const review of row.reviews) review.allowed = false;
         const { context, phoneLimit, world, worldBudget } = row.settings;
-        row.settings = { context, phoneLimit, world, worldBudget };
+        row.settings = { context, phoneLimit, world, worldBudget, wordTarget: row.settings.wordTarget, thoughtView: row.settings.thoughtView };
         delete row.importId;
         return row;
     }

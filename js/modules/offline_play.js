@@ -90,6 +90,25 @@
         }
         ui.format = format;
 
+        // Presentation only. Keep the original version available to edit, retry and export.
+        function displayParts(text, reasoning = '', partial = false) {
+            const view = state.story.settings.thoughtView || 'fold';
+            const notes = reasoning ? [reasoning] : [];
+            let unfinished = false;
+            const body = text.replace(/<(think|thinking|reasoning|story-record)\b[^>]*>([\s\S]*?)(<\/\1\s*>|$)/gi,
+                (_, tag, inner, end) => {
+                    if (!end) unfinished = true;
+                    notes.push(inner.trim());
+                    return '';
+                });
+            const show = notes.length && (view !== 'hide' || unfinished && !partial);
+            const summary = unfinished ? '未闭合的思考段 · 查看原文' : '思考过程';
+            const details = show ? `<details class="reasoning"${view === 'show' ? ' open' : ''}>
+                <summary>${summary}</summary><div class="r-body">${esc(notes.join('\n\n'))}</div></details>` : '';
+            return { body, details };
+        }
+        ui.displayBody = v => v.role === 'user' ? v.text : displayParts(v.text).body;
+
         function article(floor, i) {
             const story = state.story;
             const v = prompt.selected(floor);
@@ -99,8 +118,7 @@
             const name = user ? story.members[0].player.name || '我' : v.role === 'narrator' ? '旁白' :
                 story.members.length > 1 && m ? app.group.label(story,m) : ui.label(author);
             const tokens = v.usage?.completion_tokens || v.usage?.candidatesTokenCount;
-            const details = v.reasoning ? `<details class="reasoning"><summary>THINKING · 思考过程</summary>
-                <div class="r-body">${esc(v.reasoning)}</div></details>` : '';
+            const { body, details } = user ? {body:v.text, details:''} : displayParts(v.text, v.reasoning);
             return `<article class="mes${user ? ' user' : ''}${floor.hidden ? ' hidden-mes' : ''}${i === story.floors.length - 1 ? ' is-last' : ''}" data-mes="${i}">
                 ${ui.avatar(name, user ? currentChat()?.myAvatar : author?.avatar)}<div class="body">
                 <div class="mes-head"><span class="name">${esc(name)}</span><span class="mes-tag">${user ? 'PLAYER' : v.role === 'narrator' ? '旁白' : '角色'}</span>
@@ -108,7 +126,7 @@
                 <div class="mes-meta"><span class="mt">${new Date(v.time).toLocaleString()}</span>
                 ${floor.hidden ? '<span class="flag">已隐藏 · 不进上下文</span>' : ''}
                 ${v.private ? '<span class="flag">' + (v.audience.length ? '私语' : '仅自己') + '</span>' : ''}</div>
-                ${details}<div class="mes-text" data-text="${i}">${format(v.text)}</div>
+                ${details}<div class="mes-text" data-text="${i}">${format(body)}</div>
                 <div class="mes-foot">${ui.floorButtons?.(floor, i) || ''}</div></div></article>`;
         }
 
@@ -124,9 +142,10 @@
                 <div class="sh-t">${esc(story.title)}</div><div class="sh-s">${esc([story.scene, ui.people(story)].filter(Boolean).join(' · '))}</div></div>
                 <div class="sh-num"><b>${story.floors.length}</b><span>FLOORS</span></div></div>`;
             const pending = story.pending;
+            const fragment = pending && !busyHere() ? displayParts(pending.fragment || '') : null;
             const problem = pending && !busyHere() ? `<div class="panel"><h3>${esc(pending.error || '上次生成中断')}</h3>
                 <p class="note">${esc(pending.model)} · 第 ${pending.index + 1} / ${pending.speakers.length} 次</p>
-                <div class="mes-text">${format(pending.fragment || '')}</div>
+                ${fragment.details}<div class="mes-text">${format(fragment.body)}</div>
                 <div class="btn-row">${button('retry','重试','primary')}
                 ${pending.fragment ? button('recover','复制片段') + button('resume','从片段续写') : ''}${button('discard','结束本轮')}</div></div>` : '';
             const recovery = unsaved.get(story.id);
@@ -214,7 +233,8 @@
                         job.progress = { stamp:story.stamp, text };
                         if (state.story?.id !== story.id) return;
                         const nearEnd = scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 100;
-                        $('#typingText').textContent = text;
+                        $('#typingText').textContent = story.settings.thoughtView === 'show' ? text :
+                            displayParts(text, '', true).body.trim() || '正在生成…';
                         if (nearEnd) scrollEnd();
                     }
                 });
@@ -312,7 +332,7 @@
             if ($('#optMenu').classList.contains('on')) return closePlus();
             const commands = [
                 ['regen','refresh','重新生成'], ['continue','continueIc','续写'], ['impersonate','wand','代写'],
-                ['new','plus','新聊天'], ['note','note','作者注释'], ['preview','eye','拼装预览'], ['export','download','导出聊天']
+                ['new','plus','新聊天'], ['wordTarget','edit','正文字数'], ['note','note','作者注释'], ['preview','eye','拼装预览'], ['export','download','导出聊天']
             ];
             const items = commands.filter(([key]) => actions[key] && (state.story || key === 'new')).map(([key,icon,name]) =>
                 `<button class="opt-item" role="menuitem" data-action="${key}">${icons[icon]}<span>${name}</span></button>`);
@@ -349,15 +369,66 @@
             return panel('连接状态', `<p class="note">${esc(error || (tested ? '已连接 · ' : '待测试 · ') + (config.model || '请先设置 API'))}</p>` +
                 field('连接方式', `<select id="route">${options(routes, settings.route || 'inherit')}</select>`) +
                 field('线下模型', `<input type="text" id="offlineModel" placeholder="跟随所选连接" value="${esc(settings.model)}">`) +
+                '<div class="field"><select hidden aria-label="可用模型" id="modelList"></select>' +
+                button('fetchModels','拉取模型','ghost small') + '</div>' +
+                field('思考过程', `<select id="thoughtView">${options([['fold','默认折叠'],['hide','隐藏'],['show','展开']], settings.thoughtView || 'fold')}</select>`) +
                 field('输出', `<select id="streaming">${options([['auto','跟随聊天设置'],['true','流式输出'],['false','一次返回']], settings.streaming ?? 'auto')}</select>`) +
                 field('上下文预算（估算 token）', `<input type="text" inputmode="numeric" id="contextLimit" value="${esc(settings.context || app.preset.active(state.story)?.context || 16000)}">`) +
                 `<div class="btn-row">${button('saveApi','保存','primary') + button('checkApi','测试连接 · 1 次')}</div>`);
+        };
+
+        let modelFetch;
+        ui.cancelModels = () => {
+            modelFetch?.abort();
+            modelFetch = null;
+        };
+        root.addEventListener('change', ({ target }) => {
+            if (target.id === 'route') {
+                ui.cancelModels();
+                $('#modelList').hidden = true;
+                $('#modelList').replaceChildren();
+                $('#offlineModel').value = '';
+                $('[data-action="fetchModels"]').disabled = false;
+                try {
+                    const config = request.config(currentChat(), { route:target.value });
+                    $('#offlineModel').placeholder = config.model || '跟随所选连接';
+                } catch { $('#offlineModel').placeholder = '跟随所选连接'; }
+            }
+            if (target.id === 'modelList') $('#offlineModel').value = target.value;
+            if (target.id === 'offlineModel') $('#modelList').value = target.value;
+        });
+        actions.fetchModels = async el => {
+            const config = request.config(currentChat(), { route:$('#route').value });
+            const controller = new AbortController();
+            modelFetch = controller;
+            const timeout = setTimeout(() => controller.abort(), 20000);
+            const list = $('#modelList');
+            el.disabled = true;
+            try {
+                const data = await request.models(config, controller.signal);
+                if (modelFetch !== controller || !el.isConnected) return;
+                if (!updateApiModelOptions(list, data, config.provider, false, false)) {
+                    throw new Error('接口未提供模型列表，可手动填写模型');
+                }
+                list.options[0].textContent = '选择模型';
+                list.value = $('#offlineModel').value || config.model || '';
+                if (list.selectedIndex < 0) list.selectedIndex = 0;
+                list.hidden = false;
+                list.focus({preventScroll:true});
+            } catch (error) {
+                if (modelFetch === controller && el.isConnected) throw error;
+            } finally {
+                clearTimeout(timeout);
+                if (modelFetch === controller) modelFetch = null;
+                el.disabled = false;
+            }
         };
 
         actions.saveApi = () => save(row => {
             const context = Number($('#contextLimit').value);
             if (!Number.isInteger(context) || context < 1024 || context > 2000000) throw new Error('上下文预算请填 1024 到 2000000 之间的整数');
             Object.assign(row.settings, { route: $('#route').value, model: $('#offlineModel').value.trim(), context });
+            row.settings.thoughtView = $('#thoughtView').value;
             if ($('#streaming').value === 'auto') delete row.settings.streaming;
             else row.settings.streaming = $('#streaming').value === 'true';
         }, { refresh: true });

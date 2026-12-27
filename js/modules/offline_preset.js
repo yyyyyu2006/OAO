@@ -231,6 +231,9 @@
             add(depth, book.role, book.content, book.name, { depth:book.depth, order:book.order, optional:true, book:book.id });
         }
 
+        if (story.settings.wordTarget && options.mode !== 'impersonate') {
+            add(head, 'system', '本次新增剧情正文以约 ' + story.settings.wordTarget + ' 字为准，附加信息另计。', '本档正文字数');
+        }
         if (data.groupInstruction) add(head, 'system', data.groupInstruction, '群像发言');
         if (recent.text) add(head, 'system', recent.text, '近期私聊', { optional: true });
         if (options.prefix) add(tail, 'assistant', options.prefix, '中断片段');

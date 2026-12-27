@@ -178,7 +178,7 @@
             const rows = story.floors.map((f,index) => {
                 const v = app.prompt.selected(f);
                 reports.set(v.id,new Set());
-                return {index,v,parts:[{text:v.text}]};
+                return {index,v,parts:[{text:ui.displayBody(v)}]};
             });
             try {
                 for (const rule of entries) {
