@@ -194,7 +194,7 @@
             if (!chats.length || chats.some(c => !c)) return;
             members = chats.map(binding.create);
             const cast = chats.map(c => binding.target(c));
-            const names = chats.map((c,i) => c.realName + (chats.filter(x => x.realName === c.realName).length > 1 ? ' · ' + (i+1) : ''));
+            const names = members.map(m => binding.memberLabel({members},m));
             if (!cast.includes(speaker)) speaker = cast[0];
             if (custom && !cast.includes(custom)) custom = '';
             if (mode === 'custom' && custom) speaker = custom;
@@ -217,6 +217,13 @@
             }
             const kind = group ? mode : 'solo';
             const narrator = kind === 'custom' && !custom;
+            const previews = [];
+            function updateDepths() {
+                let depth = 0;
+                for (let i = previews.length-1; i >= 0; i--) {
+                    if (previews[i](depth)) depth++;
+                }
+            }
             chats.forEach((chat,i) => {
                 if (['one','custom'].includes(kind) && cast[i] !== speaker) return;
                 const all = prompt.openings(chat);
@@ -262,7 +269,23 @@
                 const control = name => q('[data-open="' + name + '"]');
                 const select = q('select'), preview = q('.opening-preview'), editor = q('textarea');
                 const hint = q('.opening-status'), caption = q('label');
-                let raw = false, edit = false;
+                let raw = false, edit = false, depth;
+                function paint(text) {
+                    ui.cancelPreview?.(preview);
+                    preview.innerHTML = ui.format(text);
+                    const story = {members,presetId:'builtin'};
+                    const v = {text,role:'assistant',author:chat.id,audience:members.map(m=>m.id)};
+                    ui.previewOpening?.(preview,story,v,depth);
+                }
+                previews.push(next => {
+                    const row = candidates.find(item => item.key === draft.choice);
+                    const text = row ? draft.edits.get(row.key) ?? row.text : draft.choice === 'manual' ? draft.manual : '';
+                    if (depth !== next) {
+                        depth = next;
+                        if (!raw && !preview.hidden) paint(text);
+                    }
+                    return !!text.trim();
+                });
                 function show() {
                     const row = candidates.find(item => item.key === draft.choice);
                     const manual = draft.choice === 'manual';
@@ -277,12 +300,8 @@
                     preview.hidden = !row || !editor.hidden;
                     ui.cancelPreview?.(preview);
                     if (raw) preview.textContent = row?.raw || '';
-                    else preview.innerHTML = ui.format(text);
-                    if (!raw && !preview.hidden) {
-                        const story = {members,presetId:'builtin'};
-                        const v = {text,role:'assistant',author:chat.id,audience:members.map(m=>m.id)};
-                        ui.previewOpening?.(preview,story,v,kind === 'each' || kind === 'prefer' ? chats.length-1-i : 0);
-                    }
+                    else if (!preview.hidden && depth != null) paint(text);
+                    else preview.replaceChildren();
                     preview.scrollTop = 0;
                     hint.textContent = !row && !manual && kind !== 'custom' ?
                         !all.length ? '没有可用开场，可手写或补读原卡。' :
@@ -304,6 +323,7 @@
                     raw = edit = false;
                     draft.choice = value;
                     show();
+                    updateDepths();
                 }
                 function move(delta) {
                     const pos = pool.findIndex(r => r.key === draft.choice);
@@ -318,6 +338,7 @@
                 editor.oninput = () => {
                     if (draft.choice === 'manual') draft.manual = editor.value;
                     else draft.edits.set(draft.choice,editor.value);
+                    updateDepths();
                 };
                 const area = q('.opening-library');
                 if (area) library(ui,area,chat,() => {
@@ -341,6 +362,7 @@
                     prompt.openingFloor(story,chat,rows,draft.choice,narrator);
                 });
             });
+            updateDepths();
         }
         return { render, apply(story,chats) {
             if (pending) throw new Error('正在读取或保存开场白，请稍候');

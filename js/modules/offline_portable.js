@@ -23,15 +23,18 @@
 
     function detach(story) {
         const row = structuredClone(story);
+        const hasOpening = row.floors.some(f => f.opening || f.versions.some(v => v.greeting));
         for (const m of row.members) {
             app.binding.link(m,null,false);
+            if (m.shareOpenings != null || hasOpening) m.shareOpenings = false;
             delete m.contactAt;
             delete m.remoteConfirmed;
         }
         row.targets = [];
         for (const review of row.reviews) review.allowed = false;
-        const { context, phoneLimit, world, worldBudget } = row.settings;
-        row.settings = { context, phoneLimit, world, worldBudget, wordTarget: row.settings.wordTarget, thoughtView: row.settings.thoughtView };
+        const local = ['context','phoneLimit','world','worldBudget','wordTarget','thoughtView',
+            'tavern','cardMain','cardPost','promptRegex','keepTrace','bookPriority'];
+        row.settings = Object.fromEntries(local.filter(k => Object.hasOwn(row.settings,k)).map(k => [k,row.settings[k]]));
         delete row.importId;
         return row;
     }
@@ -188,8 +191,11 @@
             const row = await read(source);
             if (!state.active) return;
             const missing = row.members.filter(m => app.binding.reason(m,app.binding.findChat(m),false));
+            const controls = [['tavern','酒馆兼容'],['cardMain','角色卡主提示'],['cardPost','历史后指令'],
+                ['promptRegex','请求正则'],['keepTrace','请求摘要']].filter(([key]) => row.settings[key]).map(([,name]) => name);
             const details = `<p class="sub">${esc(row.title)} · ${row.floors.length} 楼 · ${row.members.length} 人</p>
                 <p class="hint">作为独立剧情打开。互通、通话和小结引用需重新开启。</p>` +
+                (controls.length ? '<p class="hint">本档将保留已勾选项 · ' + controls.join('、') + '</p>' : '') +
                 (missing.length ? `<p class="note">${missing.length} 人待重绑，可先阅读原文。</p>` : '');
             sheet('导入剧情',details,'确认导入', async () => {
                 await ui.flushDraft();

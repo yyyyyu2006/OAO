@@ -30,7 +30,7 @@
         const data = card(chat);
         const members = cast.map(c => c.realName).join('、');
         const vars = { char:chat.realName, user:chat.myName || '我', group:members, groupnotmuted:members,
-            charifnotgroup:cast.length > 1 ? '' : chat.realName, scenario:data.scenario || '',
+            charifnotgroup:members, scenario:data.scenario || '',
             personality:data.personality || '', newline:'\n', space:' ' };
         return raw.replace(/\{\{\s*(\w+)\s*\}\}/g, (token,key) =>
             Object.hasOwn(vars,key.toLowerCase()) ? vars[key.toLowerCase()] : token);

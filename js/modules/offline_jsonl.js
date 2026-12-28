@@ -31,6 +31,7 @@
             const extra = narrator ? {type:'narrator'} : {};
             const row = {name,is_user:user,is_system:false,mes,send_date:iso(current.time),extra};
             if (transfer) {
+                if (f.opening || current.greeting) extra.oao_opening = true;
                 if (group) {
                     if (!user && !narrator) extra.oao_actor = index;
                     extra.oao_audience = story.members.flatMap((m,i) => current.audience.includes(m.id) ? [i] : []);
@@ -110,7 +111,6 @@
             if (!row.mes.trim()) { skipped++; continue; }
             const name = clean(row.name);
             const role = row.is_user ? 'user' : row.extra?.type === 'narrator' ? 'narrator' : 'assistant';
-            if (role === 'user' && name) players.add(name);
             let who, audience;
             if (row.extra?.oao_audience !== undefined || row.extra?.oao_actor !== undefined) {
                 if (!roster) invalid();
@@ -133,10 +133,16 @@
                 row.swipe_id : swipes.indexOf(row.mes);
             const allowed = info => {
                 const scope = info?.extra?.oao_audience;
-                return !masked(info) && (scope == null || (audience && Array.isArray(scope) &&
+                const actorIndex = info?.extra?.oao_actor;
+                return !masked(info) && (actorIndex === undefined || actorIndex === who) &&
+                    (scope === undefined || (audience && Array.isArray(scope) &&
                     new Set(scope).size === scope.length && sameAudience(scope,audience)));
             };
-            if (chosen >= 0 && !allowed(row.swipe_info?.[chosen])) { skipped++; continue; }
+            // An edit can change mes without updating swipes. Respect both sources of scope.
+            const indices = [row.swipe_id,chosen].filter(j => Number.isInteger(j) && j >= 0);
+            if (indices.some(j => !allowed(row.swipe_info?.[j]))) { skipped++; continue; }
+            const opening = row.extra?.oao_opening === true || indices.some(j => row.swipe_info?.[j]?.extra?.oao_opening === true);
+            if (role === 'user' && name) players.add(name);
             if (role === 'assistant' && who == null) who = actor(name || '未署名角色',clean(row.original_avatar));
             swipes.forEach((text,j) => {
                 const info = row.swipe_info?.[j];
@@ -151,7 +157,7 @@
                 versions.push({text:row.mes,time:fallback});
             }
             alternatives += versions.length-1;
-            messages.push({role,who,audience,versions,selected,name});
+            messages.push({role,who,audience,versions,selected,name,opening});
         }
         if (!messages.length) throw new Error('没有可导入的酒馆正文');
         if (!actors.length) actor(clean(header?.character_name) && header.character_name !== 'unused' ? header.character_name : '待指定角色');
@@ -171,12 +177,13 @@
             return {...app.binding.create(chat),present,muted};
         }));
         const story = app.store.create(title.trim() || '酒馆剧情',members);
+        if (data.messages.some(row => row.opening)) for (const m of members) m.shareOpenings = false;
         for (const row of data.messages) {
             const author = row.role === 'assistant' ? members[row.who].id : row.role === 'user' ? '' : 'narrator';
             const audience = row.audience ? row.audience.map(i=>members[i].id) : members.map(m=>m.id);
             const versions = row.versions.map(({text,time})=>app.prompt.version(story,row.role,text,author,
-                {time,audience:[...audience],source:'jsonl',originalName:row.name}));
-            story.floors.push({id:app.store.id(),selected:row.selected,versions});
+                {time,audience:[...audience],source:'jsonl',originalName:row.name,...(row.opening ? {greeting:true} : {})}));
+            story.floors.push({id:app.store.id(),selected:row.selected,versions,...(row.opening ? {opening:true} : {})});
         }
         return story;
     }

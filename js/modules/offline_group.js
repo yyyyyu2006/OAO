@@ -30,8 +30,17 @@
         const text = (input || (last && app.continuity.observable(last)) || '').toLowerCase();
         const names = story.members.map(m=>label(story,m).trim().toLowerCase());
         const matches = [];
+        // A shared name fragment cannot identify a member. Keep numbered labels intact.
+        const terms = new Map(names.map((name,i) => [name,i]));
         for (const [i,name] of names.entries()) {
-            if (!name) continue;
+            if (name.includes('·')) continue;
+            for (const word of new Set(name.split(/\s+/))) {
+                if (!/^[a-z][a-z0-9_]*$/.test(word) || names.includes(word)) continue;
+                terms.set(word,terms.has(word) ? -1 : i);
+            }
+        }
+        for (const [name,i] of terms) {
+            if (!name || i < 0) continue;
             const member = story.members[i];
             for (let pos = text.indexOf(name); pos >= 0; pos = text.indexOf(name,pos+name.length)) {
                 const end = pos+name.length;
@@ -79,10 +88,15 @@
         if (story.groupMode === 'round') return {speakers:members.map(m => m.id)};
         if (story.groupMode === 'wait') return {speakers:[]};
         // Derive the draw from the saved turn. Preview, send and retry select the same actor.
-        const seed = [story.id,story.floors.length,story.floors.at(-1)?.id || ''].join(':');
         if (story.groupMode === 'natural' || story.groupMode === 'pool') {
+            const visible = story.floors.filter(f => {
+                const v = app.prompt.selected(f);
+                return !f.hidden && !v.private && v.audience.length;
+            });
+            const seed = [story.id,visible.length,visible.at(-1)?.id || ''].join(':');
             return {speakers:conversational(story,members,options.input,seed)};
         }
+        const seed = [story.id,story.floors.length,story.floors.at(-1)?.id || ''].join(':');
         const total = members.reduce((n,m) => n + m.weight,0);
         if (!total) return {speakers:[]};
         let ticket = parseInt(characterMemoHash(seed),36) % total;
@@ -181,7 +195,10 @@
                     member.weight = Number($('#weight').value);
                     if (!usable(member) && row.nextSpeaker === member.id) delete row.nextSpeaker;
                     if (!member.present) {
-                        if (row.whisper === member.id) delete row.whisper;
+                        if (row.whisper === member.id) {
+                            if ($('#composerInput').value.trim()) throw new Error('请先发送草稿或取消私语，再让该成员退场');
+                            delete row.whisper;
+                        }
                         if (member.contact === 'together') {
                             member.contact = 'apart';
                             member.contactAt = Date.now();
@@ -195,6 +212,9 @@
             check();
             ui.closeSheet();
             return save(row => {
+                if (next && row.whisper && $('#composerInput').value.trim()) {
+                    throw new Error('请先发送草稿或取消私语、仅自己指定，再点名');
+                }
                 row.nextSpeaker = next;
                 row.whisper = whisper;
             });
@@ -220,7 +240,6 @@
                 '保存', () => save(row => {
                     row.groupMode = $('#groupMode').value;
                     delete row.nextSpeaker;
-                    delete row.whisper;
                 }));
         };
     };

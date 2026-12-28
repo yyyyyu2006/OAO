@@ -127,7 +127,7 @@ test('group migration preserves per-floor audience through remapping, including 
 test('a masked swipe stays out, an edited selected message survives, no script import',async t=>{
     const {app,story}=await fixture(t);
     const lines=[{chat_metadata:{script_injects:{foo:{value:'未授权注入'}}}},
-        {name:'晴',is_user:false,mes:'最后编辑',swipes:['原文','隐藏备选'],swipe_id:1,
+        {name:'晴',is_user:false,mes:'最后编辑',swipes:['原文','隐藏备选'],swipe_id:0,
             swipe_info:[{}, {extra:{is_private:true}}],send_date:'2026-10-08T14:07:22.801Z'},
         {name:'晴',is_user:false,mes:'耳语',extra:{type:'whisper'}}];
     const data=app.jsonl.parse(lines.map(s=>JSON.stringify(s)).join('\n'));
@@ -159,4 +159,140 @@ test('standard ST turns appended after transfer keep original audiences and new 
     assert.equal(row.floors[1].versions[0].author,'m1');
     assert.equal(app.group.scene(row,'m1',{}).history.length,1);
     assert.throws(()=>app.jsonl.parse(file.split('\n')[1]),/范围/);
+});
+
+test('transfer keeps an explicit opening local, closed to phone, including only the exported alternatives',async t=>{
+    const {app,story,version,floor}=await fixture(t);
+    story.floors.push({...floor(version('主句','m0',{greeting:true}),version('备选','m0',{greeting:true})),opening:true,selected:1});
+    const out=app.jsonl.encode(story,true);
+    const restored=await app.jsonl.create(app.jsonl.parse(out.text),story.members,'导入');
+    const publicFile=app.jsonl.encode(story,false).text;
+    assert.match(publicFile,/备选/);
+    assert.doesNotMatch(publicFile,/oao_opening|主句|swipes/);
+    assert.equal(restored.floors[0].opening,true);
+    assert.equal(restored.floors[0].selected,1);
+    assert.equal(restored.members[0].shareOpenings,false);
+    const ordinary=app.jsonl.parse('{"name":"晴","is_user":false,"mes":"未标记的普通回复"}');
+    const other=await app.jsonl.create(ordinary,story.members,'外部');
+    assert.ok(!other.floors[0].opening);
+});
+
+test('stale selected swipe with private metadata cannot turn its edited text into a public message',async t=>{
+    const {app}=await fixture(t);
+    const items=[{is_user:true,name:'我',mes:'公开'},
+        {is_user:false,name:'晴',mes:'修改后的私语',swipe_id:0,swipes:['旧文本'],swipe_info:[{extra:{private:true}}]}];
+    const data=app.jsonl.parse(items.map(x=>JSON.stringify(x)).join('\n'));
+    assert.equal(data.messages.length,1);
+    assert.equal(data.actors.length,1);
+    assert.equal(data.skipped,1);
+});
+
+test('native snapshot preserves local Tavern controls but clears link consent and route',async t=>{
+    const {app,story,c}=await fixture(t);
+    require('./helpers/offline_fixture.cjs').load(c,'backup_integrity');
+    story.settings={tavern:true,cardMain:true,cardPost:true,bookPriority:'player',keepTrace:true,promptRegex:true,route:'preset:local'};
+    story.members[0].shareOpenings=true;
+    const original=await app.store.save(story);
+    const copy=await app.portable.read(JSON.stringify(await app.portable.snapshot(original)));
+    for(const key of Object.keys(story.settings).filter(k=>k!=='route')) assert.equal(copy.settings[key],story.settings[key],key);
+    assert.equal(copy.settings.route,undefined);
+    assert.equal(original.members[0].shareOpenings,true);
+    assert.equal(copy.members[0].shareOpenings,false);
+});
+
+test('a draft marked for a whisper or aside cannot be made public by asking for another turn',async t=>{
+    const {app,story}=await fixture(t,['林舟','阿岚']);
+    story.groupMode='natural';
+    for (const recipient of ['m1','aside']) {
+        story.draft='单独告诉你';
+        story.whisper=recipient;
+        assert.throws(()=>app.generation.begin(story,'',{mode:'reply'}),/私语|仅自己/);
+        assert.equal(story.whisper,recipient);
+        app.generation.begin(story,story.draft);
+        const v=app.prompt.selected(story.floors.at(-1));
+        assert.ok(v.private);
+        assert.equal(v.audience.join(','),recipient==='aside'?'':'m1');
+        delete story.pending;
+    }
+});
+
+test('hidden and private events cannot change the public pool or natural draw',async t=>{
+    const {app,story,floor,version}=await fixture(t,['甲','乙','丙']);
+    story.id='fixed';
+    for (const mode of ['natural','pool']) {
+        story.groupMode=mode;
+        story.floors=[];
+        const draw=()=>app.group.schedule({...story},{input:'大家好'}).speakers.join(',');
+        const first=draw();
+        for(let i=0;i<12;i++){
+            const f=floor(version('无关','m1',{private:true,audience:['m1']}));
+            f.id='private'+i;
+            story.floors.push(f);
+            assert.equal(draw(),first);
+            story.floors.push({...floor(version('隐藏','m0')),hidden:true});
+            assert.equal(draw(),first);
+        }
+    }
+});
+
+test('same-name labels and Latin whole word mentions work without partial or muted activations',async t=>{
+    const {app,story}=await fixture(t,['林舟','林舟','Misaka Mikoto','陈']);
+    story.groupMode='natural';
+    story.members.forEach((m,i)=>m.weight=i===3?100:0);
+    const draw=input=>app.group.schedule({...story},{input}).speakers.join(',');
+    assert.equal(draw('Misa，林舟'),'m3');
+    assert.equal(draw('Mikoto！林舟·2'),'m2,m1,m3');
+    story.members[2].muted=true;
+    assert.equal(draw('Mikoto！林舟·2'),'m1,m3');
+});
+
+test('explicit greeting references report out-of-range, recursion and duplicate history only in Tavern mode',async t=>{
+    const {app,story,version,floor,c}=await fixture(t);
+    story.settings.tavern=true;
+    c.db.characters[0].offlineOpenings={first_mes:'见面',alternate_greetings:['含{{greeting::1}}']};
+    story.floors.push({...floor(version('见面','m0',{greeting:true})),opening:true});
+    story.presetEdit=app.preset.parse({prompts:[{identifier:'main',content:'{{greeting}} {{charFirstMessage::9}} {{greeting::1}} {{unsupported}}'},{identifier:'chatHistory',marker:true}]});
+    story.presetId=story.presetEdit.id;
+    const plan=app.prompt.compile(story,'m0');
+    const note=plan.trace.map(x=>x.reason).join(' ');
+    for (const word of ['越界','递归','重复','未支持']) assert.ok(note.includes(word),word);
+    assert.doesNotMatch(JSON.stringify(plan.messages),/越界|递归|重复|未支持/);
+    story.settings.tavern=false;
+    assert.doesNotMatch(JSON.stringify(app.prompt.compile(story,'m0').trace),/越界|递归|重复|未支持/);
+});
+
+test('only included books report macros and a trimmed opening has a preview reason', async t=>{
+    const {app,story,version,floor,c}=await fixture(t);
+    story.settings={tavern:true,context:1600};
+    c.db.characters[0].offlineOpenings={first_mes:'门口'};
+    story.floors.push({...floor(version('门口'.repeat(600))),opening:true},floor(version('晚安','')));
+    story.books=['晚安','未触发'].map((name,i)=>app.world.normalize({
+        id:'book'+i,name,content:'引用 {{greeting}}',rules:{keys:[name]}
+    }));
+    const plan=app.prompt.compile(story,'m0');
+    const macros=plan.trace.filter(row=>row.macro);
+    assert.equal(macros.length,1);
+    assert.match(macros[0].name,/晚安/);
+    assert.ok(plan.trace.some(row=>row.name==='开场' && row.reason.includes('预算')));
+    assert.doesNotMatch(JSON.stringify(plan.messages),/未触发|门口门口/);
+});
+
+test('an edited swipe cannot widen or change a saved audience',async t=>{
+    const {app,story,version,floor}=await fixture(t,['甲','乙']);
+    story.floors.push(floor(version('正常')),floor(version('原文','m0',{audience:['m0']})));
+    const rows=app.jsonl.encode(story,true).text.split('\n').map(x=>JSON.parse(x));
+    rows[2].mes='已编辑';
+    rows[2].extra.oao_audience=[0,1];
+    const parsed=app.jsonl.parse(rows.map(x=>JSON.stringify(x)).join('\n'));
+    assert.equal(parsed.messages.length,1);
+    assert.equal(parsed.skipped,1);
+});
+
+test('ambiguous surnames do not pick a random matching member or split a longer name',async t=>{
+    const {app,story}=await fixture(t,['Alice Green','Anna Green','小夏','夏','丁']);
+    story.groupMode='natural';
+    story.members.forEach((m,i)=>m.weight=i===4?100:0);
+    const draw=input=>app.group.schedule({...story},{input}).speakers.join(',');
+    assert.equal(draw('Green, Alice2, 小夏'),'m2,m4');
+    assert.equal(draw('anna, Alice Green'),'m1,m0,m4');
 });

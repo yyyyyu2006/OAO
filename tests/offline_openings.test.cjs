@@ -13,7 +13,7 @@ test('empty or duplicate alternatives retain original indices and expand only su
     assert.deepEqual(Array.from(prompt.greetings(chat)),['晴 / 我','晴 / 我']);
     assert.deepEqual(Array.from(prompt.greetings(chat,true)),['只在群聊']);
     assert.equal(prompt.openingText('{{ GROUP }} {{charIfNotGroup}} {{scenario}} {{personality}} {{custom}}',chat,[chat,{realName:'雨'}]),
-        '晴、雨  山顶 安静 {{custom}}');
+        '晴、雨 晴、雨 山顶 安静 {{custom}}');
     chat.offlineOpenings = { first_mes:'本地开场' };
     assert.equal(prompt.greetings(chat,true)[0],'本地开场');
     assert.equal(chat.characterCardSource.data.first_mes,' ');

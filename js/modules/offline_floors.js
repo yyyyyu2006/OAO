@@ -65,11 +65,13 @@
         const latest = () => state.story.floors.findLast(f => !f.hidden);
 
         const isOpening = f => f.opening === true || f.versions.some(v => v.greeting);
+        const generated = f => f.versions.some(v => v.model || ['regen','swipe','continue'].includes(v.source));
+        const soloNarrator = f => state.story.members.length === 1 && selected(f).role === 'narrator';
         ui.floorButtons = (floor,i) => {
             const count = floor.versions.length;
             const at = floor.selected;
             const opening = isOpening(floor);
-            const canGenerate = !opening && !floor.hidden && i === state.story.floors.length - 1 && selected(floor).role !== 'user';
+            const canGenerate = !opening && !soloNarrator(floor) && !floor.hidden && i === state.story.floors.length - 1 && selected(floor).role !== 'user';
             const icon = (key, title, name, disabled = false) =>
                 `<button data-action="${key}" data-act="${key}" title="${title}" aria-label="${title}" ${disabled ? 'disabled' : ''}>${icons[name]}</button>`;
             const swipe = count > 1 || canGenerate || opening ? `<span class="swipe">
@@ -123,11 +125,14 @@
             if (opening) {
                 while (end + 1 < base.floors.length && isOpening(base.floors[end+1])) end++;
             }
+            let start = index;
+            if (opening) while (start && isOpening(base.floors[start-1])) start--;
+            const changedOpening = opening && change && base.floors.slice(start,end+1).some(generated);
             const hasLater = end < base.floors.length - 1;
             const referenced = cited(latestRow,used);
-            if (!referenced && !(opening && hasLater)) return proceed();
+            if (!referenced && !changedOpening && !(opening && hasLater)) return proceed();
             const count = base.floors.length - end - 1;
-            const title = referenced ? '这个版本已被引用' : '从开场另开分支？';
+            const title = referenced ? '这个版本已被引用' : changedOpening ? '开场已有生成版本，另开分支？' : '从开场另开分支？';
             sheet(title, `<p class="sub">第 #${index} 楼${referenced ? '已有线上回复或小结引用，' : '的开场将改变，'}后面还有 ${count} 楼。
                 新分支保留${opening ? '整组开场' : '到当前楼为止的内容'}，原剧情不动，互通、小结和作者注释不会带入。直接改写会保留后文并让旧引用退出后续请求。</p>` +
                 button('applyHere','直接改写当前主线','ghost','id="applyHere"'), '创建分支并改写', async () => {
@@ -224,7 +229,8 @@
         actions.swipeR = el => swipe(el,1);
         actions.swipeL = el => swipe(el,-1);
         // The first batch is entirely local. Keep horizontal gestures off the composer and menus.
-        const fresh = () => state.story?.floors.length && state.story.floors.every(isOpening);
+        const fresh = () => state.story?.floors.length && state.story.floors.every(f =>
+            isOpening(f) && !generated(f) && !cited(state.story,selected(f).id));
         let touch;
         const body = $('#chatBody');
         body.addEventListener('touchstart', e => {
@@ -262,6 +268,7 @@
                 return generate({mode:'reply'});
             }
             const v = selected(f);
+            if (soloNarrator(f)) throw new Error('单人剧情的旁白不能续写或重新生成，请直接输入下一句');
             const params = { mode, source:f.id, speakers:[v.author], audience:v.private ? [...v.audience] : undefined };
             return alter(state.story.floors.indexOf(f), null, () => generate(params));
         }

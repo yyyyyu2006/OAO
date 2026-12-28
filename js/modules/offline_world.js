@@ -96,7 +96,8 @@
             else { remaining -= cost; included.push({ ...book, content }); }
             const opening = !!hit && !book.constant && book.scan > 0 && data.floors.slice(-book.scan).some((f,i) =>
                 (f.opening || app.prompt.selected(f).greeting) && match(book, history.slice(-book.scan)[i].content));
-            trace.push({ source:book.source, opening, id: book.id, name: book.name, position: book.position, hit, reason, cost,
+            const macros = data.worldTrace?.splice(0);
+            trace.push({ ...(macros?.length && !reason ? {macros} : {}), source:book.source, opening, id: book.id, name: book.name, position: book.position, hit, reason, cost,
                 enabled: story.bookEnabled?.[book.id] ?? book.enabled });
         }
         return { trace, included: included.sort((a,b) => a.order - b.order) };

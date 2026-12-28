@@ -145,7 +145,7 @@
         };
     }
 
-    function values(data) {
+    function values(data, report) {
         const { chat, card, story, history } = data;
         const last = role => history.findLast(row => row.role === role)?.content || '';
         const group = story.members.filter(m => m.present).map(m => ({ member: m, name: app.binding.findChat(m)?.realName }));
@@ -169,22 +169,42 @@
                 group:people.join(', '), charifnotgroup:people.join(', '),
                 groupnotmuted:group.filter(g => !g.member.muted).map(g => g.name).filter(Boolean).join(', '),
                 notchar:[vars.user,...group.filter(g=>g.member.id!==chat.id).map(g=>g.name)].filter(Boolean).join(', '),
-                getGreeting:index => {
+                reportMacro:(token,reason,entry) => {
+                    const name = '{{' + token.slice(0,60) + '}}';
+                    report({name,reason,entry,macro:true});
+                },
+                getGreeting:(index,token,entry) => {
                     const source = chat.offlineOpenings || card;
-                    const value = index === 0 ? source.first_mes : source.alternate_greetings?.[index-1];
-                    return typeof value === 'string' ? app.prompt.names(value,chat) : '';
+                    const alternatives = Array.isArray(source.alternate_greetings) ? source.alternate_greetings : [];
+                    const value = index === 0 ? source.first_mes : alternatives[index-1];
+                    const text = typeof value === 'string' ? app.prompt.names(value,chat) : '';
+                    const origin = chat.offlineOpenings ? '本档开场库' : chat.characterCardSource ? '原角色卡' : '本档没有原卡';
+                    const notes = [origin,index ? '备选 ' + index : '主开场'];
+                    if (index > alternatives.length) notes.push('索引越界');
+                    else if (!text.trim()) notes.push('空位');
+                    else {
+                        if (/\{\{[^{}]*\}\}/.test(text)) notes.push('不递归展开嵌套宏');
+                        if (data.floors.some(f => {
+                            const v = app.prompt.selected(f);
+                            return (f.opening || v.greeting) && v.author === chat.id && v.text.trim() === text.trim();
+                        })) notes.push('可能与已选开场重复');
+                    }
+                    vars.reportMacro(token,notes.join(' · '),entry);
+                    return text;
                 }
             });
         }
         return vars;
     }
 
-    function expand(text, vars) {
+    function expand(text, vars, entry) {
         return String(text || '').replace(macro, (_, name) => {
             const token = name.toLowerCase().trim();
             const match = vars.getGreeting && greeting.exec(token);
-            if (match) return vars.getGreeting(Number(match[1] || 0));
-            return Object.hasOwn(vars, token) && typeof vars[token] === 'string' ? vars[token] : '';
+            if (match) return vars.getGreeting(Number(match[1] || 0),token,entry);
+            if (Object.hasOwn(vars, token) && typeof vars[token] === 'string') return vars[token];
+            vars.reportMacro?.(token,'未支持，已略过',entry);
+            return '';
         }).replace(/\{\{[^\n]*?\}\}/g, '').trim();
     }
 
@@ -231,8 +251,15 @@
         const params = { ...preset.params };
         const budget = (story.settings.context || preset.context || 16000) - params.maxTokens;
         if (budget < 32) throw new Error('回复预留超出上下文预算，请调整连接或预设');
-        const vars = values(data);
         const trace = [];
+        const diagnostics = new Set();
+        const report = row => {
+            const key = JSON.stringify(row);
+            if (diagnostics.has(key)) return;
+            diagnostics.add(key);
+            trace.push(row);
+        };
+        const vars = values(data,report);
         const modern = story.settings.tavern === true;
         const templates = modern ? preset.templates || {} : {};
         const group = story.members.length > 1;
@@ -243,7 +270,10 @@
             if (e.marker && e.key === 'worldInfoBefore') { positions.add('before'); positions.add('limit_break'); }
             if (e.marker && e.key === 'worldInfoAfter') { positions.add('after'); positions.add('guidelines'); }
         }
-        const { included, trace: books } = app.world.scan({ ...data, vars, positions }, budget);
+        // The scan expands even disabled books to estimate cost. Collect their diagnostics separately.
+        const worldTrace = [];
+        const worldVars = modern ? values(data,row => worldTrace.push(row)) : vars;
+        const { included, trace: books } = app.world.scan({ ...data, vars:worldVars, positions, worldTrace }, budget);
         const at = positions => included.filter(b => positions.includes(b.position)).map(b => b.content).join('\n');
         const info = positions => {
             const content = at(positions);
@@ -267,7 +297,7 @@
         if (note.text && !includeNote) trace.push({ name:'作者注释', reason:'本轮频率未命中' });
         let afterScene = includeNote && note.position === 'scenario';
         const addNote = () => add(target, 'system', expand(note.text, vars), '作者注释');
-        for (const entry of preset.entries) {
+        for (const [i,entry] of preset.entries.entries()) {
             if (!enabled(entry)) {
                 trace.push({ name:entry.name, reason: entry.enabled ? '本次类型不匹配' : '停用' });
                 continue;
@@ -288,7 +318,7 @@
                 continue;
             }
             const raw = entry.marker ? markerValues[entry.key] : entry.content;
-            let content = entry.marker ? names(raw || '', chat) : expand(raw, vars);
+            let content = entry.marker ? names(raw || '', chat) : expand(raw, vars, i);
             if (modern && !entry.marker) {
                 const override = entry.key === 'main' && story.settings.cardMain ? vars.charprompt :
                     entry.key === 'jailbreak' && story.settings.cardPost ? vars.charinstruction : '';
@@ -387,6 +417,9 @@
                 cost += extra;
             }
         }
+        if (modern && used.slice(0,first).some(row => row.category === '开场')) {
+            trace.push({name:'开场',reason:'上下文预算不足，部分或全部开场未发送'});
+        }
         if (first) trace.push({ name:'较早的 ' + first + ' 楼', reason:'预算不足，可整理场景小结' });
         let full = false;
         for (const block of blocks) {
@@ -430,6 +463,10 @@
             });
             return { role:row.role, content:row.content, ...(row.speaker ? {name:row.speaker} : {}) };
         });
+        for (const book of books) {
+            if (!book.reason) for (const row of book.macros || []) report({...row,name:book.name + ' · ' + row.name});
+            delete book.macros;
+        }
         const includedRecent = head.some(b => b.name === '近期私聊' && !b.skip);
         return { messages, trace, books, params, cost, budget, trigger, breakdown, recent: includedRecent ? recent : null,
             recentReason: recent.text && !includedRecent ? '上下文预算不足' : recent.reason };

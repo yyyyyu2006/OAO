@@ -369,7 +369,10 @@
             const calibration = samples.length && Number.isFinite(measured) ? note('按同模型最近 ' + samples.length +
                 ' 次实测比例推算 ≈' + Math.ceil(plan.cost*measured/estimated) + '，仅作参考，不参与裁剪。') : '';
             const usage = '估算输入 ' + plan.cost + ' / ' + plan.budget + ' · 回复预留 ' + plan.params.maxTokens;
-            const blocks = plan.trace.map(row => note(row.name + ' · ' + (row.reason || row.role + ' ≈' + row.cost)));
+            const macros = plan.trace.filter(row => row.macro).map(row =>
+                note(row.name + ' · ' + row.reason) + (Number.isInteger(row.entry) ?
+                    button('editEntry','编辑「' + active(s).entries[row.entry].name + '」','ghost','data-i="' + row.entry + '"') : ''));
+            const blocks = plan.trace.filter(row => !row.macro).map(row => note(row.name + ' · ' + (row.reason || row.role + ' ≈' + row.cost)));
             const books = plan.books.map(b => note(sourceLabels[b.source] + '书 · ' + b.name + ' · ' + b.position + ' · ' + (b.reason || b.hit) + (b.opening ? ' · 开场命中' : '')));
             const disclosure = (title, content) => `<details class="preview-section"><summary>${esc(title)}</summary>
                 <div class="preview-scroll">${content}</div></details>`;
@@ -380,6 +383,7 @@
             sheet('拼装预览',note('下次请求 · ' + label + ' · ' + plan.trigger) + note(connection.provider + ' · ' + connection.model + ' · ' + usage) + note(ui.costSummary(plan.breakdown)) + calibration + note(explain) +
                 (changes.length ? disclosure('请求正则对照 · ' + changes.length,changes.join('')) : '') +
                 note('本轮第 ' + (s.pending.index + 1) + ' / ' + s.pending.speakers.length + ' 次生成') +
+                (macros.length ? disclosure('宏来源与提示 · ' + macros.length,macros.join('')) : '') +
                 disclosure('区块来源与去留 · ' + blocks.length, blocks.join('')) +
                 disclosure('世界书命中 · ' + books.length, books.join('') || note('无')) +
                 disclosure('完整请求', '<div id="requestPreview">' + detail(packet.requestBody) + '</div>'));

@@ -12,6 +12,9 @@
             return;
         }
         const mode = options.mode || 'reply';
+        if (mode === 'reply' && !input && story.whisper && story.draft.trim() && !options.source && !options.speakers) {
+            throw new Error('请先发送草稿或取消私语、仅自己指定，再让下一位发言');
+        }
         if (story.members.length > 1) options = { ...options, ...app.group.schedule(story,{...options,input}) };
         const speakers = options.speakers || [story.members[0].id];
         if (options.source) {
