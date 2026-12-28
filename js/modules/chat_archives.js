@@ -354,6 +354,15 @@ async function createBranchArchiveAtMessage(messageId) {
     data.history = data.history.slice(0, branchIndex + 1);
     delete data.memoryContinuity;
     const includedMessageIds = new Set(data.history.map(message => message.id));
+    if (data.statusPanel) {
+        const panel = data.statusPanel;
+        const cutoff = Number(data.history[branchIndex].timestamp);
+        panel.history = (panel.history || []).filter(entry => entry?.messageId
+            ? includedMessageIds.has(entry.messageId)
+            : Number(entry?.timestamp) > 0 && Number(entry.timestamp) <= cutoff);
+        panel.currentStatusRaw = panel.history[0]?.raw || '';
+        panel.currentStatusHtml = panel.history[0]?.html || '';
+    }
     const archiveId = createArchiveId();
     inheritBranchMemories(data, chat.id, sourceArchive.id, archiveId, includedMessageIds, branchIndex + 1);
     inheritBranchMemoryCommitments(data, chat.id, sourceArchive.id, archiveId, includedMessageIds, data.history[branchIndex].timestamp);

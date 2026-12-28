@@ -530,7 +530,7 @@ function storagePrepareImport(selection, modules) {
             if (selection.replaceAll) pending[key] = storageClone(modules[key]);
             else {
                 pending[key] = db[key].map(chat => ids.has(chat.id) ? { ...chat } : chat);
-                storageMergeChats(pending[key], modules[key], selection.contacts, selection.chats);
+                storageMergeChats(pending[key], modules[key], selection.contacts, selection.chats, selection);
             }
         }
     }
@@ -1370,11 +1370,49 @@ function storageValidateModules(modules) {
     }
 }
 
-function storageMergeChats(targets, incoming, contacts, chats) {
+// 1900 contact-only exports emptied the mirrors but left the active archive intact.
+function storageLegacyConflict(chat, options) {
+    if (options.hasCategories || chat.history?.length !== 0 || chat.callHistory?.length !== 0) return 0;
+    const data = chat.archives?.find(item => item.id === chat.activeArchiveId)?.data;
+    return (data?.history?.length || 0) + (data?.callHistory?.length || 0);
+}
+
+function storageNeedsStoryArchive(local, incoming) {
+    if (!local || incoming.activeArchiveId || incoming.archives?.length || incoming.memoryJournals ||
+        !Array.isArray(incoming.history) || (!Array.isArray(incoming.callHistory) && !Array.isArray(incoming.gallery) &&
+            !Object.hasOwn(incoming, 'name')) ||
+        Object.keys(incoming).some(key => !['id', 'name', 'history', 'callHistory', 'gallery'].includes(key))) return false;
+    // A complete matching prefix is a continuation. Shorter or divergent stories need their own context.
+    if (local.history?.length) return !local.history.every((message, index) => {
+        const next = incoming.history[index];
+        return message.id && message.id === next?.id && message.role === next.role &&
+            message.content === next.content && message.timestamp === next.timestamp;
+    });
+    return Boolean(local.memoryJournals?.length || local.statusPanel?.history?.length ||
+        local.statusPanel?.currentStatusRaw || local.statusPanel?.currentStatusHtml || local.callHistory?.length);
+}
+
+function storageStartStoryArchive(chat) {
+    chat.archives = (chat.archives || []).map(archive => ({ ...archive }));
+    syncChatActiveArchive(chat);
+    const now = Date.now();
+    chat.activeArchiveId = createArchiveId();
+    chat.archives.push({ id: chat.activeArchiveId, name: '旧版聊天导入', createdAt: now, updatedAt: now, origin: null, data: {} });
+    // Staging is shallow. Isolate the nested settings modified by the normal new-archive reset.
+    for (const key of ['statusPanel', 'autoReply', 'avatarAutonomy', 'friendRelationship']) {
+        if (chat[key]) chat[key] = storageClone(chat[key]);
+    }
+    resetArchiveRuntime(chat);
+}
+
+function storageMergeChats(targets, incoming, contacts, chats, options = {}) {
     if (!Array.isArray(incoming)) return;
     incoming.forEach(imported => {
         if (!imported || typeof imported.id !== 'string') throw new Error('角色或群聊数据无效');
         let target = targets.find(item => item.id === imported.id);
+        if (chats && !options.continueLegacyStory && storageNeedsStoryArchive(target, imported)) storageStartStoryArchive(target);
+        const conflict = chats && storageLegacyConflict(imported, options);
+        const preserveLocal = conflict && target && !options.useLegacyArchive && !options.useLegacyEmpty;
         if (!target && !contacts) return;
         if (!target) { target = { id: imported.id, history: [], callHistory: [], memoryJournals: [] }; targets.push(target); }
         if (contacts) {
@@ -1386,7 +1424,7 @@ function storageMergeChats(targets, incoming, contacts, chats) {
             if (contact.statusPanel) contact.statusPanel = { ...target.statusPanel, ...contact.statusPanel };
             Object.assign(target, contact);
         }
-        if (!chats) return;
+        if (!chats || preserveLocal) return;
         const applyRuntime = (destination, source, archiveId) => {
             const data = storageRuntimeData(source, { includeMomentCards: contacts && chats && !!archiveId, archiveId });
             // An old restored history must not inherit the previous local scene.
@@ -1425,10 +1463,14 @@ function storageMergeChats(targets, incoming, contacts, chats) {
             const requested = contacts ? imported.activeArchiveId : localActiveId;
             target.activeArchiveId = [requested, imported.activeArchiveId].find(id => archives.some(item => item.id === id)) ?? archives[0].id;
             if (contacts || imported.archives.some(archive => archive.id === target.activeArchiveId)) {
-                applyRuntime(target, archives.find(item => item.id === target.activeArchiveId).data, target.activeArchiveId);
+                const active = archives.find(item => item.id === target.activeArchiveId).data;
+                applyRuntime(target, active, target.activeArchiveId);
+                // syncChatActiveArchive will persist this mirror, even when media was not selected.
+                target.gallery = active.gallery ?? [];
             }
             if (!contacts && localActiveId && target.activeArchiveId !== imported.activeArchiveId) return;
         }
+        if (conflict && !options.useLegacyEmpty) return;
         applyRuntime(target, imported, target.activeArchiveId === imported.activeArchiveId ? imported.activeArchiveId : undefined);
     });
 }
@@ -2012,17 +2054,18 @@ async function handleImport(event) {
         if (typeof storageResolveImportOptions === 'function') mods = storageResolveImportOptions(mods, {
             credentialMode: document.getElementById('storage-import-credentials')?.value || 'preserve' });
         storageValidateModules(mods);
+        const choices = { ...importSelection, hasCategories: Array.isArray(importMetadata?.backupManifest?.categories) };
         const cinema = (importSelection.other || importSelection.replaceAll) && mods.cinema !== undefined
             ? await storageCinemaModule() : null;
         const cinemaData = cinema?.validateCinemaBackup(mods.cinema);
-        if (controls?.signal.aborted || (typeof storageConfirmImport === 'function' && !await storageConfirmImport(importSelection, mods, importMetadata)))
+        if (controls?.signal.aborted || (typeof storageConfirmImport === 'function' && !await storageConfirmImport(choices, mods, importMetadata)))
             throw Object.assign(new Error('备份导入已取消'), { name: 'AbortError' });
         if (controls?.signal.aborted) throw Object.assign(new Error('备份导入已取消'), { name: 'AbortError' });
         if (typeof storageDownloadRecoveryCopy !== 'function') throw new Error('恢复副本模块未加载，已停止导入');
         await storageDownloadRecoveryCopy(importSelection, controls);
         if (controls?.signal.aborted) throw Object.assign(new Error('备份导入已取消'), { name: 'AbortError' });
         controls?.committing();
-        await storageCommitImport(importSelection, mods);
+        await storageCommitImport(choices, mods);
         if (cinemaData) {
             try { await cinema.importCinema(cinemaData); }
             catch {

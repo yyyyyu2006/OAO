@@ -2,6 +2,12 @@
 
 let generatingChatId = null;
 
+function journalResponseContent(raw) {
+    const content = raw.match(/<content>([\s\S]*?)<\/content>/i)?.[1].trim();
+    if (!content) throw new Error('模型未返回有效的 <content> 日记正文，本次未保存。请检查回复格式后重试。');
+    return content;
+}
+
 function captureJournalTarget(chat) {
     return { chat, chatId: chat.id, chatType: currentChatType, archiveId: chat.activeArchiveId,
         history: chat.history, journals: chat.memoryJournals };
@@ -271,10 +277,8 @@ function setupMemoryJournalScreen() {
             }
 
             const titleMatch = rawContent.match(/<title>([\s\S]*?)<\/title>/i);
-            const contentMatch = rawContent.match(/<content>([\s\S]*?)<\/content>/i);
-
             const parsedTitle = titleMatch ? titleMatch[1].trim() : "合并日记";
-            const parsedContent = contentMatch ? contentMatch[1].trim() : "内容为空。";
+            const parsedContent = journalResponseContent(rawContent);
 
             const newJournal = {
                 id: `journal_${Date.now()}`,
@@ -886,8 +890,9 @@ async function generateJournal(start, end, includeFavorited = false) {
             throw new Error("无效的消息范围。");
         }
 
-        // ...
-        let messagesToSummarize = chat.history.slice(startIndex, endIndex);
+        const sources = chat.history.slice(startIndex, endIndex);
+        const sourceSnapshot = JSON.stringify(sources);
+        let messagesToSummarize = sources.map(message => ({ ...message }));
 
         // 1. 保持原样：第三个参数设为 true，确保你想要的“高权重”隐藏消息能被读进来
         if (chat.statusPanel?.enabled && chat.statusPanel.regexPattern) await prepareStatusRegexHistory(chat, messagesToSummarize);
@@ -926,18 +931,24 @@ async function generateJournal(start, end, includeFavorited = false) {
 
         const rawContent = await fetchAiResponse(apiConfig, requestBody, headers, endpoint);
         assertJournalTarget(target);
+        // An insertion before the selection shifts its range. Edits, gaps and deletions invalidate it.
+        const first = sources[0].id
+            ? chat.history.findIndex(message => message.id === sources[0].id)
+            : chat.history.indexOf(sources[0]);
+        const current = chat.history.slice(first, first + sources.length);
+        if (first < 0 || JSON.stringify(current) !== sourceSnapshot) {
+            throw new Error('来源消息已变化，本次日记未保存，请重新选择范围。');
+        }
 
         const titleMatch = rawContent.match(/<title>([\s\S]*?)<\/title>/i);
-        const contentMatch = rawContent.match(/<content>([\s\S]*?)<\/content>/i);
-
         const parsedTitle = titleMatch ? titleMatch[1].trim() : "无标题日记";
-        const parsedContent = contentMatch ? contentMatch[1].trim() : "内容为空。";
+        const parsedContent = journalResponseContent(rawContent);
 
         const newJournal = {
             id: `journal_${Date.now()}`,
-            range: { start, end },
-            startMessageId: chat.history[start - 1]?.id || null,
-            endMessageId: chat.history[end - 1]?.id || null,
+            range: { start: first + 1, end: first + sources.length },
+            startMessageId: sources[0].id || null,
+            endMessageId: sources[sources.length - 1].id || null,
             title: parsedTitle,
             content: parsedContent,
             createdAt: Date.now(),

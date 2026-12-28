@@ -785,3 +785,128 @@ test('F-221 storage analysis counts local visual media and reference photos', as
     assert.ok(after.visualMemory >= 2 * (originalBlob.size + thumbnail.size));
     assert.equal(after.total - before.total, after.visualMemory - before.visualMemory);
 });
+
+test('archive switches mirror only the selected gallery, including a new archive with no local media', async t => {
+    const { c, save, database } = await fixture(t);
+    const local = c.db.characters[0];
+    local.gallery = [{ name: 'A', url: 'a' }];
+    local.archives.push({ id: 'b', name: 'B', data: { history: [], gallery: [{ name: 'B', url: 'b' }] } });
+    await save();
+    const copy = structuredClone(local);
+    c.applyArchiveData(copy, copy.archives[1]);
+    await c.storageCommitImport({ contacts: true, chats: true }, { characters: [c.storageExportChat(copy, true, true)] });
+    const result = await database.characters.get('c');
+    assert.deepEqual(result.gallery, [{ name: 'B', url: 'b' }]);
+    assert.deepEqual(result.archives.map(a => a.data.gallery[0].name), ['A', 'B']);
+    await c.storageCommitImport({ contacts: true, chats: true }, { characters: [c.storageExportChat(local, true, true)] });
+    assert.equal((await database.characters.get('c')).gallery[0].name, 'A');
+    copy.gallery = [{ id: 'imported', name: 'selected', url: 'https://example.org/p.png' }];
+    const mediaCache = { version: 1, tables: {}, ...c.storageCaptureMediaGalleries({ characters: [copy], groups: [] }) };
+    await c.storageCommitImport({ contacts: true, chats: true, other: true },
+        { characters: [c.storageExportChat(copy, true, true)], mediaCache });
+    const selected = await database.characters.get('c');
+    assert.equal(selected.gallery[0].name, 'selected');
+    assert.equal(selected.archives[1].data.gallery[0].name, 'selected');
+    const incoming = { id: 'c', activeArchiveId: 'fresh', archives: [{ id: 'fresh', name: 'new', data: { history: [] } }] };
+    await c.storageCommitImport({ contacts: true, chats: true }, { characters: [incoming] });
+    assert.deepEqual((await database.characters.get('c')).gallery, []);
+});
+
+test('ambiguous 1900 contacts preserve local history unless archive restoration is explicit', async t => {
+    const { c, database } = await fixture(t);
+    const incoming = structuredClone(c.db.characters[0]);
+    incoming.history = [];
+    incoming.callHistory = [];
+    incoming.persona = 'updated';
+    incoming.archives[0].data.history[0].content = 'backup';
+    const modules = { characters: [incoming, { ...incoming, id: 'new' }] };
+    const selection = { chats: true, contacts: true };
+    await c.storageCommitImport(selection, modules);
+    const restored = await database.characters.get('c');
+    assert.equal(restored.persona, 'updated');
+    assert.equal(restored.history[0].content, 'original');
+    assert.equal(restored.archives[0].data.history[0].content, 'original');
+    assert.equal((await database.characters.get('new')).history[0].content, 'backup');
+    await c.storageCommitImport({ ...selection, useLegacyArchive: true }, modules);
+    assert.equal((await database.characters.get('c')).history[0].content, 'backup');
+    await c.storageCommitImport({ ...selection, useLegacyEmpty: true }, modules);
+    assert.deepEqual((await database.characters.get('c')).history, []);
+    await c.storageCommitImport({ ...selection, useLegacyArchive: true }, modules);
+    incoming.archives[0].data.history = [];
+    await c.storageCommitImport(selection, modules);
+    assert.deepEqual((await database.characters.get('c')).history, []);
+});
+
+test('legacy chat-only restores isolate divergent stories and preserve the source archive', async t => {
+    const { c, database, save } = await fixture(t);
+    const chat = c.db.characters[0];
+    chat.memoryJournals = [{ id: 'j', content: 'old', isFavorited: true, range: { start: 1, end: 1 } }];
+    chat.statusPanel = { enabled: true, currentStatusRaw: 'old', history: [{ timestamp: 1, html: 'old' }] };
+    await save();
+    const incoming = { id: 'c', history: [{ id: 'b', content: 'new', timestamp: 2 }], callHistory: [], gallery: [] };
+    const selection = { chats: true };
+    const continued = c.storagePrepareImport({ ...selection, continueLegacyStory: true }, { characters: [incoming] });
+    assert.equal(continued.characters[0].memoryJournals[0].id, 'j');
+    await c.storageCommitImport(selection, { characters: [incoming] });
+    const result = await database.characters.get('c');
+    assert.notEqual(result.activeArchiveId, chat.activeArchiveId);
+    assert.equal(result.history[0].id, 'b');
+    assert.deepEqual(result.memoryJournals, []);
+    assert.deepEqual(result.statusPanel.history, []);
+    assert.equal(result.statusPanel.enabled, true);
+    assert.equal(result.archives[0].data.memoryJournals[0].id, 'j');
+    assert.equal(result.archives[0].data.history[0].content, 'original');
+    assert.equal(result.archives[0].data.statusPanel.currentStatusRaw, 'old');
+    await c.storageCommitImport(selection, { characters: [incoming] });
+    assert.equal((await database.characters.get('c')).archives.length, 2);
+});
+
+test('branch status follows included message IDs and falls back to dated legacy entries only', async t => {
+    const { c, database } = await fixture(t);
+    const chat = c.db.characters[0];
+    chat.history = [{ id: 'a', timestamp: 10 }, { id: 'b', timestamp: 20 }];
+    chat.statusPanel = {
+        regexPattern: 'pattern', replacePattern: 'template', currentStatusHtml: 'future', currentStatusRaw: 'future',
+        history: [
+            { messageId: 'b', timestamp: 8, html: 'future' },
+            { timestamp: 21, html: 'late legacy' },
+            { messageId: 'a', timestamp: 11, html: 'here', raw: 'now' },
+            { timestamp: 9, html: 'past' }, { html: 'undated' }
+        ]
+    };
+    Object.assign(c, { currentChatId: 'c', currentChatType: 'private', prompt: () => 'branch',
+        closeArchiveManager() {}, showToast() {}, openChatRoom() {} });
+    assert.equal(await c.createBranchArchiveAtMessage('a'), true);
+    const saved = await database.characters.get('c');
+    assert.deepEqual(saved.statusPanel.history.map(item => item.html), ['here', 'past']);
+    assert.equal(saved.statusPanel.currentStatusHtml, 'here');
+    assert.equal(saved.statusPanel.currentStatusRaw, 'now');
+    assert.equal(saved.statusPanel.replacePattern, 'template');
+    assert.equal(saved.statusPanel.regexPattern, 'pattern');
+    assert.equal(saved.archives[0].data.statusPanel.currentStatusHtml, 'future');
+});
+
+test('legacy import preview defaults to local history and a separate archive, with cancellation before writes', async t => {
+    const { c, writes } = await fixture(t);
+    vm.runInContext(fs.readFileSync(path.join(__dirname, '../js/modules/storage_features.js'), 'utf8'), c);
+    const input = structuredClone(c.db.characters[0]);
+    input.history = [];
+    input.callHistory = [];
+    const defaults = [];
+    let summary = '';
+    c.window.confirm = message => { summary = message; return true; };
+    c.window.prompt = (message, value) => { defaults.push(value); return value; };
+    const choices = { contacts: true, chats: true };
+    assert.equal(await c.storageConfirmImport(choices, { characters: [input] }), true);
+    assert.match(summary, /活动档含聊天或通话共 1 条/);
+    assert.equal(choices.useLegacyArchive, false);
+    assert.equal(choices.useLegacyEmpty, false);
+    const divergent = { characters: [{ id: 'c', history: [{ id: 'other', content: 'new' }], gallery: [] }] };
+    assert.equal(await c.storageConfirmImport(choices, divergent), true);
+    assert.match(summary, /在新存档中打开/);
+    assert.equal(choices.continueLegacyStory, false);
+    assert.deepEqual(defaults, ['保留', '新档']);
+    c.window.prompt = () => null;
+    assert.equal(await c.storageConfirmImport(choices, divergent), false);
+    assert.deepEqual(writes, []);
+});

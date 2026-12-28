@@ -154,58 +154,60 @@ function setupChatSettings() {
         }
     });
     
-    document.getElementById('setting-chat-bg-upload').addEventListener('change', async (e) => {
-        const file = e.target.files[0];
+    const backgroundEdits = new WeakMap();
+    async function changeBackground(file) {
+        const target = captureChatSendTarget();
+        if (target?.type !== 'private') return;
+        const char = target.chat;
+        backgroundEdits.set(char, target);
+        const current = () => backgroundEdits.get(char) === target && isChatSendTargetValid(target);
+        let chatBg = '';
         if (file) {
-            const target = captureChatSendTarget();
-            const char = target?.type === 'private' ? target.chat : null;
-            if (char) {
-                try {
-                    const compressedUrl = await compressImage(file, {
-                        quality: 0.85,
-                        maxWidth: 1080,
-                        maxHeight: 1920
-                    });
-                    if (!isChatSendTargetValid(target)) return;
-                    char.chatBg = compressedUrl;
-                    await saveData();
-                    if (!isChatSendTargetValid(target)) return;
-                    const screen = document.getElementById('chat-room-screen');
-                    if (screen && isChatTargetVisible(target)) screen.style.backgroundImage = `url(${compressedUrl})`;
-                    showToast('聊天背景已更换');
-                } catch (error) {
-                    showToast('背景压缩失败，请重试');
-                }
+            try {
+                chatBg = await compressImage(file, { quality: 0.85, maxWidth: 1080, maxHeight: 1920 });
+            } catch (error) {
+                if (current()) showToast('背景压缩失败，请重试');
+                return;
             }
         }
-    });
-
-    const resetChatBgBtn = document.getElementById('reset-chat-bg-btn');
-    if (resetChatBgBtn) {
-        resetChatBgBtn.addEventListener('click', async () => {
-            const char = db.characters.find(c => c.id === currentChatId);
-            if (char) {
-                char.chatBg = '';
-                const chatRoomScreen = document.getElementById('chat-room-screen');
-                if (chatRoomScreen) chatRoomScreen.style.backgroundImage = '';
-                await saveData();
-                showToast('聊天背景已恢复默认');
+        if (!current()) return;
+        const previous = char.chatBg;
+        if (!await saveLocalSettingsFields([{ target: char, values: { chatBg } }])) {
+            // saveData also copied the optimistic edit to the archive before the write failed.
+            const mirror = char.archives?.find(item => item.id === target.archiveId)?.data;
+            if (mirror && mirror.chatBg === chatBg) {
+                const restored = char.activeArchiveId === target.archiveId ? char.chatBg : previous;
+                if (restored === undefined) delete mirror.chatBg;
+                else mirror.chatBg = restored;
             }
-        });
+            return;
+        }
+        if (!current() || !isChatTargetVisible(target)) return;
+        const screen = document.getElementById('chat-room-screen');
+        if (screen) screen.style.backgroundImage = chatBg ? `url(${chatBg})` : '';
+        showToast(file ? '聊天背景已更换' : '聊天背景已恢复默认');
     }
-    
+    document.getElementById('setting-chat-bg-upload').addEventListener('change', e => {
+        const file = e.target.files[0];
+        if (file) changeBackground(file);
+    });
+    document.getElementById('reset-chat-bg-btn')?.addEventListener('click', () => changeBackground(null));
+
     document.getElementById('clear-chat-history-btn').addEventListener('click', async () => {
         const character = db.characters.find(c => c.id === currentChatId);
         if (!character) return;
         if (confirm(`你确定要清空与“${character.remarkName}”的所有聊天记录吗？这个操作是不可恢复的！`)) {
+            const mutation = beginChatMutation(character, 'private');
+            mutation.deletedRange = { startIndex: 0, messages: mutation.before };
             character.history = [];
-            character.status = '在线'; 
-            await saveData();
-            renderMessages(false, true);
+            mutation.history = character.history;
+            mutation.relationshipRevision = character.friendRelationship?.revision;
+            character.status = '在线';
+            if (!await saveChatMutation(mutation)) return;
             renderChatList();
-            if (currentChatId === character.id) {
-                document.getElementById('chat-room-status-text').textContent = '在线';
-            }
+            if (!isChatTargetVisible(mutation)) return;
+            renderMessages(false, true);
+            document.getElementById('chat-room-status-text').textContent = '在线';
             showToast('聊天记录已清空');
         }
     });
@@ -810,7 +812,8 @@ function initTextareaSearchReplace(toolbarId, textareaId) {
 }
 
 async function saveSettingsFromSidebar() {
-    const e = db.characters.find(e => e.id === currentChatId);
+    const target = captureChatSendTarget();
+    const e = target?.type === 'private' ? target.chat : null;
     if (e) {
         const memoryValue = document.getElementById('setting-max-memory').value.trim();
         if (memoryValue !== '' && (!Number.isSafeInteger(Number(memoryValue)) || Number(memoryValue) < 1)) {
@@ -819,24 +822,9 @@ async function saveSettingsFromSidebar() {
         }
         e.avatar = document.getElementById('setting-char-avatar-preview').src;
         
-        const oldRealName = e.realName;
+        // Historical content may be an image, a URL or verbatim user text.
         const newRealName = document.getElementById('setting-char-realname').value.trim();
-        
-        if (oldRealName && newRealName && oldRealName !== newRealName) {
-            // 清洗历史记录中的旧真名
-            const nameRegex = new RegExp(oldRealName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g');
-            if (e.history && e.history.length > 0) {
-                e.history.forEach(msg => {
-                    if (msg.content) {
-                        msg.content = msg.content.replace(nameRegex, () => newRealName);
-                    }
-                });
-            }
-            e.realName = newRealName;
-            showToast(`真名已从“${oldRealName}”修改为“${newRealName}”，历史记录已同步清洗`);
-        } else if (newRealName) {
-            e.realName = newRealName;
-        }
+        if (newRealName) e.realName = newRealName;
 
         e.remarkName = document.getElementById('setting-char-remark').value;
         e.persona = document.getElementById('setting-char-persona').value;
@@ -968,9 +956,10 @@ async function saveSettingsFromSidebar() {
         e.useRealGallery = document.getElementById('setting-use-real-gallery').checked;
 
         await saveData();
+        renderChatList();
+        if (!isChatTargetVisible(target)) return;
         showToast('设置已保存！');
         chatRoomTitle.textContent = e.remarkName;
-        renderChatList();
         // updateCustomBubbleStyle(currentChatId, e.customBubbleCss, e.useCustomBubbleCss); // 移除实时应用以防污染设置页
         currentPage = 1;
         renderMessages(false, true);

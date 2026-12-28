@@ -25,7 +25,7 @@ export async function openCinema() {
 export async function listCinema(db, owner) {
     return Promise.all([
         db.movies.orderBy('updatedAt').reverse().toArray(),
-        owner ? db.tickets.where('[characterId+archiveId]').equals(ownerKey(owner)).reverse().sortBy('endedAt').then(rows => rows.reverse()) : []
+        owner ? db.tickets.where('[characterId+archiveId]').equals(ownerKey(owner)).reverse().sortBy('endedAt') : []
     ]);
 }
 

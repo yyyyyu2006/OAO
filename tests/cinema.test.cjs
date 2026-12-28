@@ -143,3 +143,18 @@ test('cinema builds one isolated visual request for OpenAI-compatible and Gemini
         }
     }
 });
+
+test('recent cinema tickets are newest first and scoped to the character and archive', async t => {
+    const [, , { listCinema }] = await load();
+    const db = new Dexie('cinema-order', { indexedDB, IDBKeyRange });
+    db.version(1).stores({ movies: '&id,updatedAt', tickets: '&id,[characterId+archiveId],endedAt' });
+    t.after(() => db.delete());
+    const owner = { characterId: 'c', archiveId: 'a' };
+    await db.tickets.bulkPut([
+        ...[100, 300, 200].map(endedAt => ({ ...owner, endedAt, id: String(endedAt) })),
+        { ...owner, id: 'other', archiveId: 'b', endedAt: 400 },
+        { ...owner, id: 'foreign', characterId: 'z', endedAt: 500 }
+    ]);
+    const [, tickets] = await listCinema(db, owner);
+    assert.deepEqual(tickets.map(ticket => ticket.endedAt), [300, 200, 100]);
+});

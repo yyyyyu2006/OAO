@@ -1894,7 +1894,9 @@ async function handleAiReplyContent(fullResponse, chat, targetChatId, targetChat
                         if (!char.statusPanel.history) char.statusPanel.history = [];
                         
                         // Add new status to the beginning
+                        item.statusMessageId = `msg_${Date.now()}_${Math.random()}`;
                         char.statusPanel.history.unshift({
+                            messageId: item.statusMessageId,
                             raw: rawStatus,
                             html: html,
                             timestamp: Date.now()
@@ -2045,7 +2047,7 @@ async function handleAiReplyContent(fullResponse, chat, targetChatId, targetChat
 
                     if (originalMessage) {
                         const message = {
-                            id: `msg_${Date.now()}_${Math.random()}`,
+                            id: item.statusMessageId || `msg_${Date.now()}_${Math.random()}`,
                             role: 'assistant',
                             content: `[${character.realName}的消息：${replyText}]`,
                             parts: [{ type: 'text', text: `[${character.realName}的消息：${replyText}]` }],
@@ -2062,7 +2064,7 @@ async function handleAiReplyContent(fullResponse, chat, targetChatId, targetChat
                         addMessageBubble(message, targetChatId, targetChatType);
                     } else {
                         const message = {
-                            id: `msg_${Date.now()}_${Math.random()}`,
+                            id: item.statusMessageId || `msg_${Date.now()}_${Math.random()}`,
                             role: 'assistant',
                             content: `[${character.realName}的消息：${replyText}]`,
                             parts: [{ type: 'text', text: `[${character.realName}的消息：${replyText}]` }],
@@ -2078,7 +2080,7 @@ async function handleAiReplyContent(fullResponse, chat, targetChatId, targetChat
                     const giftRegex = new RegExp(`\\[${escapeMessageRegex(character.realName)}送来的礼物：.*?\\]`);
 
                     const message = {
-                        id: `msg_${Date.now()}_${Math.random()}`,
+                        id: item.statusMessageId || `msg_${Date.now()}_${Math.random()}`,
                         role: 'assistant',
                         content: item.content.trim(),
                         parts: [{type: item.type, text: item.content.trim()}],

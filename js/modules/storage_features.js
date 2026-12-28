@@ -117,6 +117,18 @@ function storageDescribeImport(selection, modules, metadata) {
         for (const [key, name] of [['characters', '角色'], ['groups', '群聊']]) {
             const source = modules[key]; if (!Array.isArray(source)) continue;
             const ids = new Set((db[key] || []).map(item => item.id));
+            if (selection.chats && !selection.replaceAll && typeof storageLegacyConflict === 'function') {
+                const separate = source.filter(chat => storageNeedsStoryArchive(db[key]?.find(item => item.id === chat.id), chat));
+                if (separate.length) lines.push(name + '：' + separate.length + ' 项旧版纯聊天与本机记录不一致。' +
+                    (selection.continueLegacyStory ? '覆盖当前聊天并沿用原有日记和状态栏。' : '在新存档中打开，原聊天、日记和状态栏保留在原档。'));
+                const conflicts = source.filter(item => storageLegacyConflict(item, selection));
+                if (conflicts.length) {
+                    const count = conflicts.reduce((n, item) => n + storageLegacyConflict(item, selection), 0);
+                    lines.push(name + '：' + conflicts.length + ' 项旧备份顶层为空，活动档含聊天或通话共 ' + count +
+                        ' 条。' + (selection.useLegacyEmpty ? '按顶层空列表清空活动档聊天与通话。' :
+                            selection.useLegacyArchive ? '用备份存档恢复同 ID 聊天。' : '保留已有联系人的本机聊天，新联系人采用档内记录。'));
+                }
+            }
             const added = selection.contacts ? source.filter(item => !ids.has(item.id)).length : 0;
             const existing = source.filter(item => ids.has(item.id)).length;
             const skipped = selection.contacts ? 0 : source.length - existing;
@@ -157,6 +169,21 @@ function storageDescribeImport(selection, modules, metadata) {
 async function storageConfirmImport(selection, modules, metadata) {
     // Browser UI only. Tests and non-DOM consumers call storageCommitImport directly.
     if (typeof window.confirm !== 'function') return true;
+    if (selection.chats && !selection.replaceAll && typeof storageLegacyConflict === 'function' &&
+        ['characters', 'groups'].some(key => modules[key]?.some(chat =>
+            storageLegacyConflict(chat, selection) && db[key]?.some(item => item.id === chat.id)))) {
+        const choice = window.prompt('旧备份顶层聊天和通话为空，但活动档有记录。输入“保留”保留同 ID 的本机聊天，输入“恢复”使用档内记录，输入“清空”采用顶层空列表。取消将停止导入。', '保留');
+        if (!['保留', '恢复', '清空'].includes(choice)) return false;
+        selection.useLegacyArchive = choice === '恢复';
+        selection.useLegacyEmpty = choice === '清空';
+    }
+    if (selection.chats && !selection.replaceAll && typeof storageNeedsStoryArchive === 'function' &&
+        ['characters', 'groups'].some(key => modules[key]?.some(chat =>
+            storageNeedsStoryArchive(db[key]?.find(item => item.id === chat.id), chat)))) {
+        const choice = window.prompt('旧版纯聊天与本机记录不同。输入“新档”单独保存并保留原档，输入“续接”覆盖当前聊天并沿用原收藏日记和状态栏。取消将停止导入。', '新档');
+        if (!['新档', '续接'].includes(choice)) return false;
+        selection.continueLegacyStory = choice === '续接';
+    }
     let capacity = '';
     try {
         if (typeof navigator !== 'undefined' && navigator.storage?.estimate) {

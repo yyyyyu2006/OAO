@@ -1,5 +1,26 @@
 // --- 角色相册管理模块 (js/modules/gallery.js) ---
 
+function parseGalleryLine(line) {
+    const text = line.trim();
+    if (text.startsWith('[')) {
+        try {
+            const pair = JSON.parse(text);
+            if (Array.isArray(pair) && pair.length === 2 && pair.every(value => typeof value === 'string')) return pair;
+        } catch { /* Legacy names may begin with a bracket. */ }
+    }
+    const boundary = text.search(/[:：]\s*(?:https?:\/\/|data:image\/|blob:)/i);
+    const split = boundary >= 0 ? boundary : text.search(/[:：]/);
+    if (boundary < 0 && split >= 0 && /[:：]/.test(text.slice(split + 1))) return [];
+    return split < 0 ? [] : [text.slice(0, split).trim(), text.slice(split + 1).trim()];
+}
+
+let galleryEditor = null;
+function beginGalleryEditor(item = null) {
+    galleryEditor = { target: captureChatSendTarget(), item, revision: 0 };
+    const upload = document.getElementById('gallery-item-upload');
+    if (upload) upload.value = '';
+}
+
 function setupGalleryManagement() {
     const galleryModal = document.getElementById('char-gallery-modal');
     const closeGalleryBtn = document.getElementById('close-gallery-modal-btn');
@@ -49,6 +70,7 @@ function setupGalleryManagement() {
 
     // 单个添加
     if (addGalleryBtn) addGalleryBtn.addEventListener('click', () => {
+        beginGalleryEditor();
         document.getElementById('gallery-item-id').value = '';
         document.getElementById('gallery-item-modal-title').textContent = '添加图片';
         document.getElementById('gallery-item-name').value = '';
@@ -59,22 +81,30 @@ function setupGalleryManagement() {
         itemModal.classList.add('visible');
     });
 
-    if (cancelItemBtn) cancelItemBtn.addEventListener('click', () => itemModal.classList.remove('visible'));
+    if (cancelItemBtn) cancelItemBtn.addEventListener('click', () => {
+        galleryEditor = null;
+        itemModal.classList.remove('visible');
+    });
 
     // 图片上传预览
     const uploadInput = document.getElementById('gallery-item-upload');
     if (uploadInput) {
         uploadInput.addEventListener('change', async (e) => {
             const file = e.target.files[0];
-            if (file) {
+            const editor = galleryEditor;
+            if (file && editor) {
+                const revision = ++editor.revision;
+                const current = () => galleryEditor === editor && editor.revision === revision &&
+                    itemModal.classList.contains('visible') && isChatTargetVisible(editor.target);
                 try {
-                    // 使用 utils.js 中的 compressImage
                     const compressedUrl = await compressImage(file, { quality: 0.8, maxWidth: 1024, maxHeight: 1024 });
+                    if (!current()) return;
                     document.getElementById('gallery-item-url').value = compressedUrl;
                     const preview = document.getElementById('gallery-item-preview');
                     preview.style.backgroundImage = `url(${compressedUrl})`;
                     preview.textContent = '';
                 } catch (err) {
+                    if (!current()) return;
                     showToast('图片处理失败');
                     console.error(err);
                 }
@@ -85,6 +115,7 @@ function setupGalleryManagement() {
     const urlInput = document.getElementById('gallery-item-url');
     if (urlInput) {
         urlInput.addEventListener('input', (e) => {
+            if (galleryEditor) galleryEditor.revision++;
             const url = e.target.value;
             const preview = document.getElementById('gallery-item-preview');
             if (url) {
@@ -100,9 +131,9 @@ function setupGalleryManagement() {
     if (itemForm) {
         itemForm.addEventListener('submit', async (e) => {
             e.preventDefault();
-            const char = db.characters.find(c => c.id === currentChatId);
-            if (!char) return;
-            
+            const editor = galleryEditor;
+            if (!editor || !isChatTargetVisible(editor.target)) return showToast('请在当前存档重新打开相册');
+            const char = editor.target.chat;
             const id = document.getElementById('gallery-item-id').value;
             const name = document.getElementById('gallery-item-name').value.trim();
             const url = document.getElementById('gallery-item-url').value.trim();
@@ -111,14 +142,14 @@ function setupGalleryManagement() {
             
             // 检查重名 (编辑模式下排除自己)
             const gallery = [...(char.gallery || [])];
+            if ((editor.item?.id || '') !== id || (editor.item && !gallery.includes(editor.item))) {
+                return showToast('图片已变化，请重新打开相册');
+            }
             const exists = gallery.some(p => p.name === name && p.id !== id);
             if (exists) return showToast('图片名称已存在，请更换');
 
-            if (id) {
-                const index = gallery.findIndex(p => p.id === id);
-                if (index > -1) {
-                    gallery[index] = { ...gallery[index], name, url };
-                }
+            if (editor.item) {
+                gallery[gallery.indexOf(editor.item)] = { ...editor.item, name, url };
             } else {
                 gallery.push({
                     id: `pic_${Date.now()}`,
@@ -128,7 +159,8 @@ function setupGalleryManagement() {
             }
             
             if (!await saveLocalSettingsFields([{ target: char, values: { gallery } }])) return;
-            if (currentChatId !== char.id) return;
+            if (galleryEditor !== editor || !isChatTargetVisible(editor.target)) return;
+            galleryEditor = null;
             renderGalleryList(char);
             itemModal.classList.remove('visible');
             showToast('保存成功');
@@ -153,7 +185,10 @@ function setupGalleryManagement() {
 
             let content = '';
             char.gallery.forEach(item => {
-                content += `${item.name}:${item.url}\n`;
+                const line = `${item.name}:${item.url}`;
+                const [name, url] = parseGalleryLine(line);
+                content += (name === item.name && url === item.url && !/[\r\n]/.test(line)
+                    ? line : JSON.stringify([item.name, item.url])) + '\n';
             });
 
             const blob = new Blob([content], { type: 'text/plain' });
@@ -200,24 +235,18 @@ function setupGalleryManagement() {
         const lines = text.split('\n');
         let count = 0;
         
-        lines.forEach(line => {
-            // 支持 "名称:URL" 或 "名称:URL" (中文冒号)
-            const parts = line.split(/[:：]/);
-            if (parts.length >= 2) {
-                const name = parts[0].trim();
-                // 剩下的部分重新组合作为URL (防止URL中有冒号)
-                const url = parts.slice(1).join(':').trim(); 
-                
-                if (name && url && !gallery.some(p => p.name === name)) {
-                    gallery.push({
-                        id: `pic_${Date.now()}_${Math.random().toString(36).substr(2, 5)}`,
-                        name,
-                        url
-                    });
-                    count++;
-                }
+        for (const [index, line] of lines.entries()) {
+            if (!line.trim()) continue;
+            const [name, url] = parseGalleryLine(line);
+            if (!name || !url) {
+                showToast(`第 ${index + 1} 行无法区分名称与图片地址，请检查后重试`);
+                return;
             }
-        });
+            if (!gallery.some(p => p.name === name)) {
+                gallery.push({ id: `pic_${Date.now()}_${Math.random().toString(36).substr(2, 5)}`, name, url });
+                count++;
+            }
+        }
 
         if (!await saveLocalSettingsFields([{ target: char, values: { gallery } }])) return;
         if (currentChatId !== char.id) return;
@@ -303,6 +332,8 @@ function renderGalleryList(char) {
 
         // 点击编辑
         el.addEventListener('click', () => {
+            if (db.characters.find(c => c.id === currentChatId) !== char || !char.gallery?.includes(item)) return;
+            beginGalleryEditor(item);
             document.getElementById('gallery-item-id').value = item.id;
             document.getElementById('gallery-item-modal-title').textContent = '编辑图片';
             document.getElementById('gallery-item-name').value = item.name;

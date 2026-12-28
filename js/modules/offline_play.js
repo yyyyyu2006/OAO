@@ -7,7 +7,8 @@
         const { esc, icons } = app.view;
         const input = $('#composerInput');
         const scroll = $('#chatScroll');
-        let timer, job, lastSuccess, frame;
+        let timer, job, frame, checkingId, lastResult;
+        let attempt = 0;
         const unsaved = new Map();
         const drafts = new Map();
         const streamKey = id => 'oao-offline-stream:' + id;
@@ -57,12 +58,27 @@
         function connection() {
             try {
                 const config = request.config(currentChat(), state.story?.settings);
-                const tested = lastSuccess && lastSuccess.url === config.url &&
-                    lastSuccess.provider === config.provider && lastSuccess.model === config.model;
-                return { config, tested };
+                const checking = !!checkingId && checkingId === state.story?.id;
+                const match = !checking && lastResult && lastResult.id === state.story?.id &&
+                    sameConnection(lastResult.config, config);
+                return { config, checking, tested: !!match && lastResult.ok, failed: !!match && !lastResult.ok };
             } catch (error) { return { error: error.message }; }
         }
         ui.connection = connection;
+
+        function sameConnection(a, b) {
+            return a && b && ['url', 'provider', 'model', 'key', 'streamEnabled'].every(key => a[key] === b[key]);
+        }
+        function recordResult(id, config, token, ok) {
+            if (token !== attempt || id !== state.story?.id || !sameConnection(config, connection().config)) return false;
+            lastResult = { id, config, ok };
+            return true;
+        }
+        function connectionLabel() {
+            const { config, error, checking, tested, failed } = connection();
+            const status = checking ? '测试中' : tested ? '已连接' : failed ? '连接失败' : '待测试';
+            return error || status + ' · ' + (config.model || '请先设置 API');
+        }
 
         ui.greetings = (chats, group) => {
             const items = chats[0] ? prompt.greetings(chats[0], group) : [];
@@ -169,6 +185,7 @@
         function updateSend() {
             const active = !!busyHere();
             input.disabled = !state.story || active;
+            root.querySelectorAll('[data-action="quick"]').forEach(el => { el.disabled = input.disabled; });
             $('#sendBtn').disabled = !active && (!!job || !state.story || !input.value.trim());
             $('#sendBtn').innerHTML = active ? icons.stop : icons.send;
             $('#sendBtn').setAttribute('aria-label', active ? '停止' : '发送');
@@ -232,6 +249,8 @@
                 rememberDraft(saved,saved.draft);
                 if (state.story?.id === saved.id) input.value = saved.draft;
                 if (!saved.pending) return;
+                const config = busyHere() && connection().config;
+                const token = ++attempt;
                 await generation.run(saved, {
                     signal: controller.signal,
                     onSaved,
@@ -244,7 +263,7 @@
                         if (nearEnd) scrollEnd();
                     }
                 });
-                if (busyHere() && !state.story.pending) lastSuccess = connection().config;
+                if (busyHere() && !state.story.pending) recordResult(saved.id, config, token, true);
             } catch (error) {
                 if (!accepted) rememberDraft(startingStory,draft);
                 if (error.recovery?.text) {
@@ -344,7 +363,7 @@
                 `<button class="opt-item" role="menuitem" data-action="${key}">${icons[icon]}<span>${name}</span></button>`);
             const story = state.story;
             const quick = story ? ['「」','**','……','（稍后）'].map(text =>
-                `<button data-action="quick" data-value="${text}">${text}</button>`).join('') : '';
+                `<button data-action="quick" data-value="${text}"${busyHere() ? ' disabled' : ''}>${text}</button>`).join('') : '';
             const info = ui.meta?.() || (story ? '内置预设 · ' + story.floors.length + ' 楼' : '');
             $('#optMenu').innerHTML = `<div class="plus-lab">QUICK REPLY · 快捷回复</div>
                 <div class="plus-quick">${quick}</div><div class="sep"></div>${items.join('')}
@@ -354,6 +373,7 @@
             $('#optBtn').setAttribute('aria-expanded', 'true');
         }
         actions.quick = el => {
+            if (!state.story || busyHere()) return;
             const start = input.selectionStart;
             const text = el.dataset.value;
             input.setRangeText(text, start, input.selectionEnd, 'end');
@@ -368,11 +388,10 @@
         }, true);
 
         panels.api = () => {
-            const { config, error, tested } = connection();
             const settings = state.story.settings;
             const routes = [['inherit','跟随角色聊天设置'], ['main','OAO 主 API'],
                 ...(db.apiPresets || []).map(p => ['preset:' + p.name, p.name])];
-            return panel('连接状态', `<p class="note">${esc(error || (tested ? '已连接 · ' : '待测试 · ') + (config.model || '请先设置 API'))}</p>` +
+            return panel('连接状态', `<p id="connectionStatus" class="note">${esc(connectionLabel())}</p>` +
                 field('连接方式', `<select id="route">${options(routes, settings.route || 'inherit')}</select>`) +
                 field('线下模型', `<input type="text" id="offlineModel" placeholder="跟随所选连接" value="${esc(settings.model)}">`) +
                 '<div class="field"><select hidden aria-label="可用模型" id="modelList"></select>' +
@@ -380,7 +399,7 @@
                 field('思考过程', `<select id="thoughtView">${options([['fold','默认折叠'],['hide','隐藏'],['show','展开']], settings.thoughtView || 'fold')}</select>`) +
                 field('输出', `<select id="streaming">${options([['auto','跟随聊天设置'],['true','流式输出'],['false','一次返回']], settings.streaming ?? 'auto')}</select>`) +
                 field('上下文预算（估算 token）', `<input type="text" inputmode="numeric" id="contextLimit" value="${esc(settings.context || app.preset.active(state.story)?.context || 16000)}">`) +
-                `<div class="btn-row">${button('saveApi','保存','primary') + button('checkApi','测试连接 · 1 次')}</div>`);
+                `<div class="btn-row">${button('saveApi','保存','primary') + button('checkApi','测试连接 · 1 次','ghost', checkingId ? 'disabled' : '')}</div>`);
         };
 
         let modelFetch;
@@ -439,21 +458,31 @@
             else row.settings.streaming = $('#streaming').value === 'true';
         }, { refresh: true });
         actions.checkApi = async el => {
-            el.disabled = true;
+            if (checkingId || !state.story) return;
             const id = state.story.id;
+            checkingId = id;
+            el.disabled = true;
+            const token = ++attempt;
+            let config;
             try {
-                await actions.saveApi();
+                const saved = await actions.saveApi();
                 if (state.story?.id !== id) return;
-                const config = request.config(currentChat(), state.story.settings);
+                config = request.config(currentChat(), saved.settings);
                 const packet = request.prepare(config, { messages: [{ role: 'user', content: '回复 OK' }], params: { maxTokens: 64 } });
                 await request.send(config, packet, { timeout: 20000 });
-                lastSuccess = config;
-                if (state.story?.id === id) {
-                    ui.top();
-                    if (state.drawer === 'api') ui.drawer('api');
-                    toast('连接成功');
-                }
-            } finally { el.disabled = false; }
+                if (recordResult(id, config, token, true)) toast('连接成功');
+            } catch (error) {
+                if (config) recordResult(id, config, token, false);
+                throw error;
+            } finally {
+                checkingId = null;
+                el.disabled = false;
+                const testButton = $('[data-action="checkApi"]');
+                if (testButton) testButton.disabled = false;
+                ui.top();
+                const label = $('#connectionStatus');
+                if (label) label.textContent = connectionLabel();
+            }
         };
 
         function viewport() {
