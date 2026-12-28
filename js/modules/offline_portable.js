@@ -95,27 +95,86 @@
             await ui.flushDraft();
             const row = await app.store.load(id);
             if (!row || state.story?.id !== id) throw new Error('请重新选择存档');
-            const ranges = [['json','本档备份 · JSON'],['txt','公开正文 · TXT']];
+            const ranges = [['json','本档备份 · JSON'],['txt','公开正文 · TXT'],
+                ['public','酒馆 JSONL · 公开正文'],['transfer','酒馆 JSONL · 迁移含备选']];
             sheet('导出「' + row.title + '」',
                 field('范围','<select id="storyRange">' + options(ranges,'json') + '</select>') +
                 '<p class="hint" id="rangeSummary"></p>', '下载', async () => {
                     const type = $('#storyRange').value;
+                    if (type === 'public' || type === 'transfer') {
+                        const result = app.jsonl.encode(row,type === 'transfer');
+                        if (!result.count) throw new Error('当前没有可导出的公开正文');
+                        return download(row,result.text,'jsonl');
+                    }
                     const text = type === 'txt' ? transcript(row) : JSON.stringify(await snapshot(row));
                     download(row,text,type);
                 });
             const range = $('#storyRange');
             range.onchange = () => {
-                $('#rangeSummary').textContent = range.value === 'txt'
-                    ? '仅含选中版本的公开发言与动作。隐藏楼、私语、状态卡和草稿已排除。'
-                    : '含本档全部版本、隐藏楼、私语、草稿、玩家身份、小结、预设与样式。角色与线上记录需另行备份。导入后默认独立。';
+                const summary = $('#rangeSummary');
+                if (range.value === 'json') {
+                    const count = row.floors.reduce((n,f)=>n+f.versions.length,0);
+                    summary.textContent = row.floors.length + ' 楼 · ' + count + ' 个版本。含隐藏楼、私语、草稿、快捷短语、玩家身份、小结、预设与样式。角色与线上记录需另行备份。导入后默认独立。';
+                    return;
+                }
+                const transfer = range.value === 'transfer';
+                const result = app.jsonl.encode(row,transfer);
+                summary.textContent = result.count + ' 楼 · 略过 ' + (row.floors.length-result.count) + ' 楼。' +
+                    (transfer ? '含 ' + result.alternatives + ' 个同署名、同受众的公开备选。' +
+                        (row.members.length > 1 ? '含群像成员与受众，酒馆可能忽略这些限制，请勿公开分享。' : '') :
+                        '仅含当前选中的公开正文与署名。') +
+                    '排除隐藏楼、私语、状态卡和草稿。' + (range.value === 'txt' ? '' : '保留时间，不含角色卡、预设、附件和线上记录。');
             };
             range.onchange();
         };
 
+        function importChat(data,fileName) {
+            const choices = [];
+            for (const [i,chat] of db.characters.entries()) {
+                const ids = new Set([app.binding.archiveId(chat),...(chat.archives || []).map(a=>String(a.id))]);
+                for (const archiveId of ids) {
+                    const source = app.binding.findChat({id:chat.id,archiveId});
+                    if (!source) continue;
+                    const archive = chat.archives?.find(a=>String(a.id) === archiveId)?.name || '主存档';
+                    const label = [ui.label(chat),chat.remarkName].filter(Boolean).join(' / ');
+                    choices.push({member:app.binding.create(source),label:'#' + (i+1) + ' ' + label + ' · ' + archive + ' · ' + (source.myName || '玩家')});
+                }
+            }
+            if (!choices.length) throw new Error('请先在聊天中添加角色，再导入酒馆剧情');
+            const list = options([['','请选择角色 · 存档 · 玩家'],...choices.map((c,i)=>[i,c.label])],'');
+            const fields = data.actors.map((actor,i) => {
+                const name = [actor.name,actor.avatar,!actor.present && '退场',actor.muted && '静音'].filter(Boolean).join(' · ');
+                return field(name,'<select aria-label="' + esc(name) + '" data-map="' + i + '">' + list +
+                    '</select><p class="hint" id="player-' + i + '"></p>');
+            }).join('');
+            const summary = data.messages.length + ' 楼 · ' + data.alternatives + ' 个备选 · 跳过 ' + data.skipped +
+                ' 项 · 修正时间或版本 ' + data.repaired + ' 处';
+            sheet('导入酒馆剧情','<p class="sub">' + summary + '</p>' +
+                field('新剧情标题','<input type="text" id="chatTitle" maxlength="80" aria-label="新剧情标题" value="' +
+                    esc(fileName.replace(/\.jsonl$/i,'').slice(0,80)) + '">') +
+                '<p class="hint">文件玩家 · ' + esc(data.players.join('、') || '未署名') + '。请确认每位发言人对应的本地身份。</p>' + fields +
+                '<p class="hint">新建独立剧情，不开启互通。仅导入正文和版本，忽略系统消息、附件、扩展设置与脚本。未标记受众的正文全员可见。</p>',
+                '确认身份并导入', async () => {
+                    const mapping = data.actors.map((_,i)=>choices[$('[data-map="' + i + '"]').value]?.member);
+                    const title = $('#chatTitle');
+                    await ui.flushDraft();
+                    const story = await app.jsonl.create(data,mapping,title.value);
+                    if (!state.active || !title.isConnected) return;
+                    const saved = await app.store.save(story);
+                    if (state.active && title.isConnected) await select(saved.id);
+                });
+            for (const el of ui.root.querySelectorAll('#sheet [data-map]')) {
+                el.onchange = () => {
+                    const player = choices[el.value]?.member.player;
+                    $('#player-' + el.dataset.map).textContent = player ? [player.name,player.persona].filter(Boolean).join(' · ') : '';
+                };
+            }
+        }
+
         const input = document.createElement('input');
         input.type = 'file';
         input.id = 'storyFile';
-        input.accept = '.json,application/json';
+        input.accept = '.json,.jsonl,application/json,application/x-ndjson';
         input.hidden = true;
         ui.root.append(input);
         actions.importStory = () => input.click();
@@ -123,7 +182,10 @@
             const file = input.files[0];
             if (!file) return;
             input.value = '';
-            const row = await read(await file.text());
+            const source = await file.text();
+            if (!state.active) return;
+            if (/\.jsonl$/i.test(file.name)) return importChat(app.jsonl.parse(source),file.name);
+            const row = await read(source);
             if (!state.active) return;
             const missing = row.members.filter(m => app.binding.reason(m,app.binding.findChat(m),false));
             const details = `<p class="sub">${esc(row.title)} · ${row.floors.length} 楼 · ${row.members.length} 人</p>

@@ -2,7 +2,7 @@
     'use strict';
     const app = globalThis.OaoOffline;
 
-    function fork(story, index, change, changeIndex = index) {
+    function fork(story, index, change, changeIndex = index, kind = 'branch') {
         const point = story.floors[index];
         if (!point) throw new Error('分支起点已变更');
         const at = app.prompt.selected(point);
@@ -29,9 +29,9 @@
             member.excerpts = Object.fromEntries(Object.entries(member.excerpts || {}).filter(([id]) => keep.has(id)));
         }
         for (const key of ['pending','used','stamp','beforeImpersonate','nextSpeaker','whisper','importId']) delete branch[key];
-        branch.branchFrom = { storyId:story.id, floorId:point.id, versionId:app.prompt.selected(point).id, cutoff };
+        branch.branchFrom = { kind, storyId:story.id, floorId:point.id, versionId:app.prompt.selected(point).id, cutoff };
         branch.id = app.store.id();
-        branch.title = story.title + ' · 分支 #' + index;
+        branch.title = story.title + (kind === 'checkpoint' ? ' · 检查点 #' : ' · 分支 #') + index;
         branch.rev = 0;
         branch.createdAt = Date.now();
         branch.draft = '';
@@ -85,12 +85,23 @@
             if (state.busy || state.story.pending) throw new Error('请先完成或结束当前生成');
         }
 
-        async function branch(index, change, changeIndex) {
+        async function branch(index, change, changeIndex, kind, title) {
+            check();
+            const id = state.story.id;
             await ui.flushDraft();
-            const base = state.story;
-            const row = fork(base,index,change,changeIndex);
+            const base = await app.store.load(id);
+            if (!base || state.story?.id !== id || base.stamp !== state.story.stamp) throw new Error('剧情已更新，请重新打开');
+            const row = fork(base,index,change,changeIndex,kind);
+            if (title) row.title = title;
             const saved = await app.store.save(row);
-            if (state.story?.id === base.id) await ui.select(saved.id);
+            if (state.story?.id === id && state.active) {
+                if (kind === 'checkpoint') {
+                    state.list = [saved,...state.list];
+                    ui.renderSidebar();
+                    ui.closeSheet();
+                    ui.toast('已保存检查点，可从聊天记录打开');
+                } else await ui.select(saved.id);
+            }
             return saved;
         }
 
@@ -143,7 +154,7 @@
             const comparison = report && shown !== v.text ? '<details><summary>显示结果 · 原文保留</summary><pre class="display-copy">' +
                 esc(shown) + '</pre></details>' : '';
             sheet('原文 · ' + (f.selected + 1) + ' / ' + f.versions.length,
-                `<pre class="raw-box">${esc(v.text)}</pre><p class="hint">${esc([v.model,report].filter(Boolean).join(' · '))}</p>` + comparison + stats,
+                `<pre class="raw-box">${esc(v.text)}</pre><p class="hint">${esc([v.originalName && '原署名 · ' + v.originalName,v.model,report].filter(Boolean).join(' · '))}</p>` + comparison + stats,
                 '复制原文', () => ui.copy(v.text));
         };
         actions.edit = el => {
@@ -161,8 +172,24 @@
         actions.branch = el => {
             check();
             const i = indexOf(el);
-            sheet('从第 #' + i + ' 楼分支', '<p class="sub">新档保留到这一楼为止，互通需单独开启。</p>',
-                '创建分支', () => branch(i));
+            sheet('从第 #' + i + ' 楼另存', '<p class="sub">保留到这一楼，互通需重新开启。保存检查点后留在当前剧情。</p>' +
+                field('新档名称（可选）','<input type="text" id="forkTitle" aria-label="新档名称" maxlength="80" placeholder="默认使用原标题和楼层">') +
+                button('checkpoint','保存检查点','ghost','data-index="' + i + '"'), '创建分支并打开',
+                () => branch(i,null,undefined,'branch',$('#forkTitle').value.trim()));
+        };
+        actions.checkpoint = async el => {
+            el.disabled = true;
+            try { await branch(Number(el.dataset.index),null,undefined,'checkpoint',$('#forkTitle').value.trim()); }
+            finally { el.disabled = false; }
+        };
+        actions.parent = async () => {
+            const origin = state.story.branchFrom;
+            await ui.select(origin.storyId,true);
+            if (state.story?.id !== origin.storyId) return;
+            const i = state.story.floors.findIndex(f => f.id === origin.floorId);
+            if (i < 0) return ui.toast('已返回父剧情，起点楼层已删除');
+            ui.locateFloor(i);
+            if (selected(state.story.floors[i]).id !== origin.versionId) ui.toast('起点已切换版本，保留父剧情当前选择');
         };
         actions.hide = el => {
             check();

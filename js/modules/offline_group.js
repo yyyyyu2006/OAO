@@ -6,6 +6,56 @@
         return m.present && !m.muted && !app.binding.reason(m,app.binding.findChat(m),false);
     }
 
+    // Read public turns only. A whisper must never choose the next public speaker.
+    function conversational(story,members,input,seed) {
+        const spoken = new Set();
+        let last;
+        if (!input) {
+            for (let i = story.floors.length-1; i >= 0; i--) {
+                const f = story.floors[i];
+                const v = app.prompt.selected(f);
+                if (f.hidden || v.private || !v.audience.length) continue;
+                last ||= v;
+                if (v.role === 'user') break;
+                spoken.add(v.author);
+            }
+        }
+        const draw = salt => parseInt(characterMemoHash(salt + ':' + seed),36);
+        const pick = list => list.length ? [list[draw('pick') % list.length].id] : [];
+        if (story.groupMode === 'pool') {
+            const remaining = members.filter(m=>!spoken.has(m.id));
+            return pick(remaining.length ? remaining : members.filter(m=>members.length === 1 || m.id !== last?.author));
+        }
+        const active = members.filter(m=>m.id !== last?.author);
+        const text = (input || (last && app.continuity.observable(last)) || '').toLowerCase();
+        const names = story.members.map(m=>label(story,m).trim().toLowerCase());
+        const matches = [];
+        for (const [i,name] of names.entries()) {
+            if (!name) continue;
+            const member = story.members[i];
+            for (let pos = text.indexOf(name); pos >= 0; pos = text.indexOf(name,pos+name.length)) {
+                const end = pos+name.length;
+                if (/^[a-z0-9_]/.test(name) && /[a-z0-9_]/.test(text[pos-1] || '')) continue;
+                if (/[a-z0-9_]$/.test(name) && /[a-z0-9_]/.test(text[end] || '')) continue;
+                matches.push({pos,end,member});
+            }
+        }
+        matches.sort((a,b)=>a.pos-b.pos || b.end-a.end);
+        let end = 0;
+        const chosen = new Set();
+        for (const hit of matches) {
+            if (hit.pos < end) continue;
+            end = hit.end;
+            if (active.includes(hit.member) && (!last || last.audience.includes(hit.member.id))) chosen.add(hit.member.id);
+        }
+        const chatty = active.filter(m=>m.weight > 0);
+        const candidates = chatty.map(m=>({m,order:draw('order:' + m.id)})).sort((a,b)=>a.order-b.order);
+        for (const {m} of candidates) {
+            if (draw(m.id) % 100 < m.weight) chosen.add(m.id);
+        }
+        return chosen.size ? [...chosen] : pick(chatty.length ? chatty : active);
+    }
+
     function schedule(story, options = {}) {
         const members = story.members.filter(usable);
         const valid = id => members.some(m => m.id === id);
@@ -28,10 +78,13 @@
         if (forced && valid(forced)) return {speakers:[forced]};
         if (story.groupMode === 'round') return {speakers:members.map(m => m.id)};
         if (story.groupMode === 'wait') return {speakers:[]};
-        const total = members.reduce((n,m) => n + m.weight,0);
-        if (!total) return {speakers:[]};
         // Derive the draw from the saved turn. Preview, send and retry select the same actor.
         const seed = [story.id,story.floors.length,story.floors.at(-1)?.id || ''].join(':');
+        if (story.groupMode === 'natural' || story.groupMode === 'pool') {
+            return {speakers:conversational(story,members,options.input,seed)};
+        }
+        const total = members.reduce((n,m) => n + m.weight,0);
+        if (!total) return {speakers:[]};
         let ticket = parseInt(characterMemoHash(seed),36) % total;
         for (const member of members) {
             ticket -= member.weight;
@@ -78,11 +131,18 @@
     app.setupGroup = ui => {
         const { $, actions, state, button, sheet, field, options, save } = ui;
         const { esc } = app.view;
-        const modes = [['draw','按发言欲 · 一人'],['round','依次发言'],['wait','等待点名']];
+        const modes = [['draw','按发言欲 · 一人'],['natural','自然发言'],['pool','未发言池'],['round','依次发言'],['wait','等待点名']];
         const check = () => {
             if (state.story.pending || state.busy) throw new Error('请先完成或结束上一轮');
         };
 
+        function turnCount(s) {
+            return schedule({...s},{input:$('#composerInput').value.trim()}).speakers.length;
+        }
+        ui.updateTurnCount = () => {
+            const counter = $('#turnCount');
+            if (counter && ['natural','pool'].includes(state.story?.groupMode)) counter.textContent = turnCount(state.story);
+        };
         ui.members = () => {
             const bar = $('#memberBar');
             const s = state.story;
@@ -97,10 +157,9 @@
                     data-action="member" data-i="${i}">${ui.avatar(ui.label(chat),chat?.avatar)}
                     <span>${esc(label(s,m))}</span><span class="st">${esc(mark)}</span></button>`;
             });
-            const list = schedule({...s}).speakers;
             const mode = s.nextSpeaker === 'narrator' ? '旁白' : s.whisper === 'aside' ? '仅自己' :
                 modes.find(([v]) => v === s.groupMode)?.[1] || '群像';
-            bar.innerHTML = `<button class="member" data-action="groupMode">${mode} · ${list.length} 次</button>${people.join('')}`;
+            bar.innerHTML = `<button class="member" data-action="groupMode">${mode} · <span id="turnCount">${turnCount(s)}</span> 次</button>${people.join('')}`;
         };
 
         actions.member = el => {
@@ -145,12 +204,18 @@
         actions.clearSpeaker = () => direct();
         actions.aside = () => direct(undefined,'aside');
         actions.narrator = () => direct('narrator');
+        actions.nextTurn = () => {
+            check();
+            ui.closePlus();
+            return ui.generate({mode:'reply'});
+        };
         actions.groupMode = () => {
             check();
             const s = state.story;
             const count = s.members.filter(usable).length;
             sheet('群像发言', field('发言顺序',`<select id="groupMode">${options(modes,s.groupMode || 'draw')}</select>`) +
-                `<p class="hint">依次发言预计 ${count} 次请求。点名、私语、旁白与仅自己均只生效一轮。</p>` +
+                `<p class="hint">自然发言先看点名，同名请带编号，再按每人的发言欲独立判断，不连续自答。无人响应时随机选一位。未发言池优先选择本轮尚未发言的人。</p>
+                <p class="hint">依次发言预计 ${count} 次请求。点名、私语、旁白与仅自己均只生效一轮。</p>` +
                 `<div class="btn-row">${button('narrator','下轮旁白') + button('aside','仅自己可见') + button('clearSpeaker','取消指定')}</div>`,
                 '保存', () => save(row => {
                     row.groupMode = $('#groupMode').value;

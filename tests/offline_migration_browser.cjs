@@ -1,0 +1,171 @@
+const {fullApp}=require('./helpers/full_app_browser.cjs');
+const assert=require('node:assert/strict');
+const path=require('node:path');
+(async()=>{
+    const site=await fullApp();
+    try {
+        const {page,errors}=await site.page({viewport:{width:360,height:730}});
+        page.setDefaultTimeout(6000);
+        const at=s=>page.locator('#oao-offline-screen').locator(s);
+        const click=s=>at(s).first().click();
+        const wait=fn=>page.waitForFunction(fn);
+        const shot=async name=>{
+            if (!process.env.OAO_OFFLINE_OUTPUT) return;
+            await page.waitForTimeout(350);
+            await page.screenshot({path:path.join(process.env.OAO_OFFLINE_OUTPUT,name+'.png')});
+        };
+        const act=name=>'[data-action="'+name+'"]';
+        const plus=async name=>{await click('#optBtn');await click('#optMenu '+act(name));};
+        const manage=async name=>{await click('#topTitleBtn');await click('#sheet '+act(name));};
+        const apply=async()=>{await click('#sheetApply');await at('#overlay').waitFor({state:'hidden'});};
+        await page.evaluate(async()=>{
+            db.characters=['林舟','阿岚'].map((realName,i)=>({id:'actor'+i,realName,myName:'阿宁',myPersona:'顾客',
+                persona:'店主',history:[],memoryJournals:[],worldBookIds:[],maxMemory:20,activeArchiveId:'main',
+                archives:[{id:'main',name:'初遇',data:{}},{id:'other',name:'重逢',data:{myName:'小云',myPersona:'店员'}}]}));
+            await saveData();
+        });
+        await page.locator('[data-id="app-offline"] .app-icon').click();
+        await at('#optBtn').waitFor();
+        const packets=[];
+        await page.route('**/mock-migration/**',async route=>{
+            packets.push(route.request().postDataJSON().messages);
+            await route.fulfill({json:{choices:[{message:{content:'收到。'},finish_reason:'stop'}]}});
+        });
+        const original=await page.evaluate(async()=>{
+            db.apiSettings={provider:'newapi',url:location.origin+'/mock-migration',key:'fixture',model:'test',streamEnabled:false};
+            const {store,prompt,binding,ui}=OaoOffline;
+            const s=store.create('街角的书店',[binding.create(db.characters[0])]);
+            for(let i=0;i<12;i++) s.floors.push(prompt.floor(i%2 ? prompt.version(s,'user','「谢谢。」') :
+                prompt.version(s,'assistant','他从书架上抽出一本书，放在窗边。','actor0')));
+            await store.save(s);
+            await ui.select(s.id);
+            return s.id;
+        });
+        await shot('story360');
+        await click('#optBtn');
+        await shot('plus360');
+        await click('#optBtn');
+        await click('[data-mes="2"] '+act('branch'));
+        await shot('branch360');
+        const current=()=>page.evaluate(()=>OaoOffline.ui.state.story);
+        await at('#forkTitle').fill('开店前');
+        await click(act('checkpoint'));
+        await at('#overlay').waitFor({state:'hidden'});
+        assert.equal((await current()).id,original);
+        const checkpoint=await page.evaluate(()=>OaoOffline.ui.state.list.find(s=>s.branchFrom?.kind==='checkpoint' && s.title==='开店前').id);
+        await at('#composerInput').fill('原档草稿');
+        await click('[data-mes="3"] '+act('branch'));
+        await apply();
+        assert.equal((await current()).floors.length,4);
+        assert.equal((await current()).branchFrom.storyId,original);
+        await manage('parent');
+        await at('[data-mes="3"]:focus').waitFor();
+        assert.ok(await at('[data-mes="3"]').evaluate(el=>el.getBoundingClientRect().top>0 && el.getBoundingClientRect().bottom<innerHeight));
+        assert.equal(await at('#composerInput').inputValue(),'原档草稿');
+        await manage('reading');
+        await at('.app.reading').waitFor();
+        await at('[data-mes="3"] .mes-text').tap();
+        assert.equal(await at('.mes-foot:visible').count(),1);
+        await shot('reading360');
+        await click('[data-mes="3"] '+act('raw'));
+        await at('.raw-box').waitFor();
+        await click('#sheetCancel');
+        await click('[data-drawer="customize"]');
+        await at('[data-control="readingWidth"]').evaluate(el=>{
+            el.value='500';el.dispatchEvent(new Event('change',{bubbles:true}));
+        });
+        await wait(()=>OaoOffline.ui.state.story.theme.readingWidth===500);
+        await click('#drawerClose');
+        await page.setViewportSize({width:1280,height:780});
+        assert.equal(await at('.chat-inner').evaluate(el=>el.clientWidth),500);
+        await shot('readingDesktop');
+        await page.setViewportSize({width:360,height:730});
+        await plus('editQuick');
+        await at('#quickLines').fill('请进。\n/regen\n"><b>原样</b>');
+        await shot('editor360');
+        await apply();
+        await at('#composerInput').evaluate(el=>el.setSelectionRange(2,2));
+        await plus('quick');
+        assert.equal(await at('#composerInput').inputValue(),'原档请进。草稿');
+        await page.evaluate(()=>OaoOffline.ui.flushDraft());
+        await page.evaluate(id=>OaoOffline.ui.select(id),original);
+        assert.equal(await at('#composerInput').inputValue(),'原档请进。草稿');
+        assert.ok((await current()).theme.reading);
+        await at('#composerInput').fill('');
+        await click('#optBtn');
+        assert.equal(await at('.plus-quick b').count(),0);
+        await click('[data-value="/regen"]');
+        assert.equal(await at('#composerInput').inputValue(),'/regen');
+        assert.equal((await current()).floors.length,12);
+        await at('#composerInput').fill('/read');
+        await click('#commandHints [data-key="reading"]');
+        await at('.app:not(.reading)').waitFor();
+        await plus('export');
+        await at('#storyRange').selectOption('public');
+        assert.match(await at('#rangeSummary').textContent(),/12 楼/);
+        await at('#storyRange').selectOption('transfer');
+        await shot('export360');
+        const download=page.waitForEvent('download');
+        await apply();
+        const file=await download;
+        assert.match(file.suggestedFilename(),/\.jsonl$/);
+        const text=require('node:fs').readFileSync(await file.path(),'utf8');
+        assert.doesNotMatch(text,/原档草稿|请进|顾客/);
+        const upload=async source=>{
+            await click('#chatsBtn');
+            await at('#storyFile').setInputFiles({name:'书店.jsonl',mimeType:'text/plain',buffer:Buffer.from(source)});
+            await at('[data-map="0"]').waitFor();
+        };
+        await upload(text);
+        await at('[data-map="0"]').selectOption('1');
+        assert.match(await at('#player-0').textContent(),/小云/);
+        await apply();
+        const imported=await current();
+        assert.notEqual(imported.id,original);
+        assert.equal(imported.members[0].archiveId,'other');
+        assert.equal(imported.members[0].linked,false);
+        assert.equal(imported.quickReplies,undefined);
+        assert.equal(imported.floors.length,12);
+        await upload([{user_name:'unused',chat_metadata:{}},{is_user:true,name:'阿宁',mes:'嗨'},
+            {name:'林舟',mes:'早',is_user:false},{name:'阿岚',mes:'请坐',is_user:false}].map(x=>JSON.stringify(x)).join('\n'));
+        await at('[data-map="0"]').selectOption('0');
+        await click('#sheetApply');
+        await at('#toast').getByText(/映射/).waitFor({state:'attached'});
+        assert.equal((await current()).id,imported.id);
+        await at('[data-map="1"]').selectOption('2');
+        for(const width of [320,360,768]) {
+            await page.setViewportSize({width,height:730});
+            await shot('mapping'+width);
+            assert.ok(await at('#sheet').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+        }
+        await apply();
+        assert.equal((await current()).members.length,2);
+        await click(act('groupMode'));
+        await at('#groupMode').selectOption('natural');
+        await apply();
+        await at('#composerInput').fill('阿岚，林舟');
+        assert.match(await at('#memberBar').textContent(),/自然发言 · 2 次/);
+        assert.equal(packets.length,0);
+        await click('#sendBtn');
+        await wait(()=>!OaoOffline.ui.state.busy && OaoOffline.ui.state.story.floors.length===6);
+        assert.equal(packets.length,2);
+        assert.deepEqual((await current()).floors.slice(-2).map(f=>f.versions[0].author),['actor1','actor0']);
+        await click(act('groupMode'));
+        await at('#groupMode').selectOption('pool');
+        await apply();
+        await plus('nextTurn');
+        await wait(()=>!OaoOffline.ui.state.busy && OaoOffline.ui.state.story.floors.length===7);
+        assert.equal(packets.length,3);
+        assert.equal((await current()).floors.at(-1).versions[0].author,'actor1');
+        await page.evaluate(async ({original,checkpoint})=>{
+            const {ui,store}=OaoOffline;
+            await ui.select(checkpoint);
+            await store.remove(await store.load(original));
+        },{original,checkpoint});
+        await manage('parent');
+        await at('#toast').getByText(/父剧情已删除/).waitFor({state:'attached'});
+        assert.equal((await current()).id,checkpoint);
+        assert.deepEqual(errors,[]);
+        console.log('PASS offline migration browser');
+    } finally { await site.close(); }
+})().catch(e=>{console.error(e);process.exitCode=1;});

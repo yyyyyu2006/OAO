@@ -7,7 +7,7 @@
         msgFont:[['sans','黑体'],['serif','宋体 · 小说感']],
         avaShape:[['round','圆角方'],['circle','圆形'],['square','方角']]
     };
-    const ranges = {fontSize:['正文字号',13.5,19,0.5],lineHeight:['行距',1.55,2.2,0.05],radius:['卡片圆角',0,26,1]};
+    const ranges = {fontSize:['正文字号',13.5,19,0.5],lineHeight:['行距',1.55,2.2,0.05],radius:['卡片圆角',0,26,1],readingWidth:['阅读宽度（像素）',400,960,20]};
     const switches = {showAva:'角色头像',showTime:'消息时间',showStatus:'状态卡片',showScene:'场景标题'};
     const color = /^#(?:[\da-f]{3}|[\da-f]{6})$/i;
     function normalize(source = {}) {
@@ -33,6 +33,7 @@
         for (const [key,[,min,max]] of Object.entries(ranges)) {
             if (Number.isFinite(source[key])) theme[key] = Math.max(min,Math.min(max,source[key]));
         }
+        theme.reading = source.reading === true;
         for (const key of Object.keys(switches)) theme[key] = source[key] !== false;
         if (typeof source.customCss === 'string') theme.customCss = source.customCss;
         return theme;
@@ -65,6 +66,8 @@
 
         function apply(th) {
             for (const [key,value] of Object.entries(th.vars)) node.style.setProperty(key,value);
+            node.classList.toggle('reading',th.reading);
+            node.style.setProperty('--reading-width',th.readingWidth + 'px');
             node.style.setProperty('--msg-size',th.fontSize + 'px');
             node.style.setProperty('--msg-lh',String(th.lineHeight));
             node.style.setProperty('--radius',th.radius + 'px');
@@ -87,6 +90,11 @@
                 s.theme = next;
             },{refresh:true}).catch(error => { ui.applyTheme(); throw error; });
         }
+
+        actions.reading = async () => {
+            ui.closeSheet();
+            await change(t => { t.reading = !t.reading; });
+        };
 
         function accent(th,hex) {
             const n = parseInt(hex.slice(1),16);
@@ -117,7 +125,8 @@
             return panel('主题','<div class="theme-grid">'+cards+'</div>') +
                 panel('颜色与背景','<div class="swatches">'+swatches.join('')+picker('自选','--accent')+'</div>' +
                     picker('对白颜色','--q') + segment('背景纹理','texture')) +
-                panel('排版',segment('消息样式','msgStyle')+segment('剧情字体','msgFont')+sliders.join('')+segment('头像形状','avaShape')) +
+                panel('排版','<div class="toggle-row"><div class="tm"><b>阅读模式</b></div>' +
+                    ui.toggle('阅读模式','data-control="reading"',t.reading) + '</div>' + segment('消息样式','msgStyle')+segment('剧情字体','msgFont')+sliders.join('')+segment('头像形状','avaShape')) +
                 panel('显示元素',flags.join('')) +
                 panel('自定义 CSS',field('本档静态样式',`<textarea class="code-box" id="customCssBox" spellcheck="false">${esc(t.customCss)}</textarea>`) +
                     '<div class="btn-row">'+button('applyCss','应用 CSS','primary')+button('cssExample','示例')+button('clearCss','清除')+'</div>') +

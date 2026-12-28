@@ -45,6 +45,7 @@
     </div>
 
     <footer class="composer-wrap">
+      <div id="commandHints" class="command-hints" aria-label="快捷操作" hidden></div>
       <div class="opt-menu" id="optMenu" role="menu" aria-label="更多功能"></div>
       <div class="composer-inner">
         <div class="input-row">
@@ -123,7 +124,7 @@
     const ACCENTS = ["#17171a","#52525b","#b98a96","#d9a7b4","#7aa7c7","#a8c8e4","#a08c6a","#7d9271","#8a7ca8","#c07a5a"];
     function defaultTheme(){
       return {themeId:"ins", layout:"ins", vars:JSON.parse(JSON.stringify(THEMES[0].vars)),
-        texture:"none", fontSize:15, lineHeight:2.05, radius:22, avaShape:"circle",
+        texture:"none", reading:false, readingWidth:640, fontSize:15, lineHeight:2.05, radius:22, avaShape:"circle",
         msgFont:"sans", msgStyle:"tavern",
         showAva:true, showTime:true, showStatus:true, customCss:""};
     }
@@ -141,7 +142,7 @@
         const root = host.shadowRoot || host.attachShadow({ mode: 'open' });
         const style = document.createElement('link');
         style.rel = 'stylesheet';
-        style.href = 'css/modules/offline.css?v=tavern-1';
+        style.href = 'css/modules/offline.css?v=migration-1';
         const loaded = new Promise((resolve, reject) => {
             style.onload = resolve;
             style.onerror = () => reject(new Error('线下样式载入失败'));

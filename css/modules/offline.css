@@ -682,3 +682,16 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 .trigger-options .erow{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:42px}
 .actual-usage{white-space:pre-line}
 #sheet .switch:has(input:disabled){opacity:.45}
+
+/* Reading preferences remain local to the story and reuse the active theme. */
+.app.reading .chat-inner{max-width:var(--reading-width)}
+.app.reading .mes:not(:focus-within) .mes-foot{display:none}
+.app.reading .mes:focus-visible{outline:1px solid var(--line2);outline-offset:2px}
+.app.reading .mes:focus:not(:focus-visible){outline:none}
+.app.reading .mes-foot{flex-wrap:wrap}
+.app .plus-lab{display:flex;align-items:center;justify-content:space-between}
+.plus-lab button{min-height:32px;padding:4px 8px;font-size:12px;color:var(--ink2)}
+.plus-quick button{max-width:100%;overflow-wrap:anywhere;white-space:pre-wrap}
+.command-hints:not([hidden]){display:flex;gap:6px;overflow-x:auto;padding:4px 12px 8px;max-width:780px;margin:auto}
+.command-hints button{flex:none;border-radius:18px;background:var(--soft);color:var(--ink);padding:8px 12px;font-size:12px;min-height:36px}
+.sheet:has([data-map]){overflow-wrap:anywhere}

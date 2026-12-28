@@ -11,6 +11,38 @@
         let attempt = 0;
         const unsaved = new Map();
         const drafts = new Map();
+        const defaults = ['「」','**','……','（稍后）'];
+        const shortcuts = [
+            ['preview','拼装预览'],['note','作者注释'],['reading','切换阅读模式'],
+            ['export','导出聊天'],['continue','续写'],['regen','重新生成'],['impersonate','代写']
+        ];
+        const hints = $('#commandHints');
+        function showHints() {
+            const hits = !input.disabled && /^\/[a-z]*$/i.test(input.value) ?
+                shortcuts.filter(([key])=>('/'+key).startsWith(input.value.toLowerCase())) : [];
+            hints.hidden = !hits.length;
+            hints.innerHTML = hits.map(([key,name])=>'<button data-action="shortcut" data-key="' + key +
+                '">/' + key + ' · ' + name + '</button>').join('');
+        }
+        actions.shortcut = el => {
+            const name = el.dataset.key;
+            if (!state.story || busyHere() || !shortcuts.some(([key])=>key===name)) return;
+            input.value = '';
+            input.dispatchEvent(new Event('input'));
+            return actions[name]();
+        };
+        actions.editQuick = () => {
+            const current = state.story.quickReplies || defaults;
+            sheet('本档快捷回复',field('每行一条，最多 24 条，每条最多 240 字',
+                '<textarea rows="7" id="quickLines" aria-label="本档快捷回复">' + esc(current.join('\n')) + '</textarea>') +
+                '<p class="hint">点选短语只填入草稿。输入 / 查看操作，点击按钮才会执行。</p>' +
+                button('defaultQuick','填入默认短语'), '保存', () => {
+                    const lines = $('#quickLines').value.split(/\r?\n/).filter(s=>s.trim());
+                    if (lines.length > 24 || lines.some(s=>s.length>240)) throw new Error('最多 24 条，每条最多 240 字');
+                    return save(s=>{ s.quickReplies = lines; });
+                });
+        };
+        actions.defaultQuick = () => { $('#quickLines').value = defaults.join('\n'); };
         const streamKey = id => 'oao-offline-stream:' + id;
 
         // Reload can tear down the stream before the request's catch block runs.
@@ -122,7 +154,7 @@
                 story.members.length > 1 && m ? app.group.label(story,m) : ui.label(author);
             const tokens = v.usage?.completion_tokens || v.usage?.candidatesTokenCount;
             const { body, details } = user ? {body:v.text, details:''} : displayParts(v.text, v.reasoning);
-            return `<article class="mes${user ? ' user' : ''}${floor.hidden ? ' hidden-mes' : ''}${i === story.floors.length - 1 ? ' is-last' : ''}" data-mes="${i}">
+            return `<article class="mes${user ? ' user' : ''}${floor.hidden ? ' hidden-mes' : ''}${i === story.floors.length - 1 ? ' is-last' : ''}" data-mes="${i}"${story.theme.reading ? ' tabindex="0"' : ''}>
                 ${ui.avatar(name, user ? currentChat()?.myAvatar : author?.avatar)}<div class="body">
                 <div class="mes-head"><span class="name">${esc(name)}</span><span class="mes-tag">${user ? 'PLAYER' : v.role === 'narrator' ? '旁白' : '角色'}</span>
                 <span class="mes-dots"></span><span class="floor">#${i}</span><span class="floor">${esc(tokens || '≈' + prompt.estimate(v.text))}t</span></div>
@@ -159,6 +191,19 @@
             if (bottom || nearEnd) scrollEnd();
         }
         ui.renderFloors = renderFloors;
+        $('#chatBody').addEventListener('click',event=>{
+            const article = event.target.closest('[data-mes]');
+            if (!article || !state.story?.theme.reading || event.target.closest('button,summary,a,input,textarea,select')) return;
+            article.focus({preventScroll:true});
+        });
+        ui.locateFloor = i => {
+            cancelAnimationFrame(frame);
+            const floor = $('[data-mes="' + i + '"]');
+            if (!floor) return;
+            floor.tabIndex = -1;
+            floor.focus({preventScroll:true});
+            floor.scrollIntoView({block:'center'});
+        };
 
         function busyHere() { return job && job.storyId === state.story?.id; }
         ui.busyHere = busyHere;
@@ -166,6 +211,7 @@
         function updateSend() {
             const active = !!busyHere();
             input.disabled = !state.story || active;
+            showHints();
             root.querySelectorAll('[data-action="quick"]').forEach(el => { el.disabled = input.disabled; });
             $('#sendBtn').disabled = !active && (!!job || !state.story || !input.value.trim());
             $('#sendBtn').innerHTML = active ? icons.stop : icons.send;
@@ -228,7 +274,10 @@
                 }, { scroll: true, start:true });
                 accepted = true;
                 rememberDraft(saved,saved.draft);
-                if (state.story?.id === saved.id) input.value = saved.draft;
+                if (state.story?.id === saved.id) {
+                    input.value = saved.draft;
+                    ui.updateTurnCount();
+                }
                 if (!saved.pending) return;
                 const config = busyHere() && connection().config;
                 const token = ++attempt;
@@ -317,6 +366,7 @@
 
         input.addEventListener('input', () => {
             updateSend();
+            ui.updateTurnCount();
             clearTimeout(timer);
             timer = setTimeout(guard(flushDraft), 450);
         });
@@ -338,15 +388,16 @@
             if ($('#optMenu').classList.contains('on')) return closePlus();
             const commands = [
                 ['regen','refresh',state.story?.floors.at(-1)?.opening ? '生成新开场 · 模型' : '重新生成'], ['continue','continueIc','续写'], ['impersonate','wand','代写'],
+                ...(['pool','natural'].includes(state.story?.groupMode) ? [['nextTurn','chats','下一位发言']] : []),
                 ['new','plus','新聊天'], ['wordTarget','edit','正文字数'], ['note','note','作者注释'], ['preview','eye','拼装预览'], ['export','download','导出聊天']
             ];
             const items = commands.filter(([key]) => actions[key] && (state.story || key === 'new')).map(([key,icon,name]) =>
                 `<button class="opt-item" role="menuitem" data-action="${key}">${icons[icon]}<span>${name}</span></button>`);
             const story = state.story;
-            const quick = story ? ['「」','**','……','（稍后）'].map(text =>
-                `<button data-action="quick" data-value="${text}"${busyHere() ? ' disabled' : ''}>${text}</button>`).join('') : '';
+            const quick = story ? (story.quickReplies || defaults).map(text =>
+                `<button data-action="quick" data-value="${esc(text)}"${busyHere() ? ' disabled' : ''}>${esc(text)}</button>`).join('') : '';
             const info = ui.meta?.() || (story ? '内置预设 · ' + story.floors.length + ' 楼' : '');
-            $('#optMenu').innerHTML = `<div class="plus-lab">QUICK REPLY · 快捷回复</div>
+            $('#optMenu').innerHTML = `<div class="plus-lab">快捷回复${story ? '<button data-action="editQuick" aria-label="编辑本档快捷回复">编辑</button>' : ''}</div>
                 <div class="plus-quick">${quick}</div><div class="sep"></div>${items.join('')}
                 <div class="sep"></div><div class="plus-meta">${esc(info)}</div>`;
             $('#optMenu').classList.add('on');

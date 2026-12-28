@@ -93,23 +93,24 @@ window.loadOfflineApp = function () {
     if (offlineAppLoadPromise) return offlineAppLoadPromise;
     // Literal URLs also let the Pages worker pin this lazy screen to the running release.
     const modules = [
-        'js/modules/offline_view.js?v=tavern-1',
+        'js/modules/offline_view.js?v=migration-1',
         'js/modules/offline_prompt.js?v=tavern-1',
         'js/modules/offline_world.js?v=tavern-1',
         'js/modules/offline_preset.js?v=tavern-1',
         'js/modules/offline_request.js?v=offline-2',
-        'js/modules/offline_generation.js?v=tavern-1',
+        'js/modules/offline_generation.js?v=migration-1',
         'js/modules/offline_openings.js?v=tavern-1',
-        'js/modules/offline_play.js?v=tavern-1',
+        'js/modules/offline_play.js?v=migration-1',
         'js/modules/offline_contact.js?v=opening-1',
         'js/modules/offline_preset_ui.js?v=tavern-1',
-        'js/modules/offline_floors.js?v=tavern-1',
+        'js/modules/offline_floors.js?v=migration-1',
         'js/modules/offline_regex.js?v=tavern-1',
-        'js/modules/offline_group.js?v=offline-1',
-        'js/modules/offline_theme.js?v=offline-1',
+        'js/modules/offline_group.js?v=migration-1',
+        'js/modules/offline_theme.js?v=migration-1',
         'js/modules/offline_review_ui.js?v=offline-1',
-        'js/modules/offline_portable.js?v=offline-2',
-        'js/modules/offline_app.js?v=opening-1'
+        'js/modules/offline_jsonl.js?v=migration-1',
+        'js/modules/offline_portable.js?v=migration-1',
+        'js/modules/offline_app.js?v=migration-1'
     ];
     offlineAppLoadPromise = Promise.all(modules.map(src => loadLocalScript(src)))
         .then(() => globalThis.OaoOffline.mount()).finally(() => { offlineAppLoadPromise = null; });

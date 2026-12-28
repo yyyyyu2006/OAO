@@ -225,14 +225,20 @@
             try { localStorage.setItem('oao-offline-last', id || ''); } catch { /* optional */ }
         }
 
-        async function select(id) {
+        async function select(id, exact = false) {
             await ui.flushDraft?.();
             const token = ++entry;
             await writes;
             const list = await store.list();
             if (token !== entry) return;
             state.list = list;
-            state.story = list.find(row => row.id === id) || list[0] || null;
+            const match = list.find(row => row.id === id);
+            if (exact && !match) {
+                closeSheet();
+                renderSidebar();
+                return toast('父剧情已删除，本档仍可独立使用');
+            }
+            state.story = match || list[0] || null;
             $('#toast').classList.remove('on');
             remember(state.story?.id);
             closeSheet();
@@ -346,6 +352,8 @@
         function manage() {
             const story = state.story;
             const choices = [
+                ...(story?.branchFrom?.storyId ? [['parent','branch','返回父剧情']] : []),
+                ['reading','eye',story?.theme.reading ? '退出阅读模式' : '阅读模式'],
                 ['rename','edit','重命名聊天'], ['list','chats','聊天记录'], ['new','plus','新聊天'],
                 ['export','download','导出聊天'], ['delete','trash','删除聊天'], ['home','chevL','返回桌面']
             ].filter(([key]) => story || ['list','new','home'].includes(key));
@@ -495,7 +503,7 @@
 
         const ui = {
             $, root, host, state, panels, actions, toast, guard, avatar, label, people, button, panel, field,
-            options, openCreate, closeSheet, sheet, closePanels, drawer, top, render, save, select,
+            options, openCreate, closeSheet, sheet, closePanels, drawer, top, render, renderSidebar, save, select,
             enter: guard(async () => {
                 state.active = true;
                 let last;

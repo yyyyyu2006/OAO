@@ -113,6 +113,8 @@
             !optionalText(story.timeAnchor) || !optionalText(story.beforeImpersonate) ||
             !flags(story.bookEnabled) || !flags(story.regexEnabled) ||
             story.used != null && !strings(story.used) ||
+            story.quickReplies != null && (!strings(story.quickReplies) || story.quickReplies.length > 24 ||
+                story.quickReplies.some(s => !s.trim() || s.length > 240 || /[\r\n]/.test(s))) ||
             !text(story.draft) || !hasId(story.presetId) || !Array.isArray(story.reviews) ||
             !Array.isArray(story.floors) || JSON.stringify(story.targets) !== JSON.stringify(targets(story))) invalid();
         if (story.presetEdit && (!validPreset(story.presetEdit) || story.presetId !== story.presetEdit.id)) invalid();

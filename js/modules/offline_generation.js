@@ -12,7 +12,7 @@
             return;
         }
         const mode = options.mode || 'reply';
-        if (story.members.length > 1) options = { ...options, ...app.group.schedule(story,options) };
+        if (story.members.length > 1) options = { ...options, ...app.group.schedule(story,{...options,input}) };
         const speakers = options.speakers || [story.members[0].id];
         if (options.source) {
             const floor = story.floors.findLast(f => !f.hidden);
