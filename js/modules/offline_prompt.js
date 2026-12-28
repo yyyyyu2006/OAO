@@ -77,7 +77,7 @@
         return { member, chat, card: card(chat) };
     }
 
-    function compile(story, who, options = {}) {
+    function input(story, who, options = {}) {
         const group = story.members.length > 1;
         const { chat, card, member } = group ? app.group.context(story,who) : context(story, who);
         const floors = visible(story, who);
@@ -93,8 +93,12 @@
             })
         };
         if (group) Object.assign(data, app.group.scene(story,who,options));
-        return app.preset.compile(data);
+        return data;
     }
 
-    app.prompt = { selected, estimate, card, names, greetings, openings, openingList, openingText, openingFloor, version, floor, visible, context, compile };
+    function compile(story, who, options = {}) {
+        return app.preset.compile(input(story,who,options));
+    }
+
+    app.prompt = { selected, estimate, card, names, greetings, openings, openingList, openingText, openingFloor, version, floor, visible, context, input, compile };
 })();

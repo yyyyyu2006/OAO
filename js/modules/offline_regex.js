@@ -79,7 +79,7 @@
             list.forEach((s,index) => {
                 const key = JSON.stringify([type,id,index,characterMemoHash(s.find + s.replace)]);
                 const enabled = story.regexEnabled?.[key] ?? !s.disabled;
-                const supported = !s.promptOnly && s.placement.some(p => p === 1 || p === 2);
+                const supported = (!s.promptOnly || s.markdownOnly) && s.placement.some(p => p === 1 || p === 2);
                 const rule = { ...s, key, enabled, supported, source:name, actor:type === 'card' ? id : '' };
                 if (s.substitute && chat) rule.find = app.prompt.names(s.find,chat);
                 if (chat) rule.replace = app.prompt.names(s.replace,chat);
@@ -102,7 +102,47 @@
             rule.placement.includes(v.role === 'user' ? 1 : 2) &&
             (rule.minDepth == null || depth >= rule.minDepth) && (rule.maxDepth == null || depth <= rule.maxDepth);
     }
-    app.regex = { rules, applies, scopedCss };
+    // A separate worker per independent preview/request keeps rendering cancellation local.
+    function isolated(rule, rows) {
+        return new Promise((resolve,reject) => {
+            const worker = new Worker(new URL('js/modules/offline_regex_worker.js?v=tavern-1',document.baseURI));
+            const timer = setTimeout(() => finish({error:'规则超时'}), 600);
+            function finish(result) {
+                clearTimeout(timer);
+                worker.terminate();
+                if (result.error) reject(new Error(rule.name + ' · ' + result.error));
+                else resolve(result.changed);
+            }
+            worker.onmessage = event => finish(event.data);
+            worker.onerror = event => { event.preventDefault(); finish({error:'规则加载失败'}); };
+            worker.postMessage({rule,rows});
+        });
+    }
+
+    async function transform({story,member,floors,history}) {
+        const changes = [];
+        for (const rule of rules(story)) {
+            if (!rule.enabled || !rule.promptOnly || rule.actor && rule.actor !== member?.id) continue;
+            const rows = [];
+            for (const [index,floor] of floors.entries()) {
+                const v = app.prompt.selected(floor);
+                if (applies({...rule,supported:true},v,floors.length-index-1)) {
+                    rows.push({index,parts:[{text:history[index].content}]});
+                }
+            }
+            if (!rows.length) continue;
+            for (const {index,parts} of await isolated({...rule,asText:true},rows)) {
+                const before = history[index].content;
+                const after = parts.map(p=>p.text).join('');
+                if (!after.trim()) throw new Error(rule.name + ' 会清空一整楼，请先停用该规则');
+                if (before === after) continue;
+                changes.push({name:rule.name,floor:story.floors.indexOf(floors[index]),before,after});
+                history[index].content = after;
+            }
+        }
+        return changes;
+    }
+    app.regex = { rules, applies, scopedCss, transform };
 
     app.setupRegex = ui => {
         const { $, state, root, panel, toggle, guard } = ui;
@@ -114,12 +154,13 @@
         ui.regexList = (actor = '') => {
             const entries = rules(state.story).filter(r => !actor || r.actor === actor);
             const html = entries.map(r => {
-                const info = [r.source, r.promptOnly ? '提示词专用 · 跳过' : r.placement.map(p => ({1:'玩家',2:'回复'})[p] || '跳过位置 ' + p).join('、'),
+                const info = [r.source, r.promptOnly ? (state.story.settings.tavern && state.story.settings.promptRegex ? '请求已开启' : '请求未开启') : '仅显示',
+                    r.placement.map(p => ({1:'玩家',2:'回复'})[p] || '跳过位置 ' + p).join('、'),
                     '深度 ' + (r.minDepth ?? 0) + '–' + (r.maxDepth ?? '∞'),errors.get(r.key)].filter(Boolean).join(' · ');
                 return `<div class="entry${r.enabled ? '' : ' off'}"><div class="erow"><div class="em"><div class="en">${esc(r.name)}</div>
-                    <p class="hint">${esc(info)}</p></div>${toggle(r.name,'data-regex="' + esc(r.key) + '"',r.enabled,!r.supported)}</div></div>`;
+                    <p class="hint">${esc(info)}</p></div>${toggle(r.name,'data-regex="' + esc(r.key) + '"',r.enabled,!r.supported && !(r.promptOnly && r.placement.some(p=>p===1 || p===2)))}</div></div>`;
             });
-            return html.length ? panel('显示正则',html.join('')) : '';
+            return html.length ? panel(entries.some(r=>r.promptOnly) ? '显示与请求正则' : '显示正则',html.join('')) : '';
         };
 
         root.addEventListener('change',guard(({target}) => {
@@ -136,7 +177,7 @@
         function run(rule,rows) {
             return new Promise(resolve => {
                 if (!job) {
-                    const worker = new Worker(new URL('js/modules/offline_regex_worker.js?v=offline-1',document.baseURI));
+                    const worker = new Worker(new URL('js/modules/offline_regex_worker.js?v=tavern-1',document.baseURI));
                     job = {worker,abort:() => worker.terminate()};
                 }
                 const worker = job.worker;
@@ -165,6 +206,60 @@
             });
         }
 
+        function richText(text, scope, report) {
+            const result = document.createDocumentFragment();
+            const rich = /<(?:details|div|table|span|summary|pre|blockquote|b|strong|em|ul|ol|h[1-6]|code|br|i)\b/i.test(text);
+            if (rich) result.append(fragment(text,scope,report));
+            else result.append(document.createTextNode(text));
+            const walker = document.createTreeWalker(result,NodeFilter.SHOW_TEXT);
+            const nodes = [];
+            while (walker.nextNode()) nodes.push(walker.currentNode);
+            for (const node of nodes) {
+                if (node.parentElement?.closest('style,code,pre')) continue;
+                const template = document.createElement('template');
+                const escaped = esc(node.data);
+                template.innerHTML = escaped.replace(/\x60([^\x60\n]+)\x60|\*\*([^*\n]+)\*\*|\*([^*\n]+)\*|~~([^~\n]+)~~|「([^」]+)」|“([^”]+)”|&quot;(.+?)&quot;/g,
+                    (all,code,bold,italic,strike) => code ? '<code>'+code+'</code>' : bold ? '<strong>'+bold+'</strong>' :
+                        italic ? '<em>'+italic+'</em>' : strike ? '<s>'+strike+'</s>' : '<span class="q">'+all+'</span>')
+                    .replace(/^#{1,6} (.+)$/gm,'<strong>$1</strong>').replace(/^&gt; (.+)$/gm,'<blockquote>$1</blockquote>')
+                    .replace(/\n/g,'<br>');
+                node.replaceWith(template.content);
+            }
+            return result;
+        }
+        function paint(target, parts, report, scope, opening) {
+            const body = document.createDocumentFragment();
+            for (const [i,part] of parts.entries()) {
+                if (part.html != null) body.append(fragment(part.html,scope + '-' + i,report));
+                else if (opening) body.append(richText(part.text,scope + '-' + i,report));
+                else if (part.text) {
+                    const template = document.createElement('template');
+                    template.innerHTML = ui.format(part.text).slice(3,-4).replace(/<\/p><p>/g,'<br><br>');
+                    body.append(template.content);
+                }
+            }
+            target.replaceChildren(body);
+        }
+        const pending = new WeakMap();
+        ui.previewOpening = async (target, story, v, depth) => {
+            const stamp = {};
+            pending.set(target,stamp);
+            let parts = [{text:ui.displayBody(v)}];
+            const report = new Set();
+            try {
+                paint(target,parts,report,'rx-preview-' + v.author.replace(/[^a-z0-9]/gi,''),true);
+                for (const rule of rules(story)) {
+                    if (!applies(rule,v,depth)) continue;
+                    const changed = await isolated(rule,[{index:0,parts}]);
+                    if (pending.get(target) !== stamp || !target.isConnected || target.hidden) return;
+                    if (changed.length) parts = changed[0].parts;
+                }
+                paint(target,parts,report,'rx-preview-' + v.author.replace(/[^a-z0-9]/gi,''),true);
+            } catch {
+                // The original escaped preview stays readable if a rule cannot render.
+            }
+        };
+        ui.cancelPreview = target => pending.delete(target);
         ui.regexReport = id => [...(reports.get(id) || [])].join(' · ');
         ui.stopRegex = () => { epoch++; cancel(); };
         ui.renderRegex = async () => {
@@ -174,7 +269,7 @@
             reports.clear();
             if (story.theme.showStatus === false) return;
             const entries = rules(story).filter(r => r.enabled && r.supported);
-            if (!entries.length) return;
+            if (!entries.length && !story.floors.some(f => f.opening)) return;
             const rows = story.floors.map((f,index) => {
                 const v = app.prompt.selected(f);
                 reports.set(v.id,new Set());
@@ -202,20 +297,12 @@
                 const scroll = $('#chatScroll');
                 const nearEnd = scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 80;
                 for (const {index,v,parts,changed} of rows) {
-                    if (!changed) continue;
+                    const opening = story.floors[index].opening;
+                    if (!changed && !opening) continue;
                     const target = $('[data-text="' + index + '"]');
                     const report = reports.get(v.id);
                     try {
-                        const body = document.createDocumentFragment();
-                        for (const [i,part] of parts.entries()) {
-                            if (part.html != null) body.append(fragment(part.html,'rx-' + index + '-' + i,report));
-                            else if (part.text) {
-                                const template = document.createElement('template');
-                                template.innerHTML = ui.format(part.text).slice(3,-4).replace(/<\/p><p>/g,'<br><br>');
-                                body.append(template.content);
-                            }
-                        }
-                        target.replaceChildren(body);
+                        paint(target,parts,report,'rx-' + index,opening);
                     } catch (error) { report.add(error.message || '已恢复原文'); }
                 }
                 if (nearEnd) scroll.scrollTop = scroll.scrollHeight;

@@ -207,7 +207,7 @@ input,textarea,select{font:inherit;color:inherit}
 .rx-code{margin:0;background:var(--soft);border-radius:12px;padding:10px 12px;
   font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11px;line-height:1.65;
   white-space:pre-wrap;word-break:break-all;color:var(--ink2);max-height:180px;overflow-y:auto}
-.raw-box{margin:0;background:var(--soft);border:1px dotted var(--line2);border-radius:16px;
+.raw-box,.display-copy{margin:0;background:var(--soft);border:1px dotted var(--line2);border-radius:16px;
   padding:15px 17px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px;
   line-height:1.85;white-space:pre-wrap;word-break:break-word;color:var(--ink);
   max-height:46dvh;overflow-y:auto}
@@ -674,3 +674,11 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
   #greetings .btn,#greetings select,#greetings summary,.card-openings summary{min-height:48px}
   #greetings select,#greetings textarea{font-size:16px}
 }
+.opening-preview .rx-scope,.mes-text .rx-scope{overflow-wrap:anywhere}
+.opening-preview pre,.mes-text .rx-scope pre{white-space:pre-wrap;overflow-wrap:anywhere}
+.opening-preview table,.mes-text .rx-scope table{display:block;max-width:100%;overflow-x:auto}
+.opening-preview blockquote,.mes-text blockquote{border-left:2px solid var(--line2);margin:.4em 0;padding-left:.75em}
+.trigger-options{min-width:0;margin:12px 0;padding:12px;border:1px solid var(--line2);border-radius:16px;font-size:13px}
+.trigger-options .erow{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:42px}
+.actual-usage{white-space:pre-line}
+#sheet .switch:has(input:disabled){opacity:.45}

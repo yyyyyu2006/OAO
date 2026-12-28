@@ -141,7 +141,7 @@
         const root = host.shadowRoot || host.attachShadow({ mode: 'open' });
         const style = document.createElement('link');
         style.rel = 'stylesheet';
-        style.href = 'css/modules/offline.css?v=opening-1';
+        style.href = 'css/modules/offline.css?v=tavern-1';
         const loaded = new Promise((resolve, reject) => {
             style.onload = resolve;
             style.onerror = () => reject(new Error('线下样式载入失败'));

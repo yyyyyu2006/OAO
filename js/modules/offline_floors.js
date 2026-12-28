@@ -46,7 +46,7 @@
         if (!text.trim()) throw new Error('正文不能为空');
         if (v.text === text) return;
         const edited = { ...v, id:app.store.id(), text, eventAt:v.eventAt ?? v.time, time:Date.now(), edited:true, source:'edit', from:v.id };
-        for (const key of ['reasoning','usage','shared','model']) delete edited[key];
+        for (const key of ['reasoning','usage','shared','model','requestSummary']) delete edited[key];
         floor.versions.push(edited);
         floor.selected = floor.versions.length - 1;
     }
@@ -131,8 +131,19 @@
             const f = get(el);
             const v = selected(f);
             const report = ui.regexReport?.(v.id) || '';
+            const summary = v.requestSummary;
+            const actual = v.usage?.prompt_tokens ?? v.usage?.promptTokenCount;
+            const measured = Number.isFinite(actual) ? ' · 接口实测输入 ' + actual : '';
+            const stats = summary ? '<details class="preview-section"><summary>当次请求 · ' + esc(summary.trigger) +
+                '</summary><p class="hint actual-usage">' + esc('估算输入 ' + summary.cost + ' / ' + summary.budget + ' · 回复预留 ' +
+                summary.reserve + measured + '\n' + ui.costSummary(summary.breakdown) + '\n命中世界书 ' + summary.hits +
+                ' · 预算裁剪 ' + summary.skipped + ' · 触发不符 ' + summary.filtered + ' · 请求替换 ' + summary.replacements) + '</p></details>' :
+                (measured ? '<p class="hint">' + esc(measured.slice(3)) + '</p>' : '');
+            const shown = el.closest('[data-mes]').querySelector('.mes-text')?.innerText;
+            const comparison = report && shown !== v.text ? '<details><summary>显示结果 · 原文保留</summary><pre class="display-copy">' +
+                esc(shown) + '</pre></details>' : '';
             sheet('原文 · ' + (f.selected + 1) + ' / ' + f.versions.length,
-                `<pre class="raw-box">${esc(v.text)}</pre><p class="hint">${esc([v.model,report].filter(Boolean).join(' · '))}</p>`,
+                `<pre class="raw-box">${esc(v.text)}</pre><p class="hint">${esc([v.model,report].filter(Boolean).join(' · '))}</p>` + comparison + stats,
                 '复制原文', () => ui.copy(v.text));
         };
         actions.edit = el => {
@@ -179,7 +190,7 @@
                 return alter(indexOf(el),row => { row.selected = at; });
             }
             const next = f.selected + delta;
-            if (next >= f.versions.length && f === latest()) return actions.regen();
+            if (next >= f.versions.length && f === latest()) return repeat(state.story.settings.tavern ? 'swipe' : 'regen');
             if (!f.versions[next]) return;
             return alter(indexOf(el),row => { row.selected = next; });
         }

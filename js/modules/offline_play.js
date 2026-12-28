@@ -89,7 +89,7 @@
 
         // Presentation only. Keep the original version available to edit, retry and export.
         function displayParts(text, reasoning = '', partial = false) {
-            const view = state.story.settings.thoughtView || 'fold';
+            const view = state.story?.settings.thoughtView || 'fold';
             const notes = reasoning ? [reasoning] : [];
             let unfinished = false;
             let body = text

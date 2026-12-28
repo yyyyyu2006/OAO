@@ -73,8 +73,14 @@
             if (kind === 'world') {
                 const parsed = world.parse(value);
                 const lines = parsed.books.map(b => note(b.name + ' · ' + b.position + (b.enabled ? '' : ' · 已停用')));
-                sheet('本档世界书 · ' + lines.length, parsed.report.map(note).join('') + lines.join(''), '添加到此档',
-                    () => save(s => { s.books = [...(s.books || []), ...parsed.books]; }, { refresh:true }));
+                const owners = state.story.members.map(m => [world.owner(m),'玩家 · ' + (m.player.name || '我') + ' / ' + binding.memberLabel(state.story,m)]);
+                const scope = state.story.settings.tavern ? '<div class="field"><label for="bookScope">使用范围</label><select id="bookScope">' +
+                    options([['','本剧情全员'],...owners],'') + '</select></div>' : '';
+                sheet('本档世界书 · ' + lines.length, scope + parsed.report.map(note).join('') + lines.join(''), '添加到此档',
+                    () => save(s => {
+                        const owner = $('#bookScope')?.value;
+                        s.books = [...(s.books || []), ...parsed.books.map(b => owner ? {...b,owner} : b)];
+                    }, { refresh:true }));
                 return;
             }
             let prospective = preset.parse(value, name);
@@ -135,8 +141,16 @@
             sheet(e.name, field('角色', `<select id="pRole">${options(roles,e.role)}</select>`) +
                 field('正文', `<textarea id="pText" rows="7">${esc(e.content)}</textarea>`) +
                 field('位置', `<select id="pAbsolute">${options([['0','按条目顺序'],['1','插入历史']], Number(!!e.absolute))}</select>`) +
-                field('深度', input('pDepth',e.depth ?? 4)) + field('同深度顺序', input('pOrder',e.order ?? 100)), '本档保存',
+                field('深度', input('pDepth',e.depth ?? 4)) + field('同深度顺序', input('pOrder',e.order ?? 100)) +
+                '<fieldset class="trigger-options"><legend>触发动作 · 不选时全部启用</legend>' +
+                triggers.map(([k,title]) => '<div class="erow"><label for="tr-' + k + '" class="em">' + title + '</label>' +
+                    toggle(title,'id="tr-' + k + '"',e.triggers?.includes(k)) + '</div>').join('') + '</fieldset>' +
+                (['main','jailbreak'].includes(e.key) ? '<div class="entry"><div class="erow"><label class="em" for="pForbid">禁止角色卡覆盖</label>' +
+                    toggle('禁止角色卡覆盖','id="pForbid"',e.forbid) + '</div></div>' : ''), '本档保存',
                 () => edit(p => Object.assign(p.entries[i], { role:$('#pRole').value, content:$('#pText').value,
+                    forbid:$('#pForbid')?.checked ?? !!e.forbid,
+                    triggers:[...(e.triggers || []).filter(t=>!triggers.some(([key])=>key===t)),
+                        ...triggers.filter(([key])=>$('#tr-'+key).checked).map(([key])=>key)],
                     absolute:$('#pAbsolute').value === '1', depth:numeric('pDepth',0,9999), order:numeric('pOrder',0,9999) })));
         };
         const sampling = [
@@ -179,6 +193,35 @@
                 ${toggle(e.name,'data-entry="' + i + '"',e.enabled,e.unsupported)}</div></div>`;
         }
 
+        const triggers = [['normal','普通回复'],['continue','续写'],['impersonate','代写'],['swipe','右翻生成'],['regenerate','重新生成']];
+        const compatibility = [
+            ['tavern','酒馆兼容','按生成动作筛选条目，使用预设模板、分组示例、角色深度注释和酒馆插入顺序。关闭后恢复旧版拼装。'],
+            ['cardMain','角色卡覆盖主提示','只替换已启用且允许覆盖的 main。'],
+            ['cardPost','角色卡覆盖历史后指令','只替换已启用且允许覆盖的 jailbreak。两种覆盖均支持 {{original}}。'],
+            ['promptRegex','请求正则','仅应用勾选的提示词规则，会改变送给模型的楼层和世界书扫描内容。先在拼装预览核对。'],
+            ['keepTrace','保存每楼用量摘要','独立开关。只保存估算、触发和裁剪统计，不保存完整请求。']
+        ];
+        actions.tavern = () => {
+            const s = state.story;
+            const controls = compatibility.map(([key,title,hint]) =>
+                '<div class="entry"><div class="erow"><label class="em" for="st-' + key + '">' + title +
+                '</label>' + toggle(title,'id="st-' + key + '"',s.settings[key]) + '</div>' + note(hint) + '</div>');
+            const templates = Object.entries(active(s)?.templates || {});
+            sheet('酒馆兼容 · 仅本剧情',controls.join('') +
+                (templates.length ? '<details><summary>导入的模板 · ' + templates.length + '</summary>' +
+                    templates.map(([k,v]) => note(k) + '<pre class="raw-box">' + esc(v || '空白') + '</pre>').join('') + '</details>' :
+                    note('此预设没有已保存的模板。旧版导入的预设可从原文件重新导入。')), '保存', () =>
+                save(row => {
+                    if (row.id !== s.id || row.pending) throw new Error('请先结束当前生成并重新打开设置');
+                    for (const [key] of compatibility) row.settings[key] = $('#st-' + key).checked;
+                },{refresh:true}));
+            const sync = () => {
+                for (const [key] of compatibility.slice(1,4)) $('#st-' + key).disabled = !$('#st-tavern').checked;
+            };
+            $('#st-tavern').onchange = sync;
+            sync();
+        };
+
         panels.preset = () => {
             const story = state.story;
             const p = active(story);
@@ -188,6 +231,7 @@
             return panel('导入酒馆预设', importButtons('preset')) +
                 panel('我的预设', `<div class="preset-pick">${choices.join('')}</div>
                 <div class="btn-row">${button('preview','拼装预览')}${p ? button('sampling','采样参数') : ''}
+                ${button('tavern','酒馆兼容 · ' + (story.settings.tavern ? '开' : '关'))}
                 ${button('wordTarget','正文字数 · ' + (story.settings.wordTarget || '跟随预设'))}</div>`) +
                 (p ? (ui.regexList?.() || '') + panel('兼容报告', `<details><summary>${esc(p.name)} · 查看详情</summary><div class="preview-scroll">${report(p)}</div></details>`) +
                 panel('条目顺序 · 当前档',`<details class="preset-list" ${$('#presetEntries')?.parentElement.open ? 'open' : ''}>
@@ -252,7 +296,8 @@
             const card = prompt.card(chat);
             const fields = [['角色设定',chat.persona || card.description || '暂无设定'],['玩家',chat.myName],
                 ['玩家设定',chat.myPersona],['性格',card.personality],['场景',card.scenario],
-                ['示例',card.mes_example],['创作者备注',card.creator_notes]];
+                ['主提示',card.system_prompt],['历史后指令',card.post_history_instructions],
+                ['角色深度注释',card.extensions?.depth_prompt?.prompt],['示例',card.mes_example],['创作者备注',card.creator_notes]];
             const copy = fields.filter(([,value]) => value).map(([title,value]) => title + '\n' + value).join('\n\n');
             return panel(ui.label(chat), `<div class="field"><textarea class="card-copy" readonly aria-label="角色卡内容">${esc(copy)}</textarea></div>` +
                 button('expandCard','展开','ghost small','aria-expanded="false"')) +
@@ -266,19 +311,29 @@
                 return chat ? world.sources(chat).map(world.normalize) : [];
             }).concat(story.books || []);
             const unique = [...new Map(entries.map(b => [b.id,b])).values()];
+            function source(b) {
+                if (!story.books?.includes(b)) return '角色书';
+                if (!b.owner) return '剧情书';
+                const member = story.members.find(m => world.owner(m) === b.owner);
+                return '玩家书 · ' + (member ? binding.memberLabel(story,member) : '身份已变化') + (story.settings.tavern ? '' : ' · 暂停');
+            }
             const rows = unique.map(b => `<div class="entry"><div class="erow"><div class="em">
-                <div class="en">${esc(b.name)}</div><div class="ec">${esc(b.position + ' · ' + (b.constant ? '常驻' : b.keys.join('、')))}</div></div>
+                <div class="en">${esc(b.name)}</div><div class="ec">${esc(source(b) + ' · ' + b.position + ' · ' + (b.constant ? '常驻' : b.keys.join('、')))}</div></div>
                 ${toggle(b.name,'data-book="' + esc(b.id) + '"',story.bookEnabled?.[b.id] ?? b.enabled)}</div>
                 <details><summary>正文和位置</summary>${note(b.content)}${note(b.role + ' · 深度 ' + b.depth + ' · 顺序 ' + b.order)}
                 ${story.books?.includes(b) ? button('removeBook','移除此条','ghost','data-id="' + esc(b.id) + '"') : ''}</details></div>`);
             return panel('线下世界书', importButtons('world') +
-                field('扫描世界书',toggle('扫描世界书','id="useBooks"',story.settings.world !== false)) +
+                '<div class="entry"><div class="erow"><label class="em" for="useBooks">扫描世界书</label>' +
+                toggle('扫描世界书','id="useBooks"',story.settings.world !== false) + '</div></div>' +
+                (story.settings.tavern ? '<div class="field"><label for="bookPriority">预算有限时优先</label><select id="bookPriority">' +
+                    options([['','按条目顺序'],['player','玩家书'],['story','剧情书'],['character','角色书']],story.settings.bookPriority || '') + '</select></div>' : '') +
                 field('预算 · 默认占可用输入的四分之一', input('worldBudget', story.settings.worldBudget,'自动')) +
                 `<div class="btn-row">${button('saveWorld','保存','primary') + button('preview','查看命中')}</div>`) +
                 panel('角色绑定与本档条目',rows.join('') || note('暂无条目'));
         };
         actions.removeBook = el => save(s => { s.books = s.books.filter(b => b.id !== el.dataset.id); }, {refresh:true});
         actions.saveWorld = () => save(s => {
+            if ($('#bookPriority')) s.settings.bookPriority = $('#bookPriority').value || null;
             s.settings.world = $('#useBooks').checked;
             s.settings.worldBudget = $('#worldBudget').value.trim() ? numeric('worldBudget',0,2000000) : null;
         }, {refresh:true});
@@ -292,21 +347,38 @@
             return (active(s)?.name || '预设丢失') + ' · ' + s.floors.length + ' 楼' + (actual ? ' · 上次 ' + actual + ' tokens' : '');
         };
 
-        actions.preview = () => {
+        const sourceLabels = {story:'剧情',character:'角色',player:'玩家'};
+        ui.costSummary = counts => Object.entries(counts || {}).map(([k,v]) => k + ' ≈' + v).join(' · ');
+        actions.preview = async () => {
             const s = structuredClone(state.story);
             if (!s.pending) {
                 app.generation.begin(s,$('#composerInput').value.trim());
             }
             if (!s.pending) return sheet('本轮无需请求',note('当前发言范围没有可发言角色。'));
-            const { plan, connection, packet } = app.generation.build(s);
+            const previous = $('#sheet').firstChild;
+            const { plan, connection, packet, who } = await app.generation.preview(s);
+            if ($('#sheet').firstChild !== previous) return;
+            if (!state.active || state.story?.id !== s.id || state.story.stamp !== s.stamp) return;
+            const actor = s.members.find(m=>m.id===who);
+            const label = actor ? binding.memberLabel(s,actor) : '旁白';
+            const samples = s.floors.flatMap(f=>f.versions).filter(v=>v.model === connection.model &&
+                v.requestSummary?.provider === connection.provider && v.requestSummary?.cost > 0 &&
+                (v.usage?.prompt_tokens || v.usage?.promptTokenCount) > 0).sort((a,b)=>b.time-a.time).slice(0,5);
+            const measured = samples.reduce((n,v)=>n + Number(v.usage.prompt_tokens || v.usage.promptTokenCount),0);
+            const estimated = samples.reduce((n,v)=>n + v.requestSummary.cost,0);
+            const calibration = samples.length && Number.isFinite(measured) ? note('按同模型最近 ' + samples.length +
+                ' 次实测比例推算 ≈' + Math.ceil(plan.cost*measured/estimated) + '，仅作参考，不参与裁剪。') : '';
             const usage = '估算输入 ' + plan.cost + ' / ' + plan.budget + ' · 回复预留 ' + plan.params.maxTokens;
             const blocks = plan.trace.map(row => note(row.name + ' · ' + (row.reason || row.role + ' ≈' + row.cost)));
-            const books = plan.books.map(b => note(b.name + ' · ' + b.position + ' · ' + (b.reason || b.hit)));
+            const books = plan.books.map(b => note(sourceLabels[b.source] + '书 · ' + b.name + ' · ' + b.position + ' · ' + (b.reason || b.hit) + (b.opening ? ' · 开场命中' : '')));
             const disclosure = (title, content) => `<details class="preview-section"><summary>${esc(title)}</summary>
                 <div class="preview-scroll">${content}</div></details>`;
             const detail = body => `<div class="prompt-block"><p>${esc(JSON.stringify(body,null,2))}</p></div>`;
             const explain = connection.provider === 'gemini' ? 'Gemini 合并系统段，跳过频率与存在惩罚。' : '兼容接口跳过 Top K。';
-            sheet('拼装预览',note(connection.provider + ' · ' + connection.model + ' · ' + usage) + note(explain) +
+            const changes = plan.changes.map(c=>note(c.name + ' · 楼层 #' + c.floor) +
+                '<pre class="raw-box">' + esc(c.before) + '</pre>' + note('替换后') + '<pre class="raw-box">' + esc(c.after) + '</pre>');
+            sheet('拼装预览',note('下次请求 · ' + label + ' · ' + plan.trigger) + note(connection.provider + ' · ' + connection.model + ' · ' + usage) + note(ui.costSummary(plan.breakdown)) + calibration + note(explain) +
+                (changes.length ? disclosure('请求正则对照 · ' + changes.length,changes.join('')) : '') +
                 note('本轮第 ' + (s.pending.index + 1) + ' / ' + s.pending.speakers.length + ' 次生成') +
                 disclosure('区块来源与去留 · ' + blocks.length, blocks.join('')) +
                 disclosure('世界书命中 · ' + books.length, books.join('') || note('无')) +

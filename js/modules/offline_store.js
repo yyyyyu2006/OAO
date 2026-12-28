@@ -58,7 +58,7 @@
         if (!record(job) || !hasId(job.id) || !Array.isArray(job.speakers) || !distinct(job.speakers) ||
             !job.speakers.every(id => members.has(id) || id === 'narrator' && members.size > 1) ||
             !Number.isInteger(job.index) || job.index < 0 || job.index >= job.speakers.length ||
-            !['reply','impersonate','continue','regen'].includes(job.mode) ||
+            !['reply','impersonate','continue','regen','swipe'].includes(job.mode) ||
             ![job.fragment,job.prefix,job.error,job.model].every(optionalText) ||
             job.audience != null && !participantIds(job.audience,members)) return false;
         if (job.mode === 'reply' || job.mode === 'impersonate') return !job.source;
@@ -68,7 +68,10 @@
     }
 
     function validSettings(settings) {
-        return record(settings) && optionalText(settings.model) && optionalText(settings.route) &&
+        return record(settings) &&
+            ['tavern','cardMain','cardPost','keepTrace','promptRegex'].every(k => settings[k] == null || typeof settings[k] === 'boolean') &&
+            (settings.bookPriority == null || ['story','player','character'].includes(settings.bookPriority)) &&
+            optionalText(settings.model) && optionalText(settings.route) &&
             (settings.wordTarget == null || Number.isInteger(settings.wordTarget) && settings.wordTarget >= 1 && settings.wordTarget <= 100000) &&
             (settings.thoughtView == null || ['fold','hide','show'].includes(settings.thoughtView)) &&
             (settings.streaming == null || typeof settings.streaming === 'boolean') &&
@@ -79,6 +82,7 @@
     function validPreset(preset) {
         if (!record(preset) || !hasId(preset.id) || !hasId(preset.name) ||
             !Array.isArray(preset.entries) || !preset.entries.length || preset.entries.length > 3001 ||
+            preset.templates != null && (!record(preset.templates) || !Object.values(preset.templates).every(text)) ||
             !Array.isArray(preset.scripts) || !Array.isArray(preset.report) || !record(preset.params) ||
             !Number.isInteger(preset.params.maxTokens) || preset.params.maxTokens < 1) return false;
         return preset.entries.every(e => record(e) && hasId(e.key) && text(e.content) && text(e.name) &&
@@ -113,7 +117,7 @@
             !Array.isArray(story.floors) || JSON.stringify(story.targets) !== JSON.stringify(targets(story))) invalid();
         if (story.presetEdit && (!validPreset(story.presetEdit) || story.presetId !== story.presetEdit.id)) invalid();
         if (story.books && (!Array.isArray(story.books) || !story.books.every(b => record(b) &&
-            hasId(b.id) && text(b.content) && strings(b.keys) && strings(b.secondary)))) invalid();
+            hasId(b.id) && (b.owner == null || hasId(b.owner)) && text(b.content) && strings(b.keys) && strings(b.secondary)))) invalid();
         const members = new Set(story.members.map(m => m.id));
         if (members.size !== story.members.length || !story.floors.every(f => validFloor(f, members)) ||
             !distinct(story.floors.map(f => f.id)) || !distinct(story.floors.flatMap(f => f.versions.map(v => v.id))) ||

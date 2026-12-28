@@ -19,6 +19,11 @@
         ? Math.max(min, Math.min(max, Number(value))) : fallback;
     const macroNames = new Set(['user','char','persona','description','personality','scenario','mesexamples','mesexamplesraw',
         'lastmessage','lastusermessage','lastcharmessage','group','groupnotmuted','charprompt','charinstruction','newline','space','trim','original']);
+    const templateKeys = ['new_chat_prompt','new_group_chat_prompt','new_example_chat_prompt',
+        'continue_nudge_prompt','impersonation_prompt','group_nudge_prompt','scenario_format','personality_format','wi_format'];
+    const aliases = ['chardescription','charpersonality','charscenario','chardepthprompt','charcreatornotes','creatornotes',
+        'charversion','version','char_version','charifnotgroup','notchar','lastchatmessage'];
+    const greeting = /^(?:charfirstmessage|greeting)(?:::(\d+))?$/;
     const macro = /\{\{([^{}\n]+)\}\}/g;
 
     function scripts(source = {}) {
@@ -38,7 +43,7 @@
                     placement: Array.isArray(raw.placement) && raw.placement.length ? raw.placement.map(Number) : [2],
                     minDepth: number(raw.minDepth, null, 0, 9999), maxDepth: number(raw.maxDepth, null, 0, 9999),
                     disabled: raw.disabled === true, runOnEdit: raw.runOnEdit !== false,
-                    promptOnly: raw.promptOnly === true, substitute: !!raw.substituteRegex,
+                    markdownOnly: raw.markdownOnly === true, promptOnly: raw.promptOnly === true, substitute: !!raw.substituteRegex,
                     trim: Array.isArray(raw.trimStrings) ? raw.trimStrings.filter(v => typeof v === 'string') : []
                 });
             }
@@ -96,12 +101,13 @@
             const invalid = !roles.includes(role) || raw.marker && !marker;
             if (invalid) report.add('跳过未知角色或占位符 · ' + key);
             for (const [,token] of content.matchAll(macro)) {
-                if (!macroNames.has(token.toLowerCase().trim())) report.add('跳过不支持的宏 · ' + token.slice(0, 60));
+                const key = token.toLowerCase().trim();
+                if (!macroNames.has(key) && !aliases.includes(key) && !greeting.test(key)) report.add('跳过不支持的宏 · ' + token.slice(0, 60));
             }
             if (raw.injection_trigger?.length) report.add('按生成类型筛选 · ' + key);
             entries.push({
                 key, name: String(raw.name || (marker && markers[key]) || key), content, marker, role: invalid ? 'system' : role,
-                enabled: enabled && !invalid, unsupported: !!invalid, absolute: !marker && Number(raw.injection_position) === 1,
+                forbid: raw.forbid_overrides === true, enabled: enabled && !invalid, unsupported: !!invalid, absolute: !marker && Number(raw.injection_position) === 1,
                 depth: Math.floor(number(raw.injection_depth, 4, 0, 9999)), order: number(raw.injection_order, 100, 0, 9999),
                 triggers: Array.isArray(raw.injection_trigger) ? raw.injection_trigger.map(String) : []
             });
@@ -123,15 +129,16 @@
             const n = number(data[source], null, min, max);
             if (n != null) params[dest] = n;
         }
+        const templates = Object.fromEntries(templateKeys.filter(k => typeof data[k] === 'string').map(k => [k,data[k]]));
+        if (Object.keys(templates).length) report.add('已读取 ' + Object.keys(templates).length + ' 项模板，在本档开启酒馆兼容后生效');
         const regex = scripts(data);
-        if (regex.length) report.add('显示正则 ' + regex.length + ' 条，脚本与提示词正则跳过');
+        if (regex.length) report.add('正则 ' + regex.length + ' 条，脚本不执行，请求替换需另行开启');
         for (const key of Object.keys(data.extensions || {})) if (key !== 'regex_scripts') report.add('跳过扩展 · ' + key);
-        const ignored = ['top_a','min_p','seed','repetition_penalty','assistant_prefill','new_chat_prompt','impersonation_prompt',
-            'new_example_chat_prompt','new_group_chat_prompt','continue_nudge_prompt','squash_system_messages','logit_bias','stop'];
+        const ignored = ['top_a','min_p','seed','repetition_penalty','assistant_prefill','continue_prefill','squash_system_messages','logit_bias','stop'];
         for (const key of ignored) if (data[key] != null && data[key] !== '') report.add('未映射 · ' + key);
         report.add('连接、密钥和模型沿用 OAO 选择，复杂变量、脚本和交互状态栏跳过');
         return {
-            id: app.store.id(), name: String(data.name || name).slice(0, 100), entries, scripts: regex, params,
+            id: app.store.id(), name: String(data.name || name).slice(0, 100), entries, scripts: regex, params, templates,
             context: Math.floor(number(data.openai_max_context, 16000, 1024, 2000000)),
             orderId: String(selected?.character_id ?? ''), orders: orders.map(o => String(o.character_id)),
             report: [...report], updatedAt: Date.now()
@@ -142,7 +149,7 @@
         const { chat, card, story, history } = data;
         const last = role => history.findLast(row => row.role === role)?.content || '';
         const group = story.members.filter(m => m.present).map(m => ({ member: m, name: app.binding.findChat(m)?.realName }));
-        return {
+        const vars = {
             char: chat.realName, user: chat.myName || '我', persona: chat.myPersona || '', description: data.description,
             personality: card.personality || '', scenario: data.scenario, mesexamples: card.mes_example || '',
             mesexamplesraw: card.mes_example || '', group: group.map(g => g.name).join('、'),
@@ -151,17 +158,69 @@
             charprompt: card.system_prompt || '', charinstruction: card.post_history_instructions || '',
             newline: '\n', space: ' ', trim: '', original: ''
         };
+        if (story.settings.tavern) {
+            const people = group.map(g => g.name).filter(Boolean);
+            const version = card.character_version || '';
+            const creator = card.creator_notes || '';
+            Object.assign(vars,{
+                chardescription:vars.description, charpersonality:vars.personality, charscenario:vars.scenario,
+                chardepthprompt:card.extensions?.depth_prompt?.prompt || '', charcreatornotes:creator, creatornotes:creator,
+                charversion:version, version, char_version:version, lastchatmessage:data.options.prefix || vars.lastmessage,
+                group:people.join(', '), charifnotgroup:people.join(', '),
+                groupnotmuted:group.filter(g => !g.member.muted).map(g => g.name).filter(Boolean).join(', '),
+                notchar:[vars.user,...group.filter(g=>g.member.id!==chat.id).map(g=>g.name)].filter(Boolean).join(', '),
+                getGreeting:index => {
+                    const source = chat.offlineOpenings || card;
+                    const value = index === 0 ? source.first_mes : source.alternate_greetings?.[index-1];
+                    return typeof value === 'string' ? app.prompt.names(value,chat) : '';
+                }
+            });
+        }
+        return vars;
     }
 
     function expand(text, vars) {
         return String(text || '').replace(macro, (_, name) => {
             const token = name.toLowerCase().trim();
-            return Object.hasOwn(vars, token) ? vars[token] : '';
+            const match = vars.getGreeting && greeting.exec(token);
+            if (match) return vars.getGreeting(Number(match[1] || 0));
+            return Object.hasOwn(vars, token) && typeof vars[token] === 'string' ? vars[token] : '';
         }).replace(/\{\{[^\n]*?\}\}/g, '').trim();
     }
 
     function active(story) {
         return story.presetEdit || catalog.get(story.presetId);
+    }
+
+    function examples(text, vars, group) {
+        const speakers = [vars.user,vars.char,...(group ? vars.group.split(', ') : [])].filter(Boolean);
+        return String(text).split(/<START>/i).map(block => {
+            const messages = [];
+            for (const line of expand(block,vars).split(/\r?\n/)) {
+                const speaker = speakers.find(name => line.startsWith(name + ':') || line.startsWith(name + '：'));
+                if (speaker) {
+                    messages.push({name:speaker === vars.user ? 'example_user' : 'example_assistant',
+                        content:(group ? speaker + ': ' : '') + line.slice(speaker.length+1).trim()});
+                } else if (messages.length) messages.at(-1).content += '\n' + line;
+                else if (line.trim()) messages.push({content:line});
+            }
+            return messages.filter(m => m.content.trim());
+        }).filter(block => block.length);
+    }
+
+    // ST assembles injections newest-first, then reverses the resulting messages.
+    // Within a single role/order group the joined strings retain their input order.
+    function injections(items, estimate) {
+        const groups = new Map();
+        for (const row of items.filter(r => !r.skip)) {
+            const key = [row.depth,row.order,row.role].join('/');
+            if (!groups.has(key)) groups.set(key,[]);
+            groups.get(key).push(row);
+        }
+        return Array.from(groups.values(), group => {
+            const content = group.map(r => r.content.trim()).join('\n');
+            return { ...group[0], name:group.map(r => r.name).join(' + '), content, cost:estimate(content)+4, parts:group };
+        }).sort((a,b) => b.depth-a.depth || a.order-b.order || roles.indexOf(b.role)-roles.indexOf(a.role));
     }
 
     function compile(data) {
@@ -174,7 +233,10 @@
         if (budget < 32) throw new Error('回复预留超出上下文预算，请调整连接或预设');
         const vars = values(data);
         const trace = [];
-        const trigger = { regen:'swipe', impersonate:'impersonate', continue:'continue' }[options.mode] || 'normal';
+        const modern = story.settings.tavern === true;
+        const templates = modern ? preset.templates || {} : {};
+        const group = story.members.length > 1;
+        const trigger = { regen:modern ? 'regenerate' : 'swipe', swipe:'swipe', impersonate:'impersonate', continue:'continue' }[options.mode] || 'normal';
         const enabled = e => e.enabled && !e.unsupported && (!e.triggers?.length || e.triggers.includes(trigger));
         const positions = new Set(['depth']);
         for (const e of preset.entries.filter(enabled)) {
@@ -183,12 +245,16 @@
         }
         const { included, trace: books } = app.world.scan({ ...data, vars, positions }, budget);
         const at = positions => included.filter(b => positions.includes(b.position)).map(b => b.content).join('\n');
-        const markerValues = {
-            worldInfoBefore: at(['before','limit_break']), worldInfoAfter: at(['after','guidelines']),
-            charDescription: vars.description, personaDescription: data.player, charPersonality: vars.personality,
-            scenario: data.scenario, dialogueExamples: vars.mesexamples
+        const info = positions => {
+            const content = at(positions);
+            return content && templates.wi_format?.includes('{0}') ? templates.wi_format.replaceAll('{0}',()=>content) : content;
         };
-        const depth = [], head = [], tail = [];
+        const markerValues = {
+            worldInfoBefore: info(['before','limit_break']), worldInfoAfter: info(['after','guidelines']),
+            charDescription: vars.description, personaDescription: data.player, charPersonality: vars.personality && templates.personality_format ? expand(templates.personality_format,vars) : vars.personality,
+            scenario: data.scenario && templates.scenario_format ? expand(templates.scenario_format,vars) : data.scenario, dialogueExamples: vars.mesexamples
+        };
+        const depth = [], head = [], tail = [], blocks = [];
         const roleOrder = ['system', 'user', 'assistant'];
         let target = head;
         function add(list, role, content, name, meta = {}) {
@@ -210,8 +276,30 @@
                 target = tail;
                 continue;
             }
+            if (modern && entry.marker && entry.key === 'dialogueExamples') {
+                for (const block of examples(vars.mesexamples,vars,group)) {
+                    const rows = [], title = '对话示例 ' + (blocks.length+1);
+                    add(rows,'system',expand(templates.new_example_chat_prompt,vars),title);
+                    for (const m of block) add(rows,'system',m.content.trim(),title,{speaker:m.name});
+                    blocks.push(rows);
+                    target.push(...rows);
+                }
+                if (!blocks.length) trace.push({name:entry.name,reason:'空内容'});
+                continue;
+            }
             const raw = entry.marker ? markerValues[entry.key] : entry.content;
-            const content = entry.marker ? names(raw || '', chat) : expand(raw, vars);
+            let content = entry.marker ? names(raw || '', chat) : expand(raw, vars);
+            if (modern && !entry.marker) {
+                const override = entry.key === 'main' && story.settings.cardMain ? vars.charprompt :
+                    entry.key === 'jailbreak' && story.settings.cardPost ? vars.charinstruction : '';
+                if (typeof override === 'string' && override.trim()) {
+                    if (entry.forbid) trace.push({name:entry.name,reason:'预设禁止角色卡覆盖'});
+                    else {
+                        content = expand(override,{...vars,original:content});
+                        trace.push({name:entry.name,reason:'采用角色卡覆盖'});
+                    }
+                }
+            }
             if (!content) {
                 trace.push({ name:entry.name, reason:'空内容' });
                 if (entry.key === 'scenario' && afterScene) { addNote(); afterScene = false; }
@@ -231,25 +319,51 @@
             add(depth, book.role, book.content, book.name, { depth:book.depth, order:book.order, optional:true, book:book.id });
         }
 
+        const depthNote = data.card.extensions?.depth_prompt;
+        if (modern && typeof depthNote?.prompt === 'string') {
+            add(depth,roles.includes(depthNote.role) ? depthNote.role : 'system',
+                expand(depthNote.prompt,vars),'角色深度注释',{depth:Math.floor(number(depthNote.depth,4,0,9999)),order:100});
+        }
         if (story.settings.wordTarget && options.mode !== 'impersonate') {
             add(head, 'system', '本次新增剧情正文以约 ' + story.settings.wordTarget + ' 字为准，附加信息另计。', '本档正文字数');
         }
         if (data.groupInstruction) add(head, 'system', data.groupInstruction, '群像发言');
         if (recent.text) add(head, 'system', recent.text, '近期私聊', { optional: true });
+        add(head,'system',expand(group ? templates.new_group_chat_prompt : templates.new_chat_prompt,vars),group ? '新群聊' : '新对话');
+        const groupEnd = [];
+        if (group && options.mode !== 'impersonate') add(groupEnd,'system',expand(templates.group_nudge_prompt,vars),'群聊指令');
+        tail.unshift(...groupEnd);
         if (options.prefix) add(tail, 'assistant', options.prefix, '中断片段');
-        if (options.mode === 'continue' || options.prefix) add(tail, 'system', '从最后一段接着写，只给新增的正文。', '续写');
-        if (options.mode === 'impersonate') add(tail, 'system', '本轮为' + vars.user + '拟一句可编辑的回应，只输出玩家的台词或动作。', '玩家草稿');
+        const continuationAt = tail.length;
+        if (options.mode === 'continue' || options.prefix) add(tail, 'system', expand(templates.continue_nudge_prompt ?? '从最后一段接着写，只给新增的正文。',vars), '续写');
+        if (options.mode === 'impersonate') {
+            const draft = templates.impersonation_prompt == null ? '本轮为' + vars.user + '拟一句可编辑的回应，只输出玩家的台词或动作。'
+                : expand(templates.impersonation_prompt,vars);
+            add(tail,'system',draft,'玩家草稿');
+        }
         const used = [];
         const indices = new Map(story.floors.map((floor, i) => [floor, i]));
-        history.forEach((row, i) => add(used, row.role, row.content, '楼层 #' + indices.get(data.floors[i])));
+        history.forEach((row, i) => add(used, row.role, row.content, '楼层 #' + indices.get(data.floors[i]),
+            {category:data.floors[i]?.opening || app.prompt.selected(data.floors[i])?.greeting ? '开场' : '历史'}));
         if (!used.length) add(used, 'user', '从当前场景开始。', '空白开场');
-        const pinned = [...head, ...depth, ...tail];
-        let cost = pinned.reduce((sum, b) => sum + b.cost, 0) + used.at(-1).cost;
+        const exampleRows = new Set(blocks.flat());
+        const pinned = [...head, ...depth, ...tail].filter(row => !exampleRows.has(row));
+        const base = modern ? 3 : 0; // Assistant reply priming overhead.
+        const total = rows => rows.reduce((sum,row) => sum + row.cost,0);
+        const mergedSaving = modern ? total(depth)-total(injections(depth,estimate)) : 0;
+        let cost = base + total(pinned) - mergedSaving + used.at(-1).cost;
         for (const row of pinned.filter(b => b.optional)) {
             if (cost <= budget) break;
-            row.skip = true;
-            cost -= row.cost;
-            for (const book of books) {
+            if (modern && row.book) {
+                const same = depth.filter(r => !r.skip && r.depth === row.depth && r.role === row.role && r.order === row.order);
+                const before = total(injections(same,estimate));
+                row.skip = true;
+                cost -= before-total(injections(same,estimate));
+            } else {
+                row.skip = true;
+                cost -= row.cost;
+            }
+            if (row.key === 'worldInfoBefore' || row.key === 'worldInfoAfter' || row.book) for (const book of books) {
                 const key = ['before','limit_break'].includes(book.position) ? 'worldInfoBefore' : 'worldInfoAfter';
                 if (!book.reason && (book.position === 'depth' ? book.id === row.book : key === row.key)) book.reason = '上下文预算不足';
             }
@@ -274,20 +388,50 @@
             }
         }
         if (first) trace.push({ name:'较早的 ' + first + ' 楼', reason:'预算不足，可整理场景小结' });
+        let full = false;
+        for (const block of blocks) {
+            const tokens = block.reduce((sum,row) => sum + row.cost,0);
+            if (full || cost + tokens > budget) {
+                full = true;
+                block.forEach(row => { row.skip = true; });
+                trace.push({name:block[0].name,reason:'示例整组超出预算'});
+            } else cost += tokens;
+        }
         const historyRows = used.slice(first);
         const rows = [...head];
         depth.sort((a,b) => b.order - a.order || roleOrder.indexOf(a.role) - roleOrder.indexOf(b.role));
+        const inserted = modern ? injections(depth,estimate) : depth;
         for (let i = 0; i <= historyRows.length; i++) {
-            rows.push(...depth.filter(entry => Math.min(entry.depth, historyRows.length) === historyRows.length - i));
+            rows.push(...inserted.filter(entry => Math.min(entry.depth, historyRows.length) === historyRows.length - i));
             if (i < historyRows.length) rows.push(historyRows[i]);
         }
+        // For a continuation the model sees the current reply immediately before
+        // the nudge. Move it only after evaluating all original injection depths.
+        if (modern && options.mode === 'continue' && !options.prefix && history.length) {
+            const current = historyRows.at(-1);
+            rows.splice(rows.indexOf(current),1);
+            tail.splice(continuationAt,0,current);
+        }
         rows.push(...tail);
+        const breakdown = {开场:0,角色卡:0,世界书:0,示例:0,历史:0,其他:base};
+        cost = base;
         const messages = rows.filter(row => !row.skip).map(row => {
             trace.push({ name:row.name, role:row.role, cost:row.cost });
-            return { role:row.role, content:row.content };
+            cost += row.cost;
+            let remaining = row.cost;
+            const parts = row.parts || [row];
+            parts.forEach((part,i) => {
+                const category = part.category || (part.book || ['worldInfoBefore','worldInfoAfter'].includes(part.key) ? '世界书' :
+                    exampleRows.has(part) || part.key === 'dialogueExamples' ? '示例' :
+                    ['charDescription','charPersonality','scenario'].includes(part.key) || part.name === '角色深度注释' ? '角色卡' : '其他');
+                const amount = i === parts.length-1 ? remaining : Math.min(remaining,estimate(part.content));
+                breakdown[category] += amount;
+                remaining -= amount;
+            });
+            return { role:row.role, content:row.content, ...(row.speaker ? {name:row.speaker} : {}) };
         });
         const includedRecent = head.some(b => b.name === '近期私聊' && !b.skip);
-        return { messages, trace, books, params, cost, budget, recent: includedRecent ? recent : null,
+        return { messages, trace, books, params, cost, budget, trigger, breakdown, recent: includedRecent ? recent : null,
             recentReason: recent.text && !includedRecent ? '上下文预算不足' : recent.reason };
     }
 

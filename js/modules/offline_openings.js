@@ -275,8 +275,14 @@
                     caption.textContent = manual ? '手写开场' : '只改本次剧情';
                     editor.value = manual ? draft.manual : text;
                     preview.hidden = !row || !editor.hidden;
+                    ui.cancelPreview?.(preview);
                     if (raw) preview.textContent = row?.raw || '';
                     else preview.innerHTML = ui.format(text);
+                    if (!raw && !preview.hidden) {
+                        const story = {members,presetId:'builtin'};
+                        const v = {text,role:'assistant',author:chat.id,audience:members.map(m=>m.id)};
+                        ui.previewOpening?.(preview,story,v,kind === 'each' || kind === 'prefer' ? chats.length-1-i : 0);
+                    }
                     preview.scrollTop = 0;
                     hint.textContent = !row && !manual && kind !== 'custom' ?
                         !all.length ? '没有可用开场，可手写或补读原卡。' :

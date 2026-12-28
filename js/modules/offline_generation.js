@@ -44,11 +44,11 @@
         const source = story.floors.find(f => f.id === job.source);
         if (!source || source.hidden) throw new Error('原楼层已变更');
         const view = { ...story, timeAnchor: app.prompt.selected(source).anchor || '' };
-        if (job.mode === 'regen') view.floors = story.floors.filter(f => f !== source);
+        if (job.mode === 'regen' || job.mode === 'swipe') view.floors = story.floors.filter(f => f !== source);
         return view;
     }
 
-    function build(story, savedChat) {
+    function build(story, savedChat, resolveRules = false) {
         const job = story.pending;
         const who = job.speakers[job.index];
         const { chat, member } = story.members.length > 1 ? app.group.context(story,who) : app.prompt.context(story,who);
@@ -57,13 +57,22 @@
         if (savedChat && (member.linked || story.reviews.length) && app.binding.privacyOutdated(chat, savedChat)) {
             throw new Error('隐私设置已更新，请刷新后重试');
         }
-        const plan = app.prompt.compile(view, who, {
-            mode: job.mode, narrator: who === 'narrator', prefix:job.prefix, private:!!job.audience
+        const input = app.prompt.input(view, who, {
+            mode:job.mode, narrator:who === 'narrator', prefix:job.prefix, private:!!job.audience
         });
-        if (savedChat && plan.recent && app.continuity.fromPhone(view,member,savedChat).text !== plan.recent.text) {
-            throw new Error('私聊或前情来源已变化，请刷新后重试');
+        function prepare(changes = []) {
+            const plan = app.preset.compile(input);
+            plan.changes = changes;
+            if (savedChat && plan.recent && app.continuity.fromPhone(view,member,savedChat).text !== plan.recent.text) {
+                throw new Error('私聊或前情来源已变化，请刷新后重试');
+            }
+            return { plan, connection, who, packet:app.request.prepare(connection,plan) };
         }
-        return { plan, connection, who, packet: app.request.prepare(connection, plan) };
+        if (story.settings.tavern && story.settings.promptRegex) {
+            if (!resolveRules || !app.regex?.transform) throw new Error('请等待请求正则处理完成');
+            return app.regex.transform(input).then(prepare);
+        }
+        return prepare();
     }
 
     async function prepareCurrent(story, member) {
@@ -74,7 +83,17 @@
             member ? app.binding.savedChat(member) : null
         ]);
         if (persisted?.stamp !== story.stamp) throw new Error('剧情已更新');
-        return build(story, saved);
+        const prepared = await build(story, saved, true);
+        // A rule can run in a worker while another tab edits the archive.
+        if (story.settings.tavern && story.settings.promptRegex) {
+            const [latest, current] = await Promise.all([app.store.load(story.id),member && app.binding.savedChat(member)]);
+            if (latest?.stamp !== story.stamp) throw new Error('剧情已更新');
+            if (member && (app.binding.reason(member,current,false) ||
+                (member.linked || story.reviews.length) && app.binding.privacyOutdated(saved,current))) {
+                throw new Error('角色或隐私设置已变化，请重新确认');
+            }
+        }
+        return prepared;
     }
 
     function finish(story, prepared, result) {
@@ -85,6 +104,14 @@
         const next = prompt.version(story, role, (job.prefix || '') + result.text, who, {
             reasoning: result.reasoning, usage: result.usage, model: prepared.connection.model, source:job.mode
         });
+        if (story.settings.keepTrace) {
+            const {trigger,cost,budget,params,breakdown,books,trace} = prepared.plan;
+            next.requestSummary = {provider:prepared.connection.provider,trigger,cost,budget,reserve:params.maxTokens,breakdown,
+                hits:books.filter(b => !b.reason).length,
+                skipped:trace.filter(row => row.reason?.includes('预算')).length,
+                filtered:trace.filter(row => row.reason === '本次类型不匹配').length,
+                replacements:prepared.plan.changes?.length || 0};
+        }
         if (job.audience) {
             next.audience = [...job.audience];
             next.private = true;
@@ -175,5 +202,5 @@
         return story;
     }
 
-    app.generation = { begin, build, run };
+    app.generation = { begin, build, preview:story => build(story,null,true), run };
 })();

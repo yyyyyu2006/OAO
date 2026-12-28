@@ -66,12 +66,21 @@
         return hits.join('、');
     }
 
+    function owner(member) {
+        return member && characterMemoHash(JSON.stringify([member.id,member.archiveId,member.player.name,member.player.persona]));
+    }
+
     function scan(data, budget) {
         const { story, chat, history } = data;
-        const books = [...sources(chat).map(normalize), ...(story.books || [])];
+        const modern = story.settings.tavern === true;
+        const scope = owner(data.member);
+        const books = [...sources(chat).map(book => ({...normalize(book),source:'character'})),
+            ...(story.books || []).filter(book => !book.owner || modern && book.owner === scope)
+                .map(book => ({...book,source:book.owner ? 'player' : 'story'}))];
+        const priority = b => modern && story.settings.bookPriority === b.source ? 1 : 0;
         const trace = [], included = [];
         let remaining = Math.min(budget, story.settings.worldBudget ?? Math.floor(budget / 4));
-        for (const book of books.sort((a, b) => b.order - a.order)) {
+        for (const book of books.sort((a, b) => priority(b)-priority(a) || b.order-a.order)) {
             const scanText = book.scan ? history.slice(-book.scan).map(row => row.content).join('\n') : '';
             const content = app.preset.expand(book.content, data.vars);
             const cost = app.prompt.estimate(content) + 4;
@@ -85,7 +94,9 @@
             else if (book.probability < 100 && parseInt(characterMemoHash(JSON.stringify([story.id, book.id, scanText])), 36) % 100 >= book.probability) reason = '概率未命中';
             else if (remaining < cost) reason = '世界书预算不足';
             else { remaining -= cost; included.push({ ...book, content }); }
-            trace.push({ id: book.id, name: book.name, position: book.position, hit, reason, cost,
+            const opening = !!hit && !book.constant && book.scan > 0 && data.floors.slice(-book.scan).some((f,i) =>
+                (f.opening || app.prompt.selected(f).greeting) && match(book, history.slice(-book.scan)[i].content));
+            trace.push({ source:book.source, opening, id: book.id, name: book.name, position: book.position, hit, reason, cost,
                 enabled: story.bookEnabled?.[book.id] ?? book.enabled });
         }
         return { trace, included: included.sort((a,b) => a.order - b.order) };
@@ -99,5 +110,5 @@
         }
         return { books: books.map(normalize), report };
     }
-    app.world = { sources, scan, normalize, parse };
+    app.world = { owner, sources, scan, normalize, parse };
 })();

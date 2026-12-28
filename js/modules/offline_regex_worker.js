@@ -27,7 +27,7 @@ self.onmessage = ({data}) => {
     try {
         const { rule, rows } = data;
         const regex = expression(rule.find);
-        const html = /<[a-z][^>]*>/i.test(rule.replace);
+        const html = !rule.asText && /<[a-z][^>]*>/i.test(rule.replace);
         const changed = [];
         let total = 0;
         for (const {index,parts} of rows) {
