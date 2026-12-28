@@ -14,7 +14,7 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <meta name="referrer" content="no-referrer" />
-    <link rel="preload" as="script" href="js/main.js?v=oao-20261228-fixes">
+    <link rel="preload" as="script" href="js/main.js?v=opening-1">
 
     <script src="js/modules/resource_health.js?v=oao-audit-controls"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -1627,6 +1627,7 @@ node setup-server-plugin.js</code></pre>
         <div class="modal-window">
             <h3>确认角色信息</h3>
             <form id="import-confirm-form">
+                <p id="import-opening-count" hidden></p>
                 <div class="form-group">
                     <label for="import-char-name">角色真名</label>
                     <input type="text" id="import-char-name" required>
@@ -3258,7 +3259,7 @@ node setup-server-plugin.js</code></pre>
 <script src="js/modules/character_card_cover.js?v=20261108-author-signature"></script>
 <script src="js/modules/character_card_export.js?v=oao-audit-compat"></script>
 <script src="js/modules/character_card_export_ui.js?v=20261108-author-signature"></script>
-<script src="js/modules/character_import.js?v=20261115-data-integrity"></script>
+<script src="js/modules/character_import.js?v=opening-1"></script>
 <link rel="stylesheet" href="css/modules/chat_relationship.css?v=20261225-grouped-surface-v1">
 <link rel="stylesheet" href="css/modules/chat_pat_pat.css?v=20261224-detail-sizing">
 <script src="js/modules/chat_relationship.js?v=20261224-layout-reliability-v1"></script>
@@ -3469,8 +3470,8 @@ node setup-server-plugin.js</code></pre>
 <script src="js/modules/storage_html.js?v=20261225-insights-v1"></script> <!-- 存储空间HTML注入 -->
 <script src="js/modules/storage_health.js?v=20261225-insights-v1"></script>
 <script src="js/modules/offline_binding.js?v=offline-1"></script>
-<script src="js/modules/offline_store.js?v=offline-2"></script>
-<script src="js/modules/offline_continuity.js?v=offline-1"></script>
+<script src="js/modules/offline_store.js?v=opening-1"></script>
+<script src="js/modules/offline_continuity.js?v=opening-1"></script>
 <script src="js/modules/offline_review.js?v=offline-1"></script>
 <script src="js/modules/backup_integrity.js?v=20261205-backup-recovery-v2"></script>
 <script src="js/modules/storage.js?v=oao-20261228-fixes"></script>
@@ -3566,6 +3567,6 @@ node setup-server-plugin.js</code></pre>
 <link rel="stylesheet" href="css/modules/derived_ui_final_draft.css?v=20261224-layout-reliability-v1">
 <script src="js/modules/gemini_icons.js?v=20261201-approved-v1"></script>
 <script src="js/modules/gemini_panels.js?v=20261224-inline-controls"></script>
-<script src="js/main.js?v=oao-20261228-fixes"></script>     <!-- 主入口：初始化(init)、全局事件监听 -->
+<script src="js/main.js?v=opening-1"></script>     <!-- 主入口：初始化(init)、全局事件监听 -->
 </body>
 </html>

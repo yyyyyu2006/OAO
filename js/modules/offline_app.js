@@ -270,15 +270,20 @@
             return `<select data-archive="${esc(chat.id)}" aria-label="线上存档">${options(choices, selected)}</select>`;
         }
 
-        function openCreate(index) {
+        function openCreate(index, initial) {
             if (!db.characters.length) {
                 sheet('新建剧情', '<p class="sub">请先在聊天中添加角色，再来选择存档。</p>');
                 return;
             }
             let group = false;
             let chosen = [db.characters[index] || db.characters[0]];
-            let selected = new Map();
-            const archiveFor = chat => binding.findChat({ id: chat.id, archiveId: selected.get(chat.id) || binding.archiveId(chat) });
+            const selected = new Map();
+            if (initial) selected.set(chosen[0].id, initial.archiveId);
+            const opening = app.createOpenings(ui, initial);
+            const archiveFor = chat => {
+                if (!selected.has(chat.id)) selected.set(chat.id,binding.archiveId(chat));
+                return binding.findChat({ id:chat.id, archiveId:selected.get(chat.id) });
+            };
             function renderChoices() {
                 const buttons = db.characters.map((chat, i) =>
                     `<button data-pick="${i}" class="${chosen.includes(chat) ? 'on' : ''}">${avatar(label(chat), chat.avatar)}
@@ -290,7 +295,7 @@
                         `<div class="hint">玩家 · ${esc(source?.myName)}　${esc(source?.myPersona?.slice(0, 80))}</div>`);
                 }).join('');
                 $('#createTitle').placeholder = chosen.map(label).join(' · ') || '新剧情';
-                ui.greetings?.(chosen.map(archiveFor), group);
+                opening.render(chosen.map(archiveFor), group);
             }
             sheet('新建剧情', field('类型', '<div class="seg" id="createType"><button class="on">单人</button><button>群像</button></div>') +
                 field('出场角色', '<div class="pick-chips" id="pickChars"></div>') +
@@ -305,7 +310,7 @@
                     const scene = $('#createScene').value.trim();
                     const title = $('#createTitle').value.trim() || scene || chosen.map(label).join(' · ');
                     const story = store.create(title, chats.map(binding.create), scene);
-                    ui.addGreeting?.(story, chats);
+                    opening.apply(story, chats);
                     const saved = await store.save(story);
                     await select(saved.id);
                 });
@@ -330,6 +335,7 @@
                 renderChoices();
             };
             renderChoices();
+            if (initial) $('#opening-0')?.focus();
         }
 
         function activeRow(el) {
@@ -489,7 +495,7 @@
 
         const ui = {
             $, root, host, state, panels, actions, toast, guard, avatar, label, people, button, panel, field,
-            options, closeSheet, sheet, closePanels, drawer, top, render, save, select,
+            options, openCreate, closeSheet, sheet, closePanels, drawer, top, render, save, select,
             enter: guard(async () => {
                 state.active = true;
                 let last;

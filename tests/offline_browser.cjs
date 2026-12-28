@@ -359,6 +359,7 @@ async function seed(page) {
         await plus('new');
         await click('#createType button:nth-child(2)');
         await click('[data-pick="1"]');
+        await at('#openingMode').selectOption('custom'); // This scenario starts with a user message.
         await at('#createTitle').fill('小林与小林的故事');
         await click('#sheetApply');
         await quiet();

@@ -29,6 +29,7 @@
         return record(m) && hasId(m.id) && hasId(m.archiveId) && record(m.player) &&
             text(m.player.name) && text(m.player.persona) && typeof m.linked === 'boolean' &&
             typeof m.present === 'boolean' && typeof m.muted === 'boolean' && typeof m.calls === 'boolean' &&
+            (m.shareOpenings == null || typeof m.shareOpenings === 'boolean') &&
             Number.isFinite(m.weight) && m.weight >= 0 && m.weight <= 100 &&
             ['unknown', 'together', 'apart', 'remote', 'past'].includes(m.contact) &&
             (!m.calls || m.linked) && (m.omitVersions == null || strings(m.omitVersions)) &&

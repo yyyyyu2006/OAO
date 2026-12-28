@@ -221,6 +221,31 @@
             el.textContent = expanded ? '收起' : '展开';
         };
 
+        root.addEventListener('input', event => {
+            if (!event.target.matches('[data-find-opening]')) return;
+            const term = event.target.value.trim().toLowerCase();
+            for (const row of event.target.closest('.card-openings').querySelectorAll('details')) {
+                row.hidden = !row.querySelector('.opening-raw').textContent.toLowerCase().includes(term);
+            }
+        });
+        function openingPanel(chat, m) {
+            const rows = prompt.openings(chat);
+            const i = state.story.members.indexOf(m);
+            return `<details class="card-openings"><summary>开场白 · ${rows.length}${chat.offlineOpenings ? ' · 本档补读' : ''}</summary>
+                ${rows.length > 1 ? '<div class="field"><input type="text" data-find-opening aria-label="搜索开场白" placeholder="搜索开场白"></div>' : ''}
+                ${rows.map(r => `<details><summary>${r.type === 'main' ? '主开场' : (r.type === 'alt' ? '备选 ' : '群聊专用 ') + r.index} · ${Array.from(r.raw).length} 字</summary>
+                <div class="opening-raw">${esc(r.raw)}</div>
+                ${button('fromOpening','以此新建剧情','ghost small',`data-i="${i}" data-key="${r.key}"`)}</details>`).join('')}
+                ${button('fromOpening','新建剧情或补读原卡','ghost small',`data-i="${i}"`)}</details>`;
+        }
+        actions.fromOpening = el => {
+            const m = state.story.members[Number(el.dataset.i)];
+            const chat = binding.findChat(m);
+            const i = db.characters.findIndex(c => c.id === m.id);
+            if (!chat || i < 0) throw new Error('存档已变更，请重新绑定');
+            ui.openCreate(i, { archiveId:m.archiveId, target:binding.target(chat), key:el.dataset.key });
+        };
+
         panels.card = () => state.story.members.map(m => {
             const chat = binding.findChat(m);
             if (!chat) return panel('待重绑', note(binding.reason(m,chat,false)));
@@ -231,7 +256,7 @@
             const copy = fields.filter(([,value]) => value).map(([title,value]) => title + '\n' + value).join('\n\n');
             return panel(ui.label(chat), `<div class="field"><textarea class="card-copy" readonly aria-label="角色卡内容">${esc(copy)}</textarea></div>` +
                 button('expandCard','展开','ghost small','aria-expanded="false"')) +
-                (ui.regexList?.(m.id) || '');
+                openingPanel(chat,m) + (ui.regexList?.(m.id) || '');
         }).join('');
 
         panels.world = () => {

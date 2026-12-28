@@ -9,10 +9,50 @@
         return text.replace(/\{\{(char|user)\}\}/gi, (_, key) => key.toLowerCase() === 'char' ? chat.realName : chat.myName || '我');
     }
 
-    function greetings(chat, group = false) {
+    // Keep original indices even when the author left holes or repeated a line.
+    function openingList(data) {
+        const rows = [];
+        function add(type, index, raw) {
+            if (typeof raw === 'string' && raw.trim()) rows.push({ type, index, raw, key:type + index });
+        }
+        add('main', 0, data.first_mes);
+        for (const [type,key] of [['alt','alternate_greetings'],['group','group_only_greetings']]) {
+            if (Array.isArray(data[key])) data[key].forEach((raw,i) => add(type,i+1,raw));
+        }
+        return rows;
+    }
+
+    function openings(chat) {
+        return openingList(chat?.offlineOpenings || card(chat));
+    }
+
+    function openingText(raw, chat, cast = [chat]) {
         const data = card(chat);
-        const items = group ? data.group_only_greetings || [] : [data.first_mes, ...(data.alternate_greetings || [])];
-        return [...new Set(items.filter(x => typeof x === 'string' && x.trim()).map(x => names(x, chat)))];
+        const members = cast.map(c => c.realName).join('、');
+        const vars = { char:chat.realName, user:chat.myName || '我', group:members, groupnotmuted:members,
+            charifnotgroup:cast.length > 1 ? '' : chat.realName, scenario:data.scenario || '',
+            personality:data.personality || '', newline:'\n', space:' ' };
+        return raw.replace(/\{\{\s*(\w+)\s*\}\}/g, (token,key) =>
+            Object.hasOwn(vars,key.toLowerCase()) ? vars[key.toLowerCase()] : token);
+    }
+
+    function greetings(chat, group = false) {
+        const rows = openings(chat);
+        const special = group && rows.some(r => r.type === 'group');
+        return rows.filter(r => (r.type === 'group') === special)
+            .map(r => openingText(r.raw,chat)).filter(text => text.trim());
+    }
+
+    function openingFloor(story, chat, items, choice, narrator = false) {
+        if (choice === 'empty') return;
+        const candidates = items.filter(item => item.text.trim());
+        const index = candidates.findIndex(item => item.key === choice);
+        if (index < 0) throw new Error('开场白为空，请填写内容或选择空白开场');
+        const row = floor(...candidates.map(item => version(story, narrator ? 'narrator' : 'assistant',
+            item.text, narrator ? 'narrator' : chat.id, { greeting:true, openingType:item.type, openingIndex:item.index })));
+        row.selected = index;
+        row.opening = true;
+        story.floors.push(row);
     }
 
     function version(story, role, text, author = '', extra = {}) {
@@ -56,5 +96,5 @@
         return app.preset.compile(data);
     }
 
-    app.prompt = { selected, estimate, card, names, greetings, version, floor, visible, context, compile };
+    app.prompt = { selected, estimate, card, names, greetings, openings, openingList, openingText, openingFloor, version, floor, visible, context, compile };
 })();

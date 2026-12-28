@@ -417,6 +417,14 @@ function showImportConfirmModal(data, avatar) {
         originalName = data.name;
     }
 
+    const summary = document.getElementById('import-opening-count');
+    if (summary) {
+        const card = data.data || data;
+        const count = list => Array.isArray(list) ? list.filter(s => typeof s === 'string' && s.trim()).length : 0;
+        summary.hidden = !card.first_mes && !card.alternate_greetings && !card.group_only_greetings;
+        summary.textContent = '线下开场 · 主句 ' + count([card.first_mes]) + ' · 备选 ' +
+            count(card.alternate_greetings) + ' · 群聊专用 ' + count(card.group_only_greetings);
+    }
     nameInput.value = originalName;
     modal.classList.add('visible');
 }

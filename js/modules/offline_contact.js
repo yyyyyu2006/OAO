@@ -15,10 +15,21 @@
             const message = here ? '同场期间暂停此档的定时与真人主动消息' : conflict ? '与异地设置冲突，请重新确认' : '按原设置主动联系';
             return field('现场状态', `<select data-contact="${index}" aria-label="现场状态">${options(contacts, member.contact)}</select>
                 <p class="hint">${message}</p>`) + `<div class="btn-row">
+                ${member.shareOpenings != null ? button('toggleOpenings',member.shareOpenings ? '停止引用开场' : '允许引用已选开场','ghost',attrs) : ''}
                 ${button('contactPreview','查看前情','ghost',attrs)}
                 ${button('contactCorrect','选择原句','ghost',attrs)}
                 ${button('phoneLimit','私聊预算')}
                 ${button('toggleCalls',member.calls ? '停止通话引用' : '允许通话引用','ghost',attrs)}</div>`;
+        };
+
+        actions.toggleOpenings = el => {
+            const index = Number(el.dataset.i);
+            return save(row => {
+                const member = row.members[index];
+                const issue = binding.reason(member);
+                if (issue) throw new Error(issue);
+                member.shareOpenings = !member.shareOpenings;
+            },{refresh:true});
         };
 
         actions.toggleCalls = el => {

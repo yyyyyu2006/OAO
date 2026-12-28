@@ -80,25 +80,6 @@
             return error || status + ' · ' + (config.model || '请先设置 API');
         }
 
-        ui.greetings = (chats, group) => {
-            const items = chats[0] ? prompt.greetings(chats[0], group) : [];
-            const choices = items.map((item, i) => [String(i), item.slice(0, 65)]);
-            $('#greetings').innerHTML = field('开场白',
-                `<select id="greeting">${options([...choices, ['manual','手写开场'], ['empty','空白开场']], items.length ? '0' : 'empty')}</select>
-                <textarea id="customOpening" aria-label="手写开场" hidden></textarea>`);
-            $('#greeting').onchange = () => { $('#customOpening').hidden = $('#greeting').value !== 'manual'; };
-        };
-
-        ui.addGreeting = (story, chats) => {
-            const choice = $('#greeting').value;
-            if (choice === 'empty') return;
-            const items = choice === 'manual' ? [$('#customOpening').value.trim()] : prompt.greetings(chats[0], chats.length > 1);
-            if (!items[0]) throw new Error('请填写开场白或选择空白开场');
-            const floor = prompt.floor(...items.map(text => prompt.version(story, 'assistant', text, chats[0].id, { greeting: true })));
-            floor.selected = choice === 'manual' ? 0 : Number(choice);
-            story.floors.push(floor);
-        };
-
         function format(text) {
             return text.split(/\n{2,}/).map(p => '<p>' + esc(p).replace(/\n/g, '<br>')
                 .replace(/\*([^*]+)\*/g, '<em>$1</em>')
@@ -356,7 +337,7 @@
         function showPlus() {
             if ($('#optMenu').classList.contains('on')) return closePlus();
             const commands = [
-                ['regen','refresh','重新生成'], ['continue','continueIc','续写'], ['impersonate','wand','代写'],
+                ['regen','refresh',state.story?.floors.at(-1)?.opening ? '生成新开场 · 模型' : '重新生成'], ['continue','continueIc','续写'], ['impersonate','wand','代写'],
                 ['new','plus','新聊天'], ['wordTarget','edit','正文字数'], ['note','note','作者注释'], ['preview','eye','拼装预览'], ['export','download','导出聊天']
             ];
             const items = commands.filter(([key]) => actions[key] && (state.story || key === 'new')).map(([key,icon,name]) =>

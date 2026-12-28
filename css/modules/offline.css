@@ -644,3 +644,33 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
   .app .topbar{height:42px}
   .app .composer-inner{padding-block:4px}
 }
+
+/* Story creation and card openings stay inside the offline shadow root. */
+#greetings [hidden]{display:none!important}
+#greetings .opening-box,.opening-library{min-width:0;margin:12px 0;padding:12px;border:1px solid var(--line2);border-radius:16px;overflow-wrap:anywhere}
+.opening-box legend{padding:0 6px;font-size:14px;font-weight:700}
+.opening-box .hint,.opening-box summary,.opening-library legend{font-size:12px;color:var(--ink2);line-height:1.7}
+.opening-box .opening-select{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;gap:6px;margin:10px 0}
+.opening-select .btn{font-size:24px;justify-content:center;min-height:44px}
+.opening-select select{min-width:0;text-overflow:ellipsis}
+.opening-preview,.opening-raw{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.85;font-size:14px;margin:10px 0;max-height:32dvh;overflow-y:auto;overscroll-behavior:contain}
+.opening-preview{padding:4px 2px}
+.opening-preview p{margin:0 0 .75em}
+.opening-preview p:last-child{margin:0}
+.opening-preview .q{color:var(--q);font-weight:600}
+.opening-preview em{color:var(--ink2)}
+.opening-tools{display:flex;flex-wrap:wrap;gap:6px}
+.opening-box summary,.card-openings summary{cursor:pointer;padding:10px 0}
+.opening-library input[type=file]{display:block;max-width:100%;margin:8px 0}
+.opening-library [data-field] label{display:block;padding-right:0}
+.opening-library label{display:inline-flex;gap:4px;padding:10px 6px 10px 0;font-size:13px}
+.opening-library .btn,.opening-tools:has(button:not([hidden])){margin-top:6px}
+.opening-library:disabled{opacity:.6}
+.card-openings{font-size:13px;overflow-wrap:anywhere}
+#greetings :focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+#greetings select+label{margin-top:14px}
+#greetings .opening-status:not(:empty){margin:8px 0}
+@media(pointer:coarse){
+  #greetings .btn,#greetings select,#greetings summary,.card-openings summary{min-height:48px}
+  #greetings select,#greetings textarea{font-size:16px}
+}

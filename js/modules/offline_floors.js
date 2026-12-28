@@ -2,7 +2,7 @@
     'use strict';
     const app = globalThis.OaoOffline;
 
-    function fork(story, index, change) {
+    function fork(story, index, change, changeIndex = index) {
         const point = story.floors[index];
         if (!point) throw new Error('分支起点已变更');
         const at = app.prompt.selected(point);
@@ -10,16 +10,17 @@
         const branch = structuredClone(story);
         branch.floors = branch.floors.slice(0, index + 1);
         // Resolve the player's chosen alternate before removing later versions.
-        change?.(branch.floors[index]);
+        change?.(branch.floors[changeIndex]);
         branch.timeAnchor = at.anchor || '';
         for (const f of branch.floors) {
             const current = app.prompt.selected(f);
-            f.versions = f.versions.filter(v => v === current || v.time <= cutoff);
+            f.versions = f.versions.filter(v => v === current || v.time <= cutoff || (f.opening && v.greeting && !v.edited));
             f.selected = f.versions.indexOf(current);
         }
         const keep = new Set(branch.floors.flatMap(f => f.versions.map(v => v.id)));
         for (const member of branch.members) {
             app.binding.link(member, null, false);
+            if (member.shareOpenings != null) member.shareOpenings = false;
             member.phoneCutoff = Math.min(member.phoneCutoff || cutoff, cutoff);
             delete member.phoneResume;
             delete member.contactAt;
@@ -63,15 +64,17 @@
         const get = el => state.story.floors[indexOf(el)];
         const latest = () => state.story.floors.findLast(f => !f.hidden);
 
+        const isOpening = f => f.opening === true || f.versions.some(v => v.greeting);
         ui.floorButtons = (floor,i) => {
             const count = floor.versions.length;
             const at = floor.selected;
-            const canGenerate = !floor.hidden && i === state.story.floors.length - 1 && selected(floor).role !== 'user';
+            const opening = isOpening(floor);
+            const canGenerate = !opening && !floor.hidden && i === state.story.floors.length - 1 && selected(floor).role !== 'user';
             const icon = (key, title, name, disabled = false) =>
                 `<button data-action="${key}" data-act="${key}" title="${title}" aria-label="${title}" ${disabled ? 'disabled' : ''}>${icons[name]}</button>`;
-            const swipe = count > 1 || canGenerate ? `<span class="swipe">
-                ${icon('swipeL','上一版本','chevL',!at)}<span class="cnt">${at+1} / ${count}</span>
-                ${icon('swipeR',at === count-1 && canGenerate ? '生成新版本' : '下一版本','chevR',at === count-1 && !canGenerate)}</span>` : '';
+            const swipe = count > 1 || canGenerate || opening ? `<span class="swipe">
+                ${icon('swipeL','上一版本','chevL',opening ? count === 1 : !at)}<span class="cnt">${at+1} / ${count}</span>
+                ${icon('swipeR',at === count-1 && canGenerate ? '生成新版本' : '下一版本','chevR',opening ? count === 1 : at === count-1 && !canGenerate)}</span>` : '';
             return `<span class="mes-acts">${icon('edit','编辑本楼','edit') + icon('copy','复制原文','copy') +
                 icon('raw','查看原文','code') + icon('branch','从此处分支','branch') +
                 icon('hide',floor.hidden ? '恢复本楼' : '隐藏本楼',floor.hidden ? 'eye' : 'eyeOff') +
@@ -82,10 +85,10 @@
             if (state.busy || state.story.pending) throw new Error('请先完成或结束当前生成');
         }
 
-        async function branch(index, change) {
+        async function branch(index, change, changeIndex) {
             await ui.flushDraft();
             const base = state.story;
-            const row = fork(base,index,change);
+            const row = fork(base,index,change,changeIndex);
             const saved = await app.store.save(row);
             if (state.story?.id === base.id) await ui.select(saved.id);
             return saved;
@@ -104,14 +107,22 @@
                 if (!row || selected(row).id !== used) throw new Error('版本已更新，请重试');
                 change(row);
             });
-            if (!cited(latestRow,used)) return proceed();
-            const count = base.floors.length - index - 1;
-            sheet('这个版本已被引用', `<p class="sub">第 #${index} 楼已有线上回复或小结引用，后面还有 ${count} 楼。
-                从此处分支会保留原线，新分支独立续写。直接改写会让旧引用退出后续请求，已发出的聊天仍可查看。</p>` +
+            const opening = isOpening(f);
+            let end = index;
+            if (opening) {
+                while (end + 1 < base.floors.length && isOpening(base.floors[end+1])) end++;
+            }
+            const hasLater = end < base.floors.length - 1;
+            const referenced = cited(latestRow,used);
+            if (!referenced && !(opening && hasLater)) return proceed();
+            const count = base.floors.length - end - 1;
+            const title = referenced ? '这个版本已被引用' : '从开场另开分支？';
+            sheet(title, `<p class="sub">第 #${index} 楼${referenced ? '已有线上回复或小结引用，' : '的开场将改变，'}后面还有 ${count} 楼。
+                新分支保留${opening ? '整组开场' : '到当前楼为止的内容'}，原剧情不动，互通、小结和作者注释不会带入。直接改写会保留后文并让旧引用退出后续请求。</p>` +
                 button('applyHere','直接改写当前主线','ghost','id="applyHere"'), '创建分支并改写', async () => {
-                const saved = await branch(index,change);
-                if (applyHere && state.story?.id === saved.id) await applyHere();
-            });
+                    const saved = await branch(end,change,index);
+                    if (applyHere && state.story?.id === saved.id) await applyHere();
+                });
             $('#applyHere').onclick = ui.guard(async () => { ui.closeSheet(); await proceed(); });
         }
 
@@ -161,6 +172,12 @@
         };
         function swipe(el, delta) {
             const f = get(el);
+            if (isOpening(f)) {
+                const count = f.versions.length;
+                if (count < 2) return;
+                const at = (f.selected + delta + count) % count;
+                return alter(indexOf(el),row => { row.selected = at; });
+            }
             const next = f.selected + delta;
             if (next >= f.versions.length && f === latest()) return actions.regen();
             if (!f.versions[next]) return;
@@ -168,6 +185,33 @@
         }
         actions.swipeR = el => swipe(el,1);
         actions.swipeL = el => swipe(el,-1);
+        // The first batch is entirely local. Keep horizontal gestures off the composer and menus.
+        const fresh = () => state.story?.floors.length && state.story.floors.every(isOpening);
+        let touch;
+        const body = $('#chatBody');
+        body.addEventListener('touchstart', e => {
+            touch = null;
+            if (!fresh() || e.touches.length !== 1 || !e.target.closest('.mes-text')) return;
+            const el = e.target.closest('[data-mes]');
+            if (el) touch = { el, x:e.touches[0].clientX, y:e.touches[0].clientY };
+        },{passive:true});
+        body.addEventListener('touchend',ui.guard(e => {
+            const start = touch;
+            touch = null;
+            if (!start?.el.isConnected || !fresh() || !e.changedTouches.length || window.getSelection()?.toString()) return;
+            const dx = e.changedTouches[0].clientX - start.x;
+            const dy = e.changedTouches[0].clientY - start.y;
+            if (Math.abs(dx) > 60 && Math.abs(dx) > 2*Math.abs(dy)) return swipe(start.el,dx < 0 ? 1 : -1);
+        }),{passive:true});
+        ui.root.addEventListener('keydown',ui.guard(e => {
+            if (!fresh() || e.isComposing || e.keyCode === 229 || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey ||
+                !['ArrowLeft','ArrowRight'].includes(e.key) || state.drawer || $('#overlay').classList.contains('on') ||
+                $('#optMenu').classList.contains('on') || $('#sidebar').classList.contains('on')) return;
+            const target = e.target.closest('[data-mes]');
+            if (!target && (e.target !== $('#composerInput') || e.target.value)) return;
+            e.preventDefault();
+            return swipe(target || body.querySelector('[data-mes]:last-of-type'),e.key === 'ArrowLeft' ? -1 : 1);
+        }));
         actions.impersonate = () => {
             check();
             return generate({ mode:'impersonate' });

@@ -154,6 +154,7 @@
         const owner = binding.findChat(member);
         for (const [index, floor] of story.floors.entries()) {
             const v = floor.versions[floor.selected];
+            if (member.shareOpenings === false && (floor.opening || v.greeting)) continue;
             if (floor.hidden || !v.audience.includes(member.id) || member.omitVersions?.includes(v.id)) continue;
             const text = excerpt({ ...v, shared: member.excerpts?.[v.id] });
             if (!text || owner && typeof characterMemoPrivacyAllowed === 'function' && !characterMemoPrivacyAllowed(owner,text)) continue;
