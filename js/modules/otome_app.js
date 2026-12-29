@@ -443,7 +443,7 @@
     }
 
     function stopTyping() {
-        window.clearInterval(typingTimer);
+        window.clearTimeout(typingTimer);
         typingTimer = null;
     }
 
@@ -506,16 +506,27 @@
             typingState.complete = true;
             return;
         }
-        const step = Math.max(1, Math.ceil(content.length / 180));
-        typingTimer = window.setInterval(() => {
-            if (!output.isConnected) { stopTyping(); return; }
-            typingState.progress = Math.min(content.length, typingState.progress + step);
-            output.textContent = content.slice(0, typingState.progress);
-            if (typingState.progress >= content.length) {
-                typingState.complete = true;
-                stopTyping();
+        const glyphs = typeof Intl.Segmenter === 'function'
+            ? Array.from(new Intl.Segmenter(undefined, {granularity:'grapheme'}).segment(content), part => part.segment)
+            : Array.from(content);
+        const step = Math.max(1, Math.ceil(glyphs.length / 180));
+        let index = 0, offset = 0;
+        while (offset < typingState.progress && index < glyphs.length) offset += glyphs[index++].length;
+        const tick = () => {
+            if (!output.isConnected || typingState.key !== key) return;
+            let pause = 0;
+            for (let i = 0; i < step && index < glyphs.length; i++) {
+                const glyph = glyphs[index++];
+                offset += glyph.length;
+                if (/[。！？!?…]/u.test(glyph)) { pause = 95; break; }
+                if (/[，、,；：]/u.test(glyph)) { pause = 45; break; }
             }
-        }, playbackSettings.typingInterval);
+            typingState.progress = offset;
+            output.textContent = content.slice(0, offset);
+            if (offset >= content.length) { typingState.complete = true; stopTyping(); }
+            else typingTimer = window.setTimeout(tick, playbackSettings.typingInterval + pause);
+        };
+        typingTimer = window.setTimeout(tick, playbackSettings.typingInterval);
     }
 
     function reset() {
@@ -1874,6 +1885,18 @@
         const lower = element('div', 'uvu-otome-stage-bottom');
         lower.append(dialogueWrap, tools);
         stage.append(art, shade, hud, lower);
+        stage.addEventListener('dblclick', event => {
+            if (!event.target.closest('button,input,textarea,select') && !window.getSelection()?.toString()) hide.click();
+        });
+        let swipe;
+        dialogue.addEventListener('touchstart', e => {
+            swipe = e.touches.length === 1 && dialogue.scrollHeight <= dialogue.clientHeight ? e.touches[0] : null;
+        }, { passive: true });
+        dialogue.addEventListener('touchend', e => {
+            const end = e.changedTouches[0];
+            if (swipe && end && end.clientY - swipe.clientY > 65 && Math.abs(end.clientX - swipe.clientX) < 35) hide.click();
+            swipe = null;
+        }, { passive: true });
         stage.addEventListener('click', event => {
             if (!event.target.closest('button')) restoreStage();
         });

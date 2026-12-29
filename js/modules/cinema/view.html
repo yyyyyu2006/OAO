@@ -135,6 +135,9 @@
           <span id="vision-status-text" class="tabular"></span>
         </div>
         <div class="vision-actions">
+          <select id="watch-pace" class="link-btn" style="background-color:var(--cinema-bg);max-width:7.5em" aria-label="自动看画面间隔">
+            <option value="90">安静 · 90秒</option><option value="60" selected>适中 · 60秒</option><option value="45">话痨 · 45秒</option>
+          </select>
           <button class="link-btn" id="trigger-auto-now-btn" type="button">试一次</button>
           <button class="switch-btn" id="auto-vision-switch" role="switch" aria-checked="true" aria-label="每 60 秒自动看一眼开关" type="button"></button>
         </div>

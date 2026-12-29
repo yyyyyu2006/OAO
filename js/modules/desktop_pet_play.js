@@ -115,7 +115,36 @@ function setupDesktopPetPlay({ menu, art, icon, place, back, closeMenu, target }
         return typeof avatar === 'string' && /^data:image\/|^blob:|^https?:/i.test(avatar)
             ? safeDisplayImageUrl(avatar) || baseArt() : baseArt();
     }
+    let idleTimer, lastActivity = Date.now(), idleStage = '';
+    let activePriority = 0, queuedAction;
+    function wakePet() {
+        lastActivity = Date.now();
+        if (idleStage) { idleStage = ''; delete art.dataset.rest; }
+        scheduleRest();
+    }
+    function scheduleRest() {
+        clearTimeout(idleTimer);
+        if (!db.desktopPetSettings?.enabled || document.hidden || reduceMotion.matches ||
+            state().idleStages !== true || opened || (state().focus && !state().focus.completed)) {
+            idleStage = ''; delete art.dataset.rest;
+            return;
+        }
+        const elapsed = Date.now() - lastActivity;
+        const stage = elapsed >= 300000 ? 'sleep' : elapsed >= 120000 ? 'nap' : elapsed >= 45000 ? 'stretch' : '';
+        if (activePriority || replyState || replyEmotion || frameArt) {
+            idleStage = ''; delete art.dataset.rest;
+            return;
+        }
+        if (stage !== idleStage) {
+            idleStage = stage;
+            if (stage) art.dataset.rest = stage; else delete art.dataset.rest;
+        }
+        const due = [45000,120000,300000].find(ms => ms > elapsed);
+        if (due) idleTimer = setTimeout(scheduleRest, due - elapsed);
+    }
+
     function refreshArt() {
+        scheduleRest();
         if (db.desktopPetSettings?.enabled !== true) {
             icon.removeAttribute('src');
             return;
@@ -125,7 +154,8 @@ function setupDesktopPetPlay({ menu, art, icon, place, back, closeMenu, target }
         decoration.textContent = Object.hasOwn(desktopPetDecorations, deco) && (data.journal?.total || 0) >= desktopPetDecorations[deco][0]
             ? ({ star: '★', heart: '♥' })[deco] || '' : '';
         const current = target(), scoped = scopedSettings(current);
-        const emotion = data.emotionExpressions === true && current && sameTarget(replyTarget) ? replyEmotion : '';
+        const inFocus = data.focus?.endsAt > Date.now() && !data.focus.completed;
+        const emotion = !inFocus && data.emotionExpressions === true && current && sameTarget(replyTarget) ? replyEmotion : '';
         const emotionImage = emotion && (desktopPetImage(scoped?.expressions?.[emotion]) || desktopPetImage(data.expressions?.[emotion]));
         const expression = transientExpression || ({ running: 'sleepy', completed: 'happy' })[art.dataset.reply] || scoped?.expression || data.expression || 'default';
         const slot = Object.hasOwn(desktopPetExpressions, expression) || Object.hasOwn(desktopPetReplyEmotions, expression) ? expression : 'default';
@@ -150,6 +180,7 @@ function setupDesktopPetPlay({ menu, art, icon, place, back, closeMenu, target }
         animations = [];
         menu.querySelector('[data-ball]')?.setAttribute('hidden', '');
         clearTimeout(expressionTimer);
+        activePriority = 0; queuedAction = null;
         clearTimeout(frameTimer);
         frameArt = '';
         transientExpression = '';
@@ -165,12 +196,23 @@ function setupDesktopPetPlay({ menu, art, icon, place, back, closeMenu, target }
         resetReplyVisual();
         scheduleFocus();
     }
-    function showExpression(expression) {
+    function showExpression(expression, priority = 2, perform) {
+        if (activePriority > priority) {
+            queuedAction = { expression, priority, perform, target: target(), expires: Date.now()+1500 };
+            return;
+        }
+        activePriority = priority;
         clearTimeout(expressionTimer);
         transientExpression = expression;
+        perform?.();
         refreshArt();
         expressionTimer = setTimeout(() => {
             transientExpression = '';
+            activePriority = 0;
+            const next = queuedAction;
+            queuedAction = null;
+            if (next && opened && !document.hidden && next.expires > Date.now() && sameTarget(next.target))
+                return showExpression(next.expression,next.priority,next.perform);
             refreshArt();
         }, 950);
     }
@@ -340,7 +382,7 @@ function setupDesktopPetPlay({ menu, art, icon, place, back, closeMenu, target }
                 const focusNotice = '专注完成，休息一下吧。';
                 if (!document.hidden && db.desktopPetSettings?.enabled) {
                     showToast(focusNotice);
-                    if (opened) showExpression('happy');
+                    if (opened) { stopEffects(); showExpression('happy',3); }
                 }
             }
             refreshState();
@@ -387,15 +429,16 @@ function setupDesktopPetPlay({ menu, art, icon, place, back, closeMenu, target }
             if (name === 'journal') return journal();
             if (name === 'role') return role();
             if (name === 'extras') return extras();
-            stopEffects();
-            showExpression('happy');
-            live2D?.motion('TapBody');
-            notify(action.text);
+            if (activePriority < 3) stopEffects();
+            wakePet();
             recordActivity(name);
-            if (!reduceMotion.matches) {
+            showExpression('happy', 2, () => {
+                notify(action.text);
+                if (reduceMotion.matches) return;
+                live2D?.motion('TapBody');
                 const animation = art.animate(action.motion.map(transform => ({ transform })), { duration: 360, easing: 'ease-in-out' });
                 animations.push(animation);
-            }
+            });
         };
         menu.querySelector(`[data-play="${focusAction}"]`)?.focus({ preventScroll: true });
     }
@@ -663,6 +706,7 @@ function setupDesktopPetPlay({ menu, art, icon, place, back, closeMenu, target }
         render('extras', '回复表情与动画', `<div class="uvu-pet-expression">
             <label class="uvu-pet-focus-sound"><input type="checkbox" name="petReply"> 随聊天回复切换表情</label>
             <label class="uvu-pet-focus-sound"><input type="checkbox" name="petEmotion"> 按回复文字自动换表情</label>
+            <label class="uvu-pet-focus-sound"><input type="checkbox" name="petRest"> 空闲时伸懒腰、打盹和入睡</label>
             <label for="uvu-pet-frames">动作帧图片（按文件名顺序，最多 8 张）</label>
             <input id="uvu-pet-frames" type="file" accept="image/png,image/jpeg,image/webp" multiple>
             <div class="uvu-pet-play"><button type="button" data-preview-frames>播放动作</button><button type="button" data-clear-frames>移除动作</button></div>
@@ -674,6 +718,7 @@ function setupDesktopPetPlay({ menu, art, icon, place, back, closeMenu, target }
             </details>
         </div>`, 'extras');
         const optIn = menu.querySelector('[name=petReply]'), files = menu.querySelector('#uvu-pet-frames');
+        const rest = menu.querySelector('[name=petRest]');
         const emotionOptIn = menu.querySelector('[name=petEmotion]');
         const preview = menu.querySelector('[data-preview-frames]'), remove = menu.querySelector('[data-clear-frames]');
         const activeView = () => opened && optIn.isConnected && sameTarget(openedTarget);
@@ -725,6 +770,7 @@ function setupDesktopPetPlay({ menu, art, icon, place, back, closeMenu, target }
         const getFrames = () => Array.isArray(state().frames) ? state().frames.slice(0, 8).map(desktopPetImage).filter(Boolean) : [];
         function update() {
             optIn.checked = state().replyExpressions === true;
+            rest.checked = state().idleStages === true;
             emotionOptIn.checked = state().emotionExpressions === true;
             preview.disabled = remove.disabled = !getFrames().length;
         }
@@ -739,6 +785,7 @@ function setupDesktopPetPlay({ menu, art, icon, place, back, closeMenu, target }
             const replyExpressions = optIn.checked;
             return save(data => ({ ...data, replyExpressions }), '');
         };
+        rest.onchange = () => { const idleStages = rest.checked; wakePet(); return save(data => ({...data,idleStages}), ''); };
         emotionOptIn.onchange = () => {
             const emotionExpressions = emotionOptIn.checked;
             return save(data => ({ ...data, emotionExpressions }), emotionExpressions ? '在设备上识别。可在「表情与换装」上传感情对应的图片。' : '');
@@ -856,10 +903,15 @@ function setupDesktopPetPlay({ menu, art, icon, place, back, closeMenu, target }
     }
     function open(expected) {
         opened = true;
+        wakePet();
         openedTarget = expected;
         home();
     }
+    for (const type of ['pointerdown','keydown']) document.addEventListener(type, () => {
+        if (db.desktopPetSettings?.enabled && state().idleStages === true) wakePet();
+    }, {passive:true});
     document.addEventListener('visibilitychange', () => {
+        wakePet();
         syncLive2D();
         if (document.hidden && opened) stopEffects();
         if (document.hidden && replyObserver) resetReplyVisual(true);

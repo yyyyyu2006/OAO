@@ -74,7 +74,7 @@
                 const detail = { hit: '踩中的地雷', mine: '地雷', wrong: '插旗错误', flag: '已插旗', empty: '空白', covered: '未翻开' }[kind] || '周围 ' + cell.adjacent + ' 颗地雷';
                 button.setAttribute('aria-label', detail);
             }
-            if (ended || cell.revealed) button.setAttribute('aria-disabled', 'true');
+            if (ended || (cell.revealed && !cell.adjacent)) button.setAttribute('aria-disabled', 'true');
             else button.removeAttribute('aria-disabled');
             if (ended && kind === 'flag') gridCell.classList.add('ms-finished-flag');
         });
@@ -149,7 +149,7 @@
             const chat = db.characters?.find(item => item.id === currentChatId);
             lifeSession = { id: `mines:${Date.now()}:${Math.random()}`, owner: chat ? window.UvUCalendar?.owner(chat) : null };
         }
-        const changed = mark ? game.toggleFlag(state, index) : game.reveal(state, index);
+        const changed = mark ? game.toggleFlag(state, index) : state.cells[index].revealed ? game.chord(state, index) : game.reveal(state, index);
         if (!changed) return;
         if (previous !== state.status && ['won', 'lost'].includes(state.status)) window.UvULifeBus?.record(lifeSession.owner, 'game.session.completed', { kind: '扫雷', sessionId: lifeSession.id, result: state.status === 'won' ? '通关' : '踩雷' }, 'minesweeper', lifeSession.id);
         render();

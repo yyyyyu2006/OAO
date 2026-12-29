@@ -54,6 +54,10 @@ const server = http.createServer((req, res) => {
         await screen.locator('.uvu-otome-sheet').getByLabel('直接显示全文').check();
         await page.keyboard.press('Escape');
         assert.equal(await screen.locator('.uvu-otome-dialogue-text').innerText(), '「是我的票。谢谢你，差一点就赶不上了。」他接过车票，抬眼看向你。');
+        await screen.locator('.uvu-otome-stage').dispatchEvent('dblclick');
+        assert.equal(await screen.locator('.uvu-otome-stage.is-ui-hidden').count(),1);
+        await page.keyboard.press('Escape');
+        assert.equal(await screen.locator('.uvu-otome-stage.is-ui-hidden').count(),0);
         await context.close();
         console.log('文游打字机、点按补全文本、推进与直出设置浏览器检查通过');
     } finally {

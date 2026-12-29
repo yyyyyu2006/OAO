@@ -54,6 +54,12 @@ async function main() {
         await page.locator('[data-cs-action="miss"]').click();
         await page.getByText(/今日想你 2 次/).waitFor();
         await page.locator('[data-cs-view="tree"]').click();
+        await page.locator('.cs-photo-wall summary').click();
+        const [picker] = await Promise.all([page.waitForEvent('filechooser'),page.locator('[data-cs-photo-add]').click()]);
+        const rgb = await page.evaluate(()=>document.createElement('canvas').toDataURL().split(',')[1]);
+        await picker.setFiles({name:'fixture.png',mimeType:'image/png',buffer:Buffer.from(rgb,'base64')});
+        await page.locator('.cs-photo-wall img').waitFor({state:'visible',timeout:6000});
+        assert.ok(await page.locator('.cs-photo-wall img').evaluate(img=>img.src.startsWith('data:image/')));
         await page.locator('[data-cs-action="water-tree"]').click();
         await page.locator('[data-cs-back]').click();
         await page.locator('.cs-tab[data-cs-view="diary"]').click();

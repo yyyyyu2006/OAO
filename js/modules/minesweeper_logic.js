@@ -52,7 +52,10 @@
 
     function placeMines(state, safeIndex, random = Math.random) {
         const candidates = [];
-        for (let index = 0; index < state.cells.length; index++) if (index !== safeIndex) candidates.push(index);
+        const safe = new Set([safeIndex, ...neighbors(state, safeIndex)]);
+        // Custom dense boards may only have room for the first cell.
+        if (state.cells.length - safe.size < state.mines) { safe.clear(); safe.add(safeIndex); }
+        for (let index = 0; index < state.cells.length; index++) if (!safe.has(index)) candidates.push(index);
         for (let i = candidates.length - 1; i > 0; i--) {
             const sample = Number(random());
             const bounded = Number.isFinite(sample) ? Math.min(0.999999999999, Math.max(0, sample)) : 0.5;
@@ -69,6 +72,19 @@
         state.status = status;
         state.endedAt = now;
         state.elapsed = Math.max(0, (state.pausedAt ?? now) - state.startedAt);
+    }
+
+    function chord(state, index, options = {}) {
+        const cell = state.cells[index];
+        if (state.status !== 'playing' || !cell?.revealed || !cell.adjacent) return false;
+        const around = neighbors(state, index);
+        if (around.filter(i => state.cells[i].flagged).length !== cell.adjacent) return false;
+        let changed = false;
+        for (const i of around) {
+            if (!state.cells[i].revealed && !state.cells[i].flagged && reveal(state, i, options)) changed = true;
+            if (state.status !== 'playing') break;
+        }
+        return changed;
     }
 
     function reveal(state, index, options = {}) {
@@ -136,7 +152,7 @@
         return Math.max(0, (state.pausedAt ?? now) - state.startedAt);
     }
 
-    const api = Object.freeze({ DIFFICULTIES, createGame, neighbors, reveal, toggleFlag, remainingMines, setPaused, elapsedMs });
+    const api = Object.freeze({ DIFFICULTIES, createGame, neighbors, reveal, chord, toggleFlag, remainingMines, setPaused, elapsedMs });
     root.UVUMinesweeperLogic = api;
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : window);

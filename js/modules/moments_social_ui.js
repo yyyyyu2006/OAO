@@ -468,12 +468,44 @@
             if (posts.length >= 30 && !post.images?.length && !post.imageDescription &&
                 !post.comments.length && !post.likes.length && !post.likeActors.length &&
                 post.content?.length <= 56 && !/[\r\n]/.test(post.content)) item.classList.add('ms-post-compact');
-            item.append(avatar(author)); main.append(actorLabel(chat, post.authorRef, post.author), node('p', 'ms-post-content', post.content));
+            const content = node('p', 'ms-post-content', post.content);
+            item.append(avatar(author)); main.append(actorLabel(chat, post.authorRef, post.author), content);
+            content.classList.add('is-clamped');
+            requestAnimationFrame(() => {
+                if (!content.isConnected || content.scrollHeight <= content.clientHeight + 1) return;
+                const more = command('全文', () => {
+                    const folded = content.classList.toggle('is-clamped');
+                    more.textContent = folded ? '全文' : '收起';
+                    more.setAttribute('aria-expanded', String(!folded));
+                }, 'ms-link');
+                more.setAttribute('aria-expanded', 'false');
+                content.after(more);
+            });
             if (post.imageDescription) { const description = node('details', 'ms-image-description'); description.append(node('summary', '', '查看配图'), node('p', '', post.imageDescription)); main.append(description); }
             if (post.images?.length) { const images = node('div', 'ms-post-images'); for (const url of post.images) { if (!safeImage(url)) continue; const image = node('img'); image.src = safeImage(url); image.alt = '动态配图'; image.loading = 'lazy'; image.onclick = () => { const d = dialog('配图', chat), full = node('img', 'ms-full-image'); full.src = safeImage(url); full.alt = '动态配图'; d.body.append(full); }; images.append(image); } main.append(images); }
             const footer = node('div', 'ms-post-footer'), when = typeof formatMomentTime === 'function' ? formatMomentTime(post.timestamp) : '';
             footer.append(node('time', '', when)); const actions = node('div', 'ms-post-actions');
-            const like = button('heart', '点赞', event => work(event.currentTarget, () => M().toggleLike(chat, post.id))); like.setAttribute('aria-pressed', String(post.likeActors.some(item => item.ref.kind === 'user')));
+            const liked = () => post.likeActors.some(item => item.ref.kind === 'user' && item.ref.id === chat.id);
+            const toggle = () => work(like, async () => {
+                const before = like.getAttribute('aria-pressed');
+                like.setAttribute('aria-pressed', String(before !== 'true'));
+                try { await M().toggleLike(chat, post.id); }
+                catch (error) {
+                    if (like.isConnected) like.setAttribute('aria-pressed', before);
+                    throw error;
+                }
+            });
+            const like = button('heart', '点赞', toggle);
+            like.setAttribute('aria-pressed', String(liked()));
+            content.addEventListener('dblclick', () => {
+                if (like.disabled || like.getAttribute('aria-pressed') === 'true' || current() !== chat) return;
+                if (!root.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+                    const heart = node('span', 'ms-floating-heart', '♥');
+                    heart.setAttribute('aria-hidden','true'); main.append(heart);
+                    setTimeout(() => heart.remove(), 550);
+                }
+                void toggle();
+            });
             actions.append(like, button('message-circle', '评论动态', () => composer(chat, post.id)), button('ellipsis', '动态操作', () => postOptions(chat, post))); footer.append(actions); main.append(footer);
             if (post.comments.length || post.likes.length || post.likeActors.length) {
                 const interaction = node('div', 'ms-interaction');

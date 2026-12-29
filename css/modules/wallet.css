@@ -193,3 +193,7 @@
 .wallet-sheet button:active:not(:disabled), .wallet-card-controls button:active, .wallet-shortcuts button:active { background: var(--oao-fill-strong); }
 .wallet-sheet :is(input, select, button):focus-visible, .wallet-metal-card:focus-visible { outline: 2px solid var(--oao-accent); outline-offset: 2px; }
 @media(prefers-reduced-motion:reduce) { .wallet-metal-card,.wallet-metal-card.is-active[data-slide] { transition:none; animation:none; } }
+
+.wallet-book-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 8px 0; }
+.wallet-book-actions button { background: var(--oao-fill); border: 0; border-radius: 10px; color: inherit; font: inherit; min-width: 38px; min-height: 36px; padding: 5px 10px; }
+.wallet-book-actions output { font-variant-numeric: tabular-nums; }

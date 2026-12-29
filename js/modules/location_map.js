@@ -61,9 +61,9 @@
     function open(chat) {
         const target = chat && root.db?.characters?.includes(chat) ? chat : null;
         const archiveId = target?.activeArchiveId || '';
-        let leafletMap;
+        let leafletMap, sizeObserver;
         let mapPoints = [];
-        const dialog = root.createMessageForwardDialog('位置地图', 'shared-location-map', () => leafletMap?.remove());
+        const dialog = root.createMessageForwardDialog('位置地图', 'shared-location-map', () => { sizeObserver?.disconnect(); leafletMap?.remove(); leafletMap = null; });
         dialog.panel.classList.add('derived-settings', 'uvu-location-map');
         const body = element('div', undefined, 'location-map-body'); dialog.panel.append(body);
         const userLocation = root.getEnvironmentSettings?.().userLocation || null;
@@ -242,6 +242,17 @@
                 if (points.length > 1) leafletMap.fitBounds(points, { padding: [36, 36], maxZoom: 5 });
                 else leafletMap.setView(points[0], 5);
                 mapStatus.textContent = ''; mapStatus.hidden = true;
+                if (root.ResizeObserver) {
+                    let width = 0, height = 0;
+                    sizeObserver = new root.ResizeObserver(([entry]) => {
+                        const rect = entry?.contentRect;
+                        if (!rect || !leafletMap || !map.isConnected || !valid()) return;
+                        if (width === rect.width && height === rect.height) return;
+                        width = rect.width; height = rect.height;
+                        if (width && height) leafletMap.invalidateSize({pan:false});
+                    });
+                    sizeObserver.observe(map);
+                }
                 recenterButton.hidden = false;
                 loadButton.hidden = true; expandButton.hidden = false;
             } catch (error) { mapStatus.textContent = error.message || '地图暂不可用；仍可查看双方城市。'; mapStatus.hidden = false; loadButton.disabled = false; }

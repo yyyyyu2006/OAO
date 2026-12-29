@@ -138,9 +138,26 @@
             draw();
         }
 
-        let pointer, startX, startAngle, dragged;
+        let pointer, startX, startAngle, dragged, previousX, lastMove, velocity = 0, frame;
+        function stop() {
+            if (frame) root.cancelAnimationFrame(frame);
+            frame = 0;
+            velocity = 0;
+        }
+        function coast(now) {
+            if (!canvas.isConnected || !canvas.getClientRects().length || document.hidden ||
+                root.matchMedia?.('(prefers-reduced-motion: reduce)').matches || now - lastMove > 150 || Math.abs(velocity) < .00015) return stop();
+            const dt = Math.max(0, now - lastMove);
+            lastMove = now;
+            velocity *= Math.pow(.94, dt / 16.67);
+            rotate(velocity * dt);
+            frame = root.requestAnimationFrame(coast);
+        }
         canvas.addEventListener('pointerdown', event => {
             if (!event.isPrimary || event.button !== 0 || pointer !== undefined) return;
+            stop();
+            previousX = event.clientX;
+            lastMove = performance.now();
             pointer = event.pointerId;
             startX = event.clientX;
             startAngle = angle;
@@ -149,12 +166,21 @@
         });
         canvas.addEventListener('pointermove', event => {
             if (event.pointerId !== pointer || (!dragged && Math.abs(event.clientX - startX) < 4)) return;
+            const now = performance.now();
+            velocity = Math.max(-.008, Math.min(.008, (event.clientX - previousX) * .02 / Math.max(8, now - lastMove)));
+            previousX = event.clientX;
+            lastMove = now;
             dragged = true;
             canvas.classList.add('is-dragging');
             rotate(startAngle + (event.clientX - startX) * .02 - angle);
         });
         canvas.addEventListener('pointerup', event => {
-            if (event.pointerId === pointer && !dragged) rotate(TURN / 12);
+            if (event.pointerId !== pointer) return;
+            if (!dragged) rotate(TURN / 12);
+            else if (performance.now() - lastMove < 90 && root.requestAnimationFrame) {
+                lastMove = performance.now();
+                frame = root.requestAnimationFrame(coast);
+            }
         });
         canvas.addEventListener('lostpointercapture', () => {
             pointer = undefined;
@@ -167,6 +193,7 @@
             const direction = { ArrowLeft: -1, ArrowRight: 1, Enter: 1, ' ': 1 }[event.key];
             if (!direction) return;
             event.preventDefault();
+            stop();
             rotate(direction * TURN / 12);
         });
 

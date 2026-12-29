@@ -169,6 +169,12 @@ async function main() {
             console.log('WebKit did not decode the local test clip:',mediaError);
         } else {
             localPlayed = true;
+            const pace = page.locator('#watch-pace');
+            assert.equal(await pace.inputValue(),'60');
+            assert.equal(await page.locator('#vision-strip').evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);
+            await pace.selectOption('90');
+            assert.match(await page.locator('#auto-vision-switch').getAttribute('aria-label'),/90/);
+            await pace.selectOption('45');await pace.selectOption('60');
             const autoVision = page.locator('#auto-vision-switch');
             assert.equal(await autoVision.getAttribute('aria-checked'),'true');
             await autoVision.click();

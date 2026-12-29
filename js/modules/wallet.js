@@ -242,6 +242,61 @@
         state.family.forEach(card=>{const row=document.createElement('div');row.className='wallet-list-item';const icon=document.createElement('span');icon.className='wallet-row-icon';icon.textContent='♡';const meta=document.createElement('div');meta.className='wallet-list-meta';const name=document.createElement('div');name.className='wallet-list-title';name.textContent=card.name;const sub=document.createElement('div');sub.className='wallet-list-sub';sub.textContent=(card.active?'可用额度 ¥ '+money(card.limit-card.used):'已停用');meta.append(name,sub);row.append(icon,meta);if(card.active){const controls=document.createElement('div');controls.className='wallet-card-controls';const spend=document.createElement('button');spend.type='button';spend.textContent='记消费';spend.addEventListener('click',()=>entry('记录亲属卡消费',[amountField(),noteField()],async values=>{const amount=ledger.cents(values.amount);if(!amount)return showToast('请输入有效金额，最多两位小数');const pin=await getPin();if(pin&&await pay({kind:'family-spend',cardId:card.id,amount,note:values.note,id:ledger.id()},currentState().pin))setSheet(backdrop,false);}));const stop=document.createElement('button');stop.type='button';stop.textContent='停用';stop.addEventListener('click',async()=>{const pin=await getPin();if(pin)await pay({kind:'close-family',cardId:card.id,id:ledger.id()},currentState().pin);});controls.append(spend,stop);row.append(controls);}list.append(row);});
         if(!state.family.length){const empty=document.createElement('p');empty.className='wallet-muted';empty.textContent='还没有亲属卡';list.append(empty);}
     }
+    function recordEntry() {
+        const choices = values => values.map(value => ({value,label:value}));
+        entry('记一笔 · 同步增减模拟零钱', [amountField(),{id:'flow',label:'收支',options:choices(['支出','收入'])},
+            noteField(), {id:'category',label:'分类（可改）',options:choices(['其他',...ledger.categories.filter(v=>v!=='其他')])}], async values=>{
+            const amount=ledger.cents(values.amount);
+            if(!amount || pending) return showToast(pending?'请先按等号完成计算':'请输入有效金额，最多两位小数');
+            const pin=await getPin(); if(!pin)return;
+            const expense=values.flow==='支出';
+            if(await pay({kind:expense?'pay':'receive',id:ledger.id(),source:'balance',links:[],amount,
+                title:'手记'+values.flow,category:values.category,note:values.note},currentState().pin))setSheet(backdrop,false);
+        });
+        const amount=byId('wallet-input-amount'), category=byId('wallet-input-category');
+        let manual=false,pending=null;
+        category.onchange=()=>{manual=true;};
+        byId('wallet-input-note').oninput=e=>{
+            if(manual)return;
+            const rules=[['餐饮',/早餐|午餐|晚餐|咖啡|外卖|奶茶|吃饭/],['交通',/车票|打车|地铁|公交|加油/],
+                ['购物',/超市|购物|衣服|日用/],['娱乐',/电影|游戏|演唱会/],['礼物',/礼物|鲜花/]];
+            category.value=rules.find(([,pattern])=>pattern.test(e.target.value))?.[0]||'其他';
+        };
+        const pad=document.createElement('div'), expression=document.createElement('output');
+        pad.className='wallet-book-actions'; pad.append(expression);
+        for(const op of ['+','−','=','清空']){
+            const key=document.createElement('button');key.type='button';key.textContent=op;
+            key.onclick=()=>{
+                if(op==='清空'){pending=null;amount.value='';expression.textContent='';amount.focus();return;}
+                const right=ledger.cents(amount.value);
+                if(!right)return showToast('请输入有效金额');
+                const total=pending?pending.left+(pending.op==='+'?right:-right):right;
+                const value=(total/100).toFixed(2);
+                if(!Number.isSafeInteger(total)||ledger.cents(value)!==total||total<=0)return showToast('结果须为钱包范围内的正数');
+                pending=op==='='?null:{left:total,op};
+                expression.textContent=pending?value+' '+op:'';
+                amount.value=pending?'':value;amount.focus();
+            };
+            pad.append(key);
+        }
+        amount.after(pad);
+    }
+
+    function exportBills(rows) {
+        if(!rows.length)return showToast('当前筛选没有账单');
+        const quote=value=>{
+            let s=String(value??'');
+            if(typeof value==='string' && /^\s*[=+@-]/.test(s)) s="'"+s;
+            return '"'+s.replaceAll('"','""')+'"';
+        };
+        const csv=[['时间','标题','分类','金额（元）','备注'],...rows.map(r=>[
+            new Date(r.time).toLocaleString('zh-CN'),r.title,legacyCategory(r),(r.amount/100).toFixed(2),r.note
+        ])].map(row=>row.map((v,i)=>i===3&&/^-?[0-9]+[.][0-9]{2}$/.test(v)?v:quote(v)).join(',')).join('\r\n');
+        const a=document.createElement('a');
+        a.href=URL.createObjectURL(new Blob(['\ufeff',csv],{type:'text/csv;charset=utf-8'}));
+        a.download='OAO-账单.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+    }
+
     function monthKey(time) {
         const date = new Date(time);
         return `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}`;
@@ -304,6 +359,8 @@
             line.append(caption,track);chart.append(line);
         }
         summary.append(totals,chart);
+        byId('wallet-record').onclick=recordEntry;
+        byId('wallet-csv').onclick=()=>exportBills(filtered);
         renderRows(byId('wallet-bills-list'),filtered,Infinity,true);
     }
     function renderAll(){if(pageFor('#wallet-screen')?.classList.contains('active'))renderHome();if(pageFor('#wallet-cards-screen')?.classList.contains('active'))renderCards();if(pageFor('#wallet-family-screen')?.classList.contains('active'))renderFamily();if(pageFor('#wallet-bills-screen')?.classList.contains('active'))renderBills();}

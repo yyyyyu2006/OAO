@@ -30,7 +30,15 @@
             if(!alive)return;
             await L.setOffset(track,value,resolvedKey);
             if(alive){if(start===offsetRevision)offset.value=String(L.preferences().entries[L.versionKey(track,resolvedKey)]?.offsetMs||0);const toggle=prefsBox.querySelector('input');if(toggle)toggle.checked=true;notify();refreshPreview();status.textContent='已保存当前歌曲和播放版本的校准；正数延后，负数提前';}}
-        offsetRow.append(button('提前0.2秒',async()=>{await ready;if(alive)await saveOffset((Number(offset.value)||0)-200);}),button('延后0.2秒',async()=>{await ready;if(alive)await saveOffset((Number(offset.value)||0)+200);}),button('保存偏移',()=>saveOffset(offset.value)),button('重置偏移',()=>saveOffset(0)));body.append(offsetRow);
+        offsetRow.append(button('提前0.2秒',async()=>{await ready;if(alive)await saveOffset((Number(offset.value)||0)-200);}),button('延后0.2秒',async()=>{await ready;if(alive)await saveOffset((Number(offset.value)||0)+200);}),button('保存偏移',()=>saveOffset(offset.value)),button('重置偏移',()=>saveOffset(0)));
+        for (const ms of [-500,-50,50,500]) offsetRow.append(button((ms>0?'+':'')+ms+' ms',async()=>{
+            await ready;
+            if(!alive)return;
+            offset.value=String(Math.max(-60000,Math.min(60000,(Number(offset.value)||0)+ms)));
+            offsetRevision++;
+            await saveOffset(offset.value);
+        }));
+        body.append(offsetRow);
         const editorLabel=el('label','歌词原文'),editor=el('textarea');editor.rows=7;editor.maxLength=100000;editor.setAttribute('aria-label','歌词原文编辑');editorLabel.append(editor);const transLabel=el('label','翻译（带时间标签可自动对齐）'),translation=el('textarea');translation.rows=3;translation.maxLength=100000;translation.setAttribute('aria-label','歌词翻译编辑');transLabel.append(translation);body.append(editorLabel,transLabel);
         editor.oninput=translation.oninput=()=>{revision++;refreshPreview();};
         const imports=el('div');Object.assign(imports.style,{display:'flex',gap:'8px',flexWrap:'wrap',alignItems:'center',margin:'12px 0'});const fileLabel=el('label','读取本地歌词 '),file=el('input');file.type='file';file.accept='.lrc,.txt,.ttml,.yrc,text/plain,application/ttml+xml';file.setAttribute('aria-label','选择本地歌词文件');fileLabel.append(file);const encoding=el('select');encoding.setAttribute('aria-label','本地歌词文字编码');for(const[value,label]of [['','自动识别UTF-8或UTF-16'],['utf-8','UTF-8'],['utf-16le','UTF-16 LE'],['utf-16be','UTF-16 BE'],['gb18030','GB18030']]){const o=el('option',label);o.value=value;encoding.append(o);}imports.append(fileLabel,encoding);body.append(imports);

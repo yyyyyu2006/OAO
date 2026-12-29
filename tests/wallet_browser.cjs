@@ -59,4 +59,15 @@ assert.equal(await page.locator('#wallet-bills-list .wallet-row').count(),2,'bil
 assert.match(await page.locator('#wallet-bills-summary').innerText(),/¥ 2\.00[\s\S]*¥ 0\.50[\s\S]*¥ 1\.50/,'summary excludes transfers and shows filtered income, expense and net');
 await page.locator('#wallet-bill-direction').selectOption('expense');assert.equal(await page.locator('#wallet-bills-list .wallet-row').count(),1,'income and expense filter updates the list');
 assert.match(await page.locator('#wallet-bills-list').innerText(),/咖啡/,'bill note appears in bill detail');
+const downloaded=page.waitForEvent('download');await page.locator('#wallet-csv').click();
+const csv=require('fs').readFileSync(await (await downloaded).path(),'utf8');
+assert.equal(csv.charCodeAt(0),0xfeff);assert.match(csv,/咖啡/);assert.equal(csv.split('\r\n').length,2);
+await page.locator('#wallet-record').click();
+const field=page.locator('#wallet-input-amount');
+await field.fill('0.1');await page.getByRole('button',{name:'+',exact:true}).click();await field.fill('0.2');
+await page.getByRole('button',{name:'=',exact:true}).click();assert.equal(await field.inputValue(),'0.30');
+await page.locator('#wallet-input-note').fill('咖啡');assert.equal(await page.locator('#wallet-input-category').inputValue(),'餐饮');
+await page.locator('#wallet-input-category').selectOption('其他');await page.locator('#wallet-input-note').fill('公交');
+assert.equal(await page.locator('#wallet-input-category').inputValue(),'其他');
+await page.locator('#wallet-entry-prompt [data-wallet-cancel]').click();
 assert.deepEqual(errors,[]);await page.screenshot({path:path.join(os.tmpdir(),'uvu-wallet-390.png'),animations:'disabled'});console.log('Wallet browser flow passed (390x844 and 320x740).');}finally{await browser.close();server.close();}})().catch(error=>{console.error(error);process.exitCode=1;});

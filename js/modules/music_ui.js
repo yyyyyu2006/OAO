@@ -14,7 +14,7 @@
     const panelScripts = {
         UvUMusicFeaturesUI: 'js/modules/music_features_ui.js?v=20261211-rank-entry',
         UvUMusicToolsUI: 'js/modules/music_tools_ui.js?v=20261224-inline-controls',
-        UvUMusicLyricsUI: 'js/modules/music_lyrics_ui.js?v=oao-audit-music-lyrics',
+        UvUMusicLyricsUI: 'js/modules/music_lyrics_ui.js?v=oao-review-b1',
         UvUMusicExtensionsUI: 'js/modules/music_extensions_ui.js?v=oao-audio-cache'
     };
     const panelLoads = new Map();
@@ -814,11 +814,32 @@
             heading.append(favorite,button('歌曲选项',()=>trackMenu(track),'ellipsis','um-lyrics-more'));
             const tools=el('div',undefined,'um-lyrics-tools'),words = el('div', '正在读取…', 'um-lyrics'); body.append(heading,tools, words);let following=true,lines=[],current=-1,followAt=0;
             const follow=button('跟随播放',()=>{following=true;current=-1;paint(M.player.snapshot());});follow.hidden=true;tools.append(follow,button('歌词设置', () => openLyricsSettings(track)));
+            let previewTime = null;
+            const jump = button('跳转至', () => {
+                if (!alive || !sameVersion(M.player.snapshot().track) || !Number.isFinite(previewTime) ||
+                    !root.UvUMusicLyrics.preferences().clickSeek) return;
+                M.player.seek(previewTime);
+                follow.click();
+            });
+            jump.hidden = true;
+            tools.prepend(jump);
+            words.addEventListener('scroll', () => {
+                if (following || !alive || !words.querySelector('button.um-lyrics-line')) return;
+                const bounds = words.getBoundingClientRect();
+                const line = document.elementFromPoint(bounds.left + bounds.width / 2, bounds.top + bounds.height * .45)?.closest('.um-lyrics-line');
+                previewTime = line && words.contains(line) ? lines[Array.prototype.indexOf.call(words.children,line)]?.time : null;
+                jump.hidden = !Number.isFinite(previewTime);
+                if (!jump.hidden) {
+                    jump.textContent = jump.title = '跳转至 ' + clock(previewTime);
+                    jump.setAttribute('aria-label',jump.title);
+                }
+            }, {passive:true});
             words.tabIndex=0; words.setAttribute('aria-label','歌词正文');
             const manual=()=>{following=false;followAt=Date.now()+5000;follow.hidden=false;words.scrollTo({top:words.scrollTop,behavior:'instant'});};words.addEventListener('wheel',manual,{passive:true});words.addEventListener('touchmove',manual,{passive:true});words.addEventListener('keydown',e=>{if(['PageDown','PageUp','ArrowDown','ArrowUp','Home','End'].includes(e.key))manual();});
             const paint=state=>{
                 if (!alive || document.hidden || !sameVersion(state.track)) return;
                 if(!following&&Date.now()>=followAt){following=true;current=-1;}
+                if(following){jump.hidden=true;follow.hidden=true;previewTime=null;}
                 const index=root.UvUMusicLyrics.indexAt(lines,state.position),line=lines[index];
                 if(line?.words){
                     const elements=words.children[index]?.querySelectorAll('.um-lyrics-word');
@@ -855,7 +876,7 @@
                 });
             }});
             void M.lyrics(track, controller.signal).then(data => { if (alive && !controller.signal.aborted) {
-                let translation=false;const renderWords=()=>{lines=root.UvUMusicLyrics.timeline(track,translation?{...data,lyric:data.translation,translation:''}:data);words.replaceChildren();for(const line of lines){const row=el(data.lyricOptions?.clickSeek&&line.time!==null?'button':'span',(line.text||'\u00a0')+(line.translation?'\n'+line.translation:''),'um-lyrics-line');if(line.words?.length){row.replaceChildren();for(const word of line.words)row.append(el('span',word.text,'um-lyrics-word'));if(line.translation)row.append(el('small','\n'+line.translation));}if(row.tagName==='BUTTON'){row.type='button';row.setAttribute('aria-label','跳转至 '+clock(line.time)+' '+line.text);let gesture;row.onpointerdown=e=>{gesture={x:e.clientX,y:e.clientY,time:Date.now(),moved:false};};row.onpointermove=e=>{if(gesture&&Math.hypot(e.clientX-gesture.x,e.clientY-gesture.y)>8)gesture.moved=true;};row.onclick=e=>{if(e.detail!==0&&(!gesture||gesture.moved||Date.now()-gesture.time>600))return;gesture=null;const s=M.player.snapshot();if(s.track&&M.key(s.track)===M.key(track))M.player.seek(line.time);};}words.append(row);}if(!lines.some(l=>l.text))words.textContent='暂无歌词';current=-1;paint(M.player.snapshot());};
+                let translation=false;const renderWords=()=>{jump.hidden=true;previewTime=null;lines=root.UvUMusicLyrics.timeline(track,translation?{...data,lyric:data.translation,translation:''}:data);words.replaceChildren();for(const line of lines){const row=el(data.lyricOptions?.clickSeek&&line.time!==null?'button':'span',(line.text||'\u00a0')+(line.translation?'\n'+line.translation:''),'um-lyrics-line');if(line.words?.length){row.replaceChildren();for(const word of line.words)row.append(el('span',word.text,'um-lyrics-word'));if(line.translation)row.append(el('small','\n'+line.translation));}if(row.tagName==='BUTTON'){row.type='button';row.setAttribute('aria-label','跳转至 '+clock(line.time)+' '+line.text);let gesture;row.onpointerdown=e=>{gesture={x:e.clientX,y:e.clientY,time:Date.now(),moved:false};};row.onpointermove=e=>{if(gesture&&Math.hypot(e.clientX-gesture.x,e.clientY-gesture.y)>8)gesture.moved=true;};row.onclick=e=>{if(e.detail!==0&&(!gesture||gesture.moved||Date.now()-gesture.time>600))return;gesture=null;const s=M.player.snapshot();if(sameVersion(s.track))M.player.seek(line.time);};}words.append(row);}if(!lines.some(l=>l.text))words.textContent='暂无歌词';current=-1;paint(M.player.snapshot());};
                 if(data.translation)tools.append(button('原文 / 翻译',()=>{translation=!translation;renderWords();}));renderWords();unsubscribe=M.player.subscribe(paint);onVisibility=()=>{if(!document.hidden){current=-1;paint(M.player.readState());}};document.addEventListener('visibilitychange',onVisibility);
             } }).catch(e => { if (alive && !controller.signal.aborted) words.textContent = e.message; });
         }, () => { alive = false; controller.abort();unsubscribe?.();unsubscribePlayback?.();if(onVisibility)document.removeEventListener('visibilitychange',onVisibility); });

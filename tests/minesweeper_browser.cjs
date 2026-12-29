@@ -109,11 +109,14 @@ const server = http.createServer((req, res) => {
         const revealedKind = await screen.locator('[data-ms-cell="0"]').getAttribute('data-kind');
         await screen.getByRole('button', { name: '返回游戏大厅' }).click();
         assert.equal(await gameCard.evaluate(node => node === document.activeElement), true, 'return focuses the game card');
+        const pausedTime = await screen.locator('.ms-time').textContent();
+        await page.waitForTimeout(1700);
         await hub.getByRole('button', { name: '返回桌面' }).click();
         assert.equal(await homeEntry.evaluate(node => node === document.activeElement), true, 'return focuses the desktop entry');
         await page.keyboard.press('Enter');
         await gameCard.click();
         assert.equal(await screen.locator('[data-ms-cell="0"]').getAttribute('data-kind'), revealedKind, 'leaving and reopening a game keeps its board');
+        assert.equal(await screen.locator('.ms-time').textContent(),pausedTime,'time away excluded');
         assert.equal(minesweeperStyleRequests, 1, 'retry and reopening reuse the successful stylesheet');
         assert.notEqual(await screen.locator('.ms-time').textContent(), '00:00');
         assert.equal(await page.locator('#global-rescue-panel').count(), 0, 'navigation does not trigger the global CSS rescue');

@@ -75,8 +75,8 @@ function watchAppRelease(registration) {
 
 const gameModules = {
     'uvu-minesweeper-screen': [
-        'js/modules/minesweeper_logic.js?v=oao-review-a1',
-        'js/modules/minesweeper_ui.js?v=oao-review-a1'
+        'js/modules/minesweeper_logic.js?v=oao-review-b1',
+        'js/modules/minesweeper_ui.js?v=oao-review-b1'
     ],
     'uvu-gomoku-screen': [
         'js/modules/gomoku_logic.js?v=20261124-gomoku-v1',
@@ -143,7 +143,7 @@ window.loadOtomeApp = function () {
 
     otomeAppLoadPromise = Promise.all([
         loadAppStyles('uvu-otome-screen'),
-        loadLocalScript('js/modules/otome_app.js?v=oao-audit-otome')
+        loadLocalScript('js/modules/otome_app.js?v=oao-review-b1')
     ]).then(() => {
         window.UvUOtomeAppLoaded = true;
     }).finally(() => {

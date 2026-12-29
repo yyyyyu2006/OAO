@@ -158,3 +158,13 @@ test('recent cinema tickets are newest first and scoped to the character and arc
     const [, tickets] = await listCinema(db, owner);
     assert.deepEqual(tickets.map(ticket => ticket.endedAt), [300, 200, 100]);
 });
+
+test('automatic cinema sampling skips subtle frame noise but keeps scene, subtitle and long-shot changes',async()=>{
+    const [{similarFrame}]=await load();
+    const prev={time:10,cue:'A',luma:new Uint8Array(144).fill(81)};
+    const next={time:70,cue:'A',luma:new Uint8Array(144).fill(82)};
+    assert.equal(similarFrame(prev,next),true);
+    for(const patch of [{time:1},{time:190},{cue:'B'},{luma:new Uint8Array(144)}])
+        assert.equal(similarFrame(prev,{...next,...patch}),false);
+    assert.equal(similarFrame(null,next),false);
+});

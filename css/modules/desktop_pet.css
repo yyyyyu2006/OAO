@@ -146,3 +146,11 @@ dialog.uvu-pet-dialog form { display:grid; gap:16px; margin:0; }
 #uvu-pet-settings :is(.uvu-pet-shapes,.uvu-pet-corners) { gap:8px; }
 #uvu-pet-settings :is(.uvu-pet-shapes button,.uvu-pet-corners button) { font-size:var(--oao-fs-sub);line-height:var(--oao-lh-tight); }
 @media (max-width:350px) { dialog.uvu-pet-dialog { padding-inline:16px; } .uvu-pet-image-row { gap:10px; padding-inline:0; } }
+
+@media (prefers-reduced-motion: no-preference) {
+    #uvu-pet-button .uvu-pet-art[data-rest=stretch] { animation: oao-pet-stretch .85s ease-in-out; }
+    #uvu-pet-button .uvu-pet-art[data-rest=nap] { rotate: 5deg; }
+    #uvu-pet-button .uvu-pet-art[data-rest=sleep] { rotate: 9deg; opacity: .83; }
+    #uvu-pet-button .uvu-pet-art[data-rest=sleep]::before { content: "z Z"; position: absolute; top: 0; right: 0; font-size: 12px; }
+}
+@keyframes oao-pet-stretch { 50% { scale: .96 1.07; translate: 0 -2px; } }

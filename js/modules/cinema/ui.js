@@ -1,5 +1,5 @@
 import { openCinema, listCinema, saveMovie, deleteMovie, clearCinema, saveProgress, playbackKey, newId, exportCinema, importCinema } from './storage.js';
-import { parseLink, parseCues, currentCues, captureVideo, captureImage, mountEmbed } from './media.js';
+import { parseLink, parseCues, currentCues, captureVideo, captureImage, mountEmbed, similarFrame } from './media.js?v=oao-review-b1';
 import { identity, identityCurrent, makeSession, watchTick, startTurn, cancelTurn, WATCH_INTERVAL } from './session.js';
 import { cinemaSystem, cinemaService, requestComment, reportsUnsupportedVision, safeRequestError, retryDelay } from './ai.js';
 import { getCinemaSpace, storeTicket, ticketStatus, syncTicket } from './sync.js';
@@ -34,7 +34,7 @@ const destinationLabel = {memory:'记忆日记',couple:'情侣空间'};
 export async function createCinema(root, options) {
     const lifetime = new AbortController(), {signal} = lifetime;
     const [markup, storage] = await Promise.all([
-        fetch(new URL('./view.html?v=20261223-oao-ui-system',import.meta.url)).then(response => {
+        fetch(new URL('./view.html?v=oao-review-b1',import.meta.url)).then(response => {
             if (!response.ok) throw new Error('影院界面加载失败');
             return response.text();
         }),
@@ -254,6 +254,7 @@ export async function createCinema(root, options) {
             system:cinemaSystem(ticket.owner.chat), auto:!!ticket.service.vision && ticket.movie.source !== 'embed',
             movieName:nameOf(ticket.owner.chat), resume:ticket.resume?.completed ? 0 : ticket.resume?.positionSec || 0, measured:false
         });
+        byId('watch-pace').value = String(WATCH_INTERVAL);
         showRoom(true);
         set('room-movie-title',s.movie.title);
         set('room-status-sub',s.movieName+' · 05排 07座 & 08座');
@@ -307,9 +308,17 @@ export async function createCinema(root, options) {
         byId('subtitle-line').style.display = line ? 'block' : 'none';
         const caption = byId('subtitle-line').firstElementChild;
         if (caption.textContent !== line) caption.textContent = line;
+        if (line && byId('danmaku-layer').childElementCount) {
+            const edge = byId('subtitle-line').getBoundingClientRect().top - 4;
+            for (const node of [...byId('danmaku-layer').children]) {
+                if (node.getBoundingClientRect().bottom > edge) node.remove();
+            }
+        }
         const capture = readable(s);
         set('capture-look-label',capture ? '拉TA看这幕' : visual(s) ? '贴一帧给TA看' : '聊聊这一幕');
+        byId('watch-pace').hidden = !capture || !s.auto;
         byId('auto-vision-switch').hidden = !capture;
+        byId('auto-vision-switch').setAttribute('aria-label','每 '+(s.pace || WATCH_INTERVAL)+' 秒自动看一眼开关');
         byId('auto-vision-switch').setAttribute('aria-checked',String(s.auto && capture));
         byId('trigger-auto-now-btn').hidden = !capture || !s.auto;
         byId('trigger-auto-now-btn').disabled = !!s.turn || !playing || s.waiting || video.seeking || document.hidden;
@@ -374,6 +383,10 @@ export async function createCinema(root, options) {
         node.dataset.lane = lane;
         node.style.top = (lane*29+4)+'px';
         layer.append(node);
+        const stage = byId('screen-stage').getBoundingClientRect();
+        const subtitle = byId('subtitle-line').getBoundingClientRect();
+        const edge = subtitle.height ? subtitle.top - 4 : stage.bottom - stage.height * .18;
+        if (node.getBoundingClientRect().bottom > edge) { node.remove(); return; }
         node.style.setProperty('--travel',(layer.clientWidth+node.offsetWidth)+'px');
         node.addEventListener('animationend',() => node.remove(),{once:true});
     }
@@ -382,7 +395,7 @@ export async function createCinema(root, options) {
         if (isEmbed(s)) return s.embed?.read()?.time ?? null;
         return video.readyState >= 1 ? video.currentTime : null;
     }
-    async function turn(s,{text,mode,file,time = currentTime(s),automatic = false,input = false}) {
+    async function turn(s,{text,mode,file,time = currentTime(s),automatic = false,input = false,trial = false}) {
         if (!live(s) || s.reviewing) return;
         if (s.turn?.automatic && !automatic) {
             cancelTurn(s,true);
@@ -400,19 +413,23 @@ export async function createCinema(root, options) {
         const timer = setTimeout(() => job.controller.abort('timeout'),20000);
         job.samplingVideo = mode === 'video' && readable(s);
         job.preparing = mode === 'image' || job.samplingVideo;
-        s.left = WATCH_INTERVAL;
+        s.left = s.pace || WATCH_INTERVAL;
         const draft = automatic ? null : addMessage(s,'user',text,null,time,true);
         update(s);
         job.done = (async () => {
-            let blob;
+            let blob, sample;
             try {
                 try {
                     if (mode === 'image') blob = await captureImage(file,jobSignal);
                     if (job.samplingVideo) {
                         if (document.hidden) return;
-                        const frame = await captureVideo(video,jobSignal);
+                        if (automatic && !trial) sample = {};
+                        const frame = await captureVideo(video,jobSignal,sample);
                         if (document.hidden || !current()) return;
-                        if (frame) { blob = frame.blob; time = frame.time; }
+                        if (frame) {
+                            blob = frame.blob; time = frame.time;
+                            if (sample) Object.assign(sample, {time, cue:currentCues(s.subtitle,time)});
+                        }
                     }
                 } catch (error) {
                     if (!current()) return;
@@ -422,11 +439,12 @@ export async function createCinema(root, options) {
                     } else if (mode === 'image') throw error;
                 }
                 if (!current() || !blob && automatic) return;
-                if (automatic && crypto.subtle) {
-                    const bytes = await crypto.subtle.digest('SHA-256',await blob.arrayBuffer());
-                    const hash = new Uint8Array(bytes).join(',');
-                    if (!current() || hash === s.lastAutoFrame) return;
-                    s.lastAutoFrame = hash;
+                if (sample) {
+                    if (crypto.subtle) {
+                        const bytes = await crypto.subtle.digest('SHA-256',await blob.arrayBuffer());
+                        sample.hash = new Uint8Array(bytes).join(',');
+                    }
+                    if (!current() || similarFrame(s.lastAutoFrame, sample)) return;
                 }
                 if (!blob && mode === 'image') return toast('这张截图暂时无法处理');
                 if (!blob && mode === 'video' && !input && readable(s)) return toast('当前画面尚不可读，等播放稳定后再试');
@@ -444,6 +462,7 @@ export async function createCinema(root, options) {
                     answer = await requestComment(s,text,null,time,jobSignal);
                 }
                 if (!current()) return;
+                if (sample) s.lastAutoFrame = sample;
                 if (!automatic) {
                     draft.remove();
                     if (input && byId('comment-input').value.trim() === text) byId('comment-input').value = '';
@@ -598,15 +617,23 @@ export async function createCinema(root, options) {
         if (!room.bullets) byId('danmaku-layer').replaceChildren();
         update(room);
     });
+    on('watch-pace','change',() => {
+        if (!room || !room.auto || !readable(room)) return;
+        const value = Number(byId('watch-pace').value);
+        if (![45,60,90].includes(value)) return;
+        room.left = Math.max(0,value - ((room.pace || WATCH_INTERVAL) - room.left));
+        room.pace = value;
+        update(room);
+    });
     on('auto-vision-switch','click',() => {
         if (!room || !readable(room)) return;
         room.auto = !room.auto;
         if (!room.auto) cancelTurn(room,true);
-        else room.left = WATCH_INTERVAL;
+        else room.left = room.pace || WATCH_INTERVAL;
         update(room);
     });
     on('trigger-auto-now-btn','click',() => {
-        if (room) turn(room,{text:'看看正在播的这一幕，轻声说一两句。',mode:'video',automatic:true});
+        if (room) turn(room,{text:'看看正在播的这一幕，轻声说一两句。',mode:'video',automatic:true,trial:true});
     });
     on('capture-look-btn','click',() => {
         if (!room) return;
@@ -637,6 +664,7 @@ export async function createCinema(root, options) {
         if (!isEmbed(room)) video.pause();
         else if (!room.embed.pause()) toast('请用原播放器暂停');
         cancelTurn(room,true);
+        update(room);
         byId('comment-input').focus();
     });
     on('comment-form','submit',event => {
@@ -733,6 +761,7 @@ export async function createCinema(root, options) {
         video.addEventListener(type,() => {
             const s = room;
             if (!s || isEmbed(s) || !video.hasAttribute('src')) return;
+            if (type === 'seeking') s.lastAutoFrame = null;
             if (type === 'loadedmetadata') {
                 s.duration = Number.isFinite(video.duration) ? video.duration : 0;
                 s.measured = !!s.duration;

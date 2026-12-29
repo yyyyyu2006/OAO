@@ -7,7 +7,54 @@
     const roleJobs = new Map();
     const missBatchTimers = new Map();
     let currentLetterId = '', mailboxMode = 'envelope', mailboxMotionToken = 0, composeMotif = 'starlight', composeDelivery = 'now', composeDraftTitle = '', composeDraftContent = '', composeOpenAt = '', composeShare = true, mailboxSoundEnabled = false, mailboxAudioContext = null;
-    let letterSending = false;
+    let draftSnapshot = null;
+    let letterSending = false, draftKey = '', draftTimer, draftDirty = false;
+    function saveLetterDraft() {
+        clearTimeout(draftTimer);
+        if (!draftDirty || !draftKey || letterSending) return;
+        try {
+            const draft = { title:composeDraftTitle, content:composeDraftContent, openAt:composeOpenAt,
+                share:composeShare, motif:composeMotif, delivery:composeDelivery };
+            if (localStorage.getItem(draftKey) !== draftSnapshot) {
+                toast('其他页面已处理这份草稿，当前编辑未覆盖它');
+                return;
+            }
+            const next = draft.title || draft.content || draft.openAt ? JSON.stringify(draft) : null;
+            if (next) localStorage.setItem(draftKey, next);
+            else localStorage.removeItem(draftKey);
+            draftSnapshot = next;
+            draftDirty = false;
+        } catch { toast('本机空间不足，信件草稿未保存'); }
+    }
+    function captureLetterDraft() {
+        const form = host?.querySelector('#composeScene.is-active');
+        if (!draftKey || !form || letterSending || mailboxMode !== 'compose') return;
+        composeDraftTitle = form.querySelector('[name="letterTitle"]').value;
+        composeDraftContent = form.querySelector('[name="letterContent"]').value;
+        composeOpenAt = form.querySelector('[name="letterOpenAt"]')?.value || '';
+        composeShare = !!form.querySelector('[name="letterShare"]')?.checked;
+        clearTimeout(draftTimer);
+        draftDirty = true;
+        draftTimer = setTimeout(saveLetterDraft,1500);
+    }
+    function startLetterDraft(reply = '') {
+        draftKey = 'oao.mail.draft.' + JSON.stringify([currentSpace.id,currentSpace.characterId,currentSpace.archiveId,reply]);
+        draftDirty = false;
+        let draft;
+        draftSnapshot = null;
+        try { draftSnapshot = localStorage.getItem(draftKey); draft = JSON.parse(draftSnapshot); } catch { return; }
+        if (!draft || typeof draft.title !== 'string' || typeof draft.content !== 'string') return;
+        composeDraftTitle = draft.title.slice(0,80);
+        composeDraftContent = draft.content.slice(0,8000);
+        composeOpenAt = typeof draft.openAt === 'string' ? draft.openAt : '';
+        composeShare = draft.share === true;
+        composeMotif = ['starlight','moonphase','cassette'].includes(draft.motif) ? draft.motif : 'starlight';
+        composeDelivery = draft.delivery === 'future' ? 'future' : 'now';
+    }
+    function removeLetterDraft(key, stored = draftSnapshot) {
+        if (key === draftKey) { clearTimeout(draftTimer); draftDirty = false; draftKey = ''; }
+        try { if (key && localStorage.getItem(key) === stored) localStorage.removeItem(key); } catch { toast('本机草稿未能清除'); }
+    }
     const missBatchOwner = uuid();
     const ICONS = {
         house: '<path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-6v-6h-4v6H4a1 1 0 0 1-1-1z"/>',
@@ -198,6 +245,8 @@
 
     function close() {
         if (!host) return;
+        saveLetterDraft(); draftKey = '';
+        composeDraftContent = composeDraftTitle = composeOpenAt = ''; mailboxMode = 'envelope';
         mailboxMotionToken++;
         for (const timer of missBatchTimers.values()) clearTimeout(timer);
         missBatchTimers.clear();
@@ -308,10 +357,12 @@
 
     async function render() {
         if (!currentSpace) { setupPage(); return; }
+        const requestedSpace = currentSpace;
         const [events, ledger, wishes, anniversaries, letters, requests] = await Promise.all([
             S().list('events', currentSpace.id), S().list('ledger', currentSpace.id, 'occurredAt'), S().list('wishes', currentSpace.id, 'createdAt'),
             S().list('anniversaries', currentSpace.id, 'date'), S().list('letters', currentSpace.id, 'createdAt'), S().list('requests', currentSpace.id, 'createdAt')
         ]);
+        if (currentSpace !== requestedSpace) return;
         currentRequests = requests;
         const totals = resourceTotals(ledger), tree = treeStage(totals.growth);
         let body = '';
@@ -366,8 +417,14 @@
     }
 
     function renderTree(events, totals, tree) {
+        const photos = currentSpace.treePhotos || [];
+        const wall = '<details class="cs-photo-wall"><summary>照片墙 · ' + photos.length + ' / 36</summary>' +
+            (currentSpace.status === 'active' ? '<button type="button" data-cs-photo-add>添加照片</button>' : '') +
+            '<div>' + photos.map((src,i)=>'<figure><img loading="lazy" alt="空间照片 ' + (i+1) + '" src="' + esc(src) + '">' +
+                (currentSpace.status === 'active' ? '<button type="button" data-cs-photo-remove="' + i + '">移除</button>' : '') +
+                '</figure>').join('') + '</div></details>';
         const care = events.filter(item => ['water-tree', 'sun-tree', 'feed-tree', 'dew'].includes(item.kind)).slice(0, 8);
-        return `<div class="cs-tree-page"><div class="cs-tree-art"><div class="cs-tree-glow"></div><div class="cs-tree-ground"></div><canvas class="cs-tree-model" data-cs-tree-model="${tree.level}" role="button" aria-label="${esc(tree.stage)}的爱情树，点击或用左右方向键旋转" hidden></canvas><div class="cs-tree-fallback" role="img" aria-label="${esc(tree.stage)}的爱情树">${icon('tree', 104)}</div>${currentSpace.status === 'active' ? `<button type="button" class="cs-dew dew-one" data-cs-action="dew" aria-label="收集露水">${icon('water', 18)}</button><button type="button" class="cs-dew dew-two" data-cs-action="dew" aria-label="收集露水">${icon('water', 18)}</button>` : ''}</div><div class="cs-tree-level"><strong>Lv.${tree.level}</strong><span>${tree.stage}</span><span class="cs-progress"><i style="width:${tree.progress}%"></i></span><small>${tree.progress}/100 成长</small></div><div class="cs-resource-row"><span>${icon('water', 18)}<b>${totals.water}</b></span><span>${icon('sun', 18)}<b>${totals.sun}</b></span><span>${icon('heart', 18)}<b>${totals.love}</b></span></div>${currentSpace.status === 'active' ? `<div class="cs-tree-actions"><button data-cs-action="water-tree">${icon('water')}浇水</button><button data-cs-action="sun-tree">${icon('sun')}晒太阳</button><button data-cs-action="feed-tree">${icon('heart')}喂爱意</button></div>` : ''}<div class="cs-section-title">今日养护动态</div>${care.length ? care.map(item => `<div class="cs-care-row">${icon(item.kind === 'sun-tree' ? 'sun' : item.kind === 'feed-tree' ? 'heart' : 'water', 18)}<span>${esc(item.content)}</span><time>${esc(item.localDate)}</time></div>`).join('') : '<div class="cs-empty">还没有养护记录</div>'}</div>`;
+        return `<div class="cs-tree-page"><div class="cs-tree-art"><div class="cs-tree-glow"></div><div class="cs-tree-ground"></div><canvas class="cs-tree-model" data-cs-tree-model="${tree.level}" role="button" aria-label="${esc(tree.stage)}的爱情树，点击或用左右方向键旋转" hidden></canvas><div class="cs-tree-fallback" role="img" aria-label="${esc(tree.stage)}的爱情树">${icon('tree', 104)}</div>${currentSpace.status === 'active' ? `<button type="button" class="cs-dew dew-one" data-cs-action="dew" aria-label="收集露水">${icon('water', 18)}</button><button type="button" class="cs-dew dew-two" data-cs-action="dew" aria-label="收集露水">${icon('water', 18)}</button>` : ''}</div><div class="cs-tree-level"><strong>Lv.${tree.level}</strong><span>${tree.stage}</span><span class="cs-progress"><i style="width:${tree.progress}%"></i></span><small>${tree.progress}/100 成长</small></div><div class="cs-resource-row"><span>${icon('water', 18)}<b>${totals.water}</b></span><span>${icon('sun', 18)}<b>${totals.sun}</b></span><span>${icon('heart', 18)}<b>${totals.love}</b></span></div>${currentSpace.status === 'active' ? `<div class="cs-tree-actions"><button data-cs-action="water-tree">${icon('water')}浇水</button><button data-cs-action="sun-tree">${icon('sun')}晒太阳</button><button data-cs-action="feed-tree">${icon('heart')}喂爱意</button></div>` : ''}${wall}<div class="cs-section-title">今日养护动态</div>${care.length ? care.map(item => `<div class="cs-care-row">${icon(item.kind === 'sun-tree' ? 'sun' : item.kind === 'feed-tree' ? 'heart' : 'water', 18)}<span>${esc(item.content)}</span><time>${esc(item.localDate)}</time></div>`).join('') : '<div class="cs-empty">还没有养护记录</div>'}</div>`;
     }
 
     function renderDiary(events, drafts) {
@@ -396,7 +453,7 @@
         const from = mail?.sender === 'character' ? currentSpace.characterName : currentSpace.userName;
         const envelopeScene = mail ? `<section class="envelope-scene${['envelope','opening','closing'].includes(mailboxMode) ? '' : ' is-hidden'}" id="envelopeScene"${mailboxMode === 'envelope' ? '' : ' inert'}><div class="envelope-assembly${locked ? ' is-locked' : ''}${mailboxMode === 'opening' ? ' is-unsealing' : ''}${mailboxMode === 'closing' ? ' is-resealing' : ''}" id="envelopeAssembly" role="button" tabindex="0" data-cs-open-letter="${esc(mail.id)}"><div class="envelope-floor-shadow"></div><div class="env-back-shell"></div><div class="env-back-flap"></div><div class="env-inner-paper"><p class="env-inner-paper-title">${esc(title)}</p><div class="env-inner-paper-line"></div><div class="env-inner-paper-line" style="width:82%"></div><div class="env-inner-paper-line" style="width:64%"></div></div><div class="env-front-face"><div class="env-deboss-frame"></div><div class="env-foil-cluster"><div class="foil-meta"><strong>${motif[0]}</strong><span>${motif[1]}</span></div><div class="foil-ring">${icon(motif[3], 16)}</div></div><div class="env-ribbon-tab">${motif[2]}</div><div class="env-address"><p class="env-to-kicker">ADDRESSED TO</p><p class="env-to">${esc(to)}${locked ? '<span class="env-badge-mini">定时</span>' : mail.unread ? '<span class="env-badge-mini">未拆</span>' : ''}</p><p class="env-date">${esc(mail.createdAt ? new Date(mail.createdAt).toLocaleDateString() : '')}</p></div></div></div><div class="env-status-caption" id="envCaption">${locked ? `将于 ${esc(new Date(mail.openAtUtc).toLocaleString())} 开启` : '轻触信封，拆开这封信...'}</div><div class="mailbox-dots"><button class="mail-nav-btn" type="button" data-cs-mail-prev aria-label="上一封" ${index <= 0 ? 'disabled' : ''}>${icon('arrow-left', 14)}</button><span class="mail-counter">${index + 1} / ${letters.length}</span><button class="mail-nav-btn" type="button" data-cs-mail-next aria-label="下一封" ${index >= letters.length - 1 ? 'disabled' : ''}>${icon('arrow-right', 14)}</button></div></section>` : `<section class="envelope-scene"><div class="mail-empty-note">${icon('mail-heart', 30)}<strong>信箱里还没有信</strong><span>写一封信，留给未来的你们</span></div></section>`;
         const reader = mail && !locked ? `<section class="reader-scene${mailboxMode === 'reader' ? ' is-active' : ''}${mailboxMode === 'opening' ? ' is-unfolding' : ''}${mailboxMode === 'closing' ? ' is-closing' : ''}" id="readerScene"${mailboxMode === 'reader' ? '' : ' inert'}><div class="paper-stack-wrap"><div class="paper-stack-layer layer-3"></div><div class="paper-stack-layer layer-2"></div><article class="letter-sheet"><button class="sheet-close-btn" type="button" data-cs-reader-close aria-label="收起">${icon('close', 14)}</button><div class="sheet-page-content"><h2 class="sheet-heading">${esc(title)}</h2><p class="sheet-salutation">${esc(to)}：</p>${String(mail.content || '').split(/[\r\n]+/).filter(Boolean).map(text => `<p class="sheet-paragraph">${esc(text)}</p>`).join('')}<div class="sheet-signoff"><div class="sheet-signoff-name">${esc(from)}</div><time datetime="${esc(mail.createdAt || '')}">${esc(new Date(mail.createdAt || Date.now()).toLocaleDateString())}</time></div><div class="sheet-end-actions">${mail.sender === 'character' && currentSpace.status === 'active' ? `<button class="ink-pill-btn" type="button" data-cs-reply-letter="${esc(mail.id)}">回一封信</button>` : ''}${currentSpace.status === 'active' && mail.sender === 'user' && mail.shareWithCharacter ? `<button class="ink-pill-btn" type="button" data-cs-letter-role="${esc(mail.id)}">请 TA 看</button>` : ''}<button class="ink-pill-btn" type="button" data-cs-reader-close>收进信封</button></div></div></article></div></section>` : '';
-        const compose = `<section class="compose-scene${mailboxMode === 'compose' ? ' is-active' : ''}" id="composeScene"${mailboxMode === 'compose' ? '' : ' inert'}><div class="compose-card"><button class="sheet-close-btn" type="button" data-cs-compose-close aria-label="关闭">${icon('close', 14)}</button><input class="compose-title-input" name="letterTitle" maxlength="80" value="${esc(composeDraftTitle)}" placeholder="给这封信起个标题..."/><textarea class="compose-textarea" name="letterContent" maxlength="8000" placeholder="写给 ${esc(currentSpace.characterName)} 的话...&#10;&#10;（较长内容可在信纸内上下滚动）">${esc(composeDraftContent)}</textarea><div class="compose-options"><div class="compose-row"><span>箔印装饰</span><div class="stamp-group">${[['starlight','星芒箔印'],['cassette','磁带编号'],['moonphase','月相印记']].map(([id,label])=>`<button class="stamp-opt${composeMotif===id?' active':''}" type="button" data-cs-motif="${id}">${label}</button>`).join('')}</div></div><div class="compose-row"><span>送达</span><div class="stamp-group"><button class="stamp-opt${composeDelivery==='now'?' active':''}" type="button" data-cs-delivery="now">立即</button><button class="stamp-opt${composeDelivery==='future'?' active':''}" type="button" data-cs-delivery="future">定时</button></div></div><input type="datetime-local" name="letterOpenAt" value="${esc(composeOpenAt)}" ${composeDelivery!=='future'?'hidden':''}/><div class="compose-row"><label class="compose-share"><input type="checkbox" name="letterShare" ${composeShare?'checked':''}/><span>分享给 TA</span></label><button class="ink-pill-btn" type="button" data-cs-letter-send><span>折纸装封</span>${icon('back', 13)}</button></div></div></div></section>`;
+        const compose = `<section class="compose-scene${mailboxMode === 'compose' ? ' is-active' : ''}" id="composeScene"${mailboxMode === 'compose' ? '' : ' inert'}><div class="compose-card"><button class="sheet-close-btn" type="button" data-cs-compose-close aria-label="关闭">${icon('close', 14)}</button><input class="compose-title-input" name="letterTitle" maxlength="80" value="${esc(composeDraftTitle)}" placeholder="给这封信起个标题..."/><textarea class="compose-textarea" name="letterContent" maxlength="8000" placeholder="写给 ${esc(currentSpace.characterName)} 的话...&#10;&#10;（较长内容可在信纸内上下滚动）">${esc(composeDraftContent)}</textarea><div class="compose-options"><div class="compose-row"><span>箔印装饰</span><div class="stamp-group">${[['starlight','星芒箔印'],['cassette','磁带编号'],['moonphase','月相印记']].map(([id,label])=>`<button class="stamp-opt${composeMotif===id?' active':''}" type="button" data-cs-motif="${id}">${label}</button>`).join('')}</div></div><div class="compose-row"><span>送达</span><div class="stamp-group"><button class="stamp-opt${composeDelivery==='now'?' active':''}" type="button" data-cs-delivery="now">立即</button><button class="stamp-opt${composeDelivery==='future'?' active':''}" type="button" data-cs-delivery="future">定时</button></div></div><input type="datetime-local" name="letterOpenAt" value="${esc(composeOpenAt)}" ${composeDelivery!=='future'?'hidden':''}/><div class="compose-row"><label class="compose-share"><input type="checkbox" name="letterShare" ${composeShare?'checked':''}/><span>分享给 TA</span></label><button class="stamp-opt" type="button" data-cs-discard-draft title="草稿仅保存在本机浏览器">丢弃草稿</button><button class="ink-pill-btn" type="button" data-cs-letter-send><span>折纸装封</span>${icon('back', 13)}</button></div></div></div></section>`;
         return `<div class="mail-studio" data-mode="${mailboxMode}"><div class="mail-subbar"><span class="mail-subbar-label">${esc(currentSpace.userName)} & ${esc(currentSpace.characterName)} 的信匣</span>${currentSpace.status === 'active' ? `<button class="mail-whisper-btn" type="button" data-cs-compose="letter">${icon('pen-line', 13)}<span>写一封信</span></button>` : ''}</div><div class="mail-stage">${envelopeScene}${reader}${compose}</div><button class="sound-btn" type="button" data-cs-sound>${icon(mailboxSoundEnabled?'volume-2':'volume-x',13)}<span>${mailboxSoundEnabled?'Sound on':'Sound off'}</span></button>${drafts}</div>`;
     }
 
@@ -514,6 +571,7 @@
         try {
             const data = await S().exportSpace(currentSpace.id);
             const exportData = memorial ? { ...data, events: data.events.filter(row => row.visibility === 'public'), letters: data.letters.filter(row => row.status === 'delivered'), requests: [] } : data;
+            if (memorial) { exportData.space = { ...data.space }; delete exportData.space.treePhotos; }
             const blob = new Blob([JSON.stringify(exportData, null, 2)], { type: 'application/json' });
             const url = URL.createObjectURL(blob), link = document.createElement('a'); link.href = url; link.download = `uvu-couple-space-${memorial ? 'memorial' : 'backup'}-${currentSpace.id}.json`; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
         } catch (error) { toast(error.message || '导出失败'); }
@@ -686,8 +744,42 @@
             }
             const target = event.target.closest('button,[data-cs-action],[data-cs-view],[data-cs-filter],[data-cs-open-letter]');
             if (!target) return;
+            if (target.hasAttribute('data-cs-photo-add') || target.hasAttribute('data-cs-photo-remove')) {
+                const space = currentSpace;
+                if (space?.status !== 'active') return;
+                const photos = [...(space.treePhotos || [])];
+                const commit = async () => {
+                    if (currentSpace !== space || !target.isConnected) return;
+                    const updated = await S().updateSpace(space, {treePhotos:photos});
+                    if (space === currentSpace) {
+                        currentSpace = updated;
+                        await render();
+                        const wall = host.querySelector('.cs-photo-wall');
+                        if (wall) wall.open = true;
+                    }
+                };
+                if (target.hasAttribute('data-cs-photo-remove')) {
+                    if (!confirm('从本空间移除这张照片？')) return;
+                    photos.splice(Number(target.dataset.csPhotoRemove),1);
+                    try { await commit(); } catch (e) { toast(e.message); }
+                } else {
+                    if (photos.length >= 36) return toast('照片墙已满');
+                    const input = document.createElement('input');
+                    input.type = 'file'; input.accept = 'image/png,image/jpeg,image/webp'; input.multiple = true;
+                    input.onchange = async () => {
+                        if (photos.length + input.files.length > 36) return toast('照片墙最多 36 张');
+                        try {
+                            for (const file of input.files) photos.push(await readImageFile(file,480,480,60000));
+                            await commit();
+                        } catch (e) { toast(e.message); }
+                    };
+                    input.click();
+                }
+                return;
+            }
+            if (letterSending && (target.dataset.csCompose || target.dataset.csReplyLetter)) return;
             if (target.matches('[data-cs-close]')) { close(); return; }
-            if (target.matches('[data-cs-back]')) { currentView = 'home'; await render(); return; }
+            if (target.matches('[data-cs-back]')) { saveLetterDraft(); currentView = 'home'; await render(); return; }
             if (target.matches('[data-cs-form-close]')) { if (target === event.target || target.closest('button')) { host.querySelector('.cs-form-shade')?.remove(); formKind = ''; } return; }
             if (target.matches('[data-cs-menu-close]')) { host.querySelector('.cs-menu-shade')?.remove(); return; }
             if (target.hasAttribute('data-cs-import')) { host.querySelector('.cs-menu-shade')?.remove(); chooseBackupFile(); return; }
@@ -698,7 +790,14 @@
             }
             if (target.hasAttribute('data-cs-delete-archive')) {
                 if (confirm('永久删除这个归档及其中的全部时光、信件、心愿和纪念日？此操作无法撤销。')) {
-                    try { await S().deleteArchive(currentSpace.id); currentSpace = null; setupPage(); toast('归档已删除'); } catch (error) { toast(error.message); }
+                    try { const id = currentSpace.id;
+                        await S().deleteArchive(id);
+                        try {
+                            for (const key of Object.keys(localStorage)) {
+                                if (key.startsWith('oao.mail.draft.[' + JSON.stringify(id) + ',')) localStorage.removeItem(key);
+                            }
+                        } catch { toast('无法清理本机信件草稿'); }
+                        currentSpace = null; setupPage(); toast('归档已删除'); } catch (error) { toast(error.message); }
                 }
                 return;
             }
@@ -714,14 +813,14 @@
                 }
                 return;
             }
-            if (target.dataset.csView) { const body = host.querySelector('.cs-body'); scrollTop = body?.scrollTop || 0; currentView = target.dataset.csView; scrollTop = 0; if (currentView === 'letters') { mailboxMotionToken++; mailboxMode = 'envelope'; currentLetterId = ''; } await render(); return; }
+            if (target.dataset.csView) { saveLetterDraft(); const body = host.querySelector('.cs-body'); scrollTop = body?.scrollTop || 0; currentView = target.dataset.csView; scrollTop = 0; if (currentView === 'letters') { mailboxMotionToken++; mailboxMode = 'envelope'; currentLetterId = ''; } await render(); return; }
             if (target.dataset.csSelectLetter) { mailboxMotionToken++; currentLetterId = target.dataset.csSelectLetter; mailboxMode = 'envelope'; await render(); return; }
             if (target.hasAttribute('data-cs-mail-prev') || target.hasAttribute('data-cs-mail-next')) {
                 const letters = await S().list('letters', currentSpace.id, 'createdAt'), index = letters.findIndex(letter => letter.id === currentLetterId), delta = target.hasAttribute('data-cs-mail-prev') ? -1 : 1;
                 if (letters[index + delta]) { mailboxMotionToken++; currentLetterId = letters[index + delta].id; mailboxMode = 'envelope'; await render(); }
                 return;
             }
-            if (target.dataset.csReplyLetter) { const letter = await (await S().open()).letters.get(target.dataset.csReplyLetter); if (!letter) return; composeDraftTitle = `回复：${letter.title || 'TA 的来信'}`; composeDraftContent = ''; composeOpenAt = ''; composeShare = false; composeMotif = 'starlight'; composeDelivery = 'now'; mailboxMode = 'compose'; await render(); return; }
+            if (target.dataset.csReplyLetter) { const letter = await (await S().open()).letters.get(target.dataset.csReplyLetter); if (!letter || letter.spaceId !== currentSpace?.id || !target.isConnected) return; composeDraftTitle = `回复：${letter.title || 'TA 的来信'}`; composeDraftContent = ''; composeOpenAt = ''; composeShare = false; composeMotif = 'starlight'; composeDelivery = 'now'; startLetterDraft(letter.id); mailboxMode = 'compose'; await render(); return; }
             if (target.dataset.csLetterRole) { const request = (await S().list('requests', currentSpace.id)).find(item => item.sourceId === target.dataset.csLetterRole && item.status === 'pending'); if (request) void generateRoleAction(request.id); else toast('这封信当前没有待处理的角色互动'); return; }
             if (target.hasAttribute('data-cs-sound')) {
                 mailboxSoundEnabled = !mailboxSoundEnabled;
@@ -741,9 +840,15 @@
                 }
                 return;
             }
-            if (target.hasAttribute('data-cs-compose-close')) { composeDraftTitle = host.querySelector('[name="letterTitle"]')?.value || ''; composeDraftContent = host.querySelector('[name="letterContent"]')?.value || ''; composeOpenAt = host.querySelector('[name="letterOpenAt"]')?.value || ''; composeShare = host.querySelector('[name="letterShare"]')?.checked === true; mailboxMode = 'envelope'; await render(); return; }
-            if (target.dataset.csMotif) { composeMotif = target.dataset.csMotif; host.querySelectorAll('[data-cs-motif]').forEach(button => button.classList.toggle('active', button === target)); return; }
-            if (target.dataset.csDelivery) { composeDelivery = target.dataset.csDelivery; host.querySelectorAll('[data-cs-delivery]').forEach(button => button.classList.toggle('active', button === target)); const dateInput = host.querySelector('[name="letterOpenAt"]'); if (dateInput) dateInput.hidden = composeDelivery !== 'future'; return; }
+            if (target.hasAttribute('data-cs-discard-draft')) {
+                if (letterSending || !confirm('丢弃这封信的本机草稿？')) return;
+                removeLetterDraft(draftKey);
+                composeDraftTitle = composeDraftContent = composeOpenAt = '';
+                mailboxMode = 'envelope'; await render(); return;
+            }
+            if (target.hasAttribute('data-cs-compose-close')) { saveLetterDraft(); composeDraftTitle = host.querySelector('[name="letterTitle"]')?.value || ''; composeDraftContent = host.querySelector('[name="letterContent"]')?.value || ''; composeOpenAt = host.querySelector('[name="letterOpenAt"]')?.value || ''; composeShare = host.querySelector('[name="letterShare"]')?.checked === true; mailboxMode = 'envelope'; await render(); return; }
+            if (target.dataset.csMotif) { composeMotif = target.dataset.csMotif; host.querySelectorAll('[data-cs-motif]').forEach(button => button.classList.toggle('active', button === target)); captureLetterDraft(); return; }
+            if (target.dataset.csDelivery) { composeDelivery = target.dataset.csDelivery; host.querySelectorAll('[data-cs-delivery]').forEach(button => button.classList.toggle('active', button === target)); const dateInput = host.querySelector('[name="letterOpenAt"]'); if (dateInput) dateInput.hidden = composeDelivery !== 'future'; captureLetterDraft(); return; }
             if (target.hasAttribute('data-cs-letter-send')) {
                 if (letterSending) return;
                 const form = host.querySelector('.mail-studio'), content = form?.querySelector('[name="letterContent"]')?.value.trim();
@@ -757,7 +862,14 @@
                 composeOpenAt = openValue || '';
                 composeShare = shareWithCharacter;
                 const title = composeDraftTitle.trim(), motif = composeMotif === 'moonphase' ? 'moon' : composeMotif;
-                const isCurrent = () => currentSpace?.id === spaceId && currentView === 'letters' && mailboxMode === 'compose';
+                const chat = activeChat(), archiveId = String(chat?.activeArchiveId || 'default');
+                const isCurrent = () => currentSpace?.id === spaceId && currentView === 'letters' && mailboxMode === 'compose' &&
+                    activeChat() === chat && String(chat?.id) === currentSpace.characterId &&
+                    archiveId === currentSpace.archiveId && String(chat?.activeArchiveId || 'default') === archiveId;
+                if (!isCurrent()) return toast('角色或存档已变化，请重新打开信箱');
+                saveLetterDraft();
+                const sendingKey = draftKey, stored = draftSnapshot;
+                form.querySelector('#composeScene').inert = true;
                 letterSending = true;
                 target.disabled = true;
                 form.querySelector('#composeScene')?.classList.add('is-slipping');
@@ -765,6 +877,7 @@
                     await new Promise(resolve => setTimeout(resolve, 420));
                     if (!isCurrent() || !form.isConnected) return;
                     const created = await S().addLetter(spaceId, { title, content, motif, shareWithCharacter, openAt });
+                    removeLetterDraft(sendingKey, stored);
                     if (!isCurrent()) return;
                     currentLetterId = created.id; mailboxMode = 'envelope'; composeMotif = 'starlight'; composeDelivery = 'now'; composeDraftTitle = ''; composeDraftContent = ''; composeOpenAt = ''; composeShare = true;
                     await render(); toast(openAt ? '定时信已封存' : '信纸已装封，轻触信封可拆开预览');
@@ -773,12 +886,13 @@
                     if (isCurrent()) { toast(error.message || '信件没有保存'); await render(); }
                 } finally {
                     letterSending = false;
+                    if (form.isConnected && isCurrent()) form.querySelector('#composeScene').inert = false;
                     target.disabled = false;
                 }
                 return;
             }
             if (target.dataset.csFilter) { currentFilter = target.dataset.csFilter; await render(); return; }
-            if (target.dataset.csCompose) { if (target.dataset.csCompose === 'letter') { mailboxMode = 'compose'; composeMotif = 'starlight'; composeDelivery = 'now'; composeDraftTitle = ''; composeDraftContent = ''; composeOpenAt = ''; composeShare = true; await render(); } else showForm(target.dataset.csCompose); return; }
+            if (target.dataset.csCompose) { if (target.dataset.csCompose === 'letter') { mailboxMode = 'compose'; composeMotif = 'starlight'; composeDelivery = 'now'; composeDraftTitle = ''; composeDraftContent = ''; composeOpenAt = ''; composeShare = true; startLetterDraft(); await render(); } else showForm(target.dataset.csCompose); return; }
             if (target.dataset.csAction) { await runAction(target.dataset.csAction); return; }
             if (target.dataset.csMore !== undefined) { await showMoreMenu(); return; }
             if (target.dataset.csLike) { await S().toggleLike(target.dataset.csLike); await render(); return; }
@@ -864,6 +978,9 @@
 
     function init() {
         bind();
+        root.addEventListener('pagehide', saveLetterDraft);
+        document.addEventListener('visibilitychange', () => { if (document.hidden) saveLetterDraft(); });
+        document.addEventListener('input', e => { if (e.target.closest?.('#composeScene.is-active')) captureLetterDraft(); });
         setActionVisibility();
     }
 

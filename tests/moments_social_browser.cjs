@@ -13,7 +13,23 @@ const server=http.createServer((req,res)=>{const p=path.resolve(root,'.'+(req.ur
  assert.equal(await page.locator('.ms-post').count(),0,'legacy mode stays in legacy renderer');
  await page.getByRole('button',{name:'动态互动设置',exact:true}).click();let dialog=page.locator('.ms-overlay').last();
  await dialog.getByLabel('开启动态互动',{exact:true}).check();await dialog.getByLabel('角色自动回复',{exact:true}).uncheck();await dialog.getByLabel('NPC 参与',{exact:true}).uncheck();await dialog.locator('details').filter({has:page.getByLabel('间隔 / 秒',{exact:true})}).evaluate(el=>el.open=true);await dialog.getByLabel('间隔 / 秒',{exact:true}).fill('5');await dialog.getByRole('button',{name:'保存',exact:true}).click();
- await page.waitForSelector('.ms-post');assert.equal(await page.locator('.ms-post-content').textContent(),'今天终于忙完了。');
+ await page.waitForSelector('.ms-post');
+ await page.evaluate(()=>{const p=db.characters[0].moments[0];window.beforeFold=p.content;p.content='一行\n'.repeat(9);renderMomentsScreen();});
+ const expand=page.locator('.ms-post').getByRole('button',{name:'全文',exact:true});
+ await expand.click({timeout:5000});assert.equal(await page.locator('.ms-post-content.is-clamped').count(),0);
+ await page.evaluate(()=>{db.characters[0].moments[0].content=beforeFold;renderMomentsScreen();});
+ const rollback=await page.evaluate(async()=>{
+    const api=window.UvUMoments, prior=api.toggleLike;let fail;
+    api.toggleLike=()=>new Promise((_,reject)=>fail=reject);
+    const button=document.querySelector('.ms-post [aria-label="点赞"]');
+    try{
+        document.querySelector('.ms-post-content').dispatchEvent(new MouseEvent('dblclick'));
+        const started=button.getAttribute('aria-pressed');
+        fail(Error('fixture')); await new Promise(r=>setTimeout(r,0));
+        return [started,button.getAttribute('aria-pressed')];
+    }finally{api.toggleLike=prior;}
+ });
+ assert.deepEqual(rollback,['true','false']);assert.equal(await page.locator('.ms-post-content').textContent(),'今天终于忙完了。');
  await page.getByRole('button',{name:'动态互动设置',exact:true}).click();dialog=page.locator('.ms-overlay').last();await dialog.getByRole('button',{name:'添加人物',exact:true}).click();const npc=page.locator('.ms-overlay').last();
  await npc.getByLabel('姓名',{exact:true}).fill('陈硕');await npc.getByLabel('人设与口吻',{exact:true}).fill('爱开玩笑，谢濯的同学');await npc.getByLabel('与角色的关系',{exact:true}).fill('同学');await npc.getByRole('button',{name:'保存',exact:true}).click();
  await dialog.locator('.ms-npc-info').getByText('陈硕',{exact:true}).waitFor({state:'visible'});await dialog.getByRole('button',{name:'保存',exact:true}).click();

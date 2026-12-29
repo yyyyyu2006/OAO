@@ -63,6 +63,9 @@
         return typeof value === 'string' && value.length <= maxLength && /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(value);
     }
     function validateSpaceImageChanges(changes) {
+        if (Object.hasOwn(changes, 'treePhotos') &&
+            (!Array.isArray(changes.treePhotos) || changes.treePhotos.length > 36 ||
+                changes.treePhotos.some(url => !validSpaceImage(url, 83000)))) throw new Error('照片墙格式或容量无效');
         const limits = { userAvatarOverride: 700000, characterAvatarOverride: 700000, tapeBackground: 1100000 };
         for (const [field, limit] of Object.entries(limits)) {
             if (Object.hasOwn(changes, field) && changes[field] !== '' && !validSpaceImage(changes[field], limit)) throw new Error('图片格式无效或文件过大，请选择较小的 PNG、JPG 或 WebP 图片');
@@ -115,6 +118,8 @@
         return db.transaction('rw', db.spaces, db.requests, async () => {
             const latest = await db.spaces.get(space.id);
             if (!latest) throw new Error('情侣空间不存在');
+            if (changes.treePhotos && (latest.status !== 'active' || latest.revision !== space.revision))
+                throw new Error('空间已变化，请重新打开照片墙');
             if (changes.status === 'active' && latest.status !== 'active' &&
                 await activeSpaces(db, latest.characterId, latest.archiveId).first()) {
                 throw new Error('这个角色和存档已有活动空间');
@@ -523,6 +528,7 @@
         const collectionKeys = ['events', 'ledger', 'wishes', 'anniversaries', 'letters'];
         if (!String(characterId || '') || !String(archiveId || '') || !data || data.format !== 'uvu-couple-space' || data.version !== 1 || !data.space || !data.space.id || !data.space.startDate || !collectionKeys.every(key => Array.isArray(data[key]) && data[key].length <= 50000) || data.requests !== undefined && (!Array.isArray(data.requests) || data.requests.length > 50000)) throw new Error('文件不是有效的情侣空间备份');
         if (!isLocalDate(data.space.startDate)) throw new Error('备份中的恋爱开始日无效');
+        validateSpaceImageChanges({treePhotos: data.space.treePhotos ?? []});
         const spaceImages = {};
         for (const [field, limit] of Object.entries({ userAvatarOverride: 700000, characterAvatarOverride: 700000, tapeBackground: 1100000 })) {
             const value = data.space[field];

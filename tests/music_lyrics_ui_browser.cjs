@@ -40,6 +40,10 @@ await page.evaluate(() => {
     window.fileResults = {};
     UvUMusicLyrics.readLocal = file => new Promise(resolve => { fileResults[file.name] = resolve; });
 });
+await page.getByRole('button',{name:'+50 ms',exact:true}).click();
+await page.waitForFunction(()=>UvUMusicLyrics.preferences().entries[UvUMusicLyrics.versionKey(song,'offset-race')].offsetMs===950);
+await page.getByRole('button',{name:'-500 ms',exact:true}).click();
+await page.waitForFunction(()=>UvUMusicLyrics.preferences().entries[UvUMusicLyrics.versionKey(song,'offset-race')].offsetMs===450);
 const fileInput = page.getByLabel('选择本地歌词文件');
 const editor = page.getByLabel('歌词原文编辑');
 for (const name of ['old.lrc', 'new.lrc']) {
@@ -83,13 +87,17 @@ assert.deepEqual(await page.evaluate(() => lyricReads.map(read => read.signal.ab
 assert.equal(await page.locator('#oao-music-lyrics-overlay .oao-lyrics-overlay-line').textContent(), 'Live lyrics');
 
 // Exercise the real lyrics panel with a player that resolves the next recording after playback starts.
-await page.evaluate(() => {
+await page.evaluate(async () => {
     const studio = { provider: 'qq', id: 'studio', title: '第二首', artists: ['歌手'], duration: 20 };
     const listeners = new Set();
     const publish = () => { for (const listener of [...listeners]) listener(state); };
     state = { track: { provider: 'qq', id: 'first', title: '第一首', artists: [] }, duration: 20, position: 1.1, volume: 1 };
     UvUMusic.library = () => ({ favorites: [] });
-    UvUMusic.lyrics = async track => ({ lyric: track.resolvedKey ? '[00:01]现场版歌词' : '[00:01]录音室歌词' });
+    const prefs = UvUMusicLyrics.preferences;
+    UvUMusicLyrics.preferences = () => ({...prefs(),clickSeek:true});
+    UvUMusic.player.seek = time => { window.previewSeek = time; };
+    UvUMusic.lyrics = async track => ({lyricOptions:UvUMusicLyrics.preferences(), lyric: track.resolvedKey ?
+        '[00:01]现场版歌词\n'+Array.from({length:17},(_,i)=>'[00:'+String(i+2).padStart(2,'0')+']预览歌词'+i).join('\n') : '[00:01]录音室歌词' });
     UvUMusic.player.subscribe = callback => { listeners.add(callback); callback(state); return () => listeners.delete(callback); };
     UvUMusic.player.next = async () => {
         state = { ...state, track: studio };
@@ -110,6 +118,9 @@ await lyricSheet.getByText('录音室歌词', { exact: true }).waitFor();
 await page.evaluate(() => releaseRecording());
 await lyricSheet.getByText('现场版歌词', { exact: true }).waitFor();
 assert.equal(await lyricSheet.getByText('录音室歌词', { exact: true }).count(), 0);
+await lyricSheet.evaluate(el=>{el.dispatchEvent(new WheelEvent('wheel')); el.scrollTop=el.scrollHeight/2;});
+await page.locator('.um-lyrics-tools button').filter({hasText:/跳转至/}).click({timeout:5000});
+assert.ok(await page.evaluate(()=>window.previewSeek>1));
 await page.evaluate(() => UvUMusicUI.close());
 // A genuine same-origin Worker parses an actual Blob and is loaded only on demand.
 const title=Buffer.concat([Buffer.from([3]),Buffer.from('Worker 中文')]),frame=Buffer.alloc(10);frame.write('TIT2');frame.writeUInt32BE(title.length,4);const size=frame.length+title.length,header=Buffer.from([73,68,51,3,0,0,(size>>21)&127,(size>>14)&127,(size>>7)&127,size&127]);const metadata=await page.evaluate(async bytes=>UvUMusicMetadata.read(new File([new Uint8Array(bytes)],'fixture.mp3',{type:'audio/mpeg'})),[...Buffer.concat([header,frame,title])]);assert.equal(metadata.title,'Worker 中文');assert.ok(requests.some(r=>r.endsWith('/music_metadata_worker.js')));// Real browser tabs coordinate with Web Locks and BroadcastChannel, while /test stays isolated.

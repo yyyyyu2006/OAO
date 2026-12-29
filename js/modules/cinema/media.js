@@ -88,11 +88,14 @@ function encodeInWorker(bitmap, signal) {
     });
 }
 
-async function encode(source, width, height, signal) {
+async function encode(source, width, height, signal, sample) {
     const canvas = document.createElement('canvas'), scale = Math.min(1,640/Math.max(width,height));
     canvas.width = Math.max(1,Math.round(width*scale));
     canvas.height = Math.max(1,Math.round(height*scale));
     canvas.getContext('2d',{alpha:false}).drawImage(source,0,0,canvas.width,canvas.height);
+    if (sample) {
+        try { sample.luma = sampleLuma(canvas); } catch { /* exact JPEG comparison remains available */ }
+    }
     let blob;
     try {
         signal.throwIfAborted();
@@ -112,10 +115,10 @@ async function encode(source, width, height, signal) {
     } finally { canvas.width = canvas.height = 0; }
 }
 
-export async function captureVideo(video, signal) {
+export async function captureVideo(video, signal, sample) {
     const time = await nextMediaFrame(video,signal);
     if (time === null || signal.aborted || video.seeking || video.readyState < 2) return null;
-    const blob = await encode(video,video.videoWidth,video.videoHeight,signal);
+    const blob = await encode(video,video.videoWidth,video.videoHeight,signal,sample);
     return blob ? {blob,time} : null;
 }
 
@@ -181,4 +184,28 @@ export function mountEmbed(iframe, movie, { onError, isLive }) {
         seek(time) { if (ready && time > 0) player.seekTo(time,true); },
         close() { ready = false; iframe.removeAttribute('src'); }
     };
+}
+
+// Automatic sampling only. Compare against the last frame actually sent.
+export function sampleLuma(video) {
+    const tiny = document.createElement('canvas');
+    tiny.width = 16; tiny.height = 9;
+    const ctx = tiny.getContext('2d', {alpha:false});
+    ctx.drawImage(video, 0, 0, 16, 9);
+    const pixels = ctx.getImageData(0, 0, 16, 9).data;
+    return Uint8Array.from({length:144}, (_,i) =>
+        Math.round(.299*pixels[4*i] + .587*pixels[4*i+1] + .114*pixels[4*i+2]));
+}
+export function similarFrame(previous, next) {
+    if (!previous || !next || previous.cue !== next.cue ||
+        next.time < previous.time || next.time - previous.time >= 180) return false;
+    if (next.hash && next.hash === previous.hash) return true;
+    if (!previous.luma || !next.luma) return false;
+    let delta = 0, peak = 0;
+    for (let i = 0; i < 144; i++) {
+        const diff = Math.abs(next.luma[i] - previous.luma[i]);
+        delta += diff;
+        peak = Math.max(peak, diff);
+    }
+    return delta < 144 * 3 && peak < 25;
 }

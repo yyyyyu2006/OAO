@@ -153,6 +153,11 @@ async function main() {
         });
         await page.evaluate(() => openChatRoom('second', 'private'));
         await open('回复表情与动画');
+        const rest = menu.getByLabel(/空闲时伸懒腰/);
+        assert.equal(await rest.isChecked(),false);
+        await rest.check();
+        await page.waitForFunction(()=>db.desktopPetPlay.idleStages===true);
+        assert.equal(await pet.locator('.uvu-pet-art').getAttribute('data-rest'),null);
         await menu.getByLabel('随聊天回复切换表情').check();
         await page.waitForFunction(() => db.desktopPetPlay.replyExpressions);
         await menu.getByLabel(/动作帧图片/).setInputFiles([image, { ...image, name: '02.png' }]);

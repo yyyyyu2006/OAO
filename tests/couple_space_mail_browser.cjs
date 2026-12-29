@@ -45,10 +45,15 @@ const { fullApp } = require('./helpers/full_app_browser.cjs');
         assert.equal(await content.inputValue(), 'Fixture letter body');
         console.log('PASS F-190 toggling mailbox sound keeps the live draft');
 
+        await page.waitForFunction(()=>Object.keys(localStorage).some(k=>k.startsWith('oao.mail.draft.') && localStorage[k].includes('Fixture letter body')));
+        await page.locator('[data-cs-compose-close]').click();
+        await page.locator('[data-cs-compose="letter"]:visible').first().click();
+        assert.equal(await content.inputValue(),'Fixture letter body');
         const send = page.locator('[data-cs-letter-send]');
         const button = await send.boundingBox();
         await page.mouse.dblclick(button.x + button.width / 2, button.y + button.height / 2);
         await page.locator('[data-cs-open-letter]').waitFor({ state: 'visible' });
+        assert.equal(await page.evaluate(()=>Object.keys(localStorage).some(k=>k.startsWith('oao.mail.draft.'))),false);
         const before = await page.evaluate(async () => {
             const { space, storage } = window.mailFixture;
             const rows = await storage.list('letters', space.id);

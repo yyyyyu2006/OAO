@@ -52,6 +52,7 @@
           <label>分类<select id="wallet-bill-category" aria-label="按分类筛选"></select></label>
           <label>角色<select id="wallet-bill-role" aria-label="按角色筛选"></select></label>
         </div>
+        <div class="wallet-book-actions"><button type="button" id="wallet-record">记一笔</button><button type="button" id="wallet-csv">导出筛选结果 CSV</button></div>
         <section id="wallet-bills-summary" class="wallet-bills-summary" aria-live="polite"></section>
         <div id="wallet-bills-list" class="wallet-rows"></div>
       </main>

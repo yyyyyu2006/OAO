@@ -132,3 +132,9 @@
     font-size: var(--oao-fs-sub);
 }
 .moment-action-item:focus-visible { outline: 2px solid currentColor; outline-offset: -3px; }
+
+.ms-post-main { position: relative; }
+.ms-post-content.is-clamped { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
+.ms-post-images img:only-child { aspect-ratio: 4 / 3; object-fit: contain; }
+.ms-floating-heart { position: absolute; top: 30px; right: 12%; color: #bf4262; font-size: 28px; pointer-events: none; animation: ms-heart-rise .52s ease-out both; }
+@keyframes ms-heart-rise { to { transform: translateY(-26px); opacity: 0; } }

@@ -29,7 +29,7 @@ test('neighbor counts match the surrounding mine layout for every cell', () => {
 
 test('revealing an empty cell safely expands through adjacent empty cells', () => {
     const state = game.createGame('beginner');
-    game.reveal(state, 40, { random: () => 0.02, now: 1 });
+    game.reveal(state, 40, { random: () => 0.07, now: 1 });
     const empty = state.cells.findIndex(cell => !cell.mine && cell.adjacent === 0 && !cell.revealed);
     assert.notEqual(empty, -1);
     game.reveal(state, empty, { now: 2 });
@@ -105,4 +105,23 @@ test('paused time is excluded once across repeated visibility changes and game e
     game.setPaused(s,false,10000); game.setPaused(s,false,11000);
     game.reveal(s,s.cells.findIndex(c=>c.mine),{now:12000});
     assert.equal(game.elapsedMs(s,30000),3000);
+});
+
+test('first opening protects corners, edges and full 3x3 on standard boards',()=>{
+    for(const level of ['beginner','intermediate','expert']) for(const i of [0,3,40]) {
+        const s=game.createGame(level);
+        game.reveal(s,i,{random:()=>0.37});
+        assert.equal(s.cells[i].adjacent,0);
+        assert.equal(s.cells.filter(c=>c.mine).length,game.DIFFICULTIES[level].mines);
+    }
+});
+test('chording needs matching flags and a misplaced flag still loses',()=>{
+    for(const wrong of [true,false]){
+        const s=game.createGame({id:'tiny',label:'tiny',rows:2,cols:2,mines:1});
+        game.reveal(s,0,{random:()=>0});
+        assert.equal(game.chord(s,0),false);
+        game.toggleFlag(s,s.cells.findIndex(c=>!c.revealed && c.mine!==wrong));
+        assert.equal(game.chord(s,0),true);
+        assert.equal(s.status,wrong?'lost':'won');
+    }
 });
