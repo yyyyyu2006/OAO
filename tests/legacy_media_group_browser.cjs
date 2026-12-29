@@ -131,7 +131,17 @@ const { fullApp, stableUI } = require('./helpers/full_app_browser.cjs');
         for (const size of [{ width: 390, height: 844 }, { width: 320, height: 568 }, { width: 568, height: 320 }]) {
             await check(`profile actions remain reachable ${size.width}x${size.height}`, async page => {
                 await profile(page); await hit(page, '#pc-message-btn'); await hit(page, '#pc-settings-btn');
-                assert.equal(await page.locator('.pc-stats-grid').evaluate(el => getComputedStyle(el).borderTopWidth), '1px');
+                const readStats = () => page.locator('.pc-stats-grid').evaluate(el => {
+                    const s = getComputedStyle(el);
+                    return [s.borderWidth, s.backgroundColor, s.padding, s.borderRadius];
+                });
+                assert.deepEqual(await readStats(), ['0px', 'rgb(248, 249, 250)', '15px', '12px']);
+                if (size.width === 390) {
+                    // Themes built for 1900 need not reset a border that never existed.
+                    await page.evaluate(() => applyGlobalCss('.pc-stats-grid { background: transparent; padding: 0; border-radius: 0; }'));
+                    assert.deepEqual(await readStats(), ['0px', 'rgba(0, 0, 0, 0)', '0px', '0px']);
+                    await page.evaluate(() => applyGlobalCss(''));
+                }
                 assert.equal(await page.locator('#pc-message-btn').evaluate(el => getComputedStyle(el).color), 'rgb(255, 255, 255)');
                 assert.equal(await page.locator('#pc-message-btn svg').evaluate(el => getComputedStyle(el).fill), 'rgb(255, 255, 255)');
                 const out = process.env.UVU_TEST_OUTPUT_DIR;

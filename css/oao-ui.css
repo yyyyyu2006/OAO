@@ -601,8 +601,9 @@ input[type=checkbox]:is(.panel-switch, .uvu-am-switch, .gp-switch, .pat-pat-swit
 }
 
 /* ── Dialogs (1900 modal-window) ────────────────────────────── */
-.modal-overlay { background-color: var(--oao-scrim); }
-.modal-window {
+/* Keep the contacts profile on the original base.css dialog geometry. */
+.modal-overlay:where(:not(#profile-card-modal)) { background-color: var(--oao-scrim); }
+.modal-window:where(:not(#profile-card-modal > .modal-window)) {
     box-sizing: border-box;
     width: min(360px, calc(100% - 32px));
     max-width: 100%;

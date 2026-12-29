@@ -1123,62 +1123,11 @@ summary.oao-release-heading::after {
 /* Contacts • preserve the original Friends and profile card sheets. */
 .section-title { font-size: var(--oao-fs-sub); color: var(--oao-ink-2); }
 .friend-list .profile-item { border-bottom: 0; }
-.pc-avatar { border: 3px solid var(--oao-surface); }
-.pc-content { overflow-wrap: anywhere; }
-.pc-name { font-size: var(--oao-fs-title); color: var(--oao-ink); }
-.pc-remark { font-size: var(--oao-fs-sub); color: var(--oao-ink-3); }
-.pc-stats-grid {
-    margin-bottom: var(--oao-space-6);
-    padding: var(--oao-space-3) var(--oao-space-2);
-    gap: var(--oao-space-2);
-    background: transparent;
-    border: 1px solid var(--oao-tab-edge);
-    border-radius: var(--oao-radius-control);
-}
-.pc-stat-item { min-width: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
-.pc-stat-value { font-size: var(--oao-fs-body); color: var(--oao-ink); }
-.pc-stat-label { font-size: var(--oao-fs-micro); color: var(--oao-ink-3); }
+/* contacts.css owns the 1900 card. Only wrap unbroken names and long counts. */
+:where(.pc-content) { overflow-wrap: anywhere; }
 .token-breakdown-header { font-size: var(--oao-fs-sub); color: var(--oao-ink); }
 .token-breakdown-value { color: var(--oao-ink-2); }
 .token-breakdown-bar-fill { transition: width var(--oao-dur-slow) var(--oao-ease); }
-.pc-persona-box {
-    background: var(--oao-surface);
-    border: 0;
-    padding: 0;
-    max-height: min(180px, 24dvh);
-    overflow-wrap: anywhere;
-}
-.pc-persona-label { font-size: var(--oao-fs-micro); color: var(--oao-ink-3); }
-#pc-persona-text { font-size: var(--oao-fs-sub); color: var(--oao-ink-2); }
-.pc-actions { gap: var(--oao-space-2); }
-.pc-btn-primary, .pc-btn-secondary {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: var(--oao-space-2);
-    min-height: var(--oao-skin-min, var(--oao-control-h));
-    padding: var(--oao-space-2) var(--oao-space-4);
-    border: 0;
-    border-radius: var(--oao-radius-control);
-    cursor: pointer;
-    transition: transform var(--oao-dur) var(--oao-ease);
-}
-.pc-btn-primary {
-    min-width: 0;
-    font-size: var(--oao-fs-body);
-    font-weight: var(--oao-fw-strong);
-    color: var(--oao-theme-on-fill, #fff);
-    background-color: var(--oao-action-fill, var(--primary-color));
-}
-:where(html:not(:has(head > #global-css-style:not(:empty)))) .pc-btn-primary { flex: 1; }
-.pc-btn-secondary {
-    width: var(--oao-control-h);
-    padding: 0;
-    color: var(--oao-ink-2);
-    background-color: var(--oao-fill);
-    height: auto;
-}
-.pc-btn-primary:active, .pc-btn-secondary:active { transform: scale(var(--oao-pressed-scale)); }
 .mp-avatar-card { background-color: var(--oao-surface); }
 .mp-add-card { color: var(--oao-ink-2); }
 .mp-indicator { transition: background-color var(--oao-dur), width var(--oao-dur); }
