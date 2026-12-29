@@ -1986,7 +1986,12 @@ async function handleExport() {
         }
         let outputBlob;
         let extension = 'json';
-        if (format !== 'json') {
+        if (format === 'wrapped' || format === 'encrypted') {
+            const wrapper = globalThis.OAOBackupEnvelope;
+            const stream = storageJsonStream(exportData) || new Blob([JSON.stringify(exportData)]).stream();
+            outputBlob = await wrapper.pack(stream, format === 'encrypted', wrapper.password);
+            extension = 'oao';
+        } else if (format !== 'json') {
             try {
                 const stream = storageJsonStream(exportData) || new Blob([JSON.stringify(exportData)]).stream();
                 const compressedStream = stream.pipeThrough(new CompressionStream('gzip'));
@@ -2001,7 +2006,7 @@ async function handleExport() {
             outputBlob = stream ? await new Response(stream).blob() : new Blob([JSON.stringify(exportData)]);
         }
         // Android download managers may append .txt to an untyped Blob. Keep EE binary.
-        outputBlob = outputBlob.slice(0, outputBlob.size, extension === 'ee' ? 'application/octet-stream' : 'application/json');
+        outputBlob = outputBlob.slice(0, outputBlob.size, extension !== 'json' ? 'application/octet-stream' : 'application/json');
         const url = URL.createObjectURL(outputBlob);
         const downloadAnchorNode = document.createElement('a');
         downloadAnchorNode.href = url;
@@ -2011,13 +2016,13 @@ async function handleExport() {
         downloadAnchorNode.remove();
         setTimeout(() => URL.revokeObjectURL(url), 1000);
         globalThis.OAOStorageHealth?.recordExport(exportSelection.chats ? 'chats' : 'partial');
-        const exportNotice = exportOptions.socialWarnings.length ? '导出成功；原动态数据已保留，导入前仍需处理：' + exportOptions.socialWarnings[0] : extension === 'ee' ? '导出成功' : '导出成功 (未压缩 JSON)';
+        const exportNotice = exportOptions.socialWarnings.length ? '导出成功；原动态数据已保留，导入前仍需处理：' + exportOptions.socialWarnings[0] : extension !== 'json' ? '导出成功' : '导出成功 (未压缩 JSON)';
         const progress = document.getElementById('storage-backup-progress');
         if (progress) progress.textContent = exportNotice;
         showToast(exportNotice);
     } catch (error) {
         console.error('导出失败:', error);
-        showToast(includeIntegrity ? '导出失败：' + error.message : '导出失败，请重试');
+        showToast(error.name === 'AbortError' ? '导出已取消' : includeIntegrity || format === 'wrapped' || format === 'encrypted' ? '导出失败：' + error.message : '导出失败，请重试');
     } finally {
         storageBackupBusy = false;
         exportBtn.disabled = false;
@@ -2050,10 +2055,19 @@ async function handleImport(event) {
     try {
         if (file.size > 32 * 1024 * 1024) showToast('大备份正在后台解析，请保持页面打开；内存不足时可按类别拆分备份');
         let importMetadata;
-        let mods = await storageReadBackup(file, importSelection, { ...controls, onMetadata: value => { importMetadata = value; } });
+        const wrapper = globalThis.OAOBackupEnvelope;
+        const original = wrapper && file.slice ? await wrapper.unpack(file, wrapper.password, controls?.signal) : file;
+        let mods = await storageReadBackup(original, importSelection, { ...controls, onMetadata: value => { importMetadata = value; } });
         if (typeof storageResolveImportOptions === 'function') mods = storageResolveImportOptions(mods, {
             credentialMode: document.getElementById('storage-import-credentials')?.value || 'preserve' });
         storageValidateModules(mods);
+        if (original !== file) {
+            let estimate;
+            try { estimate = await navigator.storage?.estimate?.(); } catch {}
+            if (estimate && estimate.quota - estimate.usage < original.size)
+                throw new Error('剩余空间可能不足，请先释放空间或改用较小的备份');
+            importMetadata = { ...importMetadata, envelopeSize: file.size, originalSize: original.size };
+        }
         const choices = { ...importSelection, hasCategories: Array.isArray(importMetadata?.backupManifest?.categories) };
         const cinema = (importSelection.other || importSelection.replaceAll) && mods.cinema !== undefined
             ? await storageCinemaModule() : null;

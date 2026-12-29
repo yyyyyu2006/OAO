@@ -480,6 +480,24 @@
         const cacheDays = field(playback, '保留天数', 'number', config.cacheDays); cacheDays.min = 1; cacheDays.max = 30;
         const volume = field(playback, '音量', 'number', config.volume); volume.min = .01; volume.max = 10; volume.step = .1;
         const language = field(playback, '语言增强', 'text', config.language); language.placeholder = 'auto / Chinese / Chinese,Yue';
+        const lab = details(advanced,'PCM 本地试验');
+        lab.append(node('p','只播放模拟分包的测试音，不发送文字，不调用语音接口。日常语音仍使用 MP3。'));
+        const buffer = select(lab,'预缓冲',[['80 ms','80'],['120 ms','120'],['200 ms','200']],'120');
+        const result = node('p'); result.setAttribute('role','status');
+        let module, generation=0;
+        const stopLab = immediate => { generation++; module?.stop(immediate); result.textContent='已停止'; };
+        const test = button('播放测试音',async()=>{
+            const id=++generation, role=roleSelect.value;
+            const current=()=>id===generation && lab.open && roleSelect.value===role && !!lab.getClientRects().length;
+            result.textContent='准备播放…';
+            try {
+                module=await import(new URL('js/modules/pcm_lab.js?v=oao-c1',document.baseURI).href);
+                if(current())await module.demo(Number(buffer.value),current,text=>{result.textContent=text;});
+            } catch(error){if(current())result.textContent=error.message;}
+        });
+        lab.append(test,button('停止测试',()=>stopLab(false)),result);
+        lab.addEventListener('toggle',()=>{if(!lab.open && module)stopLab(true);});
+        roleSelect.addEventListener('change',()=>{if(module)stopLab(true);});
         const advancedAudio = details(advanced, '朗读与字幕');
         const normalization = select(advancedAudio, '数字文本规范化', [['关闭', ''], ['基础', 'basic'], ['质量优先（非流式）', 'quality']], config.normalization);
         const latexRead = field(advancedAudio, '朗读 LaTeX 公式（中文）', 'checkbox'); latexRead.checked = config.latexRead;

@@ -16,6 +16,10 @@ const toolServer = http.createServer(async (req, res) => {
     assert.equal(q.params._meta['io.modelcontextprotocol/protocolVersion'], '2026-07-28');
     let result;
     if (q.method === 'tools/list') result = { resultType: 'complete', tools: names.slice(q.params.cursor ? 4 : 0, q.params.cursor ? 8 : 4).map(name => ({ name, description: name === 'write_note' ? '写入外部笔记' : '只读天气查询', inputSchema: name === 't2' ? {type:'object',properties:{location:{type:'object',properties:{latitude:{type:'number',minimum:-90,maximum:90}},required:['latitude']},tags:{type:'array',items:{type:'string'}}},required:['location']} : schema })), ...(!q.params.cursor ? { nextCursor: 'page2' } : {}) };
+    else if(q.method==='server/discover') result={supportedVersions:['2026-07-28'],capabilities:{tools:{}}};
+    else if(q.method==='tools/call' && q.params._meta['io.modelcontextprotocol/clientCapabilities'].elicitation && !q.params.inputResponses) {
+        result={resultType:'input_required',inputRequests:{pick:{method:'elicitation/create',params:{mode:'form',message:'确认地区',requestedSchema:schema}}}};
+    }
     else if(q.method==='resources/list')result={resources:[{name:'本地测试资料',uri:'memo://fixture'}]};
     else if(q.method==='resources/read')result={contents:[{uri:q.params.uri,text:'preview only <script>window.injected=true</script>'}]};
     else if(q.method==='prompts/list')result={prompts:[{name:'第三方模板',arguments:[{name:'topic',required:true}]}]};
@@ -113,6 +117,16 @@ const server = http.createServer(async (req, res) => {
         assert.equal(await page.evaluate(()=>MCPServices.scope(db.characters[0],'private').archive),'a1','authorization follows the character active archive');
         await route('工具授权');
         await weather.getByRole('button',{name:'参数 / 调用',exact:true}).click();const caller=page.locator('#mcp-tool-call');
+        await caller.getByLabel('本次允许交互表单与长任务（实验）').check();
+        await caller.getByLabel('city *',{exact:true}).fill('上海');
+        await caller.getByRole('button',{name:'调用',exact:true}).click();
+        const prompt=page.locator('#mcp-elicitation');
+        await prompt.getByLabel('city *',{exact:true}).fill('上海');
+        await capture('mcp-input','#mcp-elicitation .mcp-settings');
+        await prompt.getByRole('button',{name:'提交',exact:true}).click();
+        await caller.locator('.mcp-result').filter({hasText:'temperature'}).waitFor();
+        await caller.locator('.draft-call-parameters > summary').click();
+        await caller.getByLabel('本次允许交互表单与长任务（实验）').uncheck();
         await caller.getByLabel('city *',{exact:true}).fill('上海');await caller.getByRole('button',{name:'调用',exact:true}).click();await caller.getByRole('button',{name:'供下轮参考',exact:true}).waitFor();
         assert.equal(await caller.getByRole('button',{name:'导出结果',exact:true}).count(),1,'tool result export must not be renamed as a service test');
         await caller.locator('.mcp-result').filter({hasText:'temperature'}).waitFor();await capture('tool-result','#mcp-tool-call .mcp-settings');

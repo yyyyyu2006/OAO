@@ -7,7 +7,7 @@
         const shelf = document.getElementById('reader-bookshelf-screen');
         if (!shelf || mountedShelf === shelf) return;
         mountedShelf = shelf;
-        const scriptUrl = new URL('js/modules/cinema/ui.js?v=oao-review-b1', document.baseURI).href;
+        const scriptUrl = new URL('js/modules/cinema/ui.js?v=oao-c1', document.baseURI).href;
         let tabs, host, app, pending = false, generation = 0;
         function select(cinema) {
             shelf.dataset.cinemaShell = cinema ? 'cinema' : 'bookshelf';

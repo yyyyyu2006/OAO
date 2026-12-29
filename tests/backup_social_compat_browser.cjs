@@ -62,6 +62,37 @@ const server = http.createServer((req, res) => {
             switchScreen('storage-analysis-screen');
         });
         await seed();
+        const format=page.locator('#storage-export-format');
+        await format.selectOption('encrypted');
+        const protectedDownload=page.waitForEvent('download');
+        await page.locator('#storage-export-btn').click();
+        const prompt=page.locator('dialog[open]').filter({hasText:'备份口令'});
+        await prompt.getByLabel('口令',{exact:true}).fill('test-only');
+        await prompt.getByLabel('确认口令').fill('test-only');
+        if(process.env.UVU_BROWSER_OUTPUT_DIR)await page.screenshot({path:path.join(process.env.UVU_BROWSER_OUTPUT_DIR,'backup-password.png')});
+        await prompt.getByText('确定').click();
+        const protectedFile=await protectedDownload;
+        assert.match(protectedFile.suggestedFilename(),/\.oao$/);
+        const testBytes=fs.readFileSync(await protectedFile.path());
+        for (const value of ['wrong','test-only']) {
+            await page.locator('#storage-import-file').setInputFiles({name:'renamed.txt',mimeType:'text/plain',buffer:testBytes});
+            await prompt.getByLabel('口令',{exact:true}).fill(value);
+            const confirmed=value==='test-only'?page.waitForEvent('dialog'):null;
+            await prompt.getByText('确定').click();
+            if(confirmed)assert.match((await confirmed).message(),/解压后/);
+            await page.waitForFunction(()=>!storageBackupBusy);
+            assert.equal(recoveryDownloads.length,0);
+        }
+        await page.evaluate(()=>Object.defineProperty(navigator.storage,'estimate',{configurable:true,value:async()=>({quota:2,usage:1})}));
+        const before=await page.evaluate(()=>JSON.stringify(db.characters));
+        await page.locator('#storage-import-file').setInputFiles({name:'low.oao',mimeType:'application/octet-stream',buffer:testBytes});
+        await prompt.getByLabel('口令',{exact:true}).fill('test-only');
+        await prompt.getByText('确定').click();
+        await page.waitForFunction(()=>!storageBackupBusy);
+        assert.equal(await page.evaluate(()=>JSON.stringify(db.characters)),before);
+        assert.equal(recoveryDownloads.length,0);
+        await page.evaluate(()=>{delete navigator.storage.estimate;});
+        await format.selectOption('ee');
         const downloadJob = page.waitForEvent('download'); await page.locator('#storage-export-btn').click();
         const download = await downloadJob, payload = JSON.parse(zlib.gunzipSync(fs.readFileSync(await download.path())));
         assert.match(download.suggestedFilename(), /\.ee$/);

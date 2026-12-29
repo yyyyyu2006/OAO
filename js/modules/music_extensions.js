@@ -277,18 +277,48 @@
         return { version:1, rows };
     }
     function merge(plan, choices = {}) { if (plan.version !== 1) throw new Error('同步资料版本不兼容'); const result = []; for (const row of plan.rows) { const selection = Object.prototype.hasOwnProperty.call(choices,row.id)?choices[row.id]:row.selected; if (!['local','remote','both'].includes(selection)) throw new Error('请先处理歌单冲突：' + row.id); let item = row[selection]; if (selection === 'both') { if (!row.local || !row.remote) throw new Error('删除冲突需要明确选择保留或删除'); const unique = new Map(); for (const t of [...row.local.tracks,...row.remote.tracks]) unique.set(identity(t),t); item = { ...row.local, tracks:[...unique.values()] }; } if (item) result.push(item); } return portablePlaylists(result); }
+    function driftControl(seek) {
+        let audio, original, direction=0, until=0, timer;
+        const reset = () => {
+            clearTimeout(timer);
+            if (audio) {
+                for (const event of ['seeking','pause','waiting','emptied','ended']) audio.removeEventListener(event,reset);
+                audio.playbackRate=original;
+            }
+            audio=null; direction=0;
+        };
+        function sample(media,target,enabled) {
+            if (media!==audio && audio) reset();
+            if (!media || media.seeking || media.paused || media.readyState<3 || !target.reliable || !target.playing) {reset();return;}
+            const delta=target.position-media.currentTime;
+            const rate=target.rate || 1;
+            if (!Number.isFinite(delta) || !Number.isFinite(rate) || rate<.5 || rate>2) {reset();return;}
+            if (!enabled || Date.now()<until) {reset();return delta;}
+            if (!audio) {
+                audio=media; original=audio.playbackRate;
+                for (const event of ['seeking','pause','waiting','emptied','ended']) audio.addEventListener(event,reset);
+            }
+            clearTimeout(timer); timer=setTimeout(reset,3000);
+            if (Math.abs(delta)<.08) {direction=0;audio.playbackRate=rate;}
+            else if (direction!==Math.sign(delta)) {direction=Math.sign(delta);audio.playbackRate=rate;}
+            else if (Math.abs(delta)>.6) {reset();until=Date.now()+2500;seek(target.position);}
+            else audio.playbackRate=rate*(1+Math.max(-.05,Math.min(.05,delta/4)));
+            return delta;
+        }
+        return {reset,sample};
+    }
     function createClient(options = {}) {
-        enabled('sync'); const endpoint = safeEndpoint(options.endpoint); let room = null, controller = null, running = false, offset = 0, failures = 0, pollTask = null;
+        enabled('sync'); const endpoint = safeEndpoint(options.endpoint); let room = null, controller = null, running = false, offset = 0, failures = 0, pollTask = null, seq = 0, rtt = Infinity, latest = -1;
         const emit = (type, value) => { options.onEvent?.(type,value); if(type==='state')options.onState?.(value); if(type==='participants')options.onParticipants?.(value);if(type==='disconnected')options.onError?.(new Error(value.message)); };
-        async function call(path, data, signal) { enabled('sync'); const pending=task('sync',signal);try {const before = Date.now(); const response = await root.fetch(endpoint + path, { method:data === undefined ? 'GET':'POST', headers:{ 'content-type':'application/json', ...(room ? {authorization:'Bearer ' + room.token} : {}) }, ...(data === undefined ? {} : {body:JSON.stringify(data)}), signal:pending.signal, credentials:'omit', cache:'no-store',redirect:'error' }); const result = await response.json();abort(pending.signal); if (!response.ok) throw new Error(result.error || '同步服务错误'); offset = result.serverTime - (before + Date.now()) / 2; return result;} finally{pending.done();} }
+        async function call(path, data, signal) { enabled('sync'); const pending=task('sync',signal);try {const before = Date.now(); const response = await root.fetch(endpoint + path, { method:data === undefined ? 'GET':'POST', headers:{ 'content-type':'application/json', ...(room ? {authorization:'Bearer ' + room.token} : {}) }, ...(data === undefined ? {} : {body:JSON.stringify(data)}), signal:pending.signal, credentials:'omit', cache:'no-store',redirect:'error' }); const result = await response.json();abort(pending.signal); if (!response.ok) throw new Error(result.error || '同步服务错误'); rtt = Date.now()-before; offset = result.serverTime - (before + Date.now()) / 2; return result;} finally{pending.done();} }
         const api = {
             create: async () => { const result = await call('/v1/rooms', {version:1}); room = {id:result.id,token:result.token,invite:result.invite,role:'host'}; syncClients.add(api); return copy(room); },
             join: async (id, invite) => { const result = await call('/v1/rooms/' + encodeURIComponent(id) + '/join', {invite,version:1}); room = {id,token:result.token,role:'guest'}; syncClients.add(api); return copy(room); },
             info: () => room ? { id:room.id, role:room.role } : null,
-            publish: async state => { if (!room) throw new Error('尚未加入房间'); const track = state.track ? portablePlaylists([{id:'room',tracks:[state.track]}])[0].tracks[0] : null; return call('/v1/rooms/' + room.id + '/control', {version:1,track,playing:state.playing === true,position:limited(state.position,0,86400,0), clientTime:Date.now() + offset}); },
+            publish: async state => { if (!room) throw new Error('尚未加入房间'); const track = state.track ? portablePlaylists([{id:'room',tracks:[state.track]}])[0].tracks[0] : null; return call('/v1/rooms/' + room.id + '/control', {version:1,seq:++seq,rate:root.UvUMusic?.player?.syncMedia?.()?.playbackRate || 1,track,playing:state.playing === true,position:limited(state.position,0,86400,0), clientTime:Date.now() + offset}); },
             save: async (value, revision) => { if (!room) throw new Error('尚未加入房间'); return call('/v1/rooms/' + room.id + '/playlists', {version:1, expectedRevision:revision, snapshot:{version:1,playlists:portablePlaylists(value.playlists)}}); },
             load: async () => { if (!room) throw new Error('尚未加入房间'); return call('/v1/rooms/' + room.id + '/playlists'); },
-            poll: async signal => { if (!room) throw new Error('尚未加入房间'); const result = await call('/v1/rooms/' + room.id + '/state', undefined, signal); const s = result.state; const position = Math.min(86400,s.position + (s.playing ? Math.max(0,(Date.now() + offset - s.updatedAt) / 1000) : 0)); const value = { ...s, position }; emit('state',value);emit('participants',result.participants); return value; },
+            poll: async signal => { if (!room) throw new Error('尚未加入房间'); const owner=room; const result = await call('/v1/rooms/' + room.id + '/state', undefined, signal); const s = result.state; if(room!==owner || s.revision<latest) return null; latest = s.revision; const position = Math.min(86400,s.position + (s.playing ? Math.max(0,(Date.now() + offset - s.updatedAt) / 1000) * (s.rate || 1) : 0)); const value = { ...s, position, reliable:rtt<300 && Number.isFinite(offset) }; emit('state',value);emit('participants',result.participants); return value; },
             start: () => { if (running) return pollTask; running = true; controller = new AbortController(); const signal = controller.signal; pollTask = (async () => { while (running && !signal.aborted) { try { await api.poll(signal); if (failures) emit('reconnected',{}); failures=0; } catch (e) { if (signal.aborted) break; failures++; emit('disconnected',{message:e.message,attempt:failures}); } await new Promise(resolve => { const timer = setTimeout(done, Math.min(10000,1000 * Math.pow(2,Math.min(failures,3)))); function done() { clearTimeout(timer); signal.removeEventListener('abort',done); resolve(); } signal.addEventListener('abort',done,{once:true}); }); } })(); return pollTask; },
             stop: () => { running = false; controller?.abort(); },
             leave: async () => { api.stop(); syncClients.delete(api); if (!room) return; try { await call('/v1/rooms/' + room.id + '/leave',{}); } finally { room = null; } },
@@ -296,6 +326,6 @@
             apply: async (state, resolver, player) => { if (!state.track) return; const source = await resolver(state.track); if (!source) { emit('unavailable',{track:state.track}); return false; } await player({ ...state, source }); return true; }
         }; api.connect=api.start;return api;
     }
-    const api = { settings, configure, offline, audio, navidrome, sync:{ snapshot,preview,merge,createClient } };
+    const api = { settings, configure, offline, audio, navidrome, sync:{ driftControl,snapshot,preview,merge,createClient } };
     root.UvUMusicExtensions = api; if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -1007,3 +1007,10 @@ dialog { margin:auto; color:var(--cinema-text); font-family:var(--font-sans); }
   .composer-wrap { padding-inline:8px; }
   .source-entry-grid { gap:6px; }
 }
+
+#remote-dialog .dialog-body { display:grid; gap:12px; font-size:.87rem; overflow-wrap:anywhere; }
+#remote-dialog label { min-width:0; }
+#remote-dialog input:not([type=checkbox]) { display:block; width:100%; padding:9px; border-radius:10px; border:1px solid #ccd5dc; margin-top:4px; }
+#remote-dialog .link-btn { padding:8px; }
+
+#room-status-sub { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }

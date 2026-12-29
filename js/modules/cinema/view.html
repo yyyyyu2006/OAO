@@ -88,6 +88,7 @@
           <div class="room-title" id="room-movie-title"></div>
           <div class="room-sub" id="room-status-sub"></div>
         </div>
+        <button class="text-action-btn" id="remote-open" type="button">双人</button>
         <button class="text-action-btn" id="open-sync-btn" type="button">
           <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><use href="#lucide-ticket-check"></use></svg>
           散场留档
@@ -255,6 +256,27 @@
   </dialog>
 
   <!-- DIALOG 3: SYNC STUB TO MEMORY / COUPLE SPACE (散场留档) -->
+  <dialog id="remote-dialog" aria-labelledby="remote-heading">
+    <div class="dialog-head">
+      <h3 id="remote-heading">双人同步 · 实验</h3>
+      <button class="link-btn" data-close-dialog="remote-dialog" type="button">收起</button>
+    </div>
+    <div class="dialog-body">
+      <p>两端各自打开同版影片。仅向自选服务同步版本代号、时长与播放状态。房主控制播放，外链播放器请手动对时。</p>
+      <label>房间服务<input id="remote-url" type="url" value="http://127.0.0.1:3211"></label>
+      <label>版本代号<input id="remote-version" placeholder="双方填写同一代号，如 cut1" maxlength="64"></label>
+      <label>房间码<input id="remote-id" autocomplete="off"></label>
+      <label>邀请口令<input id="remote-invite" autocomplete="off" spellcheck="false"></label>
+      <label><input type="checkbox" id="remote-buffer"> 对方缓冲时暂停（房主）</label>
+      <div>
+        <button class="link-btn" id="remote-create">创建房间</button>
+        <button class="link-btn" id="remote-join">加入房间</button>
+        <button class="link-btn" id="remote-ask" hidden>请求调整播放</button>
+        <button class="link-btn" id="remote-leave">退出同步</button>
+      </div>
+      <p role="status" id="remote-status"></p>
+    </div>
+  </dialog>
   <dialog id="sync-dialog" aria-labelledby="sync-heading">
     <div class="dialog-head">
       <h3 id="sync-heading">散场票根与同步</h3>

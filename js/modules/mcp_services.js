@@ -380,22 +380,25 @@
         if (options.automatic && (!permission.readOnly || !granted(options.scope, id, name))) throw new Error('此工具未获得本角色的只读自动授权');
         if (options.readOnly && !permission.readOnly) throw new Error('环境映射仅支持你明确标记的只读工具');
         if (!permission.readOnly && !options.confirmed) throw new Error('写入或未知工具需要先确认具体服务、工具和参数');
-        const stillValid = () => stamp() === start && (!options.scope || valid(options.scope)) && !options.signal?.aborted;
+        const interactive = options.interaction && options.scope && !options.automatic;
+        const originMessage = options.scope?.history?.at(-1);
+        const principal = options.scope?.chat?.myName ?? options.scope?.chat?.me?.nickname;
+        const stillValid = () => (!interactive || ((options.scope.chat.myName ?? options.scope.chat.me?.nickname) === principal && options.scope.history?.at(-1) === originMessage && options.interaction.current())) && stamp() === start && (!options.scope || valid(options.scope)) && !options.signal?.aborted;
         if (!stillValid()) throw new Error('配置或存档已变更，本次调用失效');
         const key = id + '\n' + name + '\n' + tool.signature + '\n' + scopeKey(options.scope) + '\n' + canonical(args);
         const cached = cache.get(key); const started = Date.now();
         let invoked = false, received = false;
         try {
             let output;
-            if (permission.readOnly && cached && cached.until > started) output = cached.text;
+            if (!interactive && permission.readOnly && cached && cached.until > started) output = cached.text;
             else {
                 const client = runtime.get(id).client;
-                const execute = signal => { invoked = true; return client.call(name, args, signal, tool.headers, { safeRead: permission.readOnly }); };
-                const result = permission.readOnly ? await sharedRead(key, options.signal, execute) : await execute(options.signal);
+                const execute = signal => { invoked = true; return client.call(name, args, signal, tool.headers, { safeRead: permission.readOnly, ...(interactive ? {interaction:{...options.interaction,valid:stillValid}} : {}) }); };
+                const result = permission.readOnly && !interactive ? await sharedRead(key, options.signal, execute) : await execute(options.signal);
                 received = true;
                 output = plainResult(result, tool);
                 if (!stillValid()) throw new Error('配置或存档已变更，迟到的工具结果已失效');
-                if (permission.readOnly && permission.cacheSeconds > 0) {
+                if (!interactive && permission.readOnly && permission.cacheSeconds > 0) {
                     if (cache.size >= 40) cache.delete(cache.keys().next().value);
                     cache.set(key, { text: output, until: Date.now() + permission.cacheSeconds * 1000 });
                 }

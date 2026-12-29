@@ -38,20 +38,61 @@ function createSyncServer(options = {}) {
             let body={};if(req.method==='POST'){if(!String(req.headers['content-type']).startsWith('application/json'))throw fail(415,'请发送 JSON');let bytes=0,parts=[];for await(const part of req){bytes+=part.length;if(bytes>2*1024*1024)throw fail(413,'同步资料过大');parts.push(part);}try{body=JSON.parse(Buffer.concat(parts).toString('utf8')||'{}');}catch(_){throw fail(400,'JSON 无效');}if(!body||typeof body!=='object'||Array.isArray(body))throw fail(400,'请求体必须是 JSON 对象');}
             if(req.method==='POST'&&url.pathname==='/v1/rooms'){
                 if(body.version!==1)throw fail(409,'客户端版本不兼容');if(rooms.size>=maxRooms)throw fail(503,'房间已满');
-                const id=randomBytes(8).toString('hex'),host=token(),invite=token(),r={id,host,invite,guest:null,expiresAt:now()+ttl,revision:0,playlists:{version:1,playlists:[]},state:{version:1,revision:0,track:null,playing:false,position:0,updatedAt:now()}};rooms.set(id,r);return respond(201,{id,token:host,invite,expiresAt:r.expiresAt});
+                const id=randomBytes(8).toString('hex'),host=token(),invite=token(),r={id,host,invite,guest:null,expiresAt:now()+ttl,revision:0,playlists:{version:1,playlists:[]},state:{version:1,revision:0,track:null,playing:false,position:0,updatedAt:now()}};
+                if (body.kind==='cinema') {
+                    if (!/^[a-zA-Z0-9_-]{1,64}$/.test(body.contentId||'') || !Number.isFinite(body.duration) || body.duration<=0 || body.duration>86400)
+                        throw fail(400,'请输入片源版本代号，并先加载影片');
+                    r.cinema={contentId:body.contentId,duration:body.duration,seen:{host:now(),guest:0},state:{seq:0},requestId:0,guestSeq:0};
+                }
+                rooms.set(id,r);return respond(201,{...(r.cinema?{kind:'cinema'}:{}),id,token:host,invite,expiresAt:r.expiresAt});
             }
             const match=/^\/v1\/rooms\/([a-f0-9]{16})\/(join|state|control|leave|playlists)$/.exec(url.pathname);if(!match)throw fail(404,'接口不存在');
             const r=rooms.get(match[1]);if(!r)throw fail(410,'房间已关闭或过期');const action=match[2];
             if(action==='join'&&req.method==='POST'){
-                if(body.version!==1)throw fail(409,'客户端版本不兼容');if(!equal(body.invite,r.invite))throw fail(403,'邀请口令无效');if(r.guest)throw fail(409,'此房间已有两人');r.guest=token();return respond(200,{token:r.guest,role:'guest',expiresAt:r.expiresAt});
+                if(body.version!==1)throw fail(409,'客户端版本不兼容');if(!equal(body.invite,r.invite))throw fail(403,'邀请口令无效');if(r.guest)throw fail(409,'此房间已有两人');
+                if (!!r.cinema !== (body.kind==='cinema')) throw fail(409,'房间类型不匹配');
+                if (r.cinema) {
+                    if (r.cinema.contentId !== body.contentId || !Number.isFinite(body.duration) || Math.abs(r.cinema.duration-body.duration)>1)
+                        throw fail(409,'影片版本或时长不同，请先核对片源');
+                    r.cinema.seen.guest=now(); r.cinema.request=null; r.cinema.guestSeq=0;
+                }
+                r.guest=token();return respond(200,{...(r.cinema?{kind:'cinema'}:{}),token:r.guest,role:'guest',expiresAt:r.expiresAt});
             }
             const bearer=(req.headers.authorization || '').replace(/^Bearer /,'');const role=equal(bearer,r.host)?'host':r.guest&&equal(bearer,r.guest)?'guest':null;if(!role)throw fail(403,'没有房间权限');
+            if (r.cinema && action !== 'leave') {
+                const c = r.cinema, time = now();
+                if (action === 'state' && req.method === 'GET') {
+                    c.seen[role] = time;
+                    if (role === 'host' && r.guest && time-c.seen.guest>20000) {
+                        r.guest = null; c.request = null; c.guestSeq = 0;
+                    }
+                    if (role === 'guest' && time-c.seen.host>20000) throw fail(410,'房主已离线');
+                    return respond(200,{state:c.state,request:c.request,guest:!!r.guest});
+                }
+                if (action !== 'control' || req.method !== 'POST') throw fail(405,'影院只支持同步播放状态');
+                if (body.version !== 1 || !Number.isSafeInteger(body.seq) || body.seq<1) throw fail(400,'同步序号无效');
+                c.seen[role] = time;
+                if (role === 'guest') {
+                    if (!['control','buffering','ready'].includes(body.request)) throw fail(400,'请求类型无效');
+                    if (body.seq>c.guestSeq) {
+                        c.guestSeq = body.seq;
+                        c.request = {type:body.request,id:++c.requestId};
+                    }
+                } else if (body.seq>c.state.seq) {
+                    if (!Number.isFinite(body.position) || body.position<0 || body.position>c.duration ||
+                        typeof body.playing !== 'boolean' || ![0.5,0.75,1,1.25,1.5,2].includes(body.rate)) throw fail(400,'影片状态无效');
+                    c.state = {seq:body.seq,position:body.position,playing:body.playing,rate:body.rate,updatedAt:time};
+                }
+                return respond(200,{ok:true});
+            }
             if(action==='state'&&req.method==='GET')return respond(200,{state:r.state,participants:{host:true,guest:!!r.guest},role,expiresAt:r.expiresAt});
             if(action==='control'&&req.method==='POST'){
                 if(role!=='host')throw fail(403,'仅房主可以控制播放');if(body.version!==1)throw fail(409,'客户端版本不兼容');if(!Number.isFinite(body.position)||body.position<0||body.position>86400)throw fail(400,'播放进度无效');
                 if (typeof body.playing !== 'boolean') throw fail(400, '播放状态无效');
                 const time=now(),age=Number.isFinite(body.clientTime)?Math.max(0,Math.min(5,(time-body.clientTime)/1000)):0;
-                r.state={version:1,revision:r.state.revision+1,track:song(body.track),playing:body.playing,position:Math.min(86400,body.position+(body.playing?age:0)),updatedAt:time};return respond(200,{state:r.state});
+                if (Number.isSafeInteger(body.seq) && body.seq <= (r.state.seq || 0)) return respond(200,{state:r.state});
+                const rate = Number.isFinite(body.rate) && body.rate>=0.5 && body.rate<=2 ? body.rate : 1;
+                r.state={version:1,rate,seq:Number.isSafeInteger(body.seq)?body.seq:0,revision:r.state.revision+1,track:song(body.track),playing:body.playing,position:Math.min(86400,body.position+(body.playing?age*rate:0)),updatedAt:time};return respond(200,{state:r.state});
             }
             if(action==='playlists'){
                 if(req.method==='GET')return respond(200,{snapshot:r.playlists,revision:r.revision});

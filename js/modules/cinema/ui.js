@@ -1,3 +1,4 @@
+import { connectRoom } from './remote.js?v=oao-c1';
 import { openCinema, listCinema, saveMovie, deleteMovie, clearCinema, saveProgress, playbackKey, newId, exportCinema, importCinema } from './storage.js';
 import { parseLink, parseCues, currentCues, captureVideo, captureImage, mountEmbed, similarFrame } from './media.js?v=oao-review-b1';
 import { identity, identityCurrent, makeSession, watchTick, startTurn, cancelTurn, WATCH_INTERVAL } from './session.js';
@@ -34,7 +35,7 @@ const destinationLabel = {memory:'记忆日记',couple:'情侣空间'};
 export async function createCinema(root, options) {
     const lifetime = new AbortController(), {signal} = lifetime;
     const [markup, storage] = await Promise.all([
-        fetch(new URL('./view.html?v=oao-review-b1',import.meta.url)).then(response => {
+        fetch(new URL('./view.html?v=oao-c1',import.meta.url)).then(response => {
             if (!response.ok) throw new Error('影院界面加载失败');
             return response.text();
         }),
@@ -43,7 +44,7 @@ export async function createCinema(root, options) {
     if (!options.isActive()) return null;
     const style = element('link');
     style.rel = 'stylesheet';
-    style.href = new URL('../../../css/modules/cinema.css?v=20261224-soft-groups', import.meta.url);
+    style.href = new URL('../../../css/modules/cinema.css?v=oao-c1', import.meta.url);
     const styled = new Promise((resolve, reject) => {
         style.addEventListener('load', resolve, { once: true });
         style.addEventListener('error', () => {
@@ -216,6 +217,11 @@ export async function createCinema(root, options) {
     function leave() {
         const s = room;
         if (!s) return;
+        stopRemote();
+        byId('remote-dialog').close();
+        set('remote-status','');
+        byId('remote-version').value='';
+        byId('remote-buffer').checked=false;
         room = null;
         clearInterval(s.timer);
         s.controller.abort();
@@ -593,6 +599,52 @@ export async function createCinema(root, options) {
         byId('ticket-dialog').close();
         enter(ticket);
     });
+    function stopRemote() {
+        const session = room?.remote;
+        if (room) room.remote = null;
+        session?.stop();
+        byId('remote-invite').value='';
+        byId('remote-id').value='';
+        byId('remote-ask').hidden=true;
+        set('remote-open','双人');
+    }
+    async function joinRemote(host) {
+        const s=room;
+        if (!live(s) || isEmbed(s)) {set('remote-status','外链播放器请按时间手动对齐');return;}
+        const id=byId('remote-id').value.trim(),invite=byId('remote-invite').value.trim();
+        stopRemote();
+        let attempt;
+        try {
+            set('remote-status','正在连接…');
+            const session=connectRoom({endpoint:byId('remote-url').value.trim(), media:video,
+                contentId:byId('remote-version').value.trim(),host,id,invite,
+                current:()=>live(s) && s.remote===session,
+                linkedPause:()=>byId('remote-buffer').checked,
+                status:text=>{ if (live(s) && s.remote===session) {set('remote-status',text);set('remote-open',text.includes('请求')?'有请求':'双人');} }
+            });
+            s.remote=attempt=session;
+            const result=await session.start();
+            if (live(s) && s.remote===session) {
+                byId('remote-id').value=result.id;byId('remote-invite').value=result.invite;
+                byId('remote-ask').hidden=host;
+                set('remote-status',host?'将房间码和口令分享给对方':'已加入，跟随房主播放');
+            }
+        } catch (error) {
+            if (live(s) && (s.remote===attempt || (!s.remote && !attempt))) {
+                stopRemote();
+                set('remote-status',error.message+'，可按时间手动对齐');
+            }
+        }
+    }
+    on('remote-open','click',()=>{
+        if (!room) return;
+        if (isEmbed(room)) set('remote-status','外链播放器请按时间手动对齐');
+        byId('remote-dialog').showModal();
+    });
+    on('remote-create','click',()=>joinRemote(true));
+    on('remote-join','click',()=>joinRemote(false));
+    on('remote-leave','click',()=>{stopRemote();set('remote-status','已离开双人房间');});
+    on('remote-ask','click',()=>{room?.remote?.request();set('remote-status','已请求房主调整播放');});
     on('exit-room-btn','click',returnLobby);
     on('play-pause-btn','click',() => { if (room) video.paused ? playVideo(room) : video.pause(); });
     on('seek-slider','input',event => {

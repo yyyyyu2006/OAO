@@ -75,7 +75,7 @@
         if (!['auto', MODERN, ...LEGACY].includes(mode)) throw new Error('不支持的 MCP 协议版本');
         let version = mode === 'auto' ? MODERN : mode, session = '', ready = false, capabilities = null, recovery, toolsRevision = 0;
         const timeout = Math.max(1000, Math.min(60000, Number(config.timeoutMs) || 20000));
-        async function rpc(method, params = {}, externalSignal, notification = false, paramHeaders = []) {
+        async function rpc(method, params = {}, externalSignal, notification = false, paramHeaders = [], capabilitiesForCall) {
             if (externalSignal?.aborted) throw Object.assign(aborted(), { requestDispatched: false });
             const controller = new AbortController(); let timedOut = false, dispatched = false;
             const cancel = () => controller.abort(); externalSignal?.addEventListener('abort', cancel, { once: true });
@@ -98,7 +98,7 @@
                     headers['Mcp-Param-' + header.name] = headerValue(value);
                 }
                 params = { ...params, _meta: { 'io.modelcontextprotocol/protocolVersion': MODERN,
-                    'io.modelcontextprotocol/clientInfo': { name: 'UvU', version: '1.0.0' }, 'io.modelcontextprotocol/clientCapabilities': {} } };
+                    'io.modelcontextprotocol/clientInfo': { name: 'UvU', version: '1.0.0' }, 'io.modelcontextprotocol/clientCapabilities': capabilitiesForCall || {} } };
             }
                 let response;
                 const body = JSON.stringify({ jsonrpc: '2.0', ...(id !== undefined ? { id } : {}), method, params });
@@ -128,7 +128,7 @@
                 }
                 if (!response.ok || packet?.error) throw failure(response.ok ? 0 : response.status, packet?.error);
                 if (!packet?.result || typeof packet.result !== 'object' || Array.isArray(packet.result)) throw new Error('MCP 响应缺少 result');
-                if (packet.result.resultType && packet.result.resultType !== 'complete') throw new Error('本版暂不支持交互式或异步工具结果：' + String(packet.result.resultType).slice(0, 50));
+                if (packet.result.resultType && packet.result.resultType !== 'complete' && !(capabilitiesForCall && method === 'tools/call' && ['input_required','task'].includes(packet.result.resultType))) throw new Error('本版暂不支持交互式或异步工具结果：' + String(packet.result.resultType).slice(0, 50));
                 if (method === 'initialize') {
                     session = response.headers.get('Mcp-Session-Id') || '';
                     if (session.length > 1024 || /[^\x21-\x7e]/.test(session)) throw new Error('MCP 会话标识无效');
@@ -138,6 +138,96 @@
                 const outcome = timedOut ? new Error('MCP 请求超时') : externalSignal?.aborted ? aborted() : error;
                 throw Object.assign(outcome, { requestDispatched: dispatched });
             } finally { clearTimeout(timer); externalSignal?.removeEventListener('abort', cancel); }
+        }
+        // Only manual calls can opt in. No sharing, replay or task IDs in persistent storage.
+        async function interactive(name,args,signal,headers,ui) {
+            const ext = 'io.modelcontextprotocol/tasks';
+            const guard = () => {
+                if (signal?.aborted || !ui.valid()) throw new Error('已停止等待，角色、存档或授权可能已变化');
+            };
+            guard();
+            if (version !== MODERN) throw new Error('交互调用需要 2026-07-28 协议');
+            const server = await rpc('server/discover',{},signal);
+            guard();
+            if (!server.supportedVersions?.includes(MODERN) || !server.capabilities?.tools) throw new Error('服务未协商工具调用能力');
+            const tasks = server.capabilities.extensions?.[ext];
+            const caps = { elicitation:{form:{}} };
+            if (tasks && typeof tasks === 'object' && !Array.isArray(tasks)) caps.extensions = {[ext]:{}};
+            const answers = new Map();
+            async function answer(inputs) {
+                const pairs = Object.entries(inputs || {});
+                if (!pairs.length || pairs.length > 8) throw new Error('服务请求的表单数量无效');
+                const responses = Object.create(null);
+                for (const [id,request] of pairs) {
+                    guard();
+                    if (request?.method !== 'elicitation/create' || (request.params?.mode || 'form') !== 'form') throw new Error('仅支持表单交互');
+                    const key = JSON.stringify(request);
+                    if (answers.has(id)) {
+                        if (answers.get(id).key !== key) throw new Error('服务更改了待确认的问题，请重新检查');
+                        continue;
+                    }
+                    ui.status('等待输入');
+                    const response = await ui.ask(request.params,signal);
+                    guard();
+                    responses[id] = response;
+                    answers.set(id,{key});
+                }
+                return responses;
+            }
+            let params = { name, arguments:args }, result;
+            for (let i=0;i<5;i++) {
+                guard();
+                result = await rpc('tools/call',params,signal,false,headers,caps);
+                guard();
+                if (result.resultType !== 'input_required') break;
+                const inputResponses = await answer(result.inputRequests);
+                if (!Object.keys(inputResponses).length) throw new Error('服务重复请求已提交的表单');
+                params = { name, arguments:args, requestState:result.requestState, inputResponses };
+            }
+            if (result.resultType === 'input_required') throw new Error('交互轮次超限');
+            if (result.resultType !== 'task') return result;
+            const {taskId} = result;
+            if (!caps.extensions || typeof taskId !== 'string' || !taskId || taskId.length>1024) throw new Error('任务未协商或编号无效');
+            let cancel = false, sent = false, failures = 0;
+            const deadline = Date.now()+600000;
+            ui.cancel(()=>{cancel=true;ui.status('取消中，等待服务确认');});
+            try {
+                do {
+                    guard();
+                    if (result.taskId !== taskId) throw new Error('服务返回了其他任务');
+                    if (result.status === 'completed' && result.result) return result.result;
+                    if (result.status === 'cancelled') throw new Error('服务已确认取消');
+                    if (result.status === 'failed') throw new Error('远端任务失败');
+                    if (!['working','input_required','completed'].includes(result.status)) throw new Error('未知任务状态');
+                    if (!cancel) ui.status(failures?'连接中断，正在复核任务状态':'执行中…');
+                    const delay = Math.max(500,Math.min(30000,Number(result.pollIntervalMs)||1000));
+                    await wait(new Promise(resolve=>setTimeout(resolve,delay)),signal);
+                    guard();
+                    if (cancel && !sent) {
+                        sent = true;
+                        try { await rpc('tasks/cancel',{taskId},signal,false,[],caps); }
+                        catch { ui.status('取消未确认，正在复核状态'); }
+                    }
+                    guard();
+                    try {
+                        result = await rpc('tasks/get',{taskId},signal,false,[],caps);
+                        failures = 0;
+                    } catch (e) {
+                        if (++failures >= 3 || e.status || e.rpc) throw new Error('无法确认任务状态，请到服务端核对');
+                        continue;
+                    }
+                    guard();
+                    if (!cancel && result.taskId === taskId && result.status === 'input_required') {
+                        const inputResponses = await answer(result.inputRequests);
+                        guard();
+                        if (Object.keys(inputResponses).length && !cancel) {
+                            try { await rpc('tasks/update',{taskId,inputResponses},signal,false,[],caps); }
+                            catch { ui.status('表单提交未确认，正在复核状态'); }
+                        }
+                    }
+                } while (Date.now()<deadline);
+                throw new Error('等待超时，远端状态未确认');
+            } finally { ui.cancel(null); }
         }
         async function initialize(signal, preferred) {
             version = preferred || (LEGACY.includes(mode) ? mode : LEGACY[0]); session = '';
@@ -208,6 +298,7 @@
             },
             async call(name, args, signal, paramHeaders = [], options = {}) {
                 if (!ready) try { await this.listTools(signal); } catch (error) { throw Object.assign(error, { requestDispatched: false }); }
+                if (options.interaction) return interactive(name,args,signal,paramHeaders,options.interaction);
                 return safeRpc('tools/call', { name, arguments: args }, signal, paramHeaders, options.safeRead === true);
             },
             listResources(signal) { return list('resources/list', 'resources', signal); },

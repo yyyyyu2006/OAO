@@ -74,6 +74,8 @@ function injectStorageHTML() {
                 导出格式
                 <select id="storage-export-format">
                     <option value="ee">压缩备份 .ee（文件较小）</option>
+                    <option value="wrapped">压缩副本 .oao（限 32 MiB）</option>
+                    <option value="encrypted">口令加密副本 .oao（限 32 MiB）</option>
                     <option value="json">通用备份 .json（无需解压支持）</option>
                 </select>
             </label>
@@ -107,7 +109,7 @@ function injectStorageHTML() {
                 </button>
 
                 <div id="storage-import-control">
-                    <input type="file" id="storage-import-file" accept=".json,.ee,.txt,application/octet-stream,application/json" class="storage-hidden-input">
+                    <input type="file" id="storage-import-file" accept=".json,.ee,.oao,.txt,application/octet-stream,application/json" class="storage-hidden-input">
                     <button type="button" class="storage-action-btn storage-import-btn" id="storage-import-label">
                         <svg viewBox="0 0 24 24" width="20" height="20" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round">
                             <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>

@@ -95,6 +95,32 @@
             onSaved(normalized.id); d.dismiss();
         })));
     }
+    function requestForm(svc, params, signal) {
+        const schema = params?.requestedSchema;
+        if (schema?.type !== 'object' || !schema.properties || Object.keys(schema.properties).length > 24 ||
+            Object.values(schema.properties).some(p => !['string','number','integer','boolean'].includes(p?.type))) {
+            throw new Error('暂不支持此表单字段');
+        }
+        const validate = window.MCPSchema.compile(schema);
+        return new Promise(resolve => {
+            let response = {action:'cancel'};
+            const stop = () => form.dismiss();
+            const form = dialog('外部服务请求补充信息','mcp-elicitation',()=>{
+                signal.removeEventListener('abort',stop);
+                resolve(response);
+            });
+            signal.addEventListener('abort',stop,{once:true});
+            form.body.append(node('p',svc.name+' · '+new URL(svc.url).origin),node('p',String(params.message || '').slice(0,800)),
+                node('p','仅提交愿意分享的内容。不要填写密码、密钥或验证码。','mcp-help'));
+            const raw = node('textarea'); raw.value='{}'; raw.hidden=true;
+            window.MCPForms.render(form.body,schema,raw,()=>{},form.status);
+            form.body.append(button('提交',()=>{
+                const content = JSON.parse(raw.value);
+                if (!validate(content)) { form.status.textContent=window.MCPForms.explain(schema,content) || '请检查表单'; return; }
+                response = {action:'accept',content}; form.dismiss();
+            }),button('拒绝',()=>{response={action:'decline'};form.dismiss();}),button('取消',stop));
+        });
+    }
     function toolCaller(serviceId, tool, target) {
         const svc = m().service(serviceId), scope = target ? m().scope(target.chat, target.type) : null;
         const serviceSnapshot = JSON.stringify(svc);
@@ -102,6 +128,21 @@
         const d = dialog('调用 · ' + tool.name, 'mcp-tool-call');
         d.body.append(node('p', svc.name + ' · ' + new URL(svc.url).host, 'mcp-help'), node('p', tool.description, 'mcp-help'));
         d.body.append(node('p', target ? '结果绑定：' + target.label + ' · 当前存档 ' + String(scope.archive || '默认') : '未选择接收角色：仅查看结果', 'mcp-help'));
+        const experiment = scope ? check(d.body,'本次允许交互表单与长任务（实验）',false) : null;
+        const taskButton = button('取消远端任务',()=>{});
+        const interaction = {
+            current:()=>d.panel.isConnected && (typeof currentChatId === 'undefined' || !currentChatId || currentChatId === scope.chat.id),
+            ask:(params,signal)=>requestForm(svc,params,signal),
+            status:text=>{d.status.textContent=text;},
+            cancel:fn=>{
+                taskButton.remove();
+                if (fn) {
+                    taskButton.disabled=false;
+                    taskButton.onclick=()=>{ taskButton.disabled=true; fn(); };
+                    d.body.append(taskButton);
+                }
+            }
+        };
         const simple = node('details'); simple.open = true; simple.append(node('summary', '填写参数'));
         const raw = field(d.body, '最终 JSON 参数（可直接编辑；以此处为准）', 'textarea', 'text', '{}'); raw.rows = 5; raw.spellcheck = false;
         d.body.insertBefore(simple, raw.parentElement);
@@ -209,7 +250,7 @@
             }
             if (serviceSnapshot !== JSON.stringify(m().service(serviceId))) throw new Error('服务设置已变化，请重新打开工具面板');
             d.status.textContent = '正在调用…';
-            try { result = await m().call(serviceId, tool.name, args, { scope: scope || undefined, signal, confirmed, expectedTool: tool.signature }); }
+            try { result = await m().call(serviceId, tool.name, args, { scope: scope || undefined, signal, confirmed, expectedTool: tool.signature, interaction:experiment?.checked ? interaction : undefined }); }
             catch (error) {
                 if (!confirmed || ['unknown', 'returned'].includes(error.executionState)) throw error;
                 throw Object.assign(new Error('未发送工具调用：' + error.message, { cause: error }), { executionState: 'not-dispatched' });

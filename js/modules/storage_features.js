@@ -192,7 +192,8 @@ async function storageConfirmImport(selection, modules, metadata) {
                 capacity = `\n\n浏览器报告剩余约 ${Math.max(0, Math.floor((estimate.quota - estimate.usage) / 1024 / 1024))} MB（估算，不保证本次写入成功）。`;
         }
     } catch (_) {}
-    return window.confirm(storageDescribeImport(selection, modules, metadata) + capacity + '\n\n确认导入？取消不会写入数据。');
+    const sizes = metadata?.envelopeSize ? '副本 ' + metadata.envelopeSize + ' B，解压后 ' + metadata.originalSize + ' B。\n' : '';
+    return window.confirm(sizes + storageDescribeImport(selection, modules, metadata) + capacity + '\n\n确认导入？取消不会写入数据。');
 }
 
 function storageBackupControls() {

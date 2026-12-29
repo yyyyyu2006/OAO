@@ -951,7 +951,7 @@
             return lease.loading ? play(lease.track,undefined,{resumeAt:lease.position}) : audio === lease.current ? playAudio(lease.current, lease.generation) : Promise.resolve();
         };
     }
-    const player = { snapshot,readState:()=>lastNotification||freezeMetadata(snapshot()), subscribe(fn) { if (typeof fn !== 'function') throw new Error('Music subscriber must be a function'); listeners.add(fn); fn(snapshot()); return () => listeners.delete(fn); },
+    const player = { syncMedia:()=>audio, snapshot,readState:()=>lastNotification||freezeMetadata(snapshot()), subscribe(fn) { if (typeof fn !== 'function') throw new Error('Music subscriber must be a function'); listeners.add(fn); fn(snapshot()); return () => listeners.delete(fn); },
         play, toggle, next: () => advance(1), previous: () => advance(-1), seek, setMode, enqueue, remove, move, clear, retry, setSkipUnavailable, setVolume, setSleep, stop, suspendVoice,
         checkpoint, checkpointEnabled, setCheckpoint,
         resumeCheckpoint() { const last = checkpoint(); if(last?.mode)setMode(last.mode);return last ? play(last.track, last.queue, { reloadSource: true, resumeAt: last.position }) : Promise.resolve(); } };

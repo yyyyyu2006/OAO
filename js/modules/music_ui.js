@@ -15,7 +15,7 @@
         UvUMusicFeaturesUI: 'js/modules/music_features_ui.js?v=20261211-rank-entry',
         UvUMusicToolsUI: 'js/modules/music_tools_ui.js?v=20261224-inline-controls',
         UvUMusicLyricsUI: 'js/modules/music_lyrics_ui.js?v=oao-review-b1',
-        UvUMusicExtensionsUI: 'js/modules/music_extensions_ui.js?v=oao-audio-cache'
+        UvUMusicExtensionsUI: 'js/modules/music_extensions_ui.js?v=oao-c1'
     };
     const panelLoads = new Map();
     async function loadPanel(name) {

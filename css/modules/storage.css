@@ -352,3 +352,16 @@
 #storage-health-alert:empty { display: none; }
 #storage-backup-progress { margin: 0; overflow-wrap: anywhere; line-height: var(--oao-lh-body); }
 #storage-backup-progress:empty, #storage-persistence-container:empty { display: none; }
+
+dialog.oao-backup-password {
+    box-sizing:border-box; width:min(88vw,340px); margin:auto; border:0; border-radius:20px;
+    padding:22px; color:#192630; background:#fff; font-family:inherit;
+}
+.oao-backup-password::backdrop { background:rgba(15,26,35,.34); }
+.oao-backup-password form { display:grid; gap:12px; }
+.oao-backup-password strong { font-size:18px; }
+.oao-backup-password p { margin:0; color:#52616c; font-size:14px; }
+.oao-backup-password input { box-sizing:border-box; width:100%; min-width:0; padding:12px; font-size:16px; border:1px solid #c5d2db; border-radius:12px; }
+.oao-backup-password form div { display:flex; gap:10px; margin-top:6px; }
+.oao-backup-password button { flex:1; min-height:44px; border:0; border-radius:14px; color:inherit; background:#f0f4f7; font-size:15px; }
+.oao-backup-password button[value=ok] { background:#cde6f5; font-weight:600; }

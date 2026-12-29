@@ -85,7 +85,8 @@ async function handleCharacterImport(file) {
 
 async function parseCharPng(file) {
     if (file.size > window.UvUCardPng.maxFileBytes) throw new Error('角色 PNG 超过 32 MiB 上限');
-    const parsed = window.UvUCardPng.read(new Uint8Array(await file.arrayBuffer()));
+    const info = {};
+    const parsed = window.UvUCardPng.read(new Uint8Array(await file.arrayBuffer()), info);
     const data = window.UvUCharacterCard.retain(parsed);
     const avatar = await new Promise((resolve, reject) => {
         const reader = new FileReader();
@@ -94,7 +95,7 @@ async function parseCharPng(file) {
         reader.readAsDataURL(file);
     });
     const restoredAvatar = window.UvUCardCover ? await window.UvUCardCover.restoreAvatar(avatar, data.data) : avatar;
-    return { data, avatar: restoredAvatar, sourceVersion: importSourceVersion(parsed) };
+    return { data, avatar: restoredAvatar, sourceVersion: importSourceVersion(parsed) + (info.dual ? "（含双数据块，使用 ccv3）" : "") };
 }
 
 function parseCharJson(file) {
@@ -139,7 +140,7 @@ async function materializeCharacterFromData(data, avatar) {
         realName: charData.name || '未命名',
         remarkName: charData.name || '未命名',
         persona: charData.description || charData.persona || '',
-        ...(retainedSource ? { characterCardSource: retainedSource } : {}),
+        ...(retainedSource ? { characterCardSource: retainedSource, characterCardLayout: window.UvUCharacterCard.layoutOf?.(data) } : {}),
         avatar: avatar || 'https://i.postimg.cc/Y96LPskq/o-o-2.jpg',
         myName: 'user',
         myRemarkName: '',

@@ -123,6 +123,23 @@
         if (scope.missingIds.length) bookSection.append(el('p', 'cc-note', scope.missingIds.length + ' 条绑定内容已不存在，未纳入导出'));
         body.append(bookSection);
         const more = el('details', 'cc-more'), moreSummary = el('summary', '', '更多设置'); moreSummary.append(icon('chevron-down')); more.append(moreSummary);
+        const preserve = check('保留源卡格式与扩展', false);
+        const summary = el('p','cc-note');
+        const upgrade = check('转为 V2 保留扩展', false);
+        if (scope.data.original || scope.data.entries.some(e=>e.importSource?.extensions)) {
+            const label = el('label','cc-book-select');
+            label.append(preserve, el('span','','保留源卡格式与扩展'));
+            const section = el('section','cc-portable');
+            section.append(label,summary);
+            if (scope.data.layout?.flat) {
+                const choice=el('label','cc-book-select');
+                choice.append(upgrade,el('span','','转为 V2 保留扩展'));
+                choice.hidden=true;
+                section.append(choice);
+                preserve.addEventListener('change',()=>{choice.hidden=!preserve.checked;update();});
+            }
+            more.append(section);
+        }
         const fields = { creator: authorInput };
         for (const [key, text, value] of [['version', '版本', original.character_version || '1.0']]) {
             const label = el('label', 'cc-field', text), input = el('input'); input.type = 'text'; input.value = value; input.maxLength = key === 'creator' ? 2000 : 200; label.append(input); fields[key] = input; more.append(label);
@@ -140,6 +157,11 @@
         });
         all.addEventListener('change', () => { selected.clear(); if (all.checked) scope.data.entries.forEach(entry => selected.add(entry.id)); update(); });
         function update() {
+            if (summary.isConnected) {
+                const names = C().extensionInfo(scope,selected);
+                summary.textContent = (scope.data.layout?.flat && preserve.checked ? '酒馆导入平铺卡时可能丢失扩展。' : '') + '可能包含第三方数据，请确认后分享。' + names.join('、');
+                summary.style.overflowWrap = 'anywhere';
+            }
             const used = groups.filter(({ group }) => group.entries.some(entry => selected.has(entry.id))).length;
             count.textContent = '人设 + ' + used + ' 本世界书';
             all.checked = selected.size > 0 && selected.size === scope.data.entries.length; all.indeterminate = selected.size > 0 && !all.checked;
@@ -155,8 +177,8 @@
             const controls = [...panel.querySelectorAll('input,button')].filter(node => node !== close && node !== cancel), previous = controls.map(node => node.disabled);
             controls.forEach(node => { node.disabled = true; }); cancel.hidden = false; message.textContent = '正在生成…'; message.removeAttribute('role');
             try {
-                guard(); const card = C().build(scope, [...selected], { creator: fields.creator.value, version: fields.version.value, cover: readCover() });
-                const coverBytes = await normalizeCover(cover, card.data, controller.signal); alive(controller.signal); guard();
+                guard(); const card = C().build(scope, [...selected], { preserve: preserve.checked, upgradeV1: upgrade.checked, versionEdited: fields.version.value !== (original.character_version || "1.0"), creator: fields.creator.value, version: fields.version.value, cover: readCover() });
+                const coverBytes = await normalizeCover(cover, card.data || card, controller.signal); alive(controller.signal); guard();
                 const bytes = P().write(coverBytes, card);
                 if (JSON.stringify(P().read(bytes)) !== JSON.stringify(card)) throw new Error('导出文件读回校验失败');
                 alive(controller.signal); guard(); const blob = new Blob([bytes], { type: 'image/png' }), url = URL.createObjectURL(blob), link = el('a');

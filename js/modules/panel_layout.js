@@ -1170,6 +1170,7 @@
                 const routes = make('section', 'draft-card');
                 const includes = make('section', 'draft-card draft-export-includes'); includes.append(make('h3', '', '导出内容'));
                 for (const text of ['角色人设', '所选世界书']) { const line = make('p'); const check = make('span', 'draft-included-icon'); check.innerHTML = window.UvULucide?.['square-check'] || window.UvULucide?.check || ''; line.append(check, document.createTextNode(text)); includes.append(line); }
+                const portable = q(more, '.cc-portable'); if (portable) includes.append(portable);
                 const note = make('small', '', 'PNG · 3:4 · 透明圆角保持原样');
                 if (identity) { const avatar = make('span', 'draft-avatar', q(identity, 'h3')?.textContent.slice(0, 1) || ''); identity.prepend(avatar); }
                 const main = [identity, style, author, pair, routes, includes, note, preview];

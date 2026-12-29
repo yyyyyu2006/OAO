@@ -231,6 +231,11 @@ async function main() {
             assert.equal(await player.evaluate(video => video.paused),true);
             assert.equal(await page.locator('#trigger-auto-now-btn').isDisabled(),true);
         }
+        await click('remote-open');
+        const remoteDialog=page.locator('#remote-dialog');
+        assert.equal(await remoteDialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);
+        if(process.env.UVU_BROWSER_OUTPUT_DIR)await page.screenshot({path:path.join(process.env.UVU_BROWSER_OUTPUT_DIR,'cinema-remote.png')});
+        await remoteDialog.getByText('收起').click();
         await click('open-sync-btn');
         assert.equal(await page.locator('#sync-opt-memory').isChecked(),false);
         assert.equal(await page.locator('#sync-opt-couple').isChecked(),false);

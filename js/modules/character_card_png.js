@@ -43,13 +43,14 @@
         const zero = chunk.data.indexOf(0);
         return zero > 0 && zero <= 79 ? String.fromCharCode(...chunk.data.subarray(0, zero)).toLowerCase() : '';
     }
-    function read(bytes) {
+    function read(bytes, info) {
         const chunks = inspect(bytes), found = new Map();
         for (const chunk of chunks) {
             const key = keyword(chunk); if (!['chara', 'ccv3'].includes(key)) continue;
             if (found.has(key)) throw new Error('PNG 中存在重复角色数据');
             found.set(key, chunk.data.subarray(chunk.data.indexOf(0) + 1));
         }
+        if (info) info.dual = found.size === 2;
         const encoded = found.get('ccv3') || found.get('chara');
         if (!encoded) throw new Error('PNG 中未找到角色数据，请使用未压缩的原图文件');
         if (encoded.length > 4 * Math.ceil(MAX_META / 3)) throw new Error('角色数据过大，超过 8 MiB 上限');

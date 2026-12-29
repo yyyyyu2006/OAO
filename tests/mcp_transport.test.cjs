@@ -122,3 +122,55 @@ test('legacy resources-only services can be discovered without requiring tools c
     const f=fixture(body=>body.method==='initialize'?reply(body,{protocolVersion:'2025-11-25',capabilities:{resources:{}}}):!body.id?new Response(null,{status:202}):body.method==='resources/list'?reply(body,{resources:[{name:'a',uri:'memo://a'}]}):json({},400));
     const client=f.api.create({url:'https://tools.test/mcp',protocol:'2025-11-25'});assert.equal((await client.listTools()).length,0);assert.equal((await client.listResources()).length,1);assert.equal(f.requests.some(x=>x.body.method==='tools/list'),false);
 });
+
+const taskExtension = 'io.modelcontextprotocol/tasks';
+function interactiveFixture(steps) {
+    let valid=true, cancel;
+    const {api,requests}=fixture(body=>{
+        if (body.method==='tools/list') return reply(body,{tools:[]});
+        if (body.method==='server/discover') return reply(body,{supportedVersions:['2026-07-28'],capabilities:{tools:{},extensions:{[taskExtension]:{}}}});
+        assert.deepEqual(body.params._meta['io.modelcontextprotocol/clientCapabilities'].extensions[taskExtension],{});
+        return reply(body,steps(body));
+    });
+    const client=api.create({url:'https://tools.example/mcp'});
+    return {requests, call:(action='accept',status=()=>{})=>client.call('lookup',{},new AbortController().signal,[],{interaction:{
+        valid:()=>valid, ask:async()=>({action}),status:info=>status(info,cancel),cancel:fn=>{cancel=fn;}
+    }}),invalidate(){valid=false;}};
+}
+for(const choice of ['accept','decline','cancel'])test('MCP interactive form retains '+choice,async()=>{
+    const f=interactiveFixture(body=>{
+        if (body.params.inputResponses) {
+            assert.equal(body.params.inputResponses.name.action,choice);
+            assert.equal(body.params.requestState,'opaque');
+            return {content:[]};
+        }
+        return {resultType:'input_required',requestState:'opaque',inputRequests:{name:{method:'elicitation/create',params:{mode:'form'}}}};
+    });
+    await f.call(choice);assert.equal(f.requests.length,4);
+});
+test('SEP-2663 only polls after dropped connection and deduplicates repeated forms',async()=>{
+    let polls=0, sent=0, calls=0;
+    const f=interactiveFixture(body=>{
+        const state={taskId:'sample',pollIntervalMs:5,status:'working'};
+        if(body.method==='tools/call'){calls++;return {...state,resultType:'task'};}
+        if(body.method==='tasks/update'){sent++;return {};}
+        assert.equal(body.method,'tasks/get');
+        if(++polls===1)throw Error('offline');
+        if(polls<4)return {...state,status:'input_required',inputRequests:{id:{method:'elicitation/create',params:{mode:'form'}}}};
+        return {...state,status:'completed',result:{content:[]}};
+    });
+    await f.call();assert.equal(sent,1);assert.equal(calls,1);
+});
+test('SEP-2663 cancellation waits for confirmation and scope revocation stops polling',async()=>{
+    for (const revoke of [false,true]) {
+        const f=interactiveFixture(body=>{
+            if(body.method==='tasks/cancel')throw Error('offline');
+            return {resultType:body.method==='tools/call'?'task':'complete',taskId:'A',pollIntervalMs:1,
+                status:body.method==='tools/call'?'working':'cancelled'};
+        });
+        await assert.rejects(f.call('accept',(info,cancel)=>{
+            if(info==='执行中…')revoke?f.invalidate():cancel();
+        }),revoke?/停止等待/:/确认取消/);
+        assert.equal(f.requests.filter(r=>r.body.method==='tasks/get').length,revoke?0:1);
+    }
+});
