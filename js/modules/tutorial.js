@@ -21,8 +21,8 @@ function releaseElement(tag, text, className) {
 function renderRelease(log, inTutorial = false) {
     const entry = releaseElement(inTutorial ? 'details' : 'article', '', 'oao-release');
     const heading = releaseElement(inTutorial ? 'summary' : 'h2', '', 'oao-release-heading');
-    const version = log.groups ? String(log.version).padStart(3, '0') + '.OAO' : log.version;
-    heading.append(releaseElement('span', '版本 ' + version), releaseElement('time', log.date));
+    const title = log.title || '版本 ' + (log.groups ? String(log.version).padStart(3, '0') + '.OAO' : log.version);
+    heading.append(releaseElement('span', title), releaseElement(log.title ? 'small' : 'time', log.date));
     entry.append(heading);
     if (log.notes) {
         // Preserve the original archive, including literal tags like <user_input>.
@@ -50,7 +50,8 @@ function renderUpdateLog() {
     header.setAttribute('aria-expanded', 'false');
     const body = releaseElement('div', '', 'tutorial-content oao-release-history');
     const releases = typeof oaoReleases === 'undefined' ? [] : oaoReleases;
-    for (const log of [...releases, ...updateLog]) {
+    const highlights = typeof oaoHighlights === 'undefined' ? [] : oaoHighlights;
+    for (const log of [...releases, ...highlights, ...updateLog]) {
         const entry = renderRelease(log, true);
         entry.open = !body.childElementCount;
         body.append(entry);

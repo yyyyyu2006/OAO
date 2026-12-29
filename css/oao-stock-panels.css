@@ -601,7 +601,7 @@
     font-weight: var(--oao-fw-strong);
     color: var(--oao-ink);
 }
-.oao-release-heading time { color: var(--oao-ink-2); font-size: var(--oao-fs-micro); font-weight: normal; }
+.oao-release-heading :is(time, small) { color: var(--oao-ink-2); font-size: var(--oao-fs-micro); font-weight: normal; }
 summary.oao-release-heading { cursor: pointer; min-height: var(--oao-control-h); list-style: none; }
 summary.oao-release-heading::-webkit-details-marker { display: none; }
 summary.oao-release-heading::after {

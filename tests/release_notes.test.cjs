@@ -20,7 +20,9 @@ test('OAO release archive is newest first and loaded with its matching cache ver
         }
     }
     const html = source('index.html');
-    const notes = html.indexOf('src="js/modules/release_notes.js?v=' + releases[0].version + '"');
+    const asset = html.match(/src="js\/modules\/release_notes\.js\?v=(\d+)(?:-history\d+)?"/);
+    assert.equal(Number(asset?.[1]), releases[0].version);
+    const notes = asset.index;
     assert.ok(notes > 0 && notes < html.indexOf('src="js/modules/tutorial.js?'));
 });
 
@@ -39,4 +41,27 @@ test('release dismissal survives full storage and never regresses a newer read r
     const page = load();
     page.rememberRelease(8);
     assert.equal(page.lastReadRelease(), 8);
+});
+
+test('historical highlights are dated, unnumbered and separate from new release prompts', () => {
+    const {oaoHighlights, oaoReleases} = vm.runInNewContext(
+        source('js/modules/release_notes.js') + '\n({oaoHighlights, oaoReleases})');
+    let previous = oaoReleases.at(-1).date;
+    const titles = new Set();
+    for (const entry of oaoHighlights) {
+        assert.equal(entry.version, undefined);
+        assert.ok(entry.title.trim() && !titles.has(entry.title));
+        titles.add(entry.title);
+        assert.match(entry.date, /^\d{4}-\d{2}-\d{2}(?:～\d{2})?$/);
+        const [start, endDay] = entry.date.split('～');
+        const end = endDay ? start.slice(0, 8) + endDay : start;
+        assert.ok(start <= end && end <= previous);
+        previous = end;
+        assert.ok(Object.keys(entry.groups).length);
+        for (const items of Object.values(entry.groups)) {
+            assert.ok(items.length);
+            for (const [name, text] of items) assert.ok(name.trim() && text.trim());
+        }
+    }
+    assert.ok(titles.has('线下剧情') && titles.has('酒馆互通'));
 });
