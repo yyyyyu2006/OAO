@@ -70,57 +70,58 @@ function injectStorageHTML() {
             </div>
 
             <!-- 操作按钮 -->
-            <label class="storage-export-format" id="storage-export-format-row">
-                导出格式
-                <select id="storage-export-format">
-                    <option value="ee">压缩备份 .ee（文件较小）</option>
-                    <option value="wrapped">压缩副本 .oao（限 32 MiB）</option>
-                    <option value="encrypted">口令加密副本 .oao（限 32 MiB）</option>
-                    <option value="json">通用备份 .json（无需解压支持）</option>
-                </select>
-            </label>
-            <div class="storage-backup-extras">
-                <label>备份用途 <select id="storage-export-purpose"><option value="self">自用备份（可包含密钥）</option><option value="share">分享迁移包（移除密钥，保留所选聊天）</option></select></label>
-                <label><input type="checkbox" id="storage-export-credentials" checked> <span>包含 API 密钥<small>仅用于自用备份，分享前请取消。</small></span></label>
-                <label><input type="checkbox" id="storage-export-vector-index" checked> <span>包含向量索引<small>取消可减小文件，记忆原文保留。</small></span></label>
-                <label><input type="checkbox" id="storage-export-visual-originals"> <span>包含视觉记忆原图<small>含用户参考相册，默认只导出文字元数据。</small></span></label>
-                <p id="storage-visual-export-estimate" aria-live="polite" hidden></p>
-                <label><input type="checkbox" id="storage-export-integrity"> <span>添加分块完整性校验<small>新备份单模块与总量均不超过 512 MB。</small></span></label>
-                <details class="storage-limits"><summary>校验与文件限制</summary>
-                    <p>含校验的备份会在导入写入前逐块核对所选模块；校验只检查文件损坏，不代表作者认证。旧版校验清单仍可读（单模块≤8 MB、总量≤32 MB），无校验清单的旧备份也可导入。较大文件需要浏览器支持后台解析，不支持时文件上限为8 MB。</p>
-                </details>
-                <p>导入前会下载所选数据的本机恢复副本，确认保存后才写入。恢复副本可能包含聊天内容和 API 密钥，请妥善保管。</p>
-                <p>备份保留外链地址，不自动下载外部图片、字体和组件。导入前将显示更新范围供确认。</p>
-                <p class="storage-warning">.ee 是压缩 JSON，不是加密文件。分享包即使移除了密钥，仍会包含所选的聊天和档案数据。</p>
-            </div>
-            <label class="storage-backup-extras">脱敏备份的空白密钥
-                <select id="storage-import-credentials"><option value="preserve">保留本机相同接口的密钥</option><option value="clear">清空对应密钥</option></select>
-            </label>
-            <p id="storage-backup-progress" role="status" aria-live="polite"></p>
-            <button type="button" id="storage-backup-cancel" class="btn btn-neutral" hidden>取消解析</button>
-            <div class="storage-action-group">
-                <button class="storage-action-btn storage-export-btn" id="storage-export-btn">
-                    <svg viewBox="0 0 24 24" width="20" height="20" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-                        <polyline points="7 10 12 15 17 10"></polyline>
-                        <line x1="12" y1="15" x2="12" y2="3"></line>
-                    </svg>
-                    <span id="storage-export-text">导出备份</span>
-                </button>
-
-                <div id="storage-import-control">
-                    <input type="file" id="storage-import-file" accept=".json,.ee,.oao,.txt,application/octet-stream,application/json" class="storage-hidden-input">
-                    <button type="button" class="storage-action-btn storage-import-btn" id="storage-import-label">
+            <div class="ios6-grouped-card storage-backup-card" role="group" aria-label="备份与恢复">
+                <label class="storage-export-format" id="storage-export-format-row">
+                    导出格式
+                    <select id="storage-export-format">
+                        <option value="ee">压缩备份 .ee（文件较小）</option>
+                        <option value="wrapped">压缩副本 .oao（限 32 MiB）</option>
+                        <option value="encrypted">口令加密副本 .oao（限 32 MiB）</option>
+                        <option value="json">通用备份 .json（无需解压支持）</option>
+                    </select>
+                </label>
+                <div class="storage-backup-extras">
+                    <label>备份用途 <select id="storage-export-purpose"><option value="self">自用备份（可包含密钥）</option><option value="share">分享迁移包（移除密钥，保留所选聊天）</option></select></label>
+                    <label><input type="checkbox" id="storage-export-credentials" checked> <span>包含 API 密钥<small>仅用于自用备份，分享前请取消。</small></span></label>
+                    <label><input type="checkbox" id="storage-export-vector-index" checked> <span>包含向量索引<small>取消可减小文件，记忆原文保留。</small></span></label>
+                    <label><input type="checkbox" id="storage-export-visual-originals"> <span>包含视觉记忆原图<small>含用户参考相册，默认只导出文字元数据。</small></span></label>
+                    <p id="storage-visual-export-estimate" aria-live="polite" hidden></p>
+                    <label><input type="checkbox" id="storage-export-integrity"> <span>添加分块完整性校验<small>新备份单模块与总量均不超过 512 MB。</small></span></label>
+                    <details class="storage-limits"><summary>校验与文件限制</summary>
+                        <p>含校验的备份会在导入写入前逐块核对所选模块；校验只检查文件损坏，不代表作者认证。旧版校验清单仍可读（单模块≤8 MB、总量≤32 MB），无校验清单的旧备份也可导入。较大文件需要浏览器支持后台解析，不支持时文件上限为8 MB。</p>
+                    </details>
+                    <p>导入前会下载所选数据的本机恢复副本，确认保存后才写入。恢复副本可能包含聊天内容和 API 密钥，请妥善保管。</p>
+                    <p>备份保留外链地址，不自动下载外部图片、字体和组件。导入前将显示更新范围供确认。</p>
+                    <p class="storage-warning">.ee 是压缩 JSON，不是加密文件。分享包即使移除了密钥，仍会包含所选的聊天和档案数据。</p>
+                </div>
+                <label class="storage-backup-extras">脱敏备份的空白密钥
+                    <select id="storage-import-credentials"><option value="preserve">保留本机相同接口的密钥</option><option value="clear">清空对应密钥</option></select>
+                </label>
+                <p id="storage-backup-progress" role="status" aria-live="polite"></p>
+                <button type="button" id="storage-backup-cancel" class="btn btn-neutral" hidden>取消解析</button>
+                <div class="storage-action-group">
+                    <button class="storage-action-btn storage-export-btn" id="storage-export-btn">
                         <svg viewBox="0 0 24 24" width="20" height="20" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round">
                             <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-                            <polyline points="17 8 12 3 7 8"></polyline>
-                            <line x1="12" y1="3" x2="12" y2="15"></line>
+                            <polyline points="7 10 12 15 17 10"></polyline>
+                            <line x1="12" y1="15" x2="12" y2="3"></line>
                         </svg>
-                        <span id="storage-import-text">导入备份</span>
+                        <span id="storage-export-text">导出备份</span>
                     </button>
+
+                    <div id="storage-import-control">
+                        <input type="file" id="storage-import-file" accept=".json,.ee,.oao,.txt,application/octet-stream,application/json" class="storage-hidden-input">
+                        <button type="button" class="storage-action-btn storage-import-btn" id="storage-import-label">
+                            <svg viewBox="0 0 24 24" width="20" height="20" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                                <polyline points="17 8 12 3 7 8"></polyline>
+                                <line x1="12" y1="3" x2="12" y2="15"></line>
+                            </svg>
+                            <span id="storage-import-text">导入备份</span>
+                        </button>
+                    </div>
                 </div>
             </div>
-            
         </div>
     `;
 }

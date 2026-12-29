@@ -43,11 +43,29 @@ async function checkGroups(page, id, card = '.kkt-group, .feature-grid, .mcp-ent
         await page.locator('#minimax-tts-settings').evaluate(el => el.scrollIntoView({ block: 'start' }));
         await shot(page, 'api-voice');
     }
-    assert.equal(await style(page, layer, 'backgroundColor'), 'rgb(246, 246, 246)', id);
+    const canvas = id === 'uvu-story-bridge-screen' ? 'rgb(255, 255, 255)' : 'rgb(246, 246, 246)';
+    assert.equal(await style(page, layer, 'backgroundColor'), canvas, id);
     const colors = await page.locator(layer).locator(card).evaluateAll(nodes =>
         nodes.filter(el => el.clientWidth).map(el => getComputedStyle(el).backgroundColor));
     assert.deepEqual([...new Set(colors)], ['rgb(255, 255, 255)'], id + ' groups');
     assert(await page.locator(layer).evaluate(el => el.scrollWidth <= el.clientWidth + 1), id + ' width');
+}
+
+async function checkWidgetTabs(page) {
+    await page.evaluate(() => switchScreen('widget-market-screen'));
+    const tabs = '#widget-market-screen .workshop-tabs';
+    await stableUI(page, tabs);
+    for (const css of ['', skin]) {
+        await paint(page, css);
+        const strip = page.locator(tabs);
+        const initial = await strip.boundingBox();
+        assert.equal(initial.x + initial.width / 2, page.viewportSize().width / 2);
+        for (const id of ['widget-multi-select-btn', 'widget-tab-templates', 'widget-tab-my']) {
+            await page.locator('#' + id).click();
+            assert.deepEqual(await strip.boundingBox(), initial, 'stable tab position after ' + id);
+        }
+    }
+    await paint(page, '');
 }
 
 async function checkPayments(page) {
@@ -93,6 +111,9 @@ async function checkChat(page) {
         assert.equal(await page.locator(tabs + ' .active').count(), 1);
         assert.equal(await style(page, active, 'backgroundColor'), 'rgb(42, 48, 50)');
         assert.equal(await style(page, active, 'color'), 'rgb(255, 255, 255)');
+        if (tab === 'style') {
+            assert.equal(await style(page, '#apply-preset-btn', 'height'), await style(page, '#save-preset-btn', 'height'));
+        }
         if (tab === 'style' || tab === 'exclusive') await shot(page, 'chat-' + tab);
     }
     await checkGroups(page, 'chat-settings-screen');
@@ -137,6 +158,7 @@ async function checkChat(page) {
             const { context, page, errors } = await app.page({ viewport: { width, height }, locale: 'zh-CN' });
             page.setDefaultTimeout(6000);
             await seed(page);
+            await checkWidgetTabs(page);
             for (const [id, card] of [
                 ['api-settings-screen'], ['customize-screen'], ['cot-settings-screen'],
                 ['uvu-game-hub-screen', '.game-hub-card'], ['storage-analysis-screen', '.ios6-grouped-card'],
@@ -148,11 +170,14 @@ async function checkChat(page) {
                 }, id);
                 await checkGroups(page, id, card);
             }
-            assert.equal(await style(page, '#cot-settings-tabs', 'boxShadow'), 'none');
-            // The bridge uses the legacy canvas, but its final card palette uses --oao-surface.
+            assert.match(await style(page, '#cot-settings-tabs', 'boxShadow'), /inset/);
+            for (const selector of ['#cot-settings-tabs', '.storage-backup-card', '.workshop-sub-tabs']) {
+                assert.equal(await style(page, selector, 'backgroundColor'), 'rgb(255, 255, 255)', selector);
+            }
+            // Tavern keeps its white canvas (7492834); the cards still follow --oao-surface.
             await paint(page, ':root { --secondary-bg: #222222; --oao-surface: #333333; --oao-ink: #eee; }');
             await page.evaluate(() => { document.documentElement.dataset.uvuDerivedColor = 'theme'; });
-            assert.equal(await style(page, '.uvu-bridge-page', 'backgroundColor'), 'rgb(34, 34, 34)');
+            assert.equal(await style(page, '.uvu-bridge-page', 'backgroundColor'), 'rgb(255, 255, 255)');
             assert.equal(await style(page, '.draft-bridge-tiles .draft-card', 'backgroundColor'), 'rgb(51, 51, 51)');
             await page.evaluate(() => { document.documentElement.dataset.uvuDerivedColor = 'white'; });
             await paint(page, '');

@@ -237,11 +237,11 @@
         background-color: var(--oao-surface);
     }
 }
-:where(#chat-settings-screen) .settings-tabs {
+:where(#chat-settings-screen, #cot-settings-screen) .settings-tabs {
     background-color: var(--oao-surface);
     box-shadow: inset 0 0 0 1px var(--oao-tab-edge);
 }
-:where(#chat-settings-screen) .settings-tab-item.active {
+:where(#chat-settings-screen, #cot-settings-screen) .settings-tab-item.active {
     background-color: var(--oao-chat-tab-active-bg, #2a3032);
     color: var(--oao-chat-tab-active-ink, #fff);
     box-shadow: none;
@@ -260,7 +260,7 @@
         padding: var(--oao-space-1) var(--oao-space-2);
     }
     .home-preset-card { margin-block-end: var(--oao-space-4); }
-    .mcp-entry, .visual-reference-panel { padding: var(--oao-space-3); }
+    .mcp-entry { padding: var(--oao-space-3); }
 
     /* The flex container already has a gap; the form and tabs don't. */
     :where(#api-form, .settings-tab-content) > :where(.kkt-group) + .kkt-group {
@@ -294,6 +294,17 @@
 :where(.pat-pat-dialog) .pat-pat-section,
 :where(.uvu-life-panel .life-body) > .panel-card {
     padding: var(--oao-space-3);
+    border-radius: var(--oao-radius-card);
+    box-shadow: var(--oao-group-shadow);
+}
+.storage-backup-card {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--oao-space-4);
+}
+:where(#drawing-workshop-screen) .workshop-sub-tabs {
+    padding: var(--oao-space-2);
+    background-color: var(--oao-surface);
     border-radius: var(--oao-radius-card);
     box-shadow: var(--oao-group-shadow);
 }
@@ -380,6 +391,25 @@
     font-weight: var(--oao-fw-medium);
     white-space: normal;
 }
+
+/* Native details keep their click and keyboard behaviour. */
+:is(.minimax-speech-group > details, .storage-limits) > summary {
+    display: flex;
+    align-items: center;
+    gap: var(--oao-space-2);
+    list-style: none;
+}
+:is(.minimax-speech-group > details, .storage-limits) > summary::-webkit-details-marker { display: none; }
+:is(.minimax-speech-group > details, .storage-limits) > summary::before {
+    content: "";
+    flex: 0 0 var(--oao-icon-sm);
+    height: var(--oao-icon-sm);
+    background: currentColor;
+    -webkit-mask: url("../assets/music/icons/chevron-right.svg") center / contain no-repeat;
+    mask: url("../assets/music/icons/chevron-right.svg") center / contain no-repeat;
+    transition: transform var(--oao-dur) var(--oao-ease);
+}
+:is(.minimax-speech-group > details, .storage-limits)[open] > summary::before { transform: rotate(90deg); }
 
 /* Rotate a square chevron, not the full line box of a text glyph. */
 :is(.oao-disclosure, .memory-decay-overlay .memory-decay-advanced, #keep-alive-diagnostics) > summary::after {
@@ -494,6 +524,34 @@
 :is(.modal-window, .kkt-item, .gp-panel, .uvu-mono-panel,
     :where(.oao-ui-surface) > .content, .oao-field-stack) input[type=range] { accent-color: var(--oao-accent); }
 .kkt-item textarea::-webkit-resizer { background: transparent; border: 0; box-shadow: none; }
+
+/* Lucide check (js/vendor/lucide/uvu-icons.js). Leave switches and high contrast native. */
+@media (forced-colors: none) {
+    :where(.visual-reference-panel, .storage-backup-extras) input[type=checkbox]:where(:not(.kkt-switch input)) {
+        -webkit-appearance: none;
+        appearance: none;
+        box-sizing: border-box;
+        display: grid;
+        place-items: center;
+        padding: 0;
+        border: 1.5px solid color-mix(in srgb, var(--oao-ink-2) 65%, transparent);
+        border-radius: 5px;
+        background-color: var(--oao-surface);
+        cursor: pointer;
+        &:checked { background-color: var(--oao-accent-fill); }
+        &:checked::after {
+            content: "";
+            width: 14px;
+            height: 14px;
+            background-color: var(--oao-accent-ink);
+            --oao-check-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E");
+            -webkit-mask: var(--oao-check-icon) center / contain no-repeat;
+            mask: var(--oao-check-icon) center / contain no-repeat;
+        }
+        &:focus-visible { outline: 2px solid var(--oao-accent-ink); outline-offset: 2px; }
+        &:disabled { opacity: .5; cursor: not-allowed; }
+    }
+}
 
 /* Native checkbox switches in derived modules. KKT and desktop pet use
  * a sibling track, but share the same knob, inset and travel tokens. */
@@ -956,7 +1014,8 @@ span.oao-value:where(#font-size-value, #temperature-value, #setting-avatar-radiu
 }
 :where(.oao-ui-surface, .modal-window) input.form-group { margin-bottom: 0; }
 
-:where(.kkt-group, .feature-grid, .mcp-entry, .visual-reference-panel) .btn-small:where(:not(.btn-primary, .btn-danger)) {
+:where(.kkt-group, .feature-grid, .mcp-entry, .visual-reference-panel) .btn-small:where(:not(.btn-primary, .btn-danger)),
+:where(.oao-preset-grid) > .btn-primary {
     min-height: var(--oao-skin-min, var(--oao-inline-h));
     padding: var(--oao-inline-pad);
 }
@@ -987,6 +1046,7 @@ input.oao-number:where(#setting-status-history-limit, #setting-auto-reply-interv
 }
 .oao-preset-grid > select { grid-column: span 4; min-width: 0; width: 100%; }
 :where(.oao-preset-grid) > .btn { width: 100%; padding-inline: var(--oao-space-1); }
+:where(.oao-preset-grid) > .btn-primary { align-self: center; }
 
 /* Preset management. Keep the name readable and move the entire action group
    to a second line when there isn't room for both. */

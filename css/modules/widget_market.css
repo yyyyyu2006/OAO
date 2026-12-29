@@ -1,5 +1,12 @@
 /* Widget market, chooser and editor. Leave the template document and its scale alone. */
-:where(html:not(:has(head > #global-css-style:not(:empty)))) #widget-market-screen .action-btn-group { min-width: var(--oao-icon-btn); }
+/* Keep the tab strip centred even when both management actions are hidden. */
+:where(#widget-market-screen) > .app-header {
+    --widget-action-slot: max(var(--oao-icon-btn), calc(2 * var(--oao-fs-sub) + 2 * var(--oao-space-2)));
+    display: grid;
+    grid-template-columns: var(--widget-action-slot) minmax(0, 1fr) var(--widget-action-slot);
+    justify-items: center;
+}
+:where(#widget-market-screen) .workshop-tabs { width: 100%; box-sizing: border-box; }
 .widget-market-actions-section,
 .widget-filter-results,
 .widget-add-grid {

@@ -69,7 +69,6 @@
 }
 /* The approved frequency segments and toggle use the quiet accent together. */
 .pat-pat-dialog { --oao-switch-on: var(--oao-accent-soft); }
-.pat-pat-dialog input.pat-pat-switch:checked { box-shadow: inset 0 0 0 1px var(--oao-accent); }
 .pat-pat-dialog [data-pat-pat-frequency] input:checked + span {
     background: var(--oao-accent-soft, #e6f7ff); font-weight: var(--oao-fw-strong, 600);
 }

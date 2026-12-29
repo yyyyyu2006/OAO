@@ -1,10 +1,9 @@
-/* The reference album is a section of the API form, not a second card. */
 .visual-reference-panel {
     box-sizing: border-box;
     min-width: 0;
     width: 100%;
     margin: 0;
-    padding: var(--oao-space-1);
+    padding: var(--oao-space-4);
     color: var(--oao-ink);
 }
 :where(.visual-reference-heading, .visual-reference-upload),
@@ -39,24 +38,31 @@
     max-width: min(70%, 14em);
     margin-inline-start: auto;
     field-sizing: content;
-    font-size: var(--oao-fs-sub);
+    font-size: var(--oao-fs-micro);
 }
 .visual-reference-upload input::file-selector-button,
 .visual-reference-delete, .visual-reference-edit,
 .visual-reference-editor button {
-    min-height: var(--oao-control-h-sm);
     border: 0;
     border-radius: var(--oao-radius-sm);
-    padding: var(--oao-space-1) var(--oao-space-3);
     color: var(--oao-ink);
     font: inherit;
-    font-size: var(--oao-fs-sub);
     line-height: var(--oao-lh-tight);
     background: var(--oao-fill);
     cursor: pointer;
     transition: background-color var(--oao-dur);
 }
-.visual-reference-upload input::file-selector-button { margin-inline-end: var(--oao-space-2); }
+.visual-reference-upload input::file-selector-button {
+    margin-inline-end: var(--oao-space-2);
+    min-height: var(--oao-inline-h);
+    padding: var(--oao-inline-pad);
+}
+.visual-reference-delete, .visual-reference-edit,
+.visual-reference-editor button {
+    min-height: var(--oao-control-h-sm);
+    padding: var(--oao-space-1) var(--oao-space-3);
+    font-size: var(--oao-fs-sub);
+}
 .visual-reference-preview img {
     display: block;
     width: auto;
