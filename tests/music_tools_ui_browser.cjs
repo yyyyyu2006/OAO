@@ -10,7 +10,8 @@ const server=http.createServer((req,res)=>{const url=new URL(req.url,'http://tes
 const payload=Buffer.from('ID3'+('music-fixture-'.repeat(300)));
 (async()=>{await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));const base='http://127.0.0.1:'+server.address().port,browser=await chromium.launch({headless:true,executablePath:runtime.browserPath()});try{
     const context=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,serviceWorkers:'block'});
-    await context.addInitScript(()=>{localStorage.setItem('lastSeenVersion','1.8.9');localStorage.setItem('storage_persist_prompted','true');document.addEventListener('click',()=>{if(typeof globalRescueClickCount!=='undefined')globalRescueClickCount=0;if(typeof globalRescueLastClickTime!=='undefined')globalRescueLastClickTime=0;},true);});
+    await context.addInitScript(require('./helpers/seen_release.cjs'));
+    await context.addInitScript(()=>{localStorage.setItem('storage_persist_prompted','true');document.addEventListener('click',()=>{if(typeof globalRescueClickCount!=='undefined')globalRescueClickCount=0;if(typeof globalRescueLastClickTime!=='undefined')globalRescueLastClickTime=0;},true);});
     await context.route('**/*',route=>{const url=route.request().url();if(assets.has(url))return route.fulfill({path:assets.get(url),contentType:'application/javascript'});return url.startsWith(base)||url.startsWith('blob:')||url.startsWith('data:')?route.continue():route.abort();});
     const page=await context.newPage();page.on('pageerror',error=>errors.push(error.message));page.on('dialog',dialog=>dialog.accept());
     await page.goto(base,{waitUntil:'domcontentloaded'});await page.waitForFunction(()=>typeof UvUMusicToolsUI!=='undefined'&&typeof UvUMusic?.mutateLibrary==='function'&&document.getElementById('message-area')?.dataset.replyGesturesBound==='true');

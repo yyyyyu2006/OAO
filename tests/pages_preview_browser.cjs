@@ -45,7 +45,8 @@ const testSource = path.resolve(process.env.OAO_PAGES_TEST_SOURCE || root);
             const url = route.request().url(); if (libraries.has(url)) return route.fulfill({ path: libraries.get(url), contentType: 'application/javascript' });
             return url.startsWith(origin) || url.startsWith('data:') || url.startsWith('blob:') ? route.continue() : route.abort();
         });
-        await context.addInitScript(() => { for (const prefix of ['', 'uvu-test:']) { localStorage.setItem(prefix + 'lastSeenVersion', '1.8.9'); localStorage.setItem(prefix + 'storage_persist_prompted', 'true'); } });
+        await context.addInitScript(require('./helpers/seen_release.cjs'));
+        await context.addInitScript(() => { for (const prefix of ['', 'uvu-test:']) { localStorage.setItem(prefix + 'storage_persist_prompted', 'true'); } });
         const errors = [], stable = await context.newPage(), preview = await context.newPage(), probe = await context.newPage();
         for (const page of [stable, preview]) { page.on('pageerror', error => errors.push(error.message)); page.on('dialog', dialog => dialog.dismiss()); }
         const ready = page => page.waitForFunction(() => document.getElementById('message-area')?.dataset.replyGesturesBound === 'true');
@@ -113,9 +114,9 @@ const testSource = path.resolve(process.env.OAO_PAGES_TEST_SOURCE || root);
         assert.deepEqual(errors, []); await context.close(); console.log('PASS no uncaught errors in either full app');
 
         const offline = await browser.newContext({ viewport: { width: 390, height: 844 } });
+        await offline.addInitScript(require('./helpers/seen_release.cjs'));
         await offline.addInitScript(() => {
             for (const prefix of ['', 'uvu-test:']) {
-                localStorage.setItem(prefix + 'lastSeenVersion', '1.8.9');
                 localStorage.setItem(prefix + 'storage_persist_prompted', 'true');
             }
         });

@@ -11,113 +11,108 @@ function setupTutorialApp() {
     });
 }
 
-function renderUpdateLog() {
-    const tutorialContent = document.getElementById('tutorial-content-area');
-    if (!tutorialContent) return;
-
-    const updateSection = document.createElement('div');
-    updateSection.className = 'tutorial-item'; 
-
-    let notesHtml = '';
-    updateLog.forEach(log => {
-        notesHtml += `
-            <div class="tutorial-log-entry">
-                <h4>版本 ${log.version} (${log.date})</h4>
-                <ul>
-                    ${log.notes.map(note => `<li>${note}</li>`).join('')}
-                </ul>
-            </div>
-        `;
-    });
-
-    updateSection.innerHTML = `
-        <div role="button" tabindex="0" data-oao-key class="tutorial-header" aria-expanded="false">更新日志</div>
-        <div class="tutorial-content">
-            ${notesHtml}
-        </div>
-    `;
-    
-    tutorialContent.appendChild(updateSection);
+function releaseElement(tag, text, className) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text) node.textContent = text;
+    return node;
 }
 
-function showUpdateModal() {
-    const modal = document.getElementById('update-log-modal');
-    const contentEl = document.getElementById('update-log-modal-content');
-    const closeBtn = document.getElementById('close-update-log-modal');
-
-    const latestLog = updateLog[0];
-    if (!latestLog) return;
-
-    // 优化内容渲染
-    let notesHtml = '<div class="tutorial-release-notes">';
-    latestLog.notes.forEach(note => {
-        // 处理加粗标记 **text** -> <b>text</b>
-        let formattedNote = note.replace(/\*\*(.*?)\*\*/g, '<b>$1</b>');
-
-        if (note.includes('————')) {
-            notesHtml += '<div class="tutorial-log-gap"></div>';
-        } else if (/^\d+\./.test(note)) {
-            // 标题行 (例如 "1.日记功能升级！")
-            notesHtml += `<h4>${formattedNote}</h4>`;
-        } else {
-            // 普通内容行
-            notesHtml += `<div class="tutorial-log-note">${formattedNote}
-            </div>`;
+function renderRelease(log, inTutorial = false) {
+    const entry = releaseElement(inTutorial ? 'details' : 'article', '', 'oao-release');
+    const heading = releaseElement(inTutorial ? 'summary' : 'h2', '', 'oao-release-heading');
+    const version = log.groups ? String(log.version).padStart(3, '0') + '.OAO' : log.version;
+    heading.append(releaseElement('span', '版本 ' + version), releaseElement('time', log.date));
+    entry.append(heading);
+    if (log.notes) {
+        // Preserve the original archive, including literal tags like <user_input>.
+        const list = releaseElement('ul');
+        for (const note of log.notes) list.append(releaseElement('li', note));
+        entry.append(list);
+    } else {
+        for (const [name, items] of Object.entries(log.groups)) {
+            const list = releaseElement('dl');
+            for (const [title, description] of items) {
+                list.append(releaseElement('dt', title), releaseElement('dd', description));
+            }
+            entry.append(releaseElement('h3', name, 'oao-release-group'), list);
         }
-    });
-    notesHtml += '</div>';
+    }
+    return entry;
+}
 
-    contentEl.innerHTML = `
-        <h3>版本 ${latestLog.version} (${latestLog.date})</h3>
-        ${notesHtml}
-        <p class="oao-caption">过往更新说明可在“教程”应用内查看。</p>
-    `;
+function renderUpdateLog() {
+    const tutorial = document.getElementById('tutorial-content-area');
+    if (!tutorial) return;
+    const section = releaseElement('div', '', 'tutorial-item');
+    const header = releaseElement('button', '更新日志', 'tutorial-header');
+    header.type = 'button';
+    header.setAttribute('aria-expanded', 'false');
+    const body = releaseElement('div', '', 'tutorial-content oao-release-history');
+    const releases = typeof oaoReleases === 'undefined' ? [] : oaoReleases;
+    for (const log of [...releases, ...updateLog]) {
+        const entry = renderRelease(log, true);
+        entry.open = !body.childElementCount;
+        body.append(entry);
+    }
+    section.append(header, body);
+    tutorial.append(section);
+}
 
-    GuideSystem.cleanup();
-    modal.classList.add('visible');
+const releaseSeenKey = 'oao.release.seen';
+let seenRelease = 0;
 
-    // 强制阅读倒计时
-    const originalText = "我知道了";
-    let timeLeft = 10;
-    closeBtn.disabled = true;
-    closeBtn.textContent = `请阅读 (${timeLeft}s)`;
-    closeBtn.style.opacity = '0.6';
-    closeBtn.style.cursor = 'not-allowed';
+function lastReadRelease() {
+    for (const store of ['localStorage', 'sessionStorage']) {
+        try {
+            const version = Number(window[store].getItem(releaseSeenKey));
+            if (Number.isSafeInteger(version)) seenRelease = Math.max(seenRelease, version);
+        } catch { /* Storage may be disabled. Keep the page-local value. */ }
+    }
+    return seenRelease;
+}
 
-    const timer = setInterval(() => {
-        timeLeft--;
-        if (timeLeft > 0) {
-            closeBtn.textContent = `请阅读 (${timeLeft}s)`;
-        } else {
-            clearInterval(timer);
-            closeBtn.disabled = false;
-            closeBtn.textContent = originalText;
-            closeBtn.style.opacity = '1';
-            closeBtn.style.cursor = 'pointer';
-        }
-    }, 1000);
-
-    closeBtn.onclick = () => {
-        modal.classList.remove('visible');
-        localStorage.setItem('lastSeenVersion', appVersion);
-    };
+function rememberRelease(version) {
+    if (lastReadRelease() >= version) return;
+    seenRelease = version;
+    for (const store of ['localStorage', 'sessionStorage']) {
+        try {
+            window[store].setItem(releaseSeenKey, String(version));
+            return;
+        } catch { /* Retry in session storage when the persistent store is full. */ }
+    }
 }
 
 function checkForUpdates() {
-    const lastSeenVersion = localStorage.getItem('lastSeenVersion');
-    if (lastSeenVersion !== appVersion) {
-        // 仅当当前版本为 1.8.0 时，才执行引导重置
-        if (appVersion === '1.8.0') {
-            Object.keys(localStorage).forEach(key => {
-                if (key.startsWith('guide_')) {
-                    localStorage.removeItem(key);
-                }
-            });
-        }
+    const log = typeof oaoReleases !== 'undefined' && oaoReleases[0];
+    const modal = document.getElementById('update-log-modal');
+    if (!log || !modal || modal.classList.contains('visible') || lastReadRelease() >= log.version) return;
 
-        // The startup queue owns the delay and waits for any foreground UI.
-        showUpdateModal();
+    const content = document.getElementById('update-log-modal-content');
+    content.replaceChildren(renderRelease(log));
+    GuideSystem.cleanup();
+
+    function dismiss() {
+        rememberRelease(log.version);
+        window.removeEventListener('storage', syncRead);
+        modal.classList.remove('visible');
+        if (modal.open && modal.close) modal.close();
+        else modal.removeAttribute('open');
     }
+    function syncRead(event) {
+        if (event.key === releaseSeenKey && lastReadRelease() >= log.version) dismiss();
+    }
+    document.getElementById('close-update-log-modal').onclick = dismiss;
+    modal.onclick = event => { if (event.target === modal) dismiss(); };
+    modal.oncancel = dismiss;
+    modal.onclose = () => {
+        if (!modal.open && modal.classList.contains('visible')) dismiss();
+    };
+    if (modal.showModal) modal.showModal();
+    else modal.setAttribute('open', '');
+    modal.classList.add('visible');
+    content.scrollTop = 0;
+    window.addEventListener('storage', syncRead);
 }
 
 // --- Guide System (分步引导) ---

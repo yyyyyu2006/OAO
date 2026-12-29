@@ -24,7 +24,8 @@ const server = http.createServer((req, res) => {
     try {
         for (const [width, height] of [[360, 800], [390, 844], [844, 390], [1280, 800]]) {
             const context = await browser.newContext({ viewport: { width, height }, serviceWorkers: 'block', reducedMotion: 'reduce' });
-            await context.addInitScript(() => { localStorage.setItem('lastSeenVersion', '1.8.9'); localStorage.setItem('storage_persist_prompted', 'true'); });
+            await context.addInitScript(require('./helpers/seen_release.cjs'));
+            await context.addInitScript(() => { localStorage.setItem('storage_persist_prompted', 'true'); });
             await context.route('**/*', route => {
                 const url = route.request().url();
                 if (libs.has(url)) return route.fulfill({ path: libs.get(url), contentType: 'application/javascript' });

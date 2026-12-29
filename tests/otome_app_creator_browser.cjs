@@ -27,7 +27,8 @@ const server = http.createServer((req, res) => {
     if (screenshots) fs.mkdirSync(screenshots, { recursive: true });
     try {
         const context = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block', reducedMotion: 'reduce' });
-        await context.addInitScript(() => { localStorage.setItem('lastSeenVersion', '1.8.9'); localStorage.setItem('storage_persist_prompted', 'true'); });
+        await context.addInitScript(require('./helpers/seen_release.cjs'));
+        await context.addInitScript(() => { localStorage.setItem('storage_persist_prompted', 'true'); });
         await context.route('**/*', route => {
             const url = route.request().url();
             if (libs.has(url)) return route.fulfill({ path: libs.get(url), contentType: 'application/javascript' });

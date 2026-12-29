@@ -24,8 +24,8 @@ const server = http.createServer((req, res) => {
     const browser = await runtime.playwright().chromium.launch({ headless: true, executablePath: runtime.browserPath() });
     try {
         const context = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
+        await context.addInitScript(require('./helpers/seen_release.cjs'));
         await context.addInitScript(() => {
-            localStorage.setItem('lastSeenVersion', '1.8.9');
             localStorage.setItem('storage_persist_prompted', 'true');
         });
         await context.route('**/*', route => {

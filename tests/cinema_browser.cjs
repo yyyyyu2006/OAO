@@ -11,7 +11,6 @@ const mime = {'.html':'text/html','.js':'text/javascript','.css':'text/css','.js
 const engine = process.env.CINEMA_WEBKIT ? 'webkit' : 'chromium';
 const app = fs.readFileSync(path.join(root,'index.html'),'utf8');
 const localAssets = assetMap(app);
-const appVersion = "1.8.9";
 
 async function sample(page,mime) {
     return Buffer.from(await page.evaluate(async type => {
@@ -72,10 +71,10 @@ async function main() {
         let localPlayed = false;
         page.on('pageerror',error => errors.push(error.message));
         page.on('dialog',dialog => dialog.accept());
-        await page.addInitScript(version => {
+        await page.addInitScript(require('./helpers/seen_release.cjs'));
+        await page.addInitScript(() => {
             localStorage.setItem('storage_persist_prompted','true');
-            localStorage.setItem('lastSeenVersion',version);
-        }, appVersion);
+        });
         await page.route('**/*', route => {
             const url = route.request().url();
             if (localAssets.has(url)) return route.fulfill({path:localAssets.get(url),contentType:'text/javascript'});

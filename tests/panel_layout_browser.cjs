@@ -15,7 +15,8 @@ const server = http.createServer((req, res) => {
         const base = 'http://127.0.0.1:' + server.address().port;
         browser = await runtime.playwright().chromium.launch({headless:true, executablePath:runtime.browserPath()});
         const context = await browser.newContext({viewport:{width:390,height:844}, hasTouch:true, reducedMotion:'reduce', serviceWorkers:'block'});
-        await context.addInitScript(() => { localStorage.setItem('lastSeenVersion', '1.8.9'); localStorage.setItem('storage_persist_prompted', 'true'); document.addEventListener('click', () => { if (typeof globalRescueClickCount !== 'undefined') globalRescueClickCount = 0; if (typeof globalRescueLastClickTime !== 'undefined') globalRescueLastClickTime = 0; }, true); });
+        await context.addInitScript(require('./helpers/seen_release.cjs'));
+        await context.addInitScript(() => { localStorage.setItem('storage_persist_prompted', 'true'); document.addEventListener('click', () => { if (typeof globalRescueClickCount !== 'undefined') globalRescueClickCount = 0; if (typeof globalRescueLastClickTime !== 'undefined') globalRescueLastClickTime = 0; }, true); });
         await context.route('**/*', route => { const url = route.request().url(); if (assets.has(url)) return route.fulfill({path:assets.get(url), contentType:'application/javascript'}); return url.startsWith(base) || url.startsWith('blob:') || url.startsWith('data:') ? route.continue() : route.abort(); });
         page = await context.newPage(); page.on('pageerror', error => result.errors.push(error.message)); page.on('dialog', d => d.accept());
         await page.goto(base, {waitUntil:'domcontentloaded'});

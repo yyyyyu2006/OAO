@@ -44,7 +44,8 @@ const server = http.createServer((req,res) => {
     const browser=await chromium.launch({headless:true,executablePath:require('./helpers/browser_runtime.cjs').browserPath()});
     try {
         const context=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,serviceWorkers:'block'});
-        await context.addInitScript(()=>{ localStorage.setItem('lastSeenVersion','1.8.9');localStorage.setItem('storage_persist_prompted','true'); document.addEventListener('click',()=>{if(typeof globalRescueClickCount!=='undefined')globalRescueClickCount=0;if(typeof globalRescueLastClickTime!=='undefined')globalRescueLastClickTime=0;},true); });
+        await context.addInitScript(require('./helpers/seen_release.cjs'));
+        await context.addInitScript(()=>{ localStorage.setItem('storage_persist_prompted','true'); document.addEventListener('click',()=>{if(typeof globalRescueClickCount!=='undefined')globalRescueClickCount=0;if(typeof globalRescueLastClickTime!=='undefined')globalRescueLastClickTime=0;},true); });
         await context.route('**/*',route=>{
             const url=route.request().url(); if(libs.has(url)) return route.fulfill({path:libs.get(url),contentType:'application/javascript'});
             if (url.startsWith(base + '/js/modules/music_config.js')) return route.fulfill({contentType:'application/javascript',body:'window.UvUMusicConfig = Object.freeze({endpoint:'+JSON.stringify(shippedEndpoint)+'});'});

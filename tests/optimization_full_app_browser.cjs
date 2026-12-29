@@ -5,7 +5,8 @@ const html=fs.readFileSync(path.join(root,'index.html'),'utf8'),libs=require('./
 const server=http.createServer((req,res)=>{const rel=req.url.split('?')[0]==='/'?'/index.html':req.url.split('?')[0],file=path.resolve(root,'.'+rel);if(!file.startsWith(root+path.sep))return res.writeHead(403).end();fs.readFile(file,(error,data)=>{if(error)return res.writeHead(404).end();res.setHeader('Content-Type',({'.js':'application/javascript','.css':'text/css','.html':'text/html'}[path.extname(file)]||'text/plain')+'; charset=utf-8');res.end(data);});});
 (async()=>{await new Promise(r=>server.listen(0,'127.0.0.1',r));const origin='http://127.0.0.1:'+server.address().port;const browser=await chromium.launch({headless:true,executablePath:require('./helpers/browser_runtime.cjs').browserPath()});try{
  const ctx=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,isMobile:true,serviceWorkers:'block'});
- await ctx.addInitScript(()=>{localStorage.setItem('lastSeenVersion','1.8.9');localStorage.setItem('storage_persist_prompted','true');});
+ await ctx.addInitScript(require('./helpers/seen_release.cjs'));
+ await ctx.addInitScript(()=>{localStorage.setItem('storage_persist_prompted','true');});
  await ctx.route('**/*',route=>{const u=route.request().url();if(libs.has(u))return route.fulfill({path:libs.get(u),contentType:'application/javascript'});if(u.startsWith(origin)||u.startsWith('data:')||u.startsWith('blob:'))return route.continue();return route.abort();});
  const page=await ctx.newPage(),errors=[],missing=[];page.on('pageerror',e=>errors.push(e.message));page.on('response',r=>{if(r.url().startsWith(origin)&&r.status()>=400)missing.push(r.url());});page.on('dialog',d=>d.accept());
  await page.goto(origin,{waitUntil:'domcontentloaded'});await page.waitForFunction(()=>document.getElementById('message-area')?.dataset.replyGesturesBound==='true');

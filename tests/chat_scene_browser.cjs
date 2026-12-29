@@ -11,8 +11,9 @@ const out = path.resolve(root, process.env.UVU_SCENE_OUTPUT || 'outputs/scene-im
         const html2canvasAsset = require('./browser-assets.json').find(asset => asset.url === 'https://cdn.bootcdn.net/ajax/libs/html2canvas/1.4.1/html2canvas.min.js');
         const html2canvasFile = path.join(root, 'tests/.cache/browser-assets', html2canvasAsset.file);
         assert.equal(crypto.createHash('sha256').update(fs.readFileSync(html2canvasFile)).digest('hex'), html2canvasAsset.sha256, 'lazy html2canvas test asset must match the pinned checksum');
+        await context.addInitScript(require('./helpers/seen_release.cjs'));
         await context.addInitScript(() => {
-            localStorage.setItem('lastSeenVersion','1.8.9');localStorage.setItem('storage_persist_prompted','true');
+            localStorage.setItem('storage_persist_prompted','true');
             for(const key of ['guide_search_entry','guide_char_gallery','guide_group_summary','guide_group_notice','guide_group_gossip'])localStorage.setItem(key,'true');
         });
         await context.route('**/*', route => {

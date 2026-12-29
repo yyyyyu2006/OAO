@@ -19,9 +19,10 @@ const server = http.createServer((req, res) => {
     const browser = await chromium.launch({ headless: true, executablePath: require('./helpers/browser_runtime.cjs').browserPath() });
     try {
         const context = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
+        await context.addInitScript(require('./helpers/seen_release.cjs'));
         await context.addInitScript(() => {
             if (window !== window.top) return;
-            localStorage.setItem('lastSeenVersion', '1.8.9'); localStorage.setItem('storage_persist_prompted', 'true');
+             localStorage.setItem('storage_persist_prompted', 'true');
             document.addEventListener('click', () => { if (typeof globalRescueClickCount !== 'undefined') globalRescueClickCount = 0; }, true);
         });
         await context.route('**/*', route => {

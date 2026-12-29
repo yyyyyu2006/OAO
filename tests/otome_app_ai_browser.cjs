@@ -25,7 +25,8 @@ const server = http.createServer((req, res) => {
     const fixture = path.join(os.tmpdir(), `uvu-otome-ai-${Date.now()}.json`);
     try {
         const context = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block', reducedMotion: 'reduce' });
-        await context.addInitScript(() => { localStorage.setItem('lastSeenVersion', '1.8.9'); localStorage.setItem('storage_persist_prompted', 'true'); });
+        await context.addInitScript(require('./helpers/seen_release.cjs'));
+        await context.addInitScript(() => { localStorage.setItem('storage_persist_prompted', 'true'); });
         let mockCalls = 0;
         const prompts = [];
         await context.route('**/*', route => {
