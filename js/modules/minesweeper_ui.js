@@ -45,8 +45,9 @@
     }
 
     function syncTimer() {
-        find('.ms-time').textContent = formatTime(game.elapsedMs(state));
         const active = state.status === 'playing' && screen.classList.contains('active') && !document.hidden;
+        game.setPaused(state, !active);
+        find('.ms-time').textContent = formatTime(game.elapsedMs(state));
         if (active && ticker === null) ticker = setInterval(() => {
             find('.ms-time').textContent = formatTime(game.elapsedMs(state));
         }, 250);

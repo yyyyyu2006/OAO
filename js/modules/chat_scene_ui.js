@@ -14,7 +14,9 @@
         const entry = $('scene-mode-btn'), bar = $('scene-mode-bar');
         if (entry) entry.hidden = !chat;
         if (!bar) return;
-        bar.hidden = !scene.enabled(chat);
+        const enabled = scene.enabled(chat), draft = !!chat?.sceneDraft;
+        bar.hidden = !enabled;
+        $('scene-recover').hidden = !draft;
         if (chat) $('scene-mode-title').textContent = chat.sceneMode?.scene?.name || '旁白';
         $('scene-failed-entry').hidden = !chat?.sceneDraft;
     }
@@ -26,6 +28,26 @@
         const raw = draft?.raw;
         if (!raw) return;
         const preview = scene.draftPreview(raw);
+        const current = () => panelTarget === target && isChatTargetVisible(target) &&
+            target.chat.sceneDraft === draft && JSON.stringify(target.chat.sceneMode) === panelSource;
+        const retry = document.createElement('button'), discard = document.createElement('button');
+        retry.type = discard.type = 'button';
+        retry.textContent = '重试本地解析';
+        retry.onclick = () => {
+            if (!current()) return showToast('草稿或存档已变化，请重新打开');
+            renderDraftPreview();
+            showToast('已重新解析，未写入聊天');
+        };
+        discard.textContent = '丢弃草稿';
+        discard.onclick = async () => {
+            if (!current()) return showToast('草稿或存档已变化，请重新打开');
+            if (!root.confirm('丢弃这份未完成回复？此操作无法撤销。') || !current()) return;
+            const mutation = beginChatMutation(target.chat, 'private', [], ['sceneDraft']);
+            delete target.chat.sceneDraft;
+            try {
+                if (await saveChatMutation(mutation, '丢弃未保存，草稿仍保留') && panelTarget === target) close();
+            } finally { refresh(); }
+        };
         const heading = document.createElement('p');
         heading.textContent = preview.blocks.length
             ? '只读预览：' + preview.blocks.length + ' 段完整内容' + (preview.residual ? '；尾部原文未通过校验' : '')
@@ -56,6 +78,7 @@
             restore.addEventListener('click', async () => {
                 restore.disabled = true;
                 try {
+                    if (!current()) throw new Error('草稿或存档已变化，请重新打开');
                     await scene.restoreDraft(target, draft);
                     if (panelTarget === target) close();
                     showToast(preview.residual ? '完整段落已写入，尾部原文仍保存在草稿' : '完整段落已写入');
@@ -85,6 +108,7 @@
             });
             host.append(copy);
         }
+        host.append(retry, discard);
     }
     function close() {
         const visible = $('scene-mode-modal').classList.contains('visible');
@@ -225,7 +249,11 @@
             const svg = window.UvULucide?.[name];
             if (svg) $(id).innerHTML = svg;
         }
-        for (const key of ['scene-mode-btn', 'scene-mode-title', 'scene-failed-entry']) $(key).addEventListener('click', open);
+        for (const key of ['scene-mode-btn', 'scene-mode-title']) $(key).addEventListener('click', open);
+        for (const id of ['scene-recover', 'scene-failed-entry']) $(id).addEventListener('click', () => {
+            open();
+            if (panelTarget?.chat.sceneDraft) $('scene-draft-text').focus();
+        });
         $('scene-mode-form').addEventListener('submit', save);
         $('scene-mode-close').addEventListener('click', close);
         $('scene-return-online').addEventListener('click', returnOnline);

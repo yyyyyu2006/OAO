@@ -61,5 +61,17 @@ const server=http.createServer((req,res)=>{const p=path.resolve(root,'.'+(req.ur
  let releaseCancel;const cancelGate=new Promise(resolve=>{releaseCancel=resolve;});await page.route('**/cancel-cover.png',async route=>{await cancelGate;await route.fulfill({status:200,contentType:'image/png',body:bytes}).catch(()=>{});});
  await page.evaluate(()=>{currentChatId=db.characters[0].id;db.characters[0].avatar=location.origin+'/cancel-cover.png';UvUCharacterCardUI.open(db.characters[0]);});
  const cancelFetch=page.waitForRequest(r=>r.url().endsWith('/cancel-cover.png')&&r.resourceType()==='fetch');await page.getByRole('button',{name:'导出 PNG',exact:true}).click();await cancelFetch;await page.getByRole('button',{name:'取消生成',exact:true}).click();await page.getByText('生成已取消或超时，可重试',{exact:true}).waitFor();releaseCancel();
+ const inspections=await page.evaluate(async()=>{
+    const result=[];
+    for(const card of [{name:'一',description:'猫🐈',first_mes:'早',system_prompt:'提示'}, {spec:'chara_card_v2',data:{name:'二'}},
+        {spec:'chara_card_v3',data:{name:'三',post_history_instructions:'提示',character_book:{entries:[{content:'书'}]}}},{name:'四'}]) {
+        const r=await parseCharJson(new File([JSON.stringify(card)],'card.json'));
+        showImportConfirmModal(r.data,r.avatar,r.sourceVersion);
+        result.push(document.querySelector('#import-card-inspection').innerText);
+    }
+    return result;
+ });
+ assert.match(inspections[0],/V1.*Token.*system_prompt/);assert.match(inspections[1],/V2/);assert.doesNotMatch(inspections[1],/system_prompt/);
+ assert.match(inspections[2],/V3.*世界书 1.*post_history_instructions/);assert.match(inspections[3],/未标明/);
  assert.deepEqual(errors,[]);console.log('PASS entry, selections, real PNG/readback/import, local cover without books, remote failure, cancellation, unsaved settings, stale target before/during export and 320/390/768 layouts');
  }finally{await browser.close();server.closeAllConnections();await new Promise(r=>server.close(r));}})().catch(e=>{console.error(e);process.exitCode=1;server.closeAllConnections();server.close();});

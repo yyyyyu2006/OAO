@@ -37,6 +37,7 @@ const chatRoomHtml = `
         </header>
         <main class="content">
             <div id="scene-mode-bar" hidden><button id="scene-mode-title" type="button">旁白</button><button id="scene-return-online" type="button">回到线上</button></div>
+            <button id="scene-recover" type="button" hidden>继续处理旁白草稿</button>
             <div class="message-area" id="message-area"></div>
             <div class="typing-indicator" id="typing-indicator"></div>
         </main>

@@ -170,15 +170,24 @@
             if (signal?.aborted) cancel();
         });
     }
-    async function save(raw) {
+    function save(raw) { return persist(raw); }
+    let revocation = 0;
+    async function persist(raw, expected) {
+        const generation = revocation;
         const next = normalize(raw);
         const task = saveTail.catch(() => {}).then(async () => {
+            if (generation !== revocation || (expected && stamp() !== expected)) throw new Error('MCP 授权已变化，请重新检查');
+            if (expected) { revocation++; secretEpoch++; }
             const previous = db.mcpSettings; db.mcpSettings = next; clearRuntime();
             try {
                 if (typeof dexieDB !== 'undefined' && dexieDB.globalSettings && typeof runDataPersistence === 'function') {
                     await runDataPersistence(() => dexieDB.transaction('rw', dexieDB.globalSettings, () => typeof putGuardedSettings === 'function' ? putGuardedSettings([{ key: 'mcpSettings', value: next }]) : dexieDB.globalSettings.put({ key: 'mcpSettings', value: next })));
                 } else await saveData();
-            } catch (error) { if (db.mcpSettings === next) db.mcpSettings = previous; clearRuntime(); throw error; }
+            } catch (error) {
+                clearRuntime();
+                if (expected) throw new Error('旧授权已在本页撤销，但保存失败，请重新保存设置后再离开');
+                if (db.mcpSettings === next) db.mcpSettings = previous;
+                throw error; }
             return settings();
         });
         saveTail = task; return task;
@@ -286,7 +295,23 @@
         }
         if (signal?.aborted) throw new DOMException('请求已取消', 'AbortError');
         if (stamp() !== start || (connectionEpochs.get(id) || 0) !== connectionEpoch) throw new Error('MCP 配置或凭据已变更，连接结果失效，请重新测试');
-        const at=Date.now(); runtime.set(id, { client, tools, fingerprint, at, toolsRevision });
+        // Only a complete, successful list can retire missing tools. Never replay a call.
+        const signatures = new Map(tools.map(tool => [tool.name, tool.signature]));
+        const retired = new Set(Object.entries(svc.tools)
+            .filter(([name, grant]) => (grant.enabled || grant.readOnly) && (!grant.signature || signatures.get(name) !== grant.signature))
+            .map(([name]) => name));
+        let currentFingerprint = fingerprint;
+        if (retired.size) {
+            const next = settings(), updated = next.services.find(item => item.id === id);
+            for (const name of retired) Object.assign(updated.tools[name], { enabled: false, readOnly: false, signature: '' });
+            for (const p of next.policies) p.grants = p.grants.filter(g => g.serviceId !== id || !retired.has(g.toolName));
+            const epoch = secretEpoch;
+            await persist(next, start);
+            if (secretEpoch !== epoch + 1 || JSON.stringify(settings()) !== JSON.stringify(next) ||
+                (connectionEpochs.get(id) || 0) !== connectionEpoch) throw new Error('MCP 配置已变化，请重新测试');
+            currentFingerprint = JSON.stringify(updated) + ':' + secretEpoch + ':' + connectionEpoch;
+        }
+        const at=Date.now(); runtime.set(id, { client, tools, fingerprint: currentFingerprint, at, toolsRevision });
         try { localStorage.setItem(discoveryKey(svc),JSON.stringify({identity:discoveryIdentity(svc),at,count:tools.length})); } catch { /* A successful live connection must still work in storage-restricted browsers. */ }
         return tools;
     }
@@ -344,6 +369,7 @@
         const initialSettings = JSON.stringify(active), permission = svc.tools[name];
         if (options.expectedTool !== undefined && !permission?.readOnly && !options.confirmed) throw new Error('请先确认本次外部操作');
         const tools = await discover(id, options.signal, options.expectedTool !== undefined && !permission?.readOnly), tool = tools.find(t => t.name === name);
+        if (permission?.enabled && permission.signature !== tool?.signature) throw new Error('工具定义已变化，请重新检查授权');
         if (JSON.stringify(settings()) !== initialSettings) throw new Error('MCP 配置已变化，请重新打开操作面板');
         const start = stamp();
         if (!settings().enabled || !service(id).enabled) throw new Error('MCP 已关闭，本次工具调用未执行');
@@ -393,7 +419,7 @@
     }
     async function authorized(s, signal) {
         if (!settings().enabled || !valid(s) || !policy(s)?.enabled) return [];
-        const start = stamp(), selected = settings().services.filter(x => x.enabled && policy(s).grants.some(g => g.serviceId === x.id));
+        const generation = revocation, start = stamp(), selected = settings().services.filter(x => x.enabled && policy(s).grants.some(g => g.serviceId === x.id));
         const lists = await pool(selected, 2, async svc => {
             const grants = policy(s).grants.filter(g => g.serviceId === svc.id);
             try {
@@ -405,6 +431,7 @@
                 log({ serviceId: svc.id, stage: 'discovery', status: '发现失败，其他服务继续', code: error.status || error.rpc?.code || null }); return [];
             }
         });
+        if (generation !== revocation) return [];
         if (stamp() !== start || !valid(s)) throw new Error('配置或存档已变更，工具授权失效');
         return lists.flat().slice(0, settings().planner.maxTools);
     }

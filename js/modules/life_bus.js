@@ -244,7 +244,10 @@
                     if (event.expiresAt <= now() || seen.has(event.eventId) || (allowed && !allowed.has(event.type))) continue;
                     seen.add(event.eventId);
                     if (seen.size > 2000) seen.delete(seen.values().next().value);
-                    Promise.resolve(listener(event)).catch(error => console.warn('Life bus listener failed', error));
+                    if (!active) break;
+                    try {
+                        Promise.resolve(listener(event)).catch(() => console.warn('Life bus listener failed'));
+                    } catch { console.warn('Life bus listener failed'); }
                 }
             },
             error(error) { console.warn('Life bus observation paused', error); }

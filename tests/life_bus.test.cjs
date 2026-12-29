@@ -19,7 +19,7 @@ async function createBus() {
     class CustomEvent extends Event { constructor(type, init = {}) { super(type); this.detail = init.detail; } }
     const window = { dexieDB: db, crypto: webcrypto, BroadcastChannel: undefined, navigator: {}, EventTarget, Event, CustomEvent };
     vm.runInNewContext(source, { window, globalThis: window, EventTarget, Event, CustomEvent, TextEncoder, Date, Math, JSON, Number, String, Set, Array, Object, Error, RegExp });
-    return { db, bus: window.UvULifeBus };
+    return { db, bus: window.UvULifeBus, window };
 }
 
 test('life bus defaults off and preserves role plus archive ownership', async () => {
@@ -117,4 +117,19 @@ test('F-17 cleanup removes expired retries and preserves a newer dedupe entry', 
     assert.equal(await db.lifeEvents.get(old.eventId), undefined);
     assert.equal(await db.lifeReceipts.where('eventId').equals(old.eventId).count(), 0);
     assert.equal((await bus.publish(input)).eventId, recent.eventId);
+});
+
+test('one listener failure cannot stop the next event or break deduplication', async () => {
+    const { db, bus, window } = await createBus();
+    await bus.saveSettings({internal:true});
+    let notify;
+    window.Dexie = {liveQuery: () => ({subscribe(observer) { notify = observer.next; return {unsubscribe(){}}; }})};
+    const seen = [], stop = bus.watch(bus.owner({id:'a',activeArchiveId:'b'}), e => {
+        seen.push(e.eventId);
+        if (e.eventId === 1) throw Error('sync');
+        if (e.eventId === 2) return Promise.reject(Error('async'));
+    });
+    const rows = [1,2,3].map(eventId => ({eventId,expiresAt:Date.now()+10000}));
+    notify(rows); notify(rows); stop(); notify([{eventId:4}]);
+    assert.deepEqual(seen,[1,2,3]); db.close();
 });

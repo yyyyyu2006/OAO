@@ -75,8 +75,8 @@ function watchAppRelease(registration) {
 
 const gameModules = {
     'uvu-minesweeper-screen': [
-        'js/modules/minesweeper_logic.js?v=20261123-minesweeper-v1',
-        'js/modules/minesweeper_ui.js?v=20261210-life-link'
+        'js/modules/minesweeper_logic.js?v=oao-review-a1',
+        'js/modules/minesweeper_ui.js?v=oao-review-a1'
     ],
     'uvu-gomoku-screen': [
         'js/modules/gomoku_logic.js?v=20261124-gomoku-v1',

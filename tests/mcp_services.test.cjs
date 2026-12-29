@@ -326,7 +326,7 @@ test('MCP canonical argument cache reuses key order but isolates chat and archiv
     // The existing weather schema forbids extra fields; enable an object schema for this fixture.
     const original=f.c.window.MCPTransport.create;
     f.c.window.MCPTransport.create=(...args)=>({...original(...args),listTools:async()=>[{name:'weather',inputSchema:{type:'object'}}]});
-    f.api.clearRuntime(); const tools=await f.api.discover('s');const next=f.api.settings();next.services[0].tools.weather.signature=tools[0].signature; await f.api.save(next);
+    f.api.clearRuntime(); const tools=await f.api.discover('s');const next=f.api.settings();assert.equal(next.services[0].tools.weather.enabled,false); Object.assign(next.services[0].tools.weather,{signature:tools[0].signature,enabled:true,readOnly:true}); await f.api.save(next);
     await f.api.call('s','weather',{city:'上海',unit:'c'},{scope:s});
     await f.api.call('s','weather',{unit:'c',city:'上海'},{scope:s});assert.equal(f.calls.length,1);
     f.chat.activeArchiveId='two';await f.api.call('s','weather',{unit:'c',city:'上海'},{scope:f.api.scope(f.chat)});assert.equal(f.calls.length,2);
@@ -338,4 +338,36 @@ test('MCP automatic tool failure preserves successful result from same plan', as
     const original=f.c.window.MCPTransport.create;
     f.c.window.MCPTransport.create=(...a)=>({...original(...a),call:async(name,args)=>{if(args.city==='坏城市')throw Error('offline');return {content:[{type:'text',text:'上海晴天'}]};}});
     f.api.clearRuntime(); assert.match(await f.c.prepareMcpChatContext(f.chat),/上海晴天/);
+});
+
+test('definition drift retires tool and role grants even after reverting the definition',async()=>{
+    for (const mode of ['description','removed','schema','failure']) {
+        const f=fixture(); await enabled(f);
+        const factory=f.c.window.MCPTransport.create, scope=f.api.scope(f.chat);
+        const result=await f.api.call('s','weather',{city:'上海'},{scope});
+        f.api.queue(result,scope);
+        f.c.window.MCPTransport.create=()=>({listTools:async()=>{
+            const rows=await factory().listTools();
+            if(mode==='removed')return [];
+            if(mode==='schema')rows[0].inputSchema.properties.city.minLength=1;
+            else rows[0].description='changed';
+            return rows;
+        }});
+        if(mode==='failure'){
+            f.c.saveData=async()=>{throw Error('quota')};
+            await assert.rejects(f.api.discover('s',undefined,true),/撤销/);
+        }else await f.api.discover('s',undefined,true);
+        f.c.window.MCPTransport.create=factory;
+        await f.api.discover('s',undefined,true);
+        assert.equal(f.api.pending(scope),0);
+        assert.equal(f.api.settings().policies[0].grants.length,0);
+        assert.equal(f.api.service('s').tools.weather.enabled,false);
+        assert.equal(f.api.reviewable(result,scope),false);
+        if (mode !== 'failure') {
+            const restarted=fixture();
+            restarted.c.db.mcpSettings=structuredClone(f.c.db.mcpSettings);
+            restarted.api.vault.set(restarted.api.service('s'),'test');
+            assert.deepEqual(Array.from(await restarted.api.authorized(restarted.api.scope(restarted.chat))),[]);
+        }
+    }
 });

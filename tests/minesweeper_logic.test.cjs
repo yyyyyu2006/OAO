@@ -96,3 +96,13 @@ test('out-of-range cells, post-game actions, and impossible boards are rejected 
     state.status = 'won';
     assert.equal(game.toggleFlag(state, 1), false);
 });
+
+test('paused time is excluded once across repeated visibility changes and game end', () => {
+    const s = game.createGame('beginner');
+    game.reveal(s,0,{random:()=>0,now:1000});
+    game.setPaused(s,true,2000); game.setPaused(s,true,3000);
+    assert.equal(game.elapsedMs(s,9000),1000);
+    game.setPaused(s,false,10000); game.setPaused(s,false,11000);
+    game.reveal(s,s.cells.findIndex(c=>c.mine),{now:12000});
+    assert.equal(game.elapsedMs(s,30000),3000);
+});

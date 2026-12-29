@@ -79,7 +79,9 @@ const { fullApp } = require('./helpers/full_app_browser.cjs');
         await library.locator('[data-action=\"close\"]').click();
 
         await page.setViewportSize({ width: 320, height: 740 });
-        await page.evaluate(() => UvUScene.open());
+        await page.evaluate(() => {UvUScene.refresh();document.getElementById('scene-recover').click();});
+        await page.getByRole('button',{name:'重试本地解析'}).click();
+        assert.equal(await page.evaluate(()=>db.characters[0].history.length),0);
         const scenePreview = page.locator('#scene-draft-preview');
         assert.equal(await scenePreview.getByText('完整段落 1 · 旁白', { exact: true }).count(), 1);
         assert.match(await scenePreview.innerText(), /尾部原文未通过校验/);
@@ -89,6 +91,14 @@ const { fullApp } = require('./helpers/full_app_browser.cjs');
         await page.locator('#scene-mode-modal').waitFor({ state: 'hidden' });
         await page.waitForFunction(() => db.characters[0].history.length === 1 && db.characters[0].sceneDraft?.raw.startsWith('{"kind"'));
         assert.equal(await page.evaluate(() => db.characters[0].history[0].scene.blocks.length), 2);
+        await page.evaluate(()=>document.getElementById('scene-recover').click());
+        await page.getByRole('button',{name:'丢弃草稿'}).click();
+        assert.ok(await page.evaluate(()=>db.characters[0].sceneDraft));
+        page.removeAllListeners('dialog');
+        page.once('dialog',dialog=>dialog.accept());
+        await page.getByRole('button',{name:'丢弃草稿'}).click();
+        await page.locator('#scene-mode-modal').waitFor({state:'hidden'});
+        assert.equal(await page.evaluate(()=>db.characters[0].sceneDraft),undefined);
 
         await page.evaluate(() => {
             const chat = db.characters[0], archiveId = chat.activeArchiveId;

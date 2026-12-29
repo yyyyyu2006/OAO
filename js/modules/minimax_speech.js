@@ -21,6 +21,7 @@
     }
     function cleanSpeechText(value, model = '') {
         const tagged = /^speech-2\.8-(?:hd|turbo)$/.test(model);
+        const native = /^(?:laughs|chuckle|coughs|clear-throat|groans|breath|pant|inhale|exhale|gasps|sniffs|sighs|snorts|burps|lip-smacking|humming|hissing|emm|sneezes)$/i;
         const motion = /^(?:低头|抬头|转头|转身|点头|点了点头|摇头|摇了摇头|皱眉|皱了皱眉|垂眸|移开目光|耸肩|耸了耸肩|停顿|沉默|咳嗽)(?:片刻|一下|了一下)?$/u;
         const gesture = /^(?:低头(?:看手机|系鞋带)|(?:低头|抬眼)?看(?:了眼|了一眼)(?:手机|表)|(?:闭上|睁开)眼睛?|(?:拿起|放下)(?:手机|杯子|雨伞)|把(?:手机|杯子|雨伞)放下|(?:打开|关上)(?:衣柜|房门|车门|窗户)|(?:握紧|松开)(?:伞柄|拳头)|(?:系好|解开)鞋带)$/u;
         const laugh = /^(?:轻笑(?:了)?一声|轻笑|笑了笑|笑了一声|笑出声|忍不住笑(?:了)?|笑着)$/u;
@@ -49,7 +50,8 @@
                 .replace(/^(?:[他她]|角色)?(?:(?:轻轻|缓缓|慢慢|微微|默默|短暂)(?:地)?)?/u, '');
             let replacement;
             // A label alone cannot tell whether the parentheses contain dialogue.
-            if (laugh.test(cue)) replacement = tagged ? ' (laughs) ' : ' ';
+            if (native.test(content.trim())) replacement = tagged ? ' (' + content.trim().toLowerCase() + ') ' : ' ';
+            else if (laugh.test(cue)) replacement = tagged ? ' (laughs) ' : ' ';
             else if (sigh.test(cue)) replacement = tagged ? ' (sighs) ' : ' ';
             else if (motion.test(cue) || gesture.test(cue) || (actionLabel.test(content) && cue === '看一眼表')) replacement = ' ';
             if (replacement === undefined) continue;

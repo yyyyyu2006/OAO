@@ -30,7 +30,7 @@
             hitIndex: null,
             flags: 0,
             status: 'ready',
-            startedAt: null,
+            startedAt: null, pausedAt: null,
             endedAt: null,
             elapsed: 0
         };
@@ -68,7 +68,7 @@
     function finish(state, status, now) {
         state.status = status;
         state.endedAt = now;
-        state.elapsed = Math.max(0, now - state.startedAt);
+        state.elapsed = Math.max(0, (state.pausedAt ?? now) - state.startedAt);
     }
 
     function reveal(state, index, options = {}) {
@@ -121,13 +121,22 @@
 
     function remainingMines(state) { return state.mines - state.flags; }
 
+    function setPaused(state, paused, now = Date.now()) {
+        if (state.status !== 'playing') return;
+        if (paused) state.pausedAt ??= now;
+        else if (state.pausedAt !== null) {
+            state.startedAt += Math.max(0, now - state.pausedAt);
+            state.pausedAt = null;
+        }
+    }
+
     function elapsedMs(state, now = Date.now()) {
         if (state.startedAt === null) return 0;
         if (state.endedAt !== null) return state.elapsed;
-        return Math.max(0, now - state.startedAt);
+        return Math.max(0, (state.pausedAt ?? now) - state.startedAt);
     }
 
-    const api = Object.freeze({ DIFFICULTIES, createGame, neighbors, reveal, toggleFlag, remainingMines, elapsedMs });
+    const api = Object.freeze({ DIFFICULTIES, createGame, neighbors, reveal, toggleFlag, remainingMines, setPaused, elapsedMs });
     root.UVUMinesweeperLogic = api;
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : window);

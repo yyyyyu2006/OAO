@@ -413,3 +413,11 @@ test('invalid audio eviction waits for queued persistent writes and removes only
     await cache.remove('bad'); await Promise.all([first, second]);
     assert.equal(await cache.get('bad', config), null); assert.equal((await cache.get('good', config)).blob.size, 1);
 });
+
+test('speech keeps ordinary parentheticals and compiles supported cues only', () => {
+    const s = fixture();
+    for (const model of ['speech-2.6-hd', 'custom']) {
+        assert.equal(s.cleanSpeechText('(sighs) 你好（chuckle）(clear-throat) (第二版) “(laughs)”',model), '你好 (第二版) “(laughs)”');
+    }
+    assert.equal(s.cleanSpeechText('（sighs）你好', 'speech-2.8-turbo'), '(sighs) 你好');
+});

@@ -89,3 +89,11 @@
     .pat-pat-section { margin-bottom: 16px; }
     .pat-pat-footer { padding-bottom: 12px; }
 }
+
+#pat-pat-action[data-cooling] .expansion-item-icon { position: relative; }
+#pat-pat-action[data-cooling] .expansion-item-icon::after {
+    content: ""; position: absolute; inset: -3px; border-radius: 50%; pointer-events: none;
+    background: conic-gradient(currentColor var(--pat-remaining), transparent 0);
+    mask: radial-gradient(closest-side, transparent calc(100% - 2px), black calc(100% - 1px));
+    opacity: .55;
+}

@@ -61,6 +61,7 @@
         }
         archiveTimes.set(chat.activeArchiveId, now);
         immediateRequestEvents.add(event);
+        if (typeof document !== "undefined" && chat === activePrivateChat()) updateCooldown();
         return true;
     }
 
@@ -495,7 +496,27 @@
         document.documentElement.dataset.patPatEntryBound = 'true';
     }
 
+    let cooldownTimer;
+    function updateCooldown() {
+        if (cooldownTimer) clearTimeout(cooldownTimer);
+        const button = document.getElementById('pat-pat-action'), chat = activePrivateChat();
+        if (!button?.style) return;
+        const last = chat && immediateRequestTimes.get(chat)?.get(chat.activeArchiveId);
+        const left = last == null ? 0 : Math.min(IMMEDIATE_INTERVAL_MS, last + IMMEDIATE_INTERVAL_MS - Date.now());
+        if (left > 0 && !document.hidden && chat.patPatSettings?.immediateResponseEnabled) {
+            button.style.setProperty('--pat-remaining', (360 * left / IMMEDIATE_INTERVAL_MS) + 'deg');
+            button.dataset.cooling = 'true';
+            button.title = '即时回应冷却中，仍可拍一拍';
+            cooldownTimer = setTimeout(updateCooldown, Math.min(500, left));
+        } else if (button.dataset.cooling) {
+            delete button.dataset.cooling;
+            button.style.removeProperty('--pat-remaining');
+            button.removeAttribute('title');
+        }
+    }
+
     function setActionVisibility() {
+        updateCooldown();
         const button = document.getElementById('pat-pat-action');
         if (button) button.hidden = typeof currentChatType === 'undefined' || currentChatType !== 'private';
     }
@@ -523,6 +544,13 @@
                     void getAiReply(chat.id, 'private', false, '', { patPatMessageId: message.id });
                 }
             }
+            if (root.matchMedia?.('(prefers-reduced-motion: no-preference)').matches) {
+                const avatars = document.querySelectorAll('.message-wrapper.received .message-avatar');
+                const avatar = avatars[avatars.length - 1];
+                if (avatar?.getClientRects().length && !avatar.closest('.avatar-hidden, .avatar-invisible')) {
+                    avatar.animate?.([{translate:'0 0'}, {translate:'0 -3px'}, {translate:'0 0'}], {duration:220});
+                }
+            }
             const panel = document.getElementById('chat-expansion-panel');
             panel?.classList.remove('visible');
             if (typeof triggerHapticFeedback === 'function') triggerHapticFeedback('light');
@@ -536,6 +564,7 @@
         const button = document.getElementById('pat-pat-action');
         if (button && !button.dataset.bound) {
             button.addEventListener('click', sendUserAction);
+            document.addEventListener('visibilitychange', updateCooldown);
             button.dataset.bound = 'true';
         }
         setActionVisibility();

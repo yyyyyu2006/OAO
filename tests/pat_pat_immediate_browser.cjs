@@ -57,6 +57,7 @@ const { fullApp } = require('./helpers/full_app_browser.cjs');
         assert.match(JSON.stringify(requests[0]), /「本次拍一拍」.*的袖口/);
         assert.deepEqual(await assistantMessages(), []);
         await pat(100); await finish();
+        assert.equal(await page.locator('#pat-pat-action').getAttribute('data-cooling'),'true');
         assert.equal(requests.length, 1, 'cooldown suppresses another request');
         assert.equal((await messages()).length, 3, 'all user interactions remain recorded');
 

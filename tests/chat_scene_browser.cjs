@@ -325,7 +325,7 @@ const out = path.resolve(root, process.env.UVU_SCENE_OUTPUT || 'outputs/scene-im
         }checks.push('320/390/768及横屏实际UI，旁白字号/颜色/居中和面板内部滚动');
         await page.setViewportSize({width:390,height:844});await page.locator('#scene-return-online').click();
         await page.locator('#scene-mode-bar').waitFor({state:'hidden'});
-        assert.equal(await page.locator('#scene-mode-bar').isVisible(),false);assert.equal(await page.evaluate(()=>db.characters.find(c=>c.id==='scene-char').sceneMode.enabled),false);
+        assert.equal(await page.locator('#scene-recover').isVisible(),true);assert.equal(await page.locator('#scene-mode-bar').isVisible(),false);assert.equal(await page.evaluate(()=>db.characters.find(c=>c.id==='scene-char').sceneMode.enabled),false);
         raw='[许见青的消息：回到线上。]';await reply();assert.equal(await page.evaluate(()=>db.characters.find(c=>c.id==='scene-char').history.at(-1).scene),undefined);
         assert.match(requests.at(-1).messages[0].content,/线上聊天/);checks.push('关闭保留旧旁白，未来请求恢复原线上提示词及解析');
         assert.deepEqual(errors,[]);

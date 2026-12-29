@@ -351,7 +351,7 @@ const MiniMaxTTS = (() => {
 
     function spokenVoiceText(text, model) {
         if (typeof text !== 'string') return text;
-        return speech?.cleanSpeechText?.(text, model) ?? text;
+        return speech?.cleanSpeechText?.(text, String(model || 'speech-2.8-hd').trim()) ?? text;
     }
 
     async function previewPlan(bubble, text, settings, signal) {
@@ -372,7 +372,7 @@ const MiniMaxTTS = (() => {
             const direction = await VoiceDirector.prepare(line, director, source, signal); guard();
             const speed = Math.round(Math.max(.5, Math.min(2, (Number(ttsSettings.speed) || 1) * direction.speedMultiplier)) * 100) / 100;
             const effective = { ...ttsSettings, model: ttsSettings.model || 'speech-2.8-hd', emotion: direction.emotion };
-            const spoken = direction.text.length <= 10000 ? direction.text : line;
+            const spoken = spokenVoiceText(direction.text.length <= 10000 ? direction.text : line, effective.model);
             segments.push({ text: line.replace(/<#([0-9.]+)#>/g, ''), emotion: speech ? speech.requestOptions(effective).voice_setting.emotion || 'auto' : direction.emotion || 'auto', speed,
                 pauses: [...spoken.matchAll(/<#([0-9.]+)#>/g)].map(m => ({ after: spoken.slice(0, m.index).replace(/<#([0-9.]+)#>/g, '').slice(-20), seconds: Number(m[1]) })),
                 usage: direction.usage, cacheHit: direction.cacheHit === true, warning: direction.warning || '' });
@@ -482,6 +482,8 @@ const MiniMaxTTS = (() => {
                     lineSettings = { ...ttsSettings, emotion: direction.emotion, speechCacheKey: cacheKey,
                         speed: Math.round(Math.max(0.5, Math.min(2, (Number(ttsSettings.speed) || 1) * direction.speedMultiplier)) * 100) / 100 };
                 }
+                speechText = spokenVoiceText(speechText, lineSettings.model);
+                if (!speechText) continue;
                 const audioKey = describeRequest(speechText, lineSettings).cacheKey;
                 const cached = audioCache.get(audioKey);
                 if (lines.length === 1 && playback?.stream && !cached) {

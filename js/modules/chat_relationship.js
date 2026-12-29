@@ -58,6 +58,7 @@ function decorateRelationshipMessage(element, message) {
     const note = document.createElement('div'); note.className = 'relationship-delivery-note';
     note.textContent = message.relationshipDelivery === 'deleted' ? RELATIONSHIP_VERIFICATION :
         message.relationshipDelivery === 'self' ? '你已拉黑或删除对方，请先恢复好友关系。' : RELATIONSHIP_REJECTED;
+    if (message.isContextDisabled) note.textContent += ' 未送达，不作为对话上下文。';
     element.appendChild(note);
     if (message.relationshipDelivery === 'deleted') {
         const button = document.createElement('button'); button.type = 'button'; button.textContent = '朋友验证请求';
@@ -243,6 +244,8 @@ function openRelationshipDialog() {
         add('p', relationshipStatusText(chat), 'relationship-status');
         add('p', '关系随当前存档保存。删除好友会保留聊天记录，可在聊天设置中重新添加；拉黑不会自动删除好友。', 'relationship-help');
         function button(text, action) { const b = add('button', text, 'relationship-action'); b.type = 'button'; b.addEventListener('click', () => run(action)); return b; }
+        const failed = chat.history.filter(m => m.role === 'user' && m.relationshipDelivery).length;
+        if (failed) add('p', '当前存档有 ' + failed + ' 条未送达消息，恢复好友后不会自动补发。', 'relationship-help');
         add('strong', '我的操作').parentElement.classList.add('relationship-quick-actions');
         button(r.self.blocked ? '解除拉黑' : '拉黑对方', () => updateChatRelationship(chat, next => { next.self.blocked = !next.self.blocked; next.changedAt = Date.now(); }));
         if (!r.self.deleted) button('删除好友', () => updateChatRelationship(chat, next => { next.self.deleted = true; next.changedAt = Date.now(); }));

@@ -54,6 +54,14 @@ const { fullApp } = require('./helpers/full_app_browser.cjs');
                     rows.push({ id: mode + '-' + change, passed: applied === expected && calls === 1 && sent.persona === 'OLD_PERSONA'
                         && chat.friendRelationship.peer.blocked === (expected ? mode === 'block' : mode === 'restore'), applied, calls });
                 }
+                const failedChat=seed('restore'), message={role:'user',content:'fixture'};
+                prepareRelationshipMessage(failedChat,message);
+                failedChat.history.push(message);
+                const bubble=document.createElement('div');
+                decorateRelationshipMessage(bubble,message);
+                openRelationshipDialog();
+                rows.push({id:'undelivered',passed:message.isContextDisabled && bubble.textContent.includes('不作为对话上下文') &&
+                    document.querySelector('.relationship-dialog-body').textContent.includes('1 条未送达消息')});
                 const disabled = seed('block'); disabled.friendRelationship.autonomy.enabled = false;
                 let calls = 0; window.fetchAiResponse = async () => { calls++; return '{"restore":true}'; };
                 const blocked = await checkCharacterBlacklist(disabled);

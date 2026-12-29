@@ -75,7 +75,7 @@ async function handleCharacterImport(file) {
         }
 
         if (result) {
-            showImportConfirmModal(result.data, result.avatar);
+            showImportConfirmModal(result.data, result.avatar, result.sourceVersion);
         }
     } catch (error) {
         console.error('角色卡导入失败:', error);
@@ -85,7 +85,8 @@ async function handleCharacterImport(file) {
 
 async function parseCharPng(file) {
     if (file.size > window.UvUCardPng.maxFileBytes) throw new Error('角色 PNG 超过 32 MiB 上限');
-    const data = window.UvUCharacterCard.retain(window.UvUCardPng.read(new Uint8Array(await file.arrayBuffer())));
+    const parsed = window.UvUCardPng.read(new Uint8Array(await file.arrayBuffer()));
+    const data = window.UvUCharacterCard.retain(parsed);
     const avatar = await new Promise((resolve, reject) => {
         const reader = new FileReader();
         reader.onload = () => resolve(reader.result);
@@ -93,7 +94,7 @@ async function parseCharPng(file) {
         reader.readAsDataURL(file);
     });
     const restoredAvatar = window.UvUCardCover ? await window.UvUCardCover.restoreAvatar(avatar, data.data) : avatar;
-    return { data, avatar: restoredAvatar };
+    return { data, avatar: restoredAvatar, sourceVersion: importSourceVersion(parsed) };
 }
 
 function parseCharJson(file) {
@@ -105,7 +106,7 @@ function parseCharJson(file) {
             try {
                 const parsed = JSON.parse(e.target.result);
                 const data = window.UvUCharacterCard ? window.UvUCharacterCard.retain(parsed) : parsed;
-                resolve({ data: data, avatar: 'https://i.postimg.cc/Y96LPskq/o-o-2.jpg' });
+                resolve({ data: data, sourceVersion: importSourceVersion(parsed), avatar: 'https://i.postimg.cc/Y96LPskq/o-o-2.jpg' });
             } catch (error) {
                 reject(new Error(`解析JSON失败: ${error.message}`));
             }
@@ -401,7 +402,28 @@ function setupImportConfirmModal() {
     });
 }
 
-function showImportConfirmModal(data, avatar) {
+function importSourceVersion(card) {
+    if (card.spec === 'chara_card_v3') return 'V3';
+    if (card.spec === 'chara_card_v2') return 'V2';
+    if (card.spec || card.spec_version || card.data) return '版本未标明';
+    return typeof card.description === 'string' && typeof card.first_mes === 'string' ? 'V1（推测）' : '版本未标明';
+}
+
+function importInspection(card, version) {
+    const entries = card.character_book?.entries || [];
+    const prompts = ['system_prompt', 'post_history_instructions'].filter(key => card[key]?.trim());
+    const fields = ['description', 'personality', 'scenario', 'first_mes', 'mes_example', 'system_prompt', 'post_history_instructions', 'world_info', 'wi'];
+    let units = 0;
+    for (const text of [...fields.map(key => card[key]), ...(card.alternate_greetings || []),
+        ...(card.group_only_greetings || []), ...entries.map(row => row.content)]) {
+        if (typeof text === 'string') for (const ch of text) units += ch.codePointAt(0) < 128 ? 1 : 4;
+    }
+    return version + ' · 世界书 ' + (entries.length || (card.world_info || card.wi ? 1 : 0)) +
+        ' 条 · 卡面文本约 ' + Math.ceil(units / 4) + ' Token（含备选，非实际发送量）' +
+        (prompts.length ? '。含 ' + prompts.join('、') + '，线下按预设使用，不会自动覆盖私聊提示词。' : '');
+}
+
+function showImportConfirmModal(data, avatar, sourceVersion = importSourceVersion(data)) {
     const modal = document.getElementById('import-confirm-modal');
     const nameInput = document.getElementById('import-char-name');
     
@@ -417,6 +439,8 @@ function showImportConfirmModal(data, avatar) {
         originalName = data.name;
     }
 
+    const inspection = document.getElementById('import-card-inspection');
+    if (inspection) inspection.textContent = importInspection(data.data || data, sourceVersion);
     const summary = document.getElementById('import-opening-count');
     if (summary) {
         const card = data.data || data;
