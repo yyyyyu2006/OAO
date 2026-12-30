@@ -64,8 +64,13 @@ fs.mkdirSync(out, {recursive:true});
         }
         await screenshot('appearance-390');
         const original = await preview.evaluate(c => c.toDataURL());
-        assert.deepEqual(await preview.evaluate(c=>[...c.getContext('2d').getImageData(1,1,1,1).data]),[255,255,255,255]);
+        const corner = () => preview.evaluate(c=>[...c.getContext('2d').getImageData(1,1,1,1).data]);
+        assert.deepEqual(await corner(), [0,0,0,0]);
+        assert.deepEqual(await preview.evaluate(c=>[...c.getContext('2d').getImageData(160,160,1,1).data]),[255,255,255,255]);
         await preview.screenshot({path:path.join(out,'disc.png')});
+        await click('#companion-transparent');
+        assert.deepEqual(await corner(), [255,255,255,255]);
+        assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('oao.companion.style.v1')).transparent),false);
         await page.locator('#companion-color').fill('#ffeedd');
         await page.locator('#companion-image').setInputFiles(path.join(root,'assets/home/default-friend.jpg'));
         await page.waitForFunction(()=>JSON.parse(localStorage.getItem('oao.companion.style.v1'))?.image);
@@ -73,6 +78,21 @@ fs.mkdirSync(out, {recursive:true});
         await screenshot('custom');
         await click('#companion-reset');
         await page.waitForFunction(original=>document.getElementById('companion-preview').toDataURL()===original,original);
+        assert.ok(await page.isChecked('#companion-transparent'));
+        assert.deepEqual(await corner(), [0,0,0,0]);
+        const sample = await page.evaluate(() => {
+            const canvas = document.createElement('canvas');
+            const view = OAOCompanionViews.canvas(canvas);
+            const widths = [180, 120, 360, 0].map(side => {
+                view.resize(side,side);
+                const row = canvas.getContext('2d').getImageData(0,canvas.height/2,canvas.width,1).data;
+                const pixels = row.filter((a,i) => i%4===3 && a>=128).length;
+                return Math.round(pixels / canvas.width * (side || 168));
+            });
+            view.remove();
+            return widths;
+        });
+        assert.deepEqual(sample,[56,56,56,56]);
         await click('#companion-style > summary');
         await page.evaluate(()=>db.characters.pop());
         await click('#companion-test');
@@ -130,7 +150,11 @@ fs.mkdirSync(out, {recursive:true});
             await phase('open');
             const content = await page.evaluate(() => {
                 const w = documentPictureInPicture.window;
-                const text = w.document.querySelector('canvas').getAttribute('aria-label');
+                const disc = w.document.querySelector('canvas');
+                const text = disc.getAttribute('aria-label');
+                if (disc.clientWidth !== Math.min(56,w.innerWidth,w.innerHeight) || disc.clientHeight !== disc.clientWidth ||
+                    disc.getContext('2d').getImageData(1,1,1,1).data[3] !== 0 ||
+                    w.getComputedStyle(w.document.body).backgroundColor !== 'rgba(0, 0, 0, 0)') throw Error('oversized or opaque disc');
                 w.close();
                 return text;
             });
@@ -163,7 +187,14 @@ fs.mkdirSync(out, {recursive:true});
             await phase('closed');
         }
         if (caps.video) {
-            await page.evaluate(() => {window.releaseMedia = KeepAliveManager.suspendForMedia();});
+            await page.evaluate(() => {
+                window.releaseMedia = KeepAliveManager.suspendForMedia();
+                const open = HTMLVideoElement.prototype.requestPictureInPicture;
+                HTMLVideoElement.prototype.requestPictureInPicture = async function() {
+                    window.videoWindow = await open.call(this);
+                    return videoWindow;
+                };
+            });
             await mode('video');
             assert.match(await page.locator('#companion-notice').innerText(), /媒体/);
             await page.evaluate(() => releaseMedia());
@@ -176,6 +207,19 @@ fs.mkdirSync(out, {recursive:true});
                     window.track = video.srcObject.getVideoTracks()[0];
                     return video.muted && video.playsInline && !video.srcObject.getAudioTracks().length;
                 }));
+                if (action === 'exit') {
+                    const frame = await page.evaluate(() => {
+                        const canvas = track.canvas;
+                        const side = Math.min(videoWindow.width,videoWindow.height);
+                        const ctx = canvas.getContext('2d');
+                        const row = ctx.getImageData(0,canvas.height/2,canvas.width,1).data;
+                        const pixels = row.filter((a,i) => i%4===3 && a>=128).length;
+                        return {side, diameter:pixels / canvas.width * side, corner:ctx.getImageData(0,0,1,1).data[3]};
+                    });
+                    console.log('Video source', frame);
+                    assert.equal(frame.corner,0);
+                    if (frame.side > 0) assert.ok(Math.abs(frame.diameter - Math.min(56,frame.side*310/320)) < 2);
+                }
                 if (action === 'pause') await page.evaluate(() => document.pictureInPictureElement.pause());
                 if (action === 'exit') await page.evaluate(() => document.exitPictureInPicture());
                 if (action === 'music') await page.evaluate(() =>

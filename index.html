@@ -630,12 +630,14 @@
                                         <div class="companion-row">
                                             <canvas id="companion-preview" width="320" height="320" aria-label="唱片预览"></canvas>
                                             <div>
-                                                <label>背景<input type="color" value="#ffffff" id="companion-color"></label>
+                                                <label>底色<input type="color" value="#ffffff" id="companion-color"></label>
                                                 <button type="button" id="companion-image-button">选择角色图片</button>
                                                 <input hidden type="file" id="companion-image" accept="image/png,image/jpeg,image/webp">
                                                 <button type="button" id="companion-reset">恢复白底小兔</button>
                                             </div>
                                         </div>
+                                        <label>唱片外透明<input type="checkbox" id="companion-transparent" checked autocomplete="off"></label>
+                                        <p>系统可能给小窗加底色。若显示黑底，可关闭透明。</p>
                                         <p id="companion-style-note" role="status">图片仅保存在本机，会显示在其他应用上方。</p>
                                     </details>
                                     <label>本次允许主动联系<input type="checkbox" id="companion-allow" autocomplete="off"></label>
@@ -655,7 +657,7 @@
                                     <details>
                                         <summary>系统小窗怎么开？</summary>
                                         <p>安卓进入最近任务，点 OAO 或浏览器图标，选择「小窗」「弹出视图」或「分屏」。没有对应菜单时，可试本页提供的方式。</p>
-                                        <p>iPhone 可在 Safari 和主屏幕版分别尝试视频小窗。电脑优先试交互小窗。画中画的大小和边框由系统决定。</p>
+                                        <p>iPhone 可在 Safari 或主屏幕版打开视频小窗，用两指向内捏合缩小窗口。电脑优先试交互小窗。窗口最小尺寸和边框由系统决定。</p>
                                     </details>
                                     <button type="button" id="companion-test">开始后台自测</button>
                                     <p id="companion-result" role="status"></p>
@@ -3370,8 +3372,8 @@ node setup-server-plugin.js</code></pre>
 <script src="js/modules/settings_chat.js?v=oao-20261228-fixes"></script> <!-- 聊天设置与管理 -->
 <script src="js/modules/keep_alive.js?v=20261230-disc1"></script> <!-- 跨平台持续运行增强 -->
 <script src="js/modules/companion_contact.js?v=20261230-disc1"></script>
-<script src="js/modules/companion_window.js?v=20261230-disc1"></script>
-<script src="js/modules/companion_views.js?v=20261230-disc1"></script>
+<script src="js/modules/companion_window.js?v=20261230-mini1"></script>
+<script src="js/modules/companion_views.js?v=20261230-mini1"></script>
 <script src="js/modules/model_picker.js?v=oao-audit-controls"></script>
 <script src="js/modules/settings_api.js?v=20261223-oao-ui-system"></script> <!-- API 设置与预设 -->
 <script src="js/modules/settings_presets.js?v=20261223-oao-ui-system"></script> <!-- 预设管理 (气泡、人设等) -->
@@ -3537,7 +3539,7 @@ node setup-server-plugin.js</code></pre>
 <script src="js/modules/otome_engine.js?v=20261210-p2-final"></script>
 <script src="js/modules/otome_storage.js?v=20261210-p2-final"></script>
 <script src="js/modules/otome_ai.js?v=oao-audit-compat"></script>
-<script src="js/modules/release_notes.js?v=6"></script>
+<script src="js/modules/release_notes.js?v=7"></script>
 <script src="js/modules/tutorial.js?v=release-4-history1"></script>  <!-- 教程、更新日志、GitHub备份 -->
 <script src="js/modules/more_menu.js?v=20261223-oao-ui-system"></script> <!-- 更多菜单与状态栏管理 -->
 <script src="js/modules/couple_space_storage.js?v=oao-review-b1"></script>

@@ -7,13 +7,17 @@
     const styleKey = 'oao.companion.style.v1';
     const write = (node, text) => { if (node.textContent !== text) node.textContent = text; };
     let picture, savedImage = '', loading = false, revision = 0;
-    const color = get('color');
+    const color = get('color'), transparent = get('transparent');
+    const size = 56; // Match the default desktop pet without reading its settings.
     function paintBase(canvas, background) {
         const ctx = canvas.getContext('2d');
         ctx.save();
         ctx.scale(canvas.width / 320, canvas.height / 320);
-        ctx.fillStyle = background;
-        ctx.fillRect(0, 0, 320, 320);
+        ctx.clearRect(0, 0, 320, 320);
+        if (!transparent.checked) {
+            ctx.fillStyle = background;
+            ctx.fillRect(0, 0, 320, 320);
+        }
         ctx.translate(160, 160);
         const circle = (radius, fill) => {
             ctx.beginPath();
@@ -38,11 +42,19 @@
         circle(113, background);
         ctx.restore();
     }
-    function paint(canvas, image, base, angle) {
+    function paint(canvas, image, base, angle, scale = 1) {
         const ctx = canvas.getContext('2d');
-        if (base) ctx.drawImage(base, 0, 0);
-        else paintBase(canvas, color.value);
         ctx.save();
+        if (base) {
+            ctx.clearRect(0, 0, 320, 320);
+            if (!transparent.checked && scale < 1) {
+                ctx.fillStyle = color.value;
+                ctx.fillRect(0, 0, 320, 320);
+            }
+            ctx.translate(160 * (1 - scale), 160 * (1 - scale));
+            ctx.scale(scale, scale);
+            ctx.drawImage(base, 0, 0);
+        } else paintBase(canvas, color.value);
         ctx.translate(160, 160);
         ctx.beginPath();
         ctx.arc(0, 0, 113, 0, Math.PI * 2);
@@ -55,14 +67,14 @@
     function updateControls() {
         const { phase, testing } = manager.snapshot();
         for (const button of modes) button.disabled = phase !== 'closed' || testing || loading || !picture;
-        for (const id of ['duration','allow','role','color','image-button','reset']) get(id).disabled = phase !== 'closed';
+        for (const id of ['duration','allow','role','color','transparent','image-button','reset']) get(id).disabled = phase !== 'closed';
     }
     function redraw() {
         if (picture) paint(get('preview'), picture, null, 0);
     }
     function persist() {
         try {
-            localStorage.setItem(styleKey, JSON.stringify({ color: color.value, image: savedImage }));
+            localStorage.setItem(styleKey, JSON.stringify({ color: color.value, image: savedImage, transparent: transparent.checked }));
             write(get('style-note'), '外观已保存在本机。图片会显示在其他应用上方。');
         } catch { write(get('style-note'), '本机空间不足，外观仅本次有效。'); }
     }
@@ -120,6 +132,7 @@
         if (!picture && !loading) {
             try {
                 const saved = JSON.parse(localStorage.getItem(styleKey));
+                transparent.checked = saved?.transparent !== false;
                 if (/^#[a-f0-9]{6}$/i.test(saved?.color)) color.value = saved.color;
                 if (/^data:image\/png;base64,/.test(saved?.image)) savedImage = saved.image;
             } catch {}
@@ -147,7 +160,8 @@
     };
     color.oninput = redraw;
     color.onchange = persist;
-    get('reset').onclick = () => { color.value = '#ffffff'; savedImage = ''; void load(null, true); };
+    transparent.onchange = () => { redraw(); persist(); };
+    get('reset').onclick = () => { transparent.checked = true; color.value = '#ffffff'; savedImage = ''; void load(null, true); };
     for (const button of modes) button.onclick = () => manager.open(button.dataset.mode, {
         minutes: Number(get('duration').value),
         role: get('allow').checked ? get('role').value : null
@@ -174,19 +188,27 @@
         write(get('result'), !testing && result.startsWith('后台共') ? result + '\n采样不能证明回复已保存。' : result);
     });
 
-    function disc(canvas) {
+    function disc(canvas, video = true) {
         canvas.width = canvas.height = 320;
         const image = picture, base = document.createElement('canvas');
         base.width = base.height = 320;
         paintBase(base, color.value);
         if (!image) throw Error('ImageUnavailable');
-        let angle = 0, last = 0;
-        paint(canvas, image, base, angle);
+        // The system sizes video PiP. Keep the 310px artwork centered in its 320px frame.
+        // Until the host reports dimensions, use a third of the available side.
+        const fit = side => Math.min(1, (side > 0 ? size / side : 1 / 3) * 320 / 310);
+        let angle = 0, last = 0, scale = video ? fit(0) : 1;
+        const draw = () => paint(canvas, image, base, angle, scale);
+        draw();
         return {
+            resize(width, height) {
+                scale = fit(Math.min(width, height));
+                draw();
+            },
             render(active, now) {
                 if (active && last && now > last) {
                     angle = (angle + Math.min(now - last, 1000) * Math.PI / 4000) % (Math.PI * 2);
-                    paint(canvas, image, base, angle);
+                    draw();
                 }
                 last = active ? now : 0;
             },
@@ -196,16 +218,16 @@
     function card(popup) {
         const doc = popup.document;
         doc.title = 'OAO';
-        doc.body.style.cssText = 'margin:0;display:grid;place-items:center;height:100vh;background:' + color.value;
+        doc.body.style.cssText = 'margin:0;display:grid;place-items:center;height:100vh;background:' + (transparent.checked ? 'transparent' : color.value);
         const canvas = doc.createElement('canvas');
-        canvas.style.cssText = 'width:100vmin;height:100vmin;cursor:pointer';
+        canvas.style.cssText = `width:min(100vmin, ${size}px);aspect-ratio:1;cursor:pointer`;
         canvas.tabIndex = 0;
         canvas.setAttribute('role', 'button');
         canvas.setAttribute('aria-label', '回到 OAO');
         canvas.onclick = () => window.focus();
         canvas.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') window.focus(); };
         doc.body.append(canvas);
-        return disc(canvas);
+        return disc(canvas, false);
     }
-    window.OAOCompanionViews = { canvas: disc, card };
+    window.OAOCompanionViews = { size, canvas: disc, card };
 })();
