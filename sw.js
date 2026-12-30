@@ -26,11 +26,16 @@ function isAppWindow(client) {
 }
 
 self.addEventListener('message', event => {
-  if (event.data?.type !== 'oao-apply-release' || !isAppWindow(event.source) || !event.ports?.[0]) return;
+  const countOnly = event.data?.type === 'oao-companion-window-count';
+  if ((!countOnly && event.data?.type !== 'oao-apply-release') || !isAppWindow(event.source) || !event.ports?.[0]) return;
   event.waitUntil((async () => {
     const pages = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     if (pages.some(page => page.id !== event.source.id && isAppWindow(page))) {
       event.ports[0].postMessage('other-tabs');
+      return;
+    }
+    if (countOnly) {
+      event.ports[0].postMessage(pages.some(page => page.id === event.source.id) ? 'single-window' : 'unknown');
       return;
     }
     await self.skipWaiting();

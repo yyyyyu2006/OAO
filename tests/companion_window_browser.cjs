@@ -39,38 +39,42 @@ fs.mkdirSync(out, {recursive:true});
             const set = window.setInterval, clear = window.clearInterval;
             window.setInterval = (fn, ms, ...args) => {
                 const id = set(fn, ms, ...args);
-                if (ms === 5000 || ms === 1000) testIntervals.add(id);
+                if (ms === 100 || ms === 1000) testIntervals.add(id);
                 return id;
             };
             window.clearInterval = id => {testIntervals.delete(id);clear(id);};
         });
-        await mode('panel');
-        const card = page.locator('#oao-companion-card');
-        const text = () => card.evaluate(el => el.shadowRoot.querySelector('section').textContent);
-        assert.match(await text(), /有未读消息/);
-        assert.doesNotMatch(await text(), /Not public|secret/);
-        await screenshot('panel');
-        await card.getByText('收起').click();
-        assert.equal(await card.locator('time').isVisible(), false);
-        await card.getByText('展开').click();
-        await page.evaluate(() => {
-            chatGenerationRequests.add({chat:'private'});
-            window.dispatchEvent(new Event('online'));
-        });
-        assert.match(await text(), /正在回复/);
-        await page.evaluate(() => chatGenerationRequests.clear());
-        await card.locator('#close').click();
-        await phase('closed');
-        assert.equal(await page.evaluate(() => db.characters.pop().unreadCount),1);
-        await page.evaluate(async () => {
-            for (let i=0; i<20; i++) {
-                await OAOCompanion.open('panel');
-                await OAOCompanion.open('panel');
-                if (testIntervals.size !== 1) throw Error('unexpected interval count');
-                OAOCompanion.close();
-                if (testIntervals.size || document.querySelector('#oao-companion-card')) throw Error('leak');
-            }
-        });
+        assert.equal(await page.locator('[data-mode="panel"]').count(), 0);
+        assert.equal(await page.locator('#companion-duration').inputValue(), '15');
+        await click('#companion-style > summary');
+        const preview = page.locator('#companion-preview');
+        await page.waitForFunction(() => !document.getElementById('companion-image-button').disabled);
+        const styleButtons = page.locator('#companion-image-button, #companion-reset');
+        for (const width of [320, 768, 390]) {
+            await page.setViewportSize({width, height:844});
+            await page.locator('#oao-companion').evaluate(el => el.scrollIntoView({block:'center'}));
+            await stableUI(page, '#companion-style');
+            const sizes = await styleButtons.evaluateAll(buttons => buttons.map(el => ({
+                width:el.offsetWidth, height:el.offsetHeight,
+                fits:el.scrollWidth <= el.clientWidth && el.offsetWidth <= el.parentElement.clientWidth
+            })));
+            console.log('Appearance', width, sizes);
+            assert.equal(sizes.length, 2);
+            assert.ok(sizes.every(s => s.fits && s.width > 0 && s.width <= 156 && s.height === 34));
+        }
+        await screenshot('appearance-390');
+        const original = await preview.evaluate(c => c.toDataURL());
+        assert.deepEqual(await preview.evaluate(c=>[...c.getContext('2d').getImageData(1,1,1,1).data]),[255,255,255,255]);
+        await preview.screenshot({path:path.join(out,'disc.png')});
+        await page.locator('#companion-color').fill('#ffeedd');
+        await page.locator('#companion-image').setInputFiles(path.join(root,'assets/home/default-friend.jpg'));
+        await page.waitForFunction(()=>JSON.parse(localStorage.getItem('oao.companion.style.v1'))?.image);
+        assert.notEqual(await preview.evaluate(c=>c.toDataURL()),original);
+        await screenshot('custom');
+        await click('#companion-reset');
+        await page.waitForFunction(original=>document.getElementById('companion-preview').toDataURL()===original,original);
+        await click('#companion-style > summary');
+        await page.evaluate(()=>db.characters.pop());
         await click('#companion-test');
         await page.evaluate(() => {
             const start = Date.now();
@@ -105,29 +109,28 @@ fs.mkdirSync(out, {recursive:true});
             }
         }));
         assert.equal(await page.locator('#companion-observation').isVisible(), false);
-        await mode('panel');
-        await click('#companion-test');
-        await page.evaluate(() => {
-            const original = Date.now, now = original();
-            Object.defineProperty(document, 'hidden', {value:true, configurable:true});
-            document.dispatchEvent(new Event('visibilitychange'));
-            Date.now = () => now + 60000;
-            delete document.hidden;
-            document.dispatchEvent(new Event('visibilitychange'));
-            Date.now = original;
-        });
-        await page.locator('#companion-observation').getByText('停住了').click();
-        assert.match(await page.locator('#companion-result').innerText(), /手动记录.*停住了/);
-        await screenshot('observation');
-        await click('#companion-stop');
-        await phase('closed');
+        if (caps.interactive) {
+            await mode('interactive');
+            await phase('open');
+            await click('#companion-test');
+            await page.evaluate(() => {
+                Object.defineProperty(document,'hidden',{configurable:true,value:true});
+                document.dispatchEvent(new Event('visibilitychange'));
+                delete document.hidden;
+                document.dispatchEvent(new Event('visibilitychange'));
+            });
+            await click('#companion-test');
+            await page.locator('#companion-observation').getByText('停住了').click();
+            assert.match(await page.locator('#companion-result').innerText(), /手动记录.*停住了/);
+            await click('#companion-stop');
+            await phase('closed');
+        }
         if (caps.interactive) {
             await mode('interactive');
             await phase('open');
             const content = await page.evaluate(() => {
                 const w = documentPictureInPicture.window;
-                const host = w.document.querySelector('aside');
-                const text = host.shadowRoot.querySelector('section').textContent;
+                const text = w.document.querySelector('canvas').getAttribute('aria-label');
                 w.close();
                 return text;
             });
@@ -136,7 +139,25 @@ fs.mkdirSync(out, {recursive:true});
             await mode('interactive');
             await phase('open');
             await page.evaluate(() => {
-                if (!documentPictureInPicture.window.document.querySelector('aside')) throw Error('missing view');
+                const canvas = documentPictureInPicture.window.document.querySelector('canvas');
+                const original = Date.now;
+                let time = original();
+                const advance = () => {
+                    time += 500;
+                    window.dispatchEvent(new Event(navigator.onLine ? 'online' : 'offline'));
+                    return canvas.toDataURL();
+                };
+                try {
+                    Date.now = () => time;
+                    const first = advance();
+                    if (first === advance()) throw Error('record did not rotate');
+                    Object.defineProperty(navigator,'onLine',{value:false,configurable:true});
+                    const paused = advance();
+                    if (paused !== advance()) throw Error('record rotated while offline');
+                    delete navigator.onLine;
+                    advance();
+                    if (paused === advance()) throw Error('record did not resume');
+                } finally { delete navigator.onLine; Date.now = original; }
             });
             await click('#companion-stop');
             await phase('closed');
@@ -191,14 +212,12 @@ fs.mkdirSync(out, {recursive:true});
             documentPictureInPicture.requestWindow = () => new Promise(resolve => { window.finish = resolve; });
             const pending = OAOCompanion.open('interactive');
             OAOCompanion.close();
-            await OAOCompanion.open('panel');
             let closed = false;
             finish({close(){closed=true;}});
             await pending;
-            const ok = closed && OAOCompanion.snapshot().mode === 'panel';
             OAOCompanion.startTest();
             document.dispatchEvent(new Event('freeze'));
-            return ok && !OAOCompanion.snapshot().testing && !testIntervals.size;
+            return closed && !OAOCompanion.snapshot().testing && !testIntervals.size;
         }));
         await phase('closed');
         await page.evaluate(() => {
@@ -208,12 +227,13 @@ fs.mkdirSync(out, {recursive:true});
         await click('#oao-companion > summary');
         await click('#oao-companion > summary');
         await page.locator('#oao-companion [data-mode="interactive"]').waitFor({state:'hidden'});
-        assert.equal(await page.locator('#oao-companion [data-mode]:visible').count(),1);
+        assert.equal(await page.locator('#oao-companion [data-mode]:visible').count(),0);
         await page.addStyleTag({content:'#api-settings-screen button {font-family:serif;letter-spacing:1px}'});
         await page.setViewportSize({width:320,height:420});
-        await mode('panel');
+        assert.match(await page.locator('#companion-capability').innerText(),/分屏/);
+        await click('#companion-test');
         await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
-        await phase('closed');
+        assert.equal(await page.evaluate(()=>OAOCompanion.snapshot().testing),false);
         assert.equal(await page.evaluate(() => JSON.stringify(db.apiSettings)), settings);
         assert.deepEqual(requests, []);
         assert.deepEqual(errors, []);
@@ -222,6 +242,13 @@ fs.mkdirSync(out, {recursive:true});
         const runTurn = async show => {
             const {page: chat, context, errors: turnErrors} = await app.page();
             try {
+                if (show) {
+                    await chat.evaluate(()=>switchScreen('api-settings-screen'));
+                    await chat.locator('#keep-alive-diagnostics > summary').click();
+                    await chat.locator('#oao-companion > summary').click();
+                    await chat.locator('#oao-companion [data-mode="video"]').click();
+                    await chat.waitForFunction(()=>OAOCompanion.snapshot().phase==='open');
+                }
                 await chat.evaluate(async show => {
                     db.characters = [{id:'a', realName:'a', remarkName:'a', myName:'我', persona:'',
                         history:[{role:'user',content:'hi',id:'turn',timestamp:Date.now()}],maxMemory:20,worldBookIds:[]}];
@@ -241,14 +268,14 @@ fs.mkdirSync(out, {recursive:true});
                             };
                         });
                     };
-                    if (show) await OAOCompanion.open('panel');
+
                     window.turn = getAiReply('a','private');
                 },show);
                 await chat.waitForFunction(() => !!window.deliver, null, {timeout:7000});
                 const bodies = await chat.evaluate(async show => {
                     if (show) {
                         window.dispatchEvent(new Event('online'));
-                        if (OAOCompanion.snapshot().reading.status !== '正在回复') throw Error('missing generation status');
+                        if (!chatGenerationRequests.size) throw Error('missing generation');
                         OAOCompanion.close();
                     }
                     deliver();

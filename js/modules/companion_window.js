@@ -12,7 +12,6 @@
 
     function capabilities() {
         return {
-            panel: true,
             interactive: window.isSecureContext && window.top === window &&
                 typeof window.documentPictureInPicture?.requestWindow === 'function',
             video: !!document.pictureInPictureEnabled &&
@@ -21,22 +20,46 @@
         };
     }
 
-    function sample() {
-        const generating = typeof chatGenerationRequests !== 'undefined' &&
-            Array.from(chatGenerationRequests).some(request => !request.controller?.signal?.aborted);
-        const unread = typeof db !== 'undefined' &&
-            [db.characters, db.groups].some(list => list?.some(chat => chat.unreadCount > 0));
-        return {
-            time: new Date().toTimeString().slice(0, 8),
-            visibility: document.hidden ? '主页面已隐藏' : '主页面可见',
-            network: navigator.onLine === false ? '离线' : '网络在线',
-            status: generating ? '正在回复' : unread ? '有未读消息' : '回到 OAO 确认消息'
+    const checkpoint = 'oao.companion.active';
+    try {
+        if (sessionStorage.getItem(checkpoint)) {
+            notice = '上次小窗中断，请重新开启。已发出的请求不会自动重发。';
+            sessionStorage.removeItem(checkpoint);
+        }
+    } catch {}
+    function ownsWindow(s) {
+        if (s.popup) return !s.popup.closed && window.documentPictureInPicture?.window === s.popup;
+        return !!s.video && document.pictureInPictureElement === s.video && !s.video.paused &&
+            s.stream.getVideoTracks()[0]?.readyState === 'live';
+    }
+    function revoke(reason) {
+        if (!session?.grant) return;
+        session.grant = null;
+        session.contactStatus = reason;
+        refresh(session);
+    }
+    function permission() {
+        const s = session;
+        if (!s?.grant || s.phase !== 'open' || trial || s.grant.used || !document.hidden) return null;
+        const grant = s.grant;
+        const current = () => {
+            const now = Date.now();
+            return s === session && s.grant === grant && !trial && document.hidden &&
+                document.visibilityState === 'hidden' && navigator.onLine !== false && ownsWindow(s) &&
+                now >= s.last && now < s.until && now - s.last < 20000 && !s.interrupted &&
+                window.KeepAliveManager?.isEnabled() && !busy();
         };
+        if (!current()) return null;
+        return grant.scope(current, message => {
+            if (s !== session || grant !== s.grant) return;
+            s.contactStatus = message;
+            refresh(s);
+        });
     }
 
     function snapshot() {
         return {
-            mode: session?.mode, phase: session?.phase || 'closed', reading: session?.reading,
+            mode: session?.mode, phase: session?.phase || 'closed', until: session?.until,
             testing: !!trial, result, notice, observationNeeded
         };
     }
@@ -74,7 +97,7 @@
         observationNeeded = !reason && !t.invalid && !!session;
         result = reason || (t.invalid ? '设备时间发生变化，请重新自测。' : t.duration ?
             '后台共 ' + seconds(t.duration) + '，采样 ' + t.count + ' 次，最长间隔 ' + seconds(t.gap) + '。' :
-            '未检测到主页面隐藏。分屏时请直接观察更新时间。');
+            '未检测到主页面隐藏。分屏时请直接观察唱片。');
         notify();
     }
     function recordObservation(value) {
@@ -118,9 +141,11 @@
         const s = session;
         if (!s) return;
         session = null;
+        try { sessionStorage.removeItem(checkpoint); } catch {}
         s.events.abort();
         clearTimeout(s.timeout);
         clearInterval(s.timer);
+        clearTimeout(s.expiry);
         if (s.video) {
             exitVideo(s.video);
             s.video.pause();
@@ -135,24 +160,40 @@
     }
     function refresh(s) {
         if (session !== s || s.phase !== 'open') return;
-        if (s.popup?.closed) return close();
-        if (s.video && (s.video.paused || s.stream.getVideoTracks()[0]?.readyState !== 'live' ||
-            document.pictureInPictureElement !== s.video)) return close('视频小窗已中断，可改用站内小窗。');
-        if (s.video && busy()) return close('视频小窗已为媒体播放让行。');
-        s.reading = sample();
-        s.view.render(s.reading);
-        notify();
+        const now = Date.now();
+        if (now >= s.until) return close('本次小窗时间已到。');
+        if (now < s.last) return close('设备时间发生变化，小窗已结束。');
+        if (!ownsWindow(s)) return close('画中画已关闭或中断。');
+        if (s.video && (!s.mediaChecked || now - s.mediaChecked >= 1000)) {
+            if (busy()) return close('视频小窗已为媒体播放让行。');
+            s.mediaChecked = now;
+        }
+        if (now - s.last >= 20000) {
+            s.gap = seconds(now - s.last);
+            s.interrupted = true;
+        }
+        s.last = now;
+        if (navigator.onLine === false) s.interrupted = true;
+        if (s.interrupted && !document.hidden && navigator.onLine !== false) {
+            s.interrupted = false;
+            s.resumed = true;
+        }
+        s.view.render(!s.interrupted, now);
+        const status = navigator.onLine === false ? '已离线，唱片暂停' :
+            s.interrupted ? '刷新中断，请返回 OAO' : s.resumed ? '已恢复刷新' : '跨应用小窗已开启';
+        const message = [status + ' · ' + s.endTime + ' 结束', s.gap && '曾停顿 ' + s.gap, s.contactStatus].filter(Boolean).join('。');
+        if (message !== notice) { notice = message; notify(); }
     }
     async function startVideo(s, listen) {
         const canvas = document.createElement('canvas');
         s.view = window.OAOCompanionViews.canvas(canvas);
-        s.view.render(sample());
+
         const video = s.video = document.createElement('video');
         video.muted = video.playsInline = true;
-        const stream = s.stream = canvas.captureStream(1);
+        const stream = s.stream = canvas.captureStream(10);
         const track = stream.getVideoTracks()[0];
         if (!track || track.readyState !== 'live') throw Error('MissingTrack');
-        const interrupted = () => close('视频小窗已中断，可改用站内小窗。');
+        const interrupted = () => close('视频小窗已中断。');
         listen(track, 'ended', interrupted);
         listen(video, 'leavepictureinpicture', () => close());
         for (const event of ['error', 'pause', 'ended']) listen(video, event, interrupted);
@@ -170,40 +211,46 @@
         if (document.pictureInPictureElement !== video) return interrupted();
     }
 
-    async function open(mode) {
+    async function open(mode, {minutes = 15, role = null} = {}) {
         if (session || trial) return;
         const supported = capabilities();
         if (!Object.prototype.hasOwnProperty.call(supported, mode) || !supported[mode]) {
-            notice = '设备不支持该模式，请使用站内小窗。';
+            notice = '设备不支持该模式，请试系统分屏。';
             return notify();
         }
-        if (mode !== 'panel' && occupied()) {
-            notice = '请先关闭已有画中画，或使用站内小窗。';
+        if (occupied()) {
+            notice = '请先关闭已有画中画。';
             return notify();
         }
         if (mode === 'video' && busy()) {
-            notice = '正在播放媒体，请使用站内小窗。';
+            notice = '请先暂停其他媒体播放。';
             return notify();
         }
-        // Object identity scopes late promises and events to their own window.
-        const s = session = { mode, phase: 'opening', events: new AbortController() };
+        if (![15, 30, 60].includes(minutes)) return;
+        const grant = role === null ? null : window.OAOCompanionContact.create(role);
+        if (role !== null && !grant) {
+            notice = '请开启持续运行增强，选择已配置的角色。需支持跨页锁和站点服务，必要时刷新页面。';
+            return notify();
+        }
+        const s = session = { mode, phase: 'opening', events: new AbortController(), grant,
+            contactStatus: grant ? '已允许本次后台联系' : '' };
         const listen = (target, event, handler, capture = false) =>
             target.addEventListener(event, handler, { signal: s.events.signal, capture });
         const stop = () => { if (session === s) close(); };
         listen(window, 'pagehide', stop);
-        listen(document, 'freeze', stop);
+        listen(document, 'freeze', () => { if (session === s) close('系统暂停了页面，小窗已结束。'); });
         notice = '正在打开小窗…';
         result = '';
         observationNeeded = false;
         notify();
         s.timeout = setTimeout(() => {
-            if (session === s) close('小窗未响应，请重试或使用站内小窗。');
+            if (session === s) close('小窗未响应，请重试。');
         }, 8000);
         try {
             if (mode === 'video') await startVideo(s, listen);
             else {
                 if (mode === 'interactive') {
-                    const popup = await window.documentPictureInPicture.requestWindow({ width: 320, height: 178 });
+                    const popup = await window.documentPictureInPicture.requestWindow({ width: 200, height: 200 });
                     if (session !== s) {
                         if (popup !== session?.popup) popup.close();
                         return;
@@ -211,21 +258,25 @@
                     s.popup = popup;
                     listen(popup, 'pagehide', stop);
                 }
-                s.view = window.OAOCompanionViews.card(s.popup, stop, listen);
+                s.view = window.OAOCompanionViews.card(s.popup);
             }
             if (session !== s) return;
             clearTimeout(s.timeout);
             s.phase = 'open';
-            notice = mode === 'panel' ? '站内小窗仅在 OAO 内显示。' :
-                mode === 'video' ? '视频小窗已打开。若黑屏或停帧，请结束小窗。' : '交互小窗已打开。';
+            s.last = Date.now();
+            s.until = s.last + minutes * 60000;
+            s.endTime = new Date(s.until).toTimeString().slice(0, 8);
+            try { sessionStorage.setItem(checkpoint, '1'); } catch {}
+            s.expiry = setTimeout(() => { if (session === s) close('本次小窗时间已到。'); }, minutes * 60000);
             for (const event of ['online', 'offline']) listen(window, event, () => refresh(s));
             listen(document, 'visibilitychange', () => refresh(s));
-            s.timer = setInterval(() => { if (!trial) refresh(s); }, 5000);
+            // The disc advances only when the opener actually runs a callback.
+            s.timer = setInterval(() => refresh(s), 100);
             refresh(s);
         } catch (error) {
             if (session === s) close(error.name === 'NotAllowedError' ?
-                '浏览器未允许画中画，可改用站内小窗。' : '无法打开小窗，请重试或使用站内小窗。');
+                '浏览器未允许画中画。' : '无法打开小窗，请重试。');
         }
     }
-    window.OAOCompanion = { capabilities, snapshot, subscribe, open, close, startTest, finishTest, recordObservation };
+    window.OAOCompanion = { capabilities, snapshot, subscribe, open, close, startTest, finishTest, recordObservation, permission, revoke };
 })();

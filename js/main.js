@@ -561,8 +561,12 @@ async function checkBackupReminder() {
 }
 
 async function checkAutoReply() {
+    return checkScheduledReplies();
+}
+
+async function checkScheduledReplies(scope) {
     const now = Date.now();
-    for (const char of db.characters) {
+    for (const char of scope ? [scope.chat] : db.characters) {
         if (char.autoReply && char.autoReply.enabled && !char.realReply?.enabled) {
             const intervalMs = (char.autoReply.interval || 60) * 60 * 1000;
             const lastTriggerTime = char.autoReply.lastTriggerTime || 0;
@@ -587,15 +591,21 @@ async function checkAutoReply() {
                     if (await local.continuity.pause(char) || char.autoReply !== config || !config.enabled ||
                         config.lastTriggerTime !== previous || char.realReply?.enabled || char.history.at(-1)?.timestamp !== lastMsgTime) continue;
                 }
+                if (scope && (!await scope.reserve() || !scope.valid())) continue;
                 console.log(`Auto-reply triggered for ${char.remarkName}`);
                 char.autoReply.lastTriggerTime = now;
+                scope?.marked();
                 await saveData(); // 先保存触发时间，防止重复触发
-                await getAiReply(char.id, 'private', true);
+                if (!scope) await getAiReply(char.id, 'private', true);
+                else if (await scope.verify() && scope.valid()) {
+                    await getAiReply(char.id, 'private', true, '', { companion: scope });
+                }
             }
         }
     }
     // Keep legacy automatic replies unchanged; the new branch is isolated and opt-in.
-    try { await window.UvURealReply?.check?.(); }
+    if (scope && scope.kind !== 'real') return;
+    try { await window.UvURealReply?.check?.(scope); }
     catch (error) { console.warn('[真人回复] 定时检查失败:', error?.message || '未知错误'); }
 }
 

@@ -328,8 +328,49 @@
         });
         tasks.set(name, task); writeCheckpoint('task-started'); return task;
     }
+    // Only a selected conversation can use this path. Do not acquire foreground leadership.
+    async function companionCheck(scope, token) {
+        if (tasks.has('autoReply') || chatGenerationRequests.size || !navigator.locks?.request) return;
+        let claim;
+        const active = () => valid(token) && !lifecyclePaused && scope.valid();
+        const ownsClaim = () => {
+            const now = Date.now(), leader = readJSON(localStorage, CLAIM_KEY);
+            const saved = readJSON(localStorage, claim.key);
+            return active() && (!leader || leader.expires <= now) && saved?.id === claim.id && saved.expires > now;
+        };
+        const job = Promise.resolve().then(async () => {
+            if (!active() || !await scope.verify() || !active()) return;
+            claim = await claimTask('autoReply', token);
+            if (!claim || !ownsClaim() || chatGenerationRequests.size) return;
+            taskClaims.set(claim.id, claim);
+            const reserve = scope.reserve, beforeSend = scope.beforeSend;
+            const checked = {
+                ...scope,
+                reserve: async () => {
+                    if (!ownsClaim() || !await reserve() || !ownsClaim()) return false;
+                    claim.checkedAt = Date.now();
+                    return true;
+                },
+                beforeSend: async () => ownsClaim() && await beforeSend() && ownsClaim()
+            };
+            await checkScheduledReplies(checked);
+        }).catch(error => record('companion', error)).finally(() => {
+            releaseTask(claim);
+            tasks.delete('autoReply');
+            scope.finish();
+            if (enabled) writeCheckpoint('task-finished');
+            renderDiagnostics();
+        });
+        tasks.set('autoReply', job);
+        writeCheckpoint('task-started');
+        return job;
+    }
     async function scheduled(name, fn) {
         if (!enabled) return fn(); // The disabled path retains the original scheduling behavior.
+        if (name === 'autoReply' && !visible()) {
+            const scope = window.OAOCompanion?.permission?.();
+            if (scope) return companionCheck(scope, generation);
+        }
         const token = generation;
         const coordinated = await claimCoordinator(token);
         if (!valid(token) || (!coordinated && storageAvailable)) return;
@@ -407,6 +448,7 @@
         document.getElementById('keep-alive-diagnostics')?.addEventListener('toggle', renderDiagnostics);
     }
     async function setEnabled(value, settings = {}) {
+        if (!value) window.OAOCompanion?.revoke?.('增强已关闭，本次主动联系授权已取消');
         const token = ++generation; enabled = Boolean(value); recoveryAgain = false; recoveryPromise = null;
         if (settings.screenAwake !== undefined) options.screenAwake = Boolean(settings.screenAwake);
         if (settings.compatibilityAudio !== undefined) options.compatibilityAudio = Boolean(settings.compatibilityAudio);

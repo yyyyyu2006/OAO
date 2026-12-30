@@ -25,7 +25,7 @@ function configureOfflineShell(site, version) {
     if (!worker.includes(marker)) return; // A previous branch may still ship the notification-only worker.
 
     const assets = new Set(['index.html', 'manifest.json', 'assets/home/default-avatar.jpg', 'assets/icons/otome.png']);
-    for (const file of ['assets/home/default-friend.jpg', 'assets/home/default-photo.jpg', 'assets/icons/game-hub.png', 'assets/music/app-icon.png?v=20261119-icon-small']) {
+    for (const file of ['assets/home/default-friend.jpg', 'assets/home/default-photo.jpg', 'assets/icons/game-hub.png', 'assets/icons/oao-bunny.png', 'assets/music/app-icon.png?v=20261119-icon-small']) {
         if (fs.existsSync(path.join(site, file.split('?')[0]))) assets.add(file);
     }
     function collect(node) {

@@ -1226,6 +1226,9 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
                     [provider, endpoint, model, streamEnabled, headers.Authorization]);
             } catch (_) { /* Observation stays independent of delivery. */ }
         }
+        // Revocation stops new companion sends, never an already submitted reply.
+        const companion = requestOptions?.companion;
+        if (companion && (!await companion.beforeSend() || !companion.valid() || !requestIsCurrent())) return;
         const response = await fetch(endpoint, {
             method: 'POST',
             headers: headers,

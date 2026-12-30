@@ -73,11 +73,11 @@
             .trim();
         return /^\[\[UVU_REAL_REPLY_SILENT\]\]$/i.test(cleaned);
     }
-    async function check() {
+    async function check(scope) {
         if (typeof db === 'undefined' || !Array.isArray(db.characters) || typeof getAiReply !== 'function') return;
         if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
         const now = Date.now();
-        for (const chat of db.characters) {
+        for (const chat of scope ? [scope.chat] : db.characters) {
             const config = normalize(chat.realReply);
             if (!config.enabled || chat.autoReply?.enabled === true || !Array.isArray(chat.history) || !chat.history.length) continue;
             if (getChatGeneration(chat.id, 'private')) continue;
@@ -99,6 +99,7 @@
                     chat.autoReply?.enabled || !isExpectedLastMessage(chat.history, lastMessage)) continue;
             }
             if (!config.lastDecisionAt) {
+                if (scope) continue;
                 chat.realReply = { ...config, lastDecisionAt: now, sentDate: today, sentCount };
                 await saveData();
                 continue;
@@ -107,13 +108,17 @@
             if (!hasBeenIdle(lastMessage, now, intervalMs)) continue;
 
             const archiveId = chat.activeArchiveId, history = chat.history, beforeLength = history.length;
+            if (scope && (!await scope.reserve() || !scope.valid())) continue;
             const reservedAt = now;
             chat.realReply = { ...config, lastDecisionAt: reservedAt, sentDate: today, sentCount };
+            scope?.marked();
             await saveData();
+            if (scope && (!await scope.verify() || !scope.valid())) continue;
             if (!db.characters.includes(chat) || chat.activeArchiveId !== archiveId || chat.history !== history ||
                 !chat.realReply?.enabled || chat.realReply.lastDecisionAt !== reservedAt || isQuietNow(chat.realReply, new Date())) continue;
             try {
                 await getAiReply(chat.id, 'private', true, '', {
+                    ...(scope ? { companion: scope } : {}),
                     realReply: true,
                     realReplySettings: normalize(chat.realReply),
                     realReplyPrompt: decisionPrompt(chat.realReply),
