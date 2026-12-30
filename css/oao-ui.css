@@ -1106,3 +1106,95 @@ input.oao-number:where(#setting-status-history-limit, #setting-auto-reply-interv
         transition: none;
     }
 }
+
+/* API 设置 · compact default layout. Keep the same DOM and live status nodes.
+   Size and align whole controls, not translated thumbs or detached hit areas. */
+:where(html:not(:has(head > #global-css-style:not(:empty)))) #api-settings-screen.oao-ui-surface {
+    .mcp-entry.kkt-item {
+        min-height: 47px;
+        padding-block: 7px;
+    }
+    .kkt-item-control:has(> #api-provider) {
+        gap: 0;
+        position: relative;
+    }
+    #api-provider {
+        width: 141px;
+        max-width: 100%;
+    }
+    #api-provider + .kkt-arrow {
+        position: absolute;
+        right: 0;
+        pointer-events: none;
+    }
+    #fetch-models-btn {
+        min-width: 48px;
+        min-height: 30px;
+        padding: 5px 9px;
+        border-radius: 12px;
+    }
+    #keep-alive-diagnostics > summary {
+        width: min(122px, 100%);
+        min-height: 28px;
+        line-height: 22px;
+        padding-block: 3px;
+    }
+    #keep-alive-diagnostics .keep-alive-options label { padding-inline-end: 11px; }
+
+    /* Short status beside the label; permission errors get their own line. */
+    .api-notification-row {
+        align-items: flex-start;
+    }
+    .api-notification-row > .kkt-item-content {
+        display: flex;
+        flex-flow: row wrap;
+        align-items: baseline;
+        justify-content: flex-start;
+        gap: 0 10px;
+        min-width: 0;
+    }
+    #system-notification-status {
+        max-width: 100%;
+        overflow-wrap: anywhere;
+        margin: 0;
+    }
+    .system-notification-actions, #system-notification-test-status { flex-basis: 100%; }
+    .system-notification-actions { gap: 4px 9px; }
+    #system-notification-test { min-width: 100px; }
+    #uvu-notification-preferences > summary {
+        white-space: nowrap;
+        width: max-content;
+        min-height: 35px;
+        padding-block: 5px;
+    }
+    #secondary-api-panel label:has(> [data-secondary-route="coupleSpace"]) {
+        max-width: 146px;
+    }
+    #visual-reference-album-panel .visual-reference-heading > .kkt-switch { margin-top: 20px; }
+    #visual-reference-album-form .visual-reference-field:has(#visual-reference-note) {
+        row-gap: 6px;
+        margin-bottom: 7px;
+    }
+    #visual-reference-album-form .document-edit-tools { margin-top: 0; }
+    #minimax-tts-settings > .kkt-item .kkt-item-subtitle { margin-top: 10px; }
+    #minimax-speech-advanced > .minimax-speech-group > details > summary {
+        min-height: 34px;
+        padding-block: 5px !important; /* legacy lenso shorthand */
+    }
+    #minimax-tts-settings.uvu-fusion-inline .minimax-tts-actions {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        gap: 8px 16px;
+    }
+    #minimax-tts-settings.uvu-fusion-inline .minimax-tts-actions > button {
+        flex: none;
+        width: auto;
+        min-width: 60px;
+        min-height: 35px;
+        padding: 2px;
+        white-space: nowrap;
+        border-radius: 12px;
+    }
+    #minimax-tts-settings .minimax-tts-actions > #minimax-director-preview { min-width: 65px; }
+}
