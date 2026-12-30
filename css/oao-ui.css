@@ -1254,6 +1254,7 @@ input.oao-number:where(#setting-status-history-limit, #setting-auto-reply-interv
         min-height: 35px;
         padding-block: 5px;
     }
+    #secondary-fetch-models-btn { min-height: 36px; }
     #secondary-api-panel label:has(> [data-secondary-route="coupleSpace"]) {
         max-width: 146px;
     }

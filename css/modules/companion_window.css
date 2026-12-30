@@ -1,0 +1,47 @@
+#api-settings-screen #oao-companion {
+    min-width: 0;
+    margin-right: 8px;
+    border-block: 1px solid var(--oao-line, #e2e9ee);
+    color: var(--oao-ink-2, #506175);
+    padding-block: 3px;
+}
+#oao-companion summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 40px;
+    font-weight: 500;
+    cursor: pointer;
+}
+#oao-companion > summary { color: var(--oao-ink, #223544); font-size: 14px; }
+#oao-companion summary::-webkit-details-marker { display: none; }
+#oao-companion summary::after {
+    content: '';
+    width: 6px;
+    height: 6px;
+    margin-inline: 6px;
+    border: solid currentColor;
+    border-width: 0 1.5px 1.5px 0;
+    transform: rotate(45deg);
+}
+#oao-companion[open] > summary::after, #oao-companion details[open] > summary::after { transform: rotate(225deg); }
+#oao-companion .companion-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-block: 4px 8px; }
+#oao-companion button {
+    cursor: pointer;
+    border: 1px solid #d7e4ec;
+    border-radius: 12px;
+    min-height: 40px;
+    padding: 6px 10px;
+    font-weight: 500;
+    line-height: 1.4;
+    font-family: inherit;
+    font-size: 13px;
+    color: #304c62;
+    background: #edf5fa;
+    flex: 1 1 auto;
+}
+#oao-companion button[hidden] { display: none; }
+#oao-companion button:disabled { opacity: .55; }
+#oao-companion #companion-test { width: 100%; margin: 5px 0 10px; background: transparent; color: inherit; }
+#oao-companion :is(#companion-notice,#companion-result):not(:empty) { font-weight: 500; padding-bottom: 6px; }
+#oao-companion #companion-result { white-space: pre-line; }
