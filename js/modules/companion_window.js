@@ -206,14 +206,9 @@
         await video.play();
         if (session !== s) return;
         if (occupied() || busy()) return close('请先结束其他画中画或媒体播放。');
-        const pip = await video.requestPictureInPicture();
+        await video.requestPictureInPicture();
         if (session !== s) return exitVideo(video);
         if (document.pictureInPictureElement !== video) return interrupted();
-        if (pip) {
-            const fit = () => s.view.resize(pip.width, pip.height);
-            fit();
-            if (pip.addEventListener) listen(pip, 'resize', fit);
-        }
     }
 
     async function open(mode, {minutes = 15, role = null} = {}) {

@@ -76,23 +76,61 @@ fs.mkdirSync(out, {recursive:true});
         await page.waitForFunction(()=>JSON.parse(localStorage.getItem('oao.companion.style.v1'))?.image);
         assert.notEqual(await preview.evaluate(c=>c.toDataURL()),original);
         await screenshot('custom');
-        await click('#companion-reset');
-        await page.waitForFunction(original=>document.getElementById('companion-preview').toDataURL()===original,original);
-        assert.ok(await page.isChecked('#companion-transparent'));
-        assert.deepEqual(await corner(), [0,0,0,0]);
-        const sample = await page.evaluate(() => {
+        const customFrame = await page.evaluate(() => {
             const canvas = document.createElement('canvas');
             const view = OAOCompanionViews.canvas(canvas);
-            const widths = [180, 120, 360, 0].map(side => {
-                view.resize(side,side);
-                const row = canvas.getContext('2d').getImageData(0,canvas.height/2,canvas.width,1).data;
-                const pixels = row.filter((a,i) => i%4===3 && a>=128).length;
-                return Math.round(pixels / canvas.width * (side || 168));
+            const preview = document.createElement('canvas');
+            preview.width = preview.height = 320;
+            preview.getContext('2d').drawImage(document.getElementById('companion-preview'),0,0);
+            // Compare the inscribed square of the portrait, avoiding antialiasing on the vinyl.
+            const portrait = el => el.getContext('2d').getImageData(85,85,150,150).data;
+            const first = portrait(canvas), expected = portrait(preview);
+            const same = first.every((value,i) => value === expected[i]);
+            const corner = [...canvas.getContext('2d').getImageData(0,0,1,1).data];
+            view.render(true, 100);
+            view.render(true, 600);
+            const rotated = portrait(canvas).some((value,i) => value !== first[i]);
+            view.remove();
+            return {same, corner, rotated};
+        });
+        assert.deepEqual(customFrame, {same:true, corner:[255,238,221,255], rotated:true});
+        await click('#companion-reset');
+        await page.waitForFunction(() => {
+            const style = JSON.parse(localStorage.getItem('oao.companion.style.v1'));
+            return style?.image === '' && style.color === '#ffffff' && style.transparent;
+        });
+        assert.equal(await preview.evaluate(c => c.toDataURL()) === original, true, 'reset restores the original bunny');
+        assert.ok(await page.isChecked('#companion-transparent'));
+        assert.deepEqual(await corner(), [0,0,0,0]);
+        // A system video window may composite transparent pixels on opaque white.
+        // Check the actual frame at different display sizes, including the first frame.
+        const coverage = await page.evaluate(() => {
+            const source = document.createElement('canvas');
+            const view = OAOCompanionViews.canvas(source);
+            const display = document.createElement('canvas');
+            const ctx = display.getContext('2d');
+            const samples = [358, 180, 120, 284].map((side,i) => {
+                if (i) view.render(true, i * 500);
+                display.width = display.height = side;
+                ctx.fillStyle = '#fff';
+                ctx.fillRect(0,0,side,side);
+                ctx.drawImage(source,0,0,side,side);
+                const mid = side / 2;
+                const span = data => {
+                    const dark = (value, index) => index % 4 === 0 && value < 128;
+                    const start = data.findIndex(dark) / 4;
+                    const end = data.findLastIndex(dark) / 4;
+                    if (start < 0 || Math.abs(start + end + 1 - side) > 2) return 0;
+                    return (end - start + 1) / side;
+                };
+                return Math.min(span(ctx.getImageData(0,mid,side,1).data),
+                    span(ctx.getImageData(mid,0,1,side).data));
             });
             view.remove();
-            return widths;
+            return samples;
         });
-        assert.deepEqual(sample,[56,56,56,56]);
+        console.log('Disc coverage', coverage);
+        assert.ok(coverage.every(ratio => ratio > .94 && ratio <= 1));
         await click('#companion-style > summary');
         await page.evaluate(()=>db.characters.pop());
         await click('#companion-test');
@@ -189,11 +227,6 @@ fs.mkdirSync(out, {recursive:true});
         if (caps.video) {
             await page.evaluate(() => {
                 window.releaseMedia = KeepAliveManager.suspendForMedia();
-                const open = HTMLVideoElement.prototype.requestPictureInPicture;
-                HTMLVideoElement.prototype.requestPictureInPicture = async function() {
-                    window.videoWindow = await open.call(this);
-                    return videoWindow;
-                };
             });
             await mode('video');
             assert.match(await page.locator('#companion-notice').innerText(), /媒体/);
@@ -210,15 +243,14 @@ fs.mkdirSync(out, {recursive:true});
                 if (action === 'exit') {
                     const frame = await page.evaluate(() => {
                         const canvas = track.canvas;
-                        const side = Math.min(videoWindow.width,videoWindow.height);
                         const ctx = canvas.getContext('2d');
                         const row = ctx.getImageData(0,canvas.height/2,canvas.width,1).data;
                         const pixels = row.filter((a,i) => i%4===3 && a>=128).length;
-                        return {side, diameter:pixels / canvas.width * side, corner:ctx.getImageData(0,0,1,1).data[3]};
+                        return {coverage:pixels / canvas.width, corner:ctx.getImageData(0,0,1,1).data[3]};
                     });
                     console.log('Video source', frame);
                     assert.equal(frame.corner,0);
-                    if (frame.side > 0) assert.ok(Math.abs(frame.diameter - Math.min(56,frame.side*310/320)) < 2);
+                    assert.ok(frame.coverage > .94);
                 }
                 if (action === 'pause') await page.evaluate(() => document.pictureInPictureElement.pause());
                 if (action === 'exit') await page.evaluate(() => document.exitPictureInPicture());

@@ -42,17 +42,11 @@
         circle(113, background);
         ctx.restore();
     }
-    function paint(canvas, image, base, angle, scale = 1) {
+    function paint(canvas, image, base, angle) {
         const ctx = canvas.getContext('2d');
         ctx.save();
         if (base) {
             ctx.clearRect(0, 0, 320, 320);
-            if (!transparent.checked && scale < 1) {
-                ctx.fillStyle = color.value;
-                ctx.fillRect(0, 0, 320, 320);
-            }
-            ctx.translate(160 * (1 - scale), 160 * (1 - scale));
-            ctx.scale(scale, scale);
             ctx.drawImage(base, 0, 0);
         } else paintBase(canvas, color.value);
         ctx.translate(160, 160);
@@ -188,23 +182,17 @@
         write(get('result'), !testing && result.startsWith('后台共') ? result + '\n采样不能证明回复已保存。' : result);
     });
 
-    function disc(canvas, video = true) {
+    function disc(canvas) {
         canvas.width = canvas.height = 320;
         const image = picture, base = document.createElement('canvas');
         base.width = base.height = 320;
         paintBase(base, color.value);
         if (!image) throw Error('ImageUnavailable');
-        // The system sizes video PiP. Keep the 310px artwork centered in its 320px frame.
-        // Until the host reports dimensions, use a third of the available side.
-        const fit = side => Math.min(1, (side > 0 ? size / side : 1 / 3) * 320 / 310);
-        let angle = 0, last = 0, scale = video ? fit(0) : 1;
-        const draw = () => paint(canvas, image, base, angle, scale);
+        // Video PiP scales the entire frame. Some system players composite transparent margins onto an opaque background.
+        let angle = 0, last = 0;
+        const draw = () => paint(canvas, image, base, angle);
         draw();
         return {
-            resize(width, height) {
-                scale = fit(Math.min(width, height));
-                draw();
-            },
             render(active, now) {
                 if (active && last && now > last) {
                     angle = (angle + Math.min(now - last, 1000) * Math.PI / 4000) % (Math.PI * 2);
@@ -227,7 +215,7 @@
         canvas.onclick = () => window.focus();
         canvas.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') window.focus(); };
         doc.body.append(canvas);
-        return disc(canvas, false);
+        return disc(canvas);
     }
     window.OAOCompanionViews = { size, canvas: disc, card };
 })();
