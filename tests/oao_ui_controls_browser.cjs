@@ -62,14 +62,16 @@ async function checkPair(locator, minimum) {
 async function checkApi(page) {
     await page.evaluate(() => switchScreen('api-settings-screen'));
     const disclosure = page.locator('#keep-alive-diagnostics > summary');
-    await disclosure.click();
+    await disclosure.locator('#keep-alive-chevron').click();
     await stableUI(page, '#keep-alive-diagnostics[open]');
     const geometry = await disclosure.evaluate(el => {
-        const arrow = getComputedStyle(el, '::after');
+        const arrow = getComputedStyle(el.querySelector('#keep-alive-chevron'), '::before');
         return { overflow: el.scrollWidth - el.clientWidth, width: arrow.width, height: arrow.height };
     });
     assert.ok(geometry.overflow <= 1, JSON.stringify(geometry));
     assert.equal(geometry.width, geometry.height, 'the rotating icon should stay square');
+    assert.equal(geometry.width, '13px');
+    assert.ok((await page.locator('#system-notification-test').boundingBox()).height <= 30);
     await disclosure.press('Enter');
     assert.equal(await page.locator('#keep-alive-diagnostics').evaluate(el => el.open), false);
     await page.locator('#api-form .kkt-switch:has(#secondary-api-enabled) .kkt-slider').click();

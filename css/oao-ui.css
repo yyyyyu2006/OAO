@@ -461,7 +461,7 @@
 :is(.minimax-speech-group > details, .storage-limits, :where(#uvu-notification-preferences))[open] > summary::before { transform: rotate(90deg); }
 
 /* Rotate a square chevron, not the full line box of a text glyph. */
-:is(.oao-disclosure, .memory-decay-overlay .memory-decay-advanced, #keep-alive-diagnostics) > summary::after {
+:is(.oao-disclosure, .memory-decay-overlay .memory-decay-advanced) > summary::after {
     content: "";
     flex: 0 0 var(--oao-space-2);
     box-sizing: border-box;
@@ -472,7 +472,7 @@
     transform: rotate(45deg);
     transition: transform var(--oao-dur) var(--oao-ease);
 }
-:is(.oao-disclosure, .memory-decay-overlay .memory-decay-advanced, #keep-alive-diagnostics)[open] > summary::after { transform: rotate(135deg); }
+:is(.oao-disclosure, .memory-decay-overlay .memory-decay-advanced)[open] > summary::after { transform: rotate(135deg); }
 
 /* An associated label is the visible target. Retain native file selection and its Tab stop. */
 :where(.oao-label-only, .oao-file-control), .form-group input:where(.oao-file-control) {
@@ -1195,11 +1195,31 @@ input.oao-number:where(#setting-status-history-limit, #setting-auto-reply-interv
         border-radius: 12px;
     }
     #keep-alive-diagnostics > summary {
-        width: min(122px, 100%);
+        width: fit-content;
+        max-width: 100%;
+        justify-content: flex-start;
+        gap: 2px;
         min-height: 28px;
         line-height: 22px;
         padding-block: 3px;
     }
+    /* An independent icon keeps Studio offsets separate from disclosure rotation. */
+    .oao-disclosure-arrow {
+        display: grid;
+        place-items: center;
+        flex: none;
+        width: 16px;
+        height: 20px;
+    }
+    .oao-disclosure-arrow::before {
+        content: "";
+        width: 13px;
+        height: 13px;
+        background: currentColor;
+        -webkit-mask: url("../assets/music/icons/chevron-right.svg") center / contain no-repeat;
+        mask: url("../assets/music/icons/chevron-right.svg") center / contain no-repeat;
+    }
+    [open] > summary > .oao-disclosure-arrow::before { transform: rotate(90deg); }
     #keep-alive-diagnostics .keep-alive-options label { padding-inline-end: 11px; }
 
     /* Short status beside the label; permission errors get their own line. */
@@ -1221,7 +1241,11 @@ input.oao-number:where(#setting-status-history-limit, #setting-auto-reply-interv
     }
     .system-notification-actions, #system-notification-test-status { flex-basis: 100%; }
     .system-notification-actions { gap: 4px 9px; }
-    #system-notification-test { min-width: 100px; }
+    #system-notification-test {
+        min-width: 0;
+        min-height: 30px;
+        padding: 3px 6px;
+    }
     #uvu-notification-preferences > summary {
         font-size: var(--oao-fs-micro);
         gap: var(--oao-space-1);
