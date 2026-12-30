@@ -1,6 +1,7 @@
 /* Scoped export surfaces; original chat and custom beauty rules stay untouched. */
-#chat-settings-screen>.app-header .cc-header-export { display:grid; place-items:center; flex:none; width:40px; height:40px; margin:0; padding:10px; border:0; border-radius:50%; background:#f1f5fa; color:#527498; cursor:pointer; }
+#chat-settings-screen>.app-header .cc-header-export { display:grid; place-items:center; flex:none; width:var(--oao-control-h-sm); height:var(--oao-control-h-sm); margin:0 var(--oao-space-3) 0 0; padding:var(--oao-space-2); position:relative; border:0; border-radius:50%; background:#f1f5fa; color:#527498; cursor:pointer; }
 #chat-settings-screen>.app-header .cc-header-export svg { width:18px; height:18px; }
+#chat-settings-screen > .app-header .cc-header-export::after { content:""; position:absolute; inset:-4px; }
 .cc-header-export:focus-visible { outline:2px solid #91b7e6; outline-offset:2px; }
 .cc-export-overlay.feature-dialog { position:absolute; inset:0; z-index:2000; display:flex; align-items:center; justify-content:center; padding:16px; box-sizing:border-box; background:rgba(28,35,44,.28); }
 .cc-export-overlay .cc-export-dialog { display:flex; flex-direction:column; width:100%; max-width:392px; max-height:min(92dvh,840px); min-height:0; margin:0; padding:0; border:0; border-radius:24px; background:#fff; color:#242b33; box-shadow:0 8px 36px #182a3b12; overflow:hidden; font-size:14px; line-height:1.6; }

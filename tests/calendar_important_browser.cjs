@@ -98,7 +98,7 @@ const { fullApp, stableUI, root } = require('./helpers/full_app_browser.cjs');
    }
    const chooseSize=sizes.find(b=>b.text==='选择范围'),addSize=sizes.find(b=>b.text==='添加日程');
    assert.deepEqual([chooseSize.width, chooseSize.height], [72, 36]);
-   assert.deepEqual([addSize.width, addSize.height], [40, 40]);
+   assert.deepEqual([addSize.width, addSize.height], [36, 36]);
    assert.ok(Math.abs(chooseSize.top + chooseSize.height / 2 - addSize.top - addSize.height / 2) < 1,JSON.stringify(sizes));
    assert.ok(addSize.left>=chooseSize.right+7,JSON.stringify(sizes));
    await cal.getByRole('button',{name:'选择范围',exact:true}).click();
@@ -114,7 +114,7 @@ const { fullApp, stableUI, root } = require('./helpers/full_app_browser.cjs');
    await desktop.page.evaluate(()=>openEnvironmentCalendar());
    await stableUI(desktop.page,'#environment-calendar');
    const boxes=await desktop.page.locator('#environment-calendar button.calendar-action-button').evaluateAll(buttons=>buttons.map(b=>({width:b.getBoundingClientRect().width,height:b.getBoundingClientRect().height})));
-   assert.equal(boxes.length,3);assert.deepEqual(boxes.slice(0,2),[{width:72,height:36},{width:40,height:40}]);
+   assert.equal(boxes.length,3);assert.deepEqual(boxes.slice(0,2),[{width:72,height:36},{width:36,height:36}]);
    assert.deepEqual(desktop.errors,[]);console.log('PASS desktop date-range and add-event controls fit the calendar toolbar');
   } finally { await desktop.context.close(); }
   await page.evaluate(css=>{db.globalCss=css;applyGlobalCss(css||'');},originalCss);

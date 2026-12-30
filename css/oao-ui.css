@@ -112,8 +112,20 @@
     height: max(var(--oao-control-h), 2em);
 }
 
-:where(#chat-settings-form > button[type="submit"]) { margin-top: var(--oao-space-5); }
-:where(#setting-tab-func.active ~ button[type="submit"]) { margin-top: 18px; }
+/* Panel Studio: keep the form actions in flow, including their hit areas. */
+:where(#chat-settings-form > button[type="submit"]) { margin-top: 11px; }
+:where(#setting-tab-func.active ~ button[type="submit"]) { margin-top: 9px; }
+:where(#group-settings-form) + .kkt-danger-btn:where(#clear-group-chat-history-btn) {
+    /* The container already supplies a row gap. */
+    margin-top: calc(10px - var(--oao-space-4));
+}
+:where(#setting-tab-basic) .kkt-item:has(> #setting-char-persona) > .document-edit-tools {
+    /* Redistribute the 12px row gap and 8px tool margins, leaving the next row in place. */
+    margin-block: -2px 18px;
+}
+:where(#setting-tab-basic) .sticker-assist-settings-row:has(> #sticker-description-settings-open) {
+    column-gap: 5px;
+}
 
 /* Keep save and clear aligned without forcing a theme's own button height. */
 :where(html:has(head > #global-css-style:not(:empty))) {
@@ -1069,6 +1081,16 @@ span.oao-value:where(#font-size-value, #temperature-value, #setting-avatar-radiu
     font-variant-numeric: tabular-nums;
 }
 .kkt-item-control:has(.oao-number + *) .oao-number { width: calc(3ch + 40px); }
+input.oao-number:where(#setting-max-memory) {
+    width: max(60px, 5ch + 16px);
+    height: max(var(--oao-inline-h), 2em);
+    margin-inline-end: 1px;
+    padding: 4px;
+}
+.kkt-item-control:has(.oao-number + *) .oao-number:where(#setting-reply-count-min, #setting-reply-count-max) {
+    width: max(50px, 3ch + 16px);
+    padding-inline: var(--oao-space-1);
+}
 input.oao-number:where(#setting-status-history-limit, #setting-auto-reply-interval) {
     width: calc(4ch + 26px);
     min-height: var(--oao-skin-min, 26px);
