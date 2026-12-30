@@ -79,7 +79,6 @@
     cursor: pointer;
     transition: background-color var(--oao-dur), color var(--oao-dur);
 }
-:where(html:has(head > #global-css-style:not(:empty))) :where(#widget-market-screen, #widget-add-modal) { --tab-grow: 0; --oao-skin-min: auto; }
 .size-nav-item.active,
 :where(#widget-add-category-tabs) .category-tab.active {
     color: var(--oao-theme-on-fill, var(--oao-accent-ink));

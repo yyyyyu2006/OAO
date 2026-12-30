@@ -71,7 +71,7 @@
   display: flex;
   width: 100%;
 }
-:where(html:not(:has(head > #global-css-style:not(:empty)))) .storage-bar {
+.storage-bar {
   gap: 2px;
 }
 

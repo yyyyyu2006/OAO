@@ -100,15 +100,8 @@
     align-items: center;
     gap: var(--oao-space-1);
 }
-.workshop-preset-tools > select { flex: var(--studio-select-flex, 1 1 10em); min-width: 0; }
-:where(html:has(head > #global-css-style:not(:empty))) :where(#drawing-workshop-screen) {
-    --studio-select-flex: 0 1 auto;
-    --studio-tool-flex: 0 1 auto;
-    --studio-tool-min: 0px;
-    --studio-tab-flex: 0 1 auto;
-}
-:where(html:not(:has(head > #global-css-style:not(:empty)))) .workshop-preset-tools > select { width: auto; }
-:where(html:not(:has(head > #global-css-style:not(:empty)))) .workshop-preset-tools:has([id$="-llm-preset-group-select"]) > select { flex-basis: 100%; }
+.workshop-preset-tools > select { flex: var(--studio-select-flex, 1 1 10em); min-width: 0; width: auto; }
+.workshop-preset-tools:has([id$="-llm-preset-group-select"]) > select { flex-basis: 100%; }
 .workshop-preset-tools:has([id$="-llm-preset-group-select"]) > button { flex: var(--studio-tool-flex, 1 0 var(--oao-control-h-sm)); }
 .workshop-append { display: flex; justify-content: end; }
 :where(#drawing-workshop-screen) .icon-btn-simple {
@@ -228,7 +221,7 @@ select:where(.workshop-prompt-edit .role-select) { flex: none; width: 8em; }
 }
 #workshop-preview-area img { max-width: 100%; }
 #workshop-preview-actions { gap: var(--oao-space-2); flex-wrap: wrap; }
-:where(html:not(:has(head > #global-css-style:not(:empty)))) #workshop-preview-actions .btn { flex: 1 1 7em; width: auto; }
+#workshop-preview-actions .btn { flex: 1 1 7em; width: auto; }
 #workshop-char-selection-list { max-height: 40dvh; overflow-y: auto; padding: 0; margin: var(--oao-space-4) 0; }
 #workshop-char-selection-list .list-item { border: 0; }
 

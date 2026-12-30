@@ -25,7 +25,7 @@
 }
 
 /* Keep section siblings and their original order for .kkt-group-title + .kkt-group skins. */
-:where(html:not(:has(head > #global-css-style:not(:empty)))) :where(#customize-form) .kkt-group-title { display: none; }
+:where(#customize-form) .kkt-group-title { display: none; }
 :where(#customize-form) .kkt-group-title { color: var(--oao-ink-2); font-size: var(--oao-fs-sub); }
 .kkt-settings-container {
     display: flex;
@@ -320,7 +320,8 @@
     flex: none;
 }
 /* Legacy slider skins use a 44 × 24 track and a 20px thumb/travel. */
-:root:where(:has(head > #global-css-style:not(:empty))) {
+:where(html:has(head > #global-css-style:not(:empty))) :where(.kkt-switch:not(.oao-ui-surface .kkt-switch)) {
+    --oao-switch-travel: calc(var(--oao-switch-w) - var(--oao-switch-h));
     --oao-switch-h: 24px;
     --oao-switch-knob: 20px;
 }

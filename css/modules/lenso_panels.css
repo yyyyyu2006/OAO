@@ -558,7 +558,7 @@
     grid-template-columns: minmax(0, 1.3fr) repeat(2, minmax(0, 1fr));
     gap: var(--oao-space-2);
 }
-:where(html:not(:has(head > #global-css-style:not(:empty)))) #minimax-tts-settings.uvu-fusion-inline .minimax-tts-actions > button {
+#minimax-tts-settings.uvu-fusion-inline .minimax-tts-actions > button {
     width: 100%;
     height: auto;
     min-height: var(--oao-control-h);

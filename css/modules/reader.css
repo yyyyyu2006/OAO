@@ -1,6 +1,5 @@
 /* Bookshelf and reader chrome. Preserve the book's pagination and user-selected page styles. */
-:where(html:has(head > #global-css-style:not(:empty))) .reader-bookshelf-content { padding: 15px; }
-:where(html:not(:has(head > #global-css-style:not(:empty)))) .reader-bookshelf-content { padding: var(--oao-panel-pad); }
+.reader-bookshelf-content { padding: var(--oao-panel-pad); }
 .reader-bookshelf-content {
     min-height: 0;
     background: var(--oao-surface);

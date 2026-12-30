@@ -91,8 +91,7 @@
 #auto-memory-modal.vector-settings-mode .auto-memory-heading h2 { font-size: 16px; }
 #auto-memory-modal:not(.vector-settings-mode) .vector-memory-fieldset { display: none; }
 
-:where(html:has(head > #global-css-style:not(:empty))) #memory-journal-screen .content { padding: 15px; background-color: var(--oao-surface); }
-:where(html:not(:has(head > #global-css-style:not(:empty)))) #memory-journal-screen .content, #memory-journal-detail-screen .content {
+#memory-journal-screen .content, #memory-journal-detail-screen .content {
     padding: var(--oao-space-4) var(--oao-panel-pad) calc(var(--oao-space-8) + env(safe-area-inset-bottom));
 }
 :where(#memory-journal-screen > .content, #memory-journal-detail-screen > .content) { background: var(--oao-surface); }

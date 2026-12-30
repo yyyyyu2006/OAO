@@ -95,7 +95,7 @@
 }
 /* Keep the action pair together. The scroller gives up space to a second
  * row for large counts / type, instead of hiding entries behind the bar. */
-:where(html:not(:has(head > #global-css-style:not(:empty)))) #world-book-multi-select-bar {
+#world-book-multi-select-bar {
     position: static;
     flex: none;
     flex-wrap: wrap;
@@ -104,17 +104,17 @@
     border-top: 0;
     padding: var(--oao-space-2) var(--oao-space-4) max(var(--oao-space-2), env(safe-area-inset-bottom));
 }
-:where(html:not(:has(head > #global-css-style:not(:empty)))) #world-book-select-count {
+#world-book-select-count {
     flex: none;
     font-size: var(--oao-fs-sub);
     font-variant-numeric: tabular-nums;
 }
-:where(html:not(:has(head > #global-css-style:not(:empty)))) #world-book-multi-select-bar > div {
+#world-book-multi-select-bar > div {
     flex: 1 1 max-content;
     min-width: 0;
     justify-content: flex-end;
 }
-:where(html:not(:has(head > #global-css-style:not(:empty)))) #world-book-multi-select-bar .btn {
+#world-book-multi-select-bar .btn {
     flex: 1 1 auto;
     font-size: var(--oao-fs-sub);
 }
@@ -230,7 +230,6 @@
 /* More / status bar presets */
 .menu-grid { gap: var(--oao-space-4); padding: var(--oao-panel-pad); border-top: 0; }
 #status-bar-manager-screen, #status-bar-editor-screen { background-color: var(--oao-surface); }
-:where(html:has(head > #global-css-style:not(:empty))) :where(#status-bar-manager-screen) > .content { padding: 15px; }
 .preset-grid { gap: var(--oao-space-4); }
 .preset-card {
     gap: var(--oao-space-3);
@@ -322,7 +321,7 @@
 #search-history-screen, .search-header, .search-filter-bar, .search-content { background-color: var(--oao-surface); }
 .search-header, .search-filter-bar, .search-option-toggle, .search-scope-select { gap: var(--oao-space-2); min-width: 0; }
 .search-header { box-shadow: none; }
-:where(html:not(:has(head > #global-css-style:not(:empty)))) .search-header {
+:where(#search-history-screen) .search-header {
     padding: max(var(--oao-space-3), env(safe-area-inset-top)) var(--oao-panel-pad) var(--oao-space-3);
 }
 :where(.search-header) .search-input-wrapper { min-width: 0; }
@@ -374,8 +373,8 @@
 }
 .search-scope-select svg { flex: none; }
 .search-option-toggle { min-height: var(--oao-skin-min, var(--oao-control-h-sm)); margin-inline-start: auto; }
-:where(html:not(:has(head > #global-css-style:not(:empty)))) .kkt-switch-small { transform: none; }
-:where(html:not(:has(head > #global-css-style:not(:empty)))) .search-content { padding: var(--oao-space-4) var(--oao-panel-pad); }
+:where(#search-history-screen) .kkt-switch-small { transform: none; }
+:where(#search-history-screen) .search-content { padding: var(--oao-space-4) var(--oao-panel-pad); }
 .search-stat-header, .search-group-name, .search-group-preview, .search-detail-title, .search-result-name,
 .search-result-time, .search-result-content, .keyword-highlight, .scope-item, .search-placeholder { font-family: inherit; }
 .search-stat-header {
@@ -411,7 +410,7 @@
 .search-detail-title { font-size: var(--oao-fs-title); color: var(--oao-ink); overflow-wrap: anywhere; }
 .search-result-list { padding: 0; }
 .search-result-item { border-bottom: 0; }
-:where(html:not(:has(head > #global-css-style:not(:empty)))) .search-result-item { padding: var(--oao-space-3) 0; }
+:where(#search-history-screen) .search-result-item { padding: var(--oao-space-3) 0; }
 .search-result-header { gap: var(--oao-space-2); align-items: baseline; flex-wrap: wrap; margin-bottom: var(--oao-space-1); }
 .search-result-name {
     font-weight: var(--oao-fw-strong);
@@ -471,7 +470,7 @@
 /* --- Tutorial Screen Styles --- */
 
 #tutorial-screen { background: var(--oao-surface); }
-:where(html:not(:has(head > #global-css-style:not(:empty)))) #tutorial-screen .content { padding: var(--oao-panel-pad); }
+#tutorial-screen .content { padding: var(--oao-panel-pad); }
 #tutorial-content-area > * { flex-shrink: 0; }
 .tutorial-item {
     margin: 0;
@@ -630,7 +629,7 @@ summary.oao-release-heading::after {
 #gh-help-overlay { position: fixed; z-index: 9999; }
 .gh-warning { color: var(--oao-danger); }
 /* Two neighbouring controls, kept directly under the original content node. */
-:where(html:not(:has(head > #global-css-style:not(:empty)))) #tutorial-content-area {
+#tutorial-content-area {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     grid-auto-rows: max-content;
@@ -638,12 +637,9 @@ summary.oao-release-heading::after {
     column-gap: var(--oao-space-2);
 }
 :where(#tutorial-content-area) > :not(.btn) { grid-column: 1 / -1; min-width: 0; }
-:where(html:not(:has(head > #global-css-style:not(:empty)))) #tutorial-content-area > .btn {
+#tutorial-content-area > .btn {
     margin-block: var(--oao-space-4);
     padding-inline: var(--oao-space-2);
-}
-:where(html:has(head > #global-css-style:not(:empty))) :where(#tutorial-content-area > label.btn) {
-    margin-top: 15px;
 }
 .tutorial-group-title {
     font-size: var(--oao-fs-body);

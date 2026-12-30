@@ -188,6 +188,75 @@ async function verifyLegacyMenu(page) {
     }
 }
 
+// A chat-only skin cannot change form geometry. An explicit form rule still wins.
+async function verifyPanelBoundary(page) {
+    await page.evaluate(() => switchScreen('api-settings-screen'));
+    await stableUI(page, '#api-settings-screen');
+    const measure = () => page.evaluate(() => {
+        const box = id => document.querySelector(id).getBoundingClientRect();
+        const provider = box('#api-provider');
+        return {
+            heights: ['#api-preset-select', '#api-apply-preset', '#save-btn', '#visual-reference-save',
+                '#fetch-models-btn', '#api-provider', '#visual-reference-note'].map(id => box(id).height),
+            arrowGap: box('#api-provider + .kkt-arrow').right - provider.right,
+            label: getComputedStyle(document.querySelector('#uvu-notification-preferences > summary')).fontSize
+        };
+    });
+    const chatOnly = '#chat-room-screen .message-bubble { letter-spacing: .2px; }';
+    try {
+        const stock = await measure();
+        assert.deepEqual(stock.heights, [44, 44, 44, 44, 30, 36, 88]);
+        assert.equal(stock.arrowGap, 0);
+        assert.equal(stock.label, '12px');
+        await page.evaluate(css => applyGlobalCss(css), chatOnly);
+        assert.deepEqual(await measure(), stock);
+        await page.evaluate(css => applyGlobalCss(css), chatOnly +
+            ' #save-btn { height:32px } #api-preset-select { height:30px }');
+        assert.deepEqual((await measure()).heights.slice(0, 4), [30, 44, 32, 44]);
+        await page.evaluate(() => { renderTutorialContent(); switchScreen('tutorial-screen'); });
+        await stableUI(page, '#tutorial-content-area');
+        const buttons = page.locator('#tutorial-content-area > .btn');
+        const tops = await buttons.evaluateAll(nodes => nodes.map(n => n.offsetTop));
+        assert.equal(tops.length, 2);
+        assert.equal(tops[0], tops[1]);
+    } finally {
+        await page.evaluate(() => applyGlobalCss(db.globalCss || ''));
+    }
+}
+
+async function verifyAuxiliaryPanels(page) {
+    const chat = '#chat-list-screen .item-name { letter-spacing: .2px; }';
+    // Compare real mounted controls, including lazy-loaded screens.
+    async function compare(selector, custom = '') {
+        await stableUI(page, selector);
+        const size = css => page.evaluate(([css, selector]) => {
+            applyGlobalCss(css);
+            return [...document.querySelectorAll(selector)].map(n => [n.offsetWidth, n.offsetHeight, getComputedStyle(n).padding]);
+        }, [css, selector]);
+        const base = await size('');
+        assert.ok(base.length && base.every(([w, h]) => w && h), selector);
+        assert.deepEqual(await size(chat), base, selector);
+        if (custom) assert.equal((await size(chat + custom))[0][1], 32);
+    }
+    try {
+        await page.evaluate(() => { renderChatList(); switchScreen('chat-list-screen'); });
+        await page.locator('#create-group-btn-kkt').click();
+        await compare('#create-group-form button[type=submit]', '.modal-window .btn { height:32px; padding-block:3px }');
+        await page.mouse.click(5, 5);
+        await page.evaluate(() => document.getElementById('sticker-menu-btn').click());
+        await compare('#sticker-menu-actionsheet .action-sheet-button:first-child');
+        await page.locator('#menu-cancel-btn').click();
+        await page.evaluate(async () => { await loadDrawingWorkshop(); switchScreen('drawing-workshop-screen'); });
+        await compare('#workshop-api-preset-select');
+        await page.evaluate(async () => { await loadReaderApp(); switchScreen('reader-bookshelf-screen'); });
+        await compare('.reader-bookshelf-content');
+        await page.evaluate(async () => { await renderWidgetMarket(); switchScreen('widget-market-screen'); });
+        await compare('#widget-tab-templates');
+    } finally {
+        await page.evaluate(() => applyGlobalCss(db.globalCss || ''));
+    }
+}
+
 async function verifySettings(page) {
     await page.evaluate(() => openChatRoom('theme-c', 'private'));
     await page.locator('#chat-settings-btn').click();
@@ -245,6 +314,8 @@ async function verifyChats(page) {
             try {
                 page.setDefaultTimeout(6000);
                 await seed(page);
+                await verifyPanelBoundary(page);
+                if (width === 375) await verifyAuxiliaryPanels(page);
                 const before = await state(page);
                 await verifyList(page, false);
                 await apply(page, skin);

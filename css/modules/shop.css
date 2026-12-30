@@ -53,7 +53,7 @@
 /* A floating cart can cover the second column's buy button mid-scroll.
  * Reserve its own row in the existing flex shell, including the safe area.
  * Keep the original absolute positioning and offsets for custom skins. */
-:where(html:not(:has(head > #global-css-style:not(:empty)))) {
+:where(#shop-screen) {
     #shop-content-container { padding: var(--oao-space-5) var(--oao-space-4) var(--oao-space-3); }
     .shop-tabs { padding-inline: var(--oao-space-2); }
     .shop-tab-item { padding-inline: clamp(var(--oao-space-2), 3vw, var(--oao-space-3)); }
@@ -408,7 +408,7 @@
     width: 54px;
 }
 
-:where(html:not(:has(head > #global-css-style:not(:empty)))) .shop-cart-fab {
+.shop-cart-fab {
     position: relative;
     inset: auto;
     flex: none;
@@ -418,7 +418,7 @@
     min-width: var(--oao-control-h);
     border-radius: var(--oao-radius-pill);
 }
-:where(html:not(:has(head > #global-css-style:not(:empty)))) .shop-cart-fab:not(.has-items) { width: var(--oao-control-h); }
+.shop-cart-fab:not(.has-items) { width: var(--oao-control-h); }
 :where(html:not(:has(head > #global-css-style:not(:empty)))) .shop-cart-fab.has-items {
     background: var(--oao-accent-fill);
     box-shadow: none;

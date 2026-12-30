@@ -47,10 +47,52 @@
  * height must not be clamped by new touch minima, even with !important.
  * Keep these fallbacks local: other tools, cards and the app shell opt out. */
 :where(html:has(head > #global-css-style:not(:empty)))
-:where(.oao-ui-surface, .modal-window, .action-sheet, #chat-expansion-panel, .reader-paragraph-menu, .reader-settings-panel, .reader-comment-panel) {
+:where(.oao-ui-surface, .modal-window, .action-sheet, #chat-expansion-panel) {
     --oao-skin-min: auto;
     --oao-skin-button-y: var(--oao-space-2);
     --oao-skin-compact-y: var(--oao-space-2);
+}
+
+/* A chat skin must not collapse unrelated forms. Keep structural minima
+ * here, not on chat, profile cards or legacy dialogs. Give skinned controls
+ * a zero-specificity preferred height, so an author's height still wins. */
+:where(html:has(head > #global-css-style:not(:empty)))
+:where(#api-settings-screen, #tutorial-screen, #cot-settings-screen, #customize-screen,
+       #chat-settings-screen, #group-settings-screen, #world-book-screen, #edit-world-book-screen,
+       #status-bar-manager-screen, #status-bar-editor-screen, #storage-analysis-screen,
+       #memory-journal-screen, #memory-journal-detail-screen, #search-history-screen,
+       #drawing-workshop-screen, #widget-market-screen, #reader-bookshelf-screen, #shop-screen) {
+    --oao-skin-min: initial;
+    --oao-skin-compact-y: initial;
+}
+
+/* Only the full-size actions and native fields here need a preferred height.
+ * Compact tools, nested dialogs and multi-line editors size themselves. */
+:where(html:has(head > #global-css-style:not(:empty))) {
+    /* Do not clamp custom dialog heights. Exclude profile cards, file proxies
+     * and nested toolbars; only size the form's own actions. */
+    :where(.modal-window > .btn, .modal-window > form > .btn,
+           .modal-window .oao-actions > .btn, .action-sheet > .btn):not(:where(
+               .btn-small, .oao-file-control, .oao-label-only, .panel-compact-action, #profile-card-modal *)) {
+        height: max(var(--oao-control-h), 2em);
+    }
+    :where(.action-sheet > .action-sheet-button) {
+        height: max(var(--oao-row-h), 2em);
+    }
+    :where(.modal-window .form-group > textarea:not([rows], [style*="height"])) {
+        height: var(--oao-editor-h, 88px);
+    }
+    :where(#api-settings-screen #save-btn, #visual-reference-save,
+           #api-settings-screen .oao-field-actions > :is(select, .btn),
+           #api-settings-screen .oao-actions > .btn, #tutorial-content-area > .btn) {
+        --oao-skin-min: auto;
+        height: max(var(--oao-control-h), 2em);
+    }
+    :where(#api-settings-screen .kkt-item-control > :is(select, input[type=text], input[type=password], input[type=url])) {
+        --oao-skin-min: auto;
+        height: var(--oao-control-h-sm);
+    }
+    :where(#visual-reference-note) { --oao-skin-min: auto; height: var(--oao-editor-h, 88px); }
 }
 
 /* Single-line tools need a default hit area even if a skin only changes
@@ -58,15 +100,12 @@
  * height, unlike a minimum. Multi-line actions keep their natural height. */
 :where(html:has(head > #global-css-style:not(:empty)))
 :where(.workshop-tab, .size-nav-item, #widget-add-category-tabs .category-tab,
+    #widget-market-screen .widget-card-btn, .workshop-preset-tools > .icon-btn-simple,
     .model-picker-trigger, .storage-select-all-btn, .storage-resource-check-btn,
     #drawing-workshop-screen .radio-group-pills label, .identity-lock-crop-title button,
     .identity-lock-preview-actions button) {
+    --oao-skin-min: auto;
     height: max(var(--oao-control-h-sm), 2em);
-}
-:where(html:has(head > #global-css-style:not(:empty)))
-:where(#drawing-workshop-screen .workshop-section-body,
-    #drawing-workshop-screen .workshop-entry) :where(select, input[type=text], input[type=password], input[type=number]) {
-    height: max(var(--oao-control-h), 2em);
 }
 :where(html:has(head > #global-css-style:not(:empty))) :where(#shop-screen .cart-clear-btn) {
     width: max(var(--oao-control-h), 2.5em);
@@ -76,11 +115,16 @@
 :where(#chat-settings-form > button[type="submit"]) { margin-top: var(--oao-space-5); }
 :where(#setting-tab-func.active ~ button[type="submit"]) { margin-top: 18px; }
 
-/* Match the skinned KKT clear action (50px) even when a font changes
- * its native line box. Explicit theme heights still win. */
-:where(html:has(head > #global-css-style:not(:empty)))
-:where(#clear-chat-history-btn, #chat-settings-form > button[type="submit"]) {
-    height: max(50px, calc(2 * var(--oao-fs-body)));
+/* Keep save and clear aligned without forcing a theme's own button height. */
+:where(html:has(head > #global-css-style:not(:empty))) {
+    :where(#clear-chat-history-btn, #clear-group-chat-history-btn,
+           #chat-settings-form > button[type="submit"], #group-settings-form > button[type="submit"]) {
+        --oao-skin-min: auto;
+        height: max(var(--oao-control-h), 2em);
+    }
+    .kkt-danger-btn:where(#clear-chat-history-btn, #clear-group-chat-history-btn) {
+        padding: var(--oao-space-2) var(--oao-space-4);
+    }
 }
 
 /* Visually redundant labels still name the fields. Contain just this
@@ -210,15 +254,8 @@
     align-items: start;
 }
 
-/* Keep the skin's edge-to-edge scroller. Match the API screen's .content
- * inset inside private settings without changing the group settings layout. */
-:where(html:has(head > #global-css-style:not(:empty)))
-    :where(#chat-settings-screen) .kkt-settings-container { padding: 10px 18px; }
-:where(html:has(head > #global-css-style:not(:empty)))
-    :where(#group-settings-screen) .kkt-settings-container { padding: 10px; }
-:where(html:not(:has(head > #global-css-style:not(:empty))))
-    :is(#chat-settings-screen, #group-settings-screen) > .content,
-:where(html:not(:has(head > #global-css-style:not(:empty))))
+/* Form insets belong to the panel, not to the chat skin. */
+:is(#chat-settings-screen, #group-settings-screen) > .content,
 :is(#api-settings-screen, #cot-settings-screen, #customize-screen, #edit-world-book-screen,
     #status-bar-manager-screen, #status-bar-editor-screen, #storage-analysis-screen) > .content {
     padding: var(--oao-space-2) var(--oao-space-4) calc(var(--oao-space-8) + env(safe-area-inset-bottom));
@@ -393,14 +430,14 @@
 }
 
 /* Native details keep their click and keyboard behaviour. */
-:is(.minimax-speech-group > details, .storage-limits) > summary {
+:is(.minimax-speech-group > details, .storage-limits, :where(#uvu-notification-preferences)) > summary {
     display: flex;
     align-items: center;
     gap: var(--oao-space-2);
     list-style: none;
 }
-:is(.minimax-speech-group > details, .storage-limits) > summary::-webkit-details-marker { display: none; }
-:is(.minimax-speech-group > details, .storage-limits) > summary::before {
+:is(.minimax-speech-group > details, .storage-limits, :where(#uvu-notification-preferences)) > summary::-webkit-details-marker { display: none; }
+:is(.minimax-speech-group > details, .storage-limits, :where(#uvu-notification-preferences)) > summary::before {
     content: "";
     flex: 0 0 var(--oao-icon-sm);
     height: var(--oao-icon-sm);
@@ -409,7 +446,7 @@
     mask: url("../assets/music/icons/chevron-right.svg") center / contain no-repeat;
     transition: transform var(--oao-dur) var(--oao-ease);
 }
-:is(.minimax-speech-group > details, .storage-limits)[open] > summary::before { transform: rotate(90deg); }
+:is(.minimax-speech-group > details, .storage-limits, :where(#uvu-notification-preferences))[open] > summary::before { transform: rotate(90deg); }
 
 /* Rotate a square chevron, not the full line box of a text glyph. */
 :is(.oao-disclosure, .memory-decay-overlay .memory-decay-advanced, #keep-alive-diagnostics) > summary::after {
@@ -489,14 +526,14 @@
     padding: 0 var(--oao-space-3);
 }
 :where(html:has(head > #global-css-style:not(:empty)))
-:where(.modal-window:not(.peek-settings-window), #chat-settings-screen, #group-settings-screen, #customize-screen)
+:where(.modal-window:not(.peek-settings-window))
     :is(input:where(:not([type=checkbox], [type=radio], [type=range], [type=file], [type=color], [type=hidden], [type=button], [type=submit])), select):where(:not([style*="background"], #setting-status-history-limit, #setting-auto-reply-interval)) {
     height: var(--oao-control-h);
 }
 :is(.modal-window, .kkt-item, .gp-panel, .uvu-mono-panel,
     :where(.oao-ui-surface) > .content, .oao-field-stack) textarea:where(:not([style*="background"])) {
     padding: 10px var(--oao-space-3);
-    min-height: var(--oao-skin-min, 88px);
+    min-height: var(--oao-skin-min, var(--oao-editor-h, 88px));
 }
 :is(.modal-window, .kkt-item, .gp-panel, .uvu-mono-panel,
     :where(.oao-ui-surface) > .content, .oao-field-stack) :is(input, select, textarea):focus:not([type=checkbox], [type=radio], [type=range]) {
@@ -629,7 +666,7 @@ input[type=checkbox]:is(.panel-switch, .uvu-am-switch, .gp-switch, .pat-pat-swit
 :where(.modal-window label.btn) { display: flex; align-items: center; justify-content: center; margin: 0; }
 .modal-window > .btn + .btn,
 .modal-window > form > .btn + .btn { margin-block-start: var(--oao-space-2); }
-:where(html:not(:has(head > #global-css-style:not(:empty)))) .modal-window.oao-wide-dialog { width: min(640px, calc(100% - 32px)); }
+:where(.modal-window).oao-wide-dialog { width: min(640px, calc(100% - 32px)); }
 .full-screen-modal > .modal-window { max-height: 100%; }
 /* Name, avatar and checkbox share a full-row label target. */
 .oao-people {
@@ -889,7 +926,7 @@ input[type=checkbox]:is(.panel-switch, .uvu-am-switch, .gp-switch, .pat-pat-swit
 .oao-actions-adaptive { display: flex; flex-wrap: wrap; }
 .oao-actions-adaptive > .btn { flex: 1 1 5em; }
 .oao-actions-three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-:where(html:not(:has(head > #global-css-style:not(:empty)))) .oao-actions > .btn { width: 100%; margin: 0; padding-inline: var(--oao-space-2); }
+:where(.oao-actions) > .btn { width: 100%; margin: 0; padding-inline: var(--oao-space-2); }
 /* Preserve the old capture and private-edit button hooks for author skins. */
 :where(html:not(:has(head > #global-css-style:not(:empty)))) :where(#private-msg-edit-form) .btn-small {
     min-height: var(--oao-control-h);
@@ -1086,7 +1123,7 @@ input.oao-number:where(#setting-status-history-limit, #setting-auto-reply-interv
 .oao-preset-tools + .oao-actions { margin-block-start: var(--oao-space-6); }
 .oao-preset-tools + .oao-actions > .btn { min-height: var(--oao-control-h); }
 
-:where(html:not(:has(head > #global-css-style:not(:empty)))) #world-book-selection-modal .app-header { background: var(--oao-surface); border-bottom: 0; }
+:where(#world-book-selection-modal) .app-header { background: var(--oao-surface); border-bottom: 0; }
 #wb-selector-breadcrumb {
     flex: none;
     display: flex;
@@ -1109,7 +1146,13 @@ input.oao-number:where(#setting-status-history-limit, #setting-auto-reply-interv
 
 /* API 设置 · compact default layout. Keep the same DOM and live status nodes.
    Size and align whole controls, not translated thumbs or detached hit areas. */
-:where(html:not(:has(head > #global-css-style:not(:empty)))) #api-settings-screen.oao-ui-surface {
+:where(#api-settings-screen #api-provider) {
+    padding-right: var(--oao-space-3);
+    text-align-last: right;
+    width: 141px;
+    max-width: 100%;
+}
+#api-settings-screen.oao-ui-surface {
     .mcp-entry.kkt-item {
         min-height: 47px;
         padding-block: 7px;
@@ -1117,10 +1160,6 @@ input.oao-number:where(#setting-status-history-limit, #setting-auto-reply-interv
     .kkt-item-control:has(> #api-provider) {
         gap: 0;
         position: relative;
-    }
-    #api-provider {
-        width: 141px;
-        max-width: 100%;
     }
     #api-provider + .kkt-arrow {
         position: absolute;
@@ -1162,6 +1201,8 @@ input.oao-number:where(#setting-status-history-limit, #setting-auto-reply-interv
     .system-notification-actions { gap: 4px 9px; }
     #system-notification-test { min-width: 100px; }
     #uvu-notification-preferences > summary {
+        font-size: var(--oao-fs-micro);
+        gap: var(--oao-space-1);
         white-space: nowrap;
         width: max-content;
         min-height: 35px;
