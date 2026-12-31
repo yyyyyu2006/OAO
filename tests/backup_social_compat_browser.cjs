@@ -32,7 +32,7 @@ const server = http.createServer((req, res) => {
         const page = await context.newPage();
         page.on('pageerror', error => errors.push(error.message));
         page.on('download', download => {
-            if (download.suggestedFilename().startsWith('UwU_PreImport_Recovery_'))
+            if (download.suggestedFilename().startsWith('OωO_PreImport_Recovery_'))
                 recoveryDownloads.push(download.path().then(file => JSON.parse(fs.readFileSync(file, 'utf8'))));
         });
         let acceptImport = false;
@@ -73,7 +73,7 @@ const server = http.createServer((req, res) => {
         if(process.env.UVU_BROWSER_OUTPUT_DIR)await page.screenshot({path:path.join(process.env.UVU_BROWSER_OUTPUT_DIR,'backup-password.png')});
         await prompt.getByText('确定').click();
         const protectedFile=await protectedDownload;
-        assert.match(protectedFile.suggestedFilename(),/\.oao$/);
+        assert.match(protectedFile.suggestedFilename(),/^OωO_Backup_.*\.owo$/);
         const testBytes=fs.readFileSync(await protectedFile.path());
         for (const value of ['wrong','test-only']) {
             await page.locator('#storage-import-file').setInputFiles({name:'renamed.txt',mimeType:'text/plain',buffer:testBytes});

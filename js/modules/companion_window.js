@@ -180,7 +180,7 @@
         }
         s.view.render(!s.interrupted, now);
         const status = navigator.onLine === false ? '已离线，唱片暂停' :
-            s.interrupted ? '刷新中断，请返回 OAO' : s.resumed ? '已恢复刷新' : '跨应用小窗已开启';
+            s.interrupted ? '刷新中断，请返回 OωO' : s.resumed ? '已恢复刷新' : '跨应用小窗已开启';
         const message = [status + ' · ' + s.endTime + ' 结束', s.gap && '曾停顿 ' + s.gap, s.contactStatus].filter(Boolean).join('。');
         if (message !== notice) { notice = message; notify(); }
     }
@@ -281,5 +281,5 @@
                 '浏览器未允许画中画。' : '无法打开小窗，请重试。');
         }
     }
-    window.OAOCompanion = { capabilities, snapshot, subscribe, open, close, startTest, finishTest, recordObservation, permission, revoke };
+    window.OAOCompanion = window.UvUCompanion = window.OwOCompanion = { capabilities, snapshot, subscribe, open, close, startTest, finishTest, recordObservation, permission, revoke };
 })();

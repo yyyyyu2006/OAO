@@ -205,17 +205,17 @@
     }
     function card(popup) {
         const doc = popup.document;
-        doc.title = 'OAO';
+        doc.title = 'OωO';
         doc.body.style.cssText = 'margin:0;display:grid;place-items:center;height:100vh;background:' + (transparent.checked ? 'transparent' : color.value);
         const canvas = doc.createElement('canvas');
         canvas.style.cssText = `width:min(100vmin, ${size}px);aspect-ratio:1;cursor:pointer`;
         canvas.tabIndex = 0;
         canvas.setAttribute('role', 'button');
-        canvas.setAttribute('aria-label', '回到 OAO');
+        canvas.setAttribute('aria-label', '回到 OωO');
         canvas.onclick = () => window.focus();
         canvas.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') window.focus(); };
         doc.body.append(canvas);
         return disc(canvas);
     }
-    window.OAOCompanionViews = { size, canvas: disc, card };
+    window.OAOCompanionViews = window.UvUCompanionViews = window.OwOCompanionViews = { size, canvas: disc, card };
 })();

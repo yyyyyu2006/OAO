@@ -5,7 +5,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const source = name => fs.readFileSync(path.join(__dirname, '..', name), 'utf8');
 
-test('OAO release archive is newest first and loaded with its matching cache version', () => {
+test('OωO release archive is newest first and loaded with its matching cache version', () => {
     const releases = vm.runInNewContext(source('js/modules/release_notes.js') + '\noaoReleases');
     assert.ok(releases.length);
     let previous = Infinity;

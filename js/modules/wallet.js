@@ -82,7 +82,7 @@
             } catch(error) { byId('wallet-pin-error').textContent=error.message; return null; }
         }
         for(let attempts=0;attempts<3;attempts++){
-            const typed=await promptPin('用于确认这笔 OAO 虚拟账务');
+            const typed=await promptPin('用于确认这笔 OωO 虚拟账务');
             if (!typed) return null;
             try { if(await ledger.verifyPin(typed,currentState().pin))return typed; }
             catch(error) { showToast(error.message); return null; }
@@ -145,12 +145,12 @@
         const front=document.createElement('div');front.className='wallet-metal-face wallet-metal-front';
         const name=document.createElement('div');name.className='wallet-card-name';name.textContent=card.name;
         const tail=document.createElement('div');tail.className='wallet-card-tail';tail.textContent='••••  ••••  ••••  '+card.tail;
-        const brand=document.createElement('div');brand.className='wallet-card-brand';brand.textContent='OAO WALLET';
-        const logo=document.createElement('div');logo.className='wallet-card-logo';logo.textContent='OAO';const signature=document.createElement('small');signature.textContent='Signature';logo.append(signature);
+        const brand=document.createElement('div');brand.className='wallet-card-brand';brand.textContent='OωO WALLET';
+        const logo=document.createElement('div');logo.className='wallet-card-logo';logo.textContent='OωO';const signature=document.createElement('small');signature.textContent='Signature';logo.append(signature);
         front.append(name,tail,brand,logo);
         const back=document.createElement('div');back.className='wallet-metal-face wallet-metal-back';
         const stripe=document.createElement('div');stripe.className='wallet-magstripe';
-        const backLabel=document.createElement('div');backLabel.className='wallet-card-name';backLabel.textContent='OAO 虚拟银行卡';
+        const backLabel=document.createElement('div');backLabel.className='wallet-card-name';backLabel.textContent='OωO 虚拟银行卡';
         const balance=document.createElement('div');balance.className='wallet-card-tail';balance.textContent='可用零钱  ¥ '+money(card.balance);
         const sign=document.createElement('div');sign.className='wallet-signature';
         const number=document.createElement('div');number.className='wallet-card-back-number';number.textContent='••••  ••••  ••••  '+card.tail;
@@ -234,7 +234,7 @@
     }
     function renderCards(){
         try{const state=currentState();deck(byId('wallet-card-deck'),state);const list=byId('wallet-card-list');list.replaceChildren();
-            state.cards.forEach(card=>{const row=document.createElement('div');row.className='wallet-list-item';const icon=document.createElement('span');icon.className='wallet-card-mini';icon.textContent='OAO';const meta=document.createElement('div');meta.className='wallet-list-meta';const name=document.createElement('div');name.className='wallet-list-title';name.textContent=card.name;const tail=document.createElement('div');tail.className='wallet-list-sub';tail.textContent='OAO 虚拟卡  ···· '+card.tail+' · ¥ '+money(card.balance);meta.append(name,tail);const controls=document.createElement('div');controls.className='wallet-card-controls';for(const [label,kind] of [['存入','withdraw'],['转回','recharge']]){const button=document.createElement('button');button.type='button';button.textContent=label;button.addEventListener('click',()=>cardOperation(kind,card.id));controls.append(button);}row.append(icon,meta,controls);list.append(row);});
+            state.cards.forEach(card=>{const row=document.createElement('div');row.className='wallet-list-item';const icon=document.createElement('span');icon.className='wallet-card-mini';icon.textContent='OωO';const meta=document.createElement('div');meta.className='wallet-list-meta';const name=document.createElement('div');name.className='wallet-list-title';name.textContent=card.name;const tail=document.createElement('div');tail.className='wallet-list-sub';tail.textContent='OωO 虚拟卡  ···· '+card.tail+' · ¥ '+money(card.balance);meta.append(name,tail);const controls=document.createElement('div');controls.className='wallet-card-controls';for(const [label,kind] of [['存入','withdraw'],['转回','recharge']]){const button=document.createElement('button');button.type='button';button.textContent=label;button.addEventListener('click',()=>cardOperation(kind,card.id));controls.append(button);}row.append(icon,meta,controls);list.append(row);});
         }catch(error){showToast(error.message);}
     }
     function renderFamily(){
@@ -294,7 +294,7 @@
         ])].map(row=>row.map((v,i)=>i===3&&/^-?[0-9]+[.][0-9]{2}$/.test(v)?v:quote(v)).join(',')).join('\r\n');
         const a=document.createElement('a');
         a.href=URL.createObjectURL(new Blob(['\ufeff',csv],{type:'text/csv;charset=utf-8'}));
-        a.download='OAO-账单.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+        a.download='OωO-账单.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
     }
 
     function monthKey(time) {

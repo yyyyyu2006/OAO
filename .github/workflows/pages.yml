@@ -43,10 +43,17 @@ jobs:
         run: node --test tests/pages_bundle.test.cjs
       - name: Build static sites
         shell: bash
+        env:
+          BEFORE: ${{ github.event.before }}
         run: |
+          previous=(--previous-site 'https://yyyyyu2006.github.io/OwO/')
+          # First push after the repository rename has no previous site under /OwO/.
+          if [[ "$GITHUB_REF" == refs/heads/main && "$BEFORE" == f5a8b0131085de4f82015a7605ae7523786848ea ]]; then
+            previous=()
+          fi
           node tools/build_pages.cjs --main .site-main --test .site-test --out .pages-site \
             --main-sha "$(git -C .site-main rev-parse HEAD)" --test-sha "$(git -C .site-test rev-parse HEAD)" \
-            --previous-site 'https://yyyyyu2006.github.io/OAO/'
+            "${previous[@]}"
       - name: Configure Pages
         uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5
       - name: Upload site

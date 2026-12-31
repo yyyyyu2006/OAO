@@ -86,7 +86,8 @@ async function build() {
     let html = fs.readFileSync(htmlPath, 'utf8');
     if (!/<head(?:\s[^>]*)?>/i.test(html)) throw Error('Test index has no head');
     html = html.replace(/(<head(?:\s[^>]*)?>)/i, '$1\n<script src="js/test_storage.js"></script>');
-    html = html.replace(/<title>[\s\S]*?<\/title>/i, '<title>OAO 测试版</title>');
+    html = html.replace(/<title>[\s\S]*?<\/title>/i, '<title>OωO 测试版</title>');
+    html = html.replace(/(<meta\s+name="apple-mobile-web-app-title"\s+content=")[^"]*"/i, '$1OωO 测试版"');
     fs.writeFileSync(htmlPath, html);
     fs.copyFileSync(path.join(__dirname, 'pages/test_storage.js'), path.join(preview, 'js/test_storage.js'));
     const databases = ['章鱼喷墨机DB_ee', 'uvu-music-local', 'uvu-vector-index-v1', 'uvu-minimax-audio-v1', 'OAO_CINEMA'];
@@ -101,7 +102,7 @@ async function build() {
     });
     const manifestPath = path.join(preview, 'manifest.json');
     const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
-    Object.assign(manifest, { name: 'OAO 测试版', short_name: 'OAO Test', start_url: '.', scope: '.', id: './' });
+    Object.assign(manifest, { name: 'OωO 测试版', short_name: 'OωO Test', start_url: '.', scope: '.', id: './' });
     fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + '\n');
     const now = Date.now(), builtAt = new Date(now).toISOString();
     const previous = args.includes('--previous-site') ? new URL(option('--previous-site')) : null;

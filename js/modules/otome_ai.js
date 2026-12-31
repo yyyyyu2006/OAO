@@ -25,7 +25,7 @@
     async function generateText(project, prompt, options = {}) {
         if (!project?.settings?.aiEnabled) throw new Error('请先在本作品中开启 AI 功能');
         if (typeof prompt !== 'string' || prompt.length > 24000) throw new Error('文游模型输入超过 24,000 字符上限，请缩短大纲或分批生成');
-        if (typeof global.buildChatApiRequest !== 'function') throw new Error('UvU API 请求适配工具未就绪');
+        if (typeof global.buildChatApiRequest !== 'function') throw new Error('OωO API 请求适配工具未就绪');
         const resolved = apiConfig(project);
         const { _auxiliaryFallbackConfig: fallback, ...route } = resolved;
         const complete = config => config?.url && config?.key && config?.model;

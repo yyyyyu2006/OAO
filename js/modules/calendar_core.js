@@ -454,5 +454,5 @@
             root.document?.dispatchEvent(new root.CustomEvent('uvu-calendar-changed'));
         }
     }
-    root.UvUCalendar = { date, addDays, distance, range, today, timezone, owner, resolve, id, state, validate, mutate, profile, saveProfile, saveEvent, removeEvent, saveMood, savePeriod, saveObservation, removeRecord, undo, events, predict, cycleEvidence, context, dailySnapshot, refresh, isImportant, importantKinds: IMPORTANT, importantLabel, nextImportant, previewImportantDates, upcoming, changeImportant, legacyExport, moods: MOODS, moodColor: MOOD_COLOR, flags: FLAGS };
+    root.UvUCalendar = root.OAOCalendar = root.OwOCalendar = { date, addDays, distance, range, today, timezone, owner, resolve, id, state, validate, mutate, profile, saveProfile, saveEvent, removeEvent, saveMood, savePeriod, saveObservation, removeRecord, undo, events, predict, cycleEvidence, context, dailySnapshot, refresh, isImportant, importantKinds: IMPORTANT, importantLabel, nextImportant, previewImportantDates, upcoming, changeImportant, legacyExport, moods: MOODS, moodColor: MOOD_COLOR, flags: FLAGS };
 })(typeof window !== 'undefined' ? window : globalThis);

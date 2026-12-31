@@ -77,5 +77,5 @@
             };
         }
     }
-    window.OAOCompanionContact = {mode, create};
+    window.OAOCompanionContact = window.UvUCompanionContact = window.OwOCompanionContact = {mode, create};
 })();

@@ -99,7 +99,7 @@
         create();
         const box = document.createElement('div'); box.className = 'oao-lyrics-overlay-settings';
         const heading = document.createElement('h3'); heading.textContent = '应用内桌面歌词'; box.append(heading);
-        const enabledLabel = document.createElement('label'), enabled = document.createElement('input'); enabled.type = 'checkbox'; enabled.checked = settings.enabled; enabledLabel.append(enabled, document.createTextNode(' 在 OAO 页面显示歌词')); box.append(enabledLabel);
+        const enabledLabel = document.createElement('label'), enabled = document.createElement('input'); enabled.type = 'checkbox'; enabled.checked = settings.enabled; enabledLabel.append(enabled, document.createTextNode(' 在 OωO 页面显示歌词')); box.append(enabledLabel);
         const range = (name, label, min, max, value, update) => { const row = document.createElement('label'); row.textContent = label; const input = document.createElement('input'); input.type = 'range'; input.min = min; input.max = max; input.value = value; input.setAttribute('aria-label', label); input.addEventListener('input', () => { update(Number(input.value)); apply(); save(); }); row.append(input); box.append(row); };
         range('size', '字号', 14, 40, settings.size, value => { settings.size = value; });
         range('opacity', '透明度', 35, 100, Math.round(settings.opacity * 100), value => { settings.opacity = value / 100; });

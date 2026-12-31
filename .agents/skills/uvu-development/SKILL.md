@@ -1,8 +1,8 @@
 ---
 name: uvu-development
-description: Develop, debug, review, and verify UvU derivative features while preserving the 1900 baseline, existing architecture, and user-approved UI. Follow UvU UI Guidelines according to the current task scope. Enforce minimal changes, explicit authorization, project compatibility, and real browser verification. Route web work through Modern Web Guidance, engineering work through Agent Skills, and requested security audits through Codex Security.
+description: Develop, debug, review, and verify OωO derivative features while preserving the 1900 baseline, existing architecture, and user-approved UI. Follow OωO UI Guidelines according to the current task scope. Enforce minimal changes, explicit authorization, project compatibility, and real browser verification. Route web work through Modern Web Guidance, engineering work through Agent Skills, and requested security audits through Codex Security.
 ---
-# UvU 开发与审查规范
+# OωO 开发与审查规范
 在现有原生 HTML/CSS/JS 框架内进行局部开发、修复、审查和验证。
 **用户本轮明确指令与已批准内容具有最高优先级。AI 是开发执行者，不是设计决策者。**
 本技能约束 AI 的开发执行方式，不代表用户已经批准新功能、改版、重构、Git 提交、远端推送或部署发布。
@@ -10,7 +10,7 @@ description: Develop, debug, review, and verify UvU derivative features while pr
 ### 1.1 确认项目环境
 1. 读取仓库 `AGENTS.md`，确认当前项目的专属指令。
 2. 核对当前仓库、分支、工作区状态及未提交修改。
-3. 确认当前任务属于 UvU 项目，不得将 UvU 专属约束错误套用到其他项目。
+3. 确认当前任务属于 OωO 项目，不得将 OωO 专属约束错误套用到其他项目。
 4. 全局技能可能通过目录链接指向不同仓库，必须确认实际工作目录及文件归属。
 5. 不得覆盖用户已有的未提交修改，也不得擅自恢复已删除或已废弃的代码。
 ### 1.2 明确用户意图和授权
@@ -142,7 +142,7 @@ UI 整改只作用于本次明确指定的二改面板，不得修改其他无�
 - 区分必须保留的视觉特征和不需要复制的主体内容。
 - 按用户指定范围实施。
 - 用户明确要求复刻时，参考图中可观察的视觉特征优先于默认主题参数。
-- 不得未经授权混合参考图风格与 UvU 默认主题。
+- 不得未经授权混合参考图风格与 OωO 默认主题。
 **已有 UI 局部修改**
 - 只检查和应用本次涉及的规则。
 - 不得重新套用整套色彩、字体、间距、圆角、布局或动效参数。
@@ -229,6 +229,7 @@ UI 整改只作用于本次明确指定的二改面板，不得修改其他无�
 - 推送成功不代表部署成功。
 - 部署成功不代表用户已经验收。
 未经授权不得擅自发布。
+- 每次获授权向 `main` 推送并正式部署 OωO 时，都要随本次改动发布一期更新日志，递增 `oaoReleases` 的版本号。同一浏览器首次打开新版时弹出，关闭后本期不再弹，下次正式发布再弹新一期。历期内容保留在「教程 → 更新日志」。按[发布检查](references/verification.md#发布)核对编号、缓存、弹窗和教程。
 ### 7.2 四段式状态汇报
 每次交付必须清楚说明：
 **已实现**

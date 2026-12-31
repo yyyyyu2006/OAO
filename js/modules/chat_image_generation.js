@@ -160,7 +160,7 @@ const ChatImageGeneration = (() => {
             toggle.innerHTML = '<input id="pv-confirm-preview" type="checkbox"> 生成后先预览';
             ui.hint.insertAdjacentElement('afterend', toggle);
             const preview = document.createElement('div'); preview.id = 'pv-generated-preview'; preview.hidden = true;
-            preview.innerHTML = '<div class="pv-preview-stage"><img alt="本次生成图片预览"><a id="pv-generated-save" download="UvU-generated-image.png">保存图片</a></div><p class="pv-preview-caption"></p>';
+            preview.innerHTML = '<div class="pv-preview-stage"><img alt="本次生成图片预览"><a id="pv-generated-save" download="OωO-generated-image.png">保存图片</a></div><p class="pv-preview-caption"></p>';
             const confirm = document.createElement('button');
             confirm.id = 'pv-generated-confirm';
             confirm.type = 'button';

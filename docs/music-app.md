@@ -40,7 +40,7 @@
 
 这两个平台通过独立的音乐服务连接。GitHub Pages 只能放前端文件，不能运行平台登录服务。仓库已提供服务代码，网页默认连接 `https://uvu-music.onrender.com`。玩家可直接进入扫码入口；下面是部署者自建或更换服务的步骤。配置地址不代表本轮已验证公网可用、真实扫码成功或平台账号权益。
 
-1. 在支持 Node.js 22 或更高版本的电脑/服务器上取得 UvU 仓库，进入仓库根目录。
+1. 在支持 Node.js 22 或更高版本的电脑/服务器上取得 OwO 仓库，进入仓库根目录。
 2. 执行 `node services/music-gateway/setup.mjs`。这会下载固定版本的平台适配引擎到被 Git 忽略的 `.runtime`，不会将玩家账号文件提交到仓库。
 3. 复制 `services/music-gateway/.env.example` 为同目录 `.env`，设置 `MUSIC_ORIGINS` 为实际网页来源，例如 `https://yyyyyu2006.github.io`。来源不包含 `/UvU/` 路径。
 4. 执行：

@@ -229,7 +229,7 @@ test('import downloads a selected-category recovery copy before committing the i
     const incoming = new File([JSON.stringify({ modules: { worldBooks: [{ id: 'new', content: 'incoming' }] } })], 'incoming.json');
     await f.c.handleImport({ target: { files: [incoming], value: 'selected' } });
     assert.equal(f.imports.length, 1);
-    assert.match(f.downloads[0], /UwU_PreImport_Recovery_.*\.json/);
+    assert.match(f.downloads[0], /OωO_PreImport_Recovery_.*\.json/);
     const recovery = JSON.parse(await f.blobs[0].text());
     assert.equal(recovery.backupManifest.recoveryCopy, true);
     assert.deepEqual(recovery.backupManifest.categories, ['worldbooks']);

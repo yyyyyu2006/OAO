@@ -415,7 +415,8 @@ async function seed(page) {
         const themeCode=await page.evaluate(()=>OaoOffline.theme.code(OaoOffline.ui.state.story.theme));
         await action('resetTheme');
         await at('[data-theme="ins"].on').waitFor();
-        await at('#themeCodeBox').fill(themeCode);
+        assert.match(themeCode,/^OWO-THEME:/);
+        await at('#themeCodeBox').fill(themeCode.replace(/^OWO-/, 'OAO-'));
         await action('importTheme');
         await at('[data-theme="night"].on').waitFor();
         await at('#customCssBox').fill('.app .mes-text { color: #eecc00; }');

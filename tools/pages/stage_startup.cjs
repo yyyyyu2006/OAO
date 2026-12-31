@@ -51,7 +51,7 @@ function stageStartup(site, bundle) {
     const originalAssets = bundle ? bundleStartupAssets(site) : [];
     fs.copyFileSync(index, path.join(site, 'startup-recovery.html'));
     const split = original.indexOf(tailMarker);
-    if (split < 0) throw new Error('Missing OAO startup boundary');
+    if (split < 0) throw new Error('Missing OωO startup boundary');
     const selected = resourceTags(original).filter(tag =>
         tag.start > split && tag.kind === 'script' && firstBatch.has(tag.file.slice(3)));
     if (selected.length !== firstBatch.size || new Set(selected.map(tag => tag.file)).size !== firstBatch.size) {

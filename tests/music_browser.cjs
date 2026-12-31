@@ -169,7 +169,7 @@ const server = http.createServer((req,res) => {
         await page.getByRole('button',{name:'更多播放选项',exact:true}).click();
         assert.equal(await page.getByRole('button',{name:'听歌时长与好友榜',exact:true}).count(),0,'rank is no longer duplicated in player shortcuts');
         await page.getByRole('button',{name:'应用内桌面歌词',exact:true}).click();
-        await page.getByRole('checkbox',{name:'在 OAO 页面显示歌词'}).check();
+        await page.getByRole('checkbox',{name:'在 OωO 页面显示歌词'}).check();
         const lyricStyles = await page.locator('#oao-music-lyrics-overlay > div').evaluateAll(nodes =>
             nodes.map(node => {
                 const style = getComputedStyle(node);

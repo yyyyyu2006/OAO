@@ -299,5 +299,5 @@
         });
         return close;
     }
-    root.OAOContextInsights = Object.freeze({ bookPreview, mountPreviews, usageSnapshot, composition, appendUsage, mountEvidence });
+    root.OAOContextInsights = root.UvUContextInsights = root.OwOContextInsights = Object.freeze({ bookPreview, mountPreviews, usageSnapshot, composition, appendUsage, mountEvidence });
 })(globalThis);

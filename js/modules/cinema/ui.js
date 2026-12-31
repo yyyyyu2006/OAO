@@ -35,7 +35,7 @@ const destinationLabel = {memory:'记忆日记',couple:'情侣空间'};
 export async function createCinema(root, options) {
     const lifetime = new AbortController(), {signal} = lifetime;
     const [markup, storage] = await Promise.all([
-        fetch(new URL('./view.html?v=oao-c1',import.meta.url)).then(response => {
+        fetch(new URL('./view.html?v=owo-9',import.meta.url)).then(response => {
             if (!response.ok) throw new Error('影院界面加载失败');
             return response.text();
         }),
@@ -179,7 +179,7 @@ export async function createCinema(root, options) {
 
     async function openTicket(movie) {
         const current = owner();
-        if (!current) return toast('先在 OAO 添加一个私聊角色');
+        if (!current) return toast('先在 OωO 添加一个私聊角色');
         if (movie.kind === 'file' && !files.has(movie.id)) {
             picker = movie;
             byId('reopen-video').click();
@@ -858,7 +858,7 @@ export async function createCinema(root, options) {
             const data = await exportCinema({includeSubtitles:byId('backup-subtitles').checked});
             if (!active()) return;
             const url = URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}));
-            const link = element('a'); link.href = url; link.download = 'OAO-cinema.json';
+            const link = element('a'); link.href = url; link.download = 'OωO-cinema.json';
             link.click(); setTimeout(() => URL.revokeObjectURL(url),1000);
         } catch (error) { if (active()) set('backup-status',error.message); }
     });

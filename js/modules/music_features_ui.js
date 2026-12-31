@@ -66,7 +66,7 @@
     function renderMine(body, view) {
         const summary = stats().userSummary(period), minutes = Math.floor(summary.totalMs / 60000), hours = Math.floor(minutes / 60);
         const amount = element('div', undefined, 'um-stats-total'); amount.append(element('strong', hours ? `${hours} 小时 ${minutes % 60} 分钟` : `${minutes} 分钟`), element('span', `${summary.totalSongs} 首有记录的歌曲`)); body.append(amount);
-        if (!summary.songs.length) { body.append(element('p', '还没有这段时间的播放记录。开始在 OAO 播放音乐后会自动累计。', 'um-feature-empty')); return; }
+        if (!summary.songs.length) { body.append(element('p', '还没有这段时间的播放记录。开始在 OωO 播放音乐后会自动累计。', 'um-feature-empty')); return; }
         const rankings = element('div', undefined, 'um-feature-segments um-feature-rankings');
         for (const [value, label] of [['songs', '歌曲'], ['artists', '歌手'], ['albums', '专辑']]) { const item = button(label, () => { ranking = value; renderStats(view); view.body.querySelector('.um-feature-rankings [aria-pressed="true"]')?.focus(); }, ranking === value ? 'active' : ''); item.setAttribute('aria-pressed', String(ranking === value)); rankings.append(item); }
         body.append(rankings);

@@ -1,7 +1,7 @@
 // Optional wrapper only. The original backup parser owns validation and restore.
 (function (root) {
     'use strict';
-    const magic = 'OAOBACK', limit = 32 * 1024 * 1024, headerSize = 52, iterations = 600000;
+    const magic = 'OWOBACK', limit = 32 * 1024 * 1024, headerSize = 52, iterations = 600000;
     const utf8 = new TextEncoder();
     const check = signal => { if (signal?.aborted) throw new DOMException('已取消', 'AbortError'); };
     const invalid = () => new Error('副本损坏、版本不支持或超出 32 MiB 限制');
@@ -51,8 +51,10 @@
     async function unpack(file,prompt,signal) {
         check(signal);
         const header = new Uint8Array(await file.slice(0,headerSize).arrayBuffer());
-        if (new TextDecoder().decode(header.slice(0,7)) !== magic) {
-            if (/\.oao$/i.test(file.name)) throw invalid();
+        // Encrypted legacy files authenticate the exact bytes of their original header.
+        const signature = new TextDecoder().decode(header.slice(0,7));
+        if (signature !== magic && signature !== 'OAOBACK') {
+            if (/\.o[aw]o$/i.test(file.name)) throw invalid();
             return file;
         }
         const view = new DataView(header.buffer), encrypted = header[8] === 2;
@@ -102,5 +104,5 @@
             signal?.addEventListener('abort',close,{once:true});
         });
     }
-    root.OAOBackupEnvelope = {pack,unpack,password};
+    root.OAOBackupEnvelope = root.UvUBackupEnvelope = root.OwOBackupEnvelope = {pack,unpack,password};
 })(globalThis);

@@ -1,4 +1,4 @@
-// Single-story handoff is separate from OAO's full backup. A file cannot opt into
+// Single-story handoff is separate from OωO's full backup. A file cannot opt into
 // phone access or modify the recipient's preset catalog.
 (() => {
     'use strict';
@@ -54,7 +54,7 @@
         try { data = JSON.parse(source.trim()); }
         catch { throw new Error('无法读取剧情 JSON，请重新选择文件'); }
         if (data?.format !== format || data.version !== 1 || !data.integrity || !data.story) {
-            throw new Error('请选择 OAO 单档剧情 JSON，整机备份请在存储管理里导入');
+            throw new Error('请选择 OωO 单档剧情 JSON，整机备份请在存储管理里导入');
         }
         await UvUBackupIntegrity.verify({story:data.story},data.integrity);
         app.store.validateTables({ offlineStories:[data.story], offlinePresets:[] });
@@ -81,7 +81,7 @@
         const url = URL.createObjectURL(new Blob([text],{type}));
         const a = document.createElement('a');
         a.href = url;
-        a.download = 'OAO-' + story.title.replace(/[\\/:*?"<>|\x00-\x1f]/g,'_').slice(0,60) + '.' + extension;
+        a.download = 'OωO-' + story.title.replace(/[\\/:*?"<>|\x00-\x1f]/g,'_').slice(0,60) + '.' + extension;
         a.click();
         setTimeout(() => URL.revokeObjectURL(url),60000);
     }

@@ -1,6 +1,6 @@
 # Render 免费部署音乐登录
 
-只部署音乐网关；UvU 界面继续由 GitHub Pages 提供。无需购买另一台服务器、配置 Caddy 或先绑定自定义域名。先使用 Render 分配的 HTTPS 地址。
+只部署音乐网关；OωO 界面继续由 GitHub Pages 提供。无需购买另一台服务器、配置 Caddy 或先绑定自定义域名。先使用 Render 分配的 HTTPS 地址。
 
 当前已内置 `https://uvu-music.onrender.com`。2026-11-08 已验证公网健康状态、UvU Pages 跨域预检、独立会话及网易云/QQ 二维码生成；测试会话已删除。玩家可直接进入「音乐 → 账号」扫码。真实账号授权、歌单与播放仍需在自己的设备验证。
 
@@ -11,7 +11,7 @@ QQ 音乐账号目前通过 QQ 授权：请用 **QQ App 的扫一扫**，同一�
 ## 自动配置方式
 
 1. 在 Render 注册/登录，可使用 GitHub 账号。
-2. Dashboard 选择 **New → Blueprint**，授权并连接 `yyyyyu2006/UvU` 仓库，分支选 `main`。
+2. Dashboard 选择 **New → Blueprint**，授权并连接 `yyyyyu2006/OwO` 仓库，分支选 `main`。
 3. Render 会读取仓库根目录 `render.yaml`。如果页面要求配置路径，保持 `render.yaml`。
 4. 检查资源只有一个 `uvu-music` Web Service，方案 **Free**，没有磁盘、数据库或其他付费资源，然后创建 Blueprint。
 5. 构建阶段会安装固定版本的音乐引擎。部署日志应出现 `UvU music gateway listening on http://0.0.0.0:.../v1`，服务状态变为 **Live**。
@@ -39,7 +39,7 @@ Dashboard 选 **New → Web Service**，连接同一个仓库。填写：
 | Environment: `NODE_VERSION` | `22` |
 | Environment: `MUSIC_ORIGINS` | `https://yyyyyu2006.github.io` |
 
-`MUSIC_ORIGINS` 是 UvU 页面的来源，不是 Render 服务地址。使用自己网页域名时填写它的完整 origin，无路径、无末尾斜杠；多个来源用逗号隔开。不能填 `*`。
+`MUSIC_ORIGINS` 是 OωO 页面的来源，不是 Render 服务地址。使用自己网页域名时填写它的完整 origin，无路径、无末尾斜杠；多个来源用逗号隔开。不能填 `*`。
 
 Render 提供 `PORT`，入口会绑定 `0.0.0.0:$PORT`，无需手动填写 `MUSIC_PORT`。此免费入口不读取本机 `.env`，不使用本机证书，平台负责 HTTPS。不要上传 Windows 上的 `.env`、vault 或账号 cookie。
 
@@ -50,7 +50,7 @@ Render 提供 `PORT`，入口会绑定 `0.0.0.0:$PORT`，无需手动填写 `MUS
 - Render 免费服务受工作区免费实例时数和其他额度限制，规则以控制台为准。此配置只有 Free Web Service，不创建付费磁盘或数据库；免费实例用于试用，不保证长期稳定或大量玩家同时使用。
 - `ready:false`：检查构建日志，确认执行了 `node setup.mjs`，没有运行错 Root Directory。
 - 启动后未监听公网：确认 Start Command 是 `node render-start.mjs`，不是本机的 `launch.mjs` 或直接 `start.mjs`。
-- `origin_denied`：检查 `MUSIC_ORIGINS`，填实际 UvU 网页的 origin。
+- `origin_denied`：检查 `MUSIC_ORIGINS`，填实际 OωO 网页的 origin。
 - 首次连接慢或超时：等待唤醒完成，查看 Render 服务状态与 Logs；不要不停重建服务。
 - 服务 Live、二维码可显示，不等于平台已授权或歌曲可播放。需要在真实账号与手机上验证扫码、歌单和播放；平台权益、地区与接口变化仍然可能影响结果。
 

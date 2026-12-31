@@ -1,4 +1,10 @@
-# OAO
+# OωO
+
+[打开小手机](https://yyyyyu2006.github.io/OwO/) · [测试版](https://yyyyyu2006.github.io/OwO/test/)
+
+请用原来的浏览器和用户配置打开新网址，保留网站数据。若旧桌面入口失效，请先在新网址确认存档并备份，再添加新入口。
+
+新版导出的压缩或口令加密副本使用 .owo，仍能导入旧 .oao、.ee 和 .json。线下主题码兼容 OWO-THEME 和旧版 OAO-THEME。
 
 这是一个由 HTML、CSS 和 JavaScript 组成的静态网页项目，入口为 `index.html`，可以直接部署到 GitHub Pages，无需安装依赖或运行构建命令。
 

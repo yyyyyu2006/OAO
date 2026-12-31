@@ -1,8 +1,8 @@
 interface:
-  default_prompt: "使用 $uvu-development 完成本次 UvU 开发或审查，按任务调用 Modern Web Guidance、Agent Skills 和 Codex Security，保护 1900 基线与已确认 UI，完成自检后默认推送 main；仅在本次明确要求时先推 test。"
+  default_prompt: "使用 $uvu-development 完成本次 OωO 开发或审查，按任务调用 Modern Web Guidance、Agent Skills 和 Codex Security，保护 1900 基线与已确认 UI，完成自检后默认推送 main；仅在本次明确要求时先推 test。"
 
-  display_name: "UvU 开发与审查规范"
+  display_name: "OωO 开发与审查规范"
 
-  short_description: "UvU 二改开发、逐行审查、1900 兼容保护与 main 默认发布"
+  short_description: "OωO 二改开发、逐行审查、1900 兼容保护与 main 默认发布"
 policy:
   allow_implicit_invocation: true

@@ -154,8 +154,8 @@ function storyBridgeDuplicateMatch(journals, content, excludedId = '', archiveId
         display('uvu-bridge-recover', !file);
         display('uvu-bridge-handoff', !file);
         const mode = document.getElementById('uvu-bridge-tt-mode'); if (mode) mode.value = ttMode();
-        const url = document.getElementById('uvu-bridge-url'); if (url) { url.value = baseUrl(); url.placeholder = tt ? '独立中继 HTTPS 基址；不是 UvU 网页地址' : DEFAULT_URL; }
-        const note = document.getElementById('uvu-bridge-intro'); if (note) note.textContent = tt ? 'TT 默认使用无需服务器的 JSON 文件交接。只有自行部署独立中继后才选择 HTTPS 实时连接。' : 'UvU 负责线上手机聊天，SillyTavern 负责线下剧情。本机桥接默认客户端端口为 8765。';
+        const url = document.getElementById('uvu-bridge-url'); if (url) { url.value = baseUrl(); url.placeholder = tt ? '独立中继 HTTPS 基址；不是 OωO 网页地址' : DEFAULT_URL; }
+        const note = document.getElementById('uvu-bridge-intro'); if (note) note.textContent = tt ? 'TT 默认使用无需服务器的 JSON 文件交接。只有自行部署独立中继后才选择 HTTPS 实时连接。' : 'OωO 负责线上手机聊天，SillyTavern 负责线下剧情。本机桥接默认客户端端口为 8765。';
         if (file) connectionStatus('TT 文件交接已就绪：无需地址、配对码或后端；按下方步骤导出 / 导入。');
         renderAdaptiveGuide();renderDiagnostics();
     }
@@ -166,16 +166,16 @@ function storyBridgeDuplicateMatch(journals, content, excludedId = '', archiveId
         title.textContent=isFileMode()?'TT / iOS：无需后端的手动文件交接':'TT / iOS：独立 HTTPS 中继';
         const lines=isFileMode()?[
             '前提：TT 版本须允许第三方扩展并支持 Host ABI 2。安装并刷新 UvU Story Bridge；两端选择 TT 文件模式。此分支无需地址、配对码、Node 或 Termux。',
-            'UvU → TT：选择并保存角色，读取该角色当前存档，核对名称、ID、起止楼层；导出线上交接文件，通过系统文件交给 TT。',
+            'OωO → TT：选择并保存角色，读取该角色当前存档，核对名称、ID、起止楼层；导出线上交接文件，通过系统文件交给 TT。',
             'TT：在对应角色私聊选择 JSON，核对自动填入的角色 / 存档 ID 后导入。到线上记忆审核勾选并保存；开启记忆注入并开始本场后手动发送开场。',
-            'TT → UvU：结束并导出本场，下载待交接剧情 JSON；返回 UvU 同角色同存档导入。在审核清单逐层核对、编辑、勾选，或生成摘要后确认。',
+            'TT → OωO：结束并导出本场，下载待交接剧情 JSON；返回 OωO 同角色同存档导入。在审核清单逐层核对、编辑、勾选，或生成摘要后确认。',
             '结果核对：导入只产生待审资料；确认后在角色的回忆日记 / 记忆管理中核对。互通与该角色注入开关都开启时，已审核内容才可作为记忆。',
-            '能力边界：文件需每次手动交接，不同步线上 / 线下状态；线下期间请手动暂停 UvU 对应角色自动回复。原聊天和交接文件保留到对方确认保存。iOS 后台不能保证实时同步。',
+            '能力边界：文件需每次手动交接，不同步线上 / 线下状态；线下期间请手动暂停 OωO 对应角色自动回复。原聊天和交接文件保留到对方确认保存。iOS 后台不能保证实时同步。',
             '失败时：角色 / 存档不符请切回目标；缺段或校验失败请重新导出完整文件；同场重复导入会去重。无需修改网络来源白名单。'
         ]:[
-            '前提：TT 本身没有 ST Node 后端。先自行准备常开服务器、域名与有效 TLS，部署仓库的独立中继；配置精确 UvU 与 TT 来源白名单。',
-            'TT：在扩展选择 HTTPS，保存独立中继基址及管理员凭据。UvU：使用同一基址和 TT 生成的配对码；不要将管理员密钥填入 UvU。GitHub Pages 网页不是中继。',
-            '完成配对后，绑定 UvU 角色并核对存档，交接线上范围；在 TT 刷新来源、审核保存，再开启注入并开始本场。结束后回 UvU 收取，审核确认后写入记忆。',
+            '前提：TT 本身没有 ST Node 后端。先自行准备常开服务器、域名与有效 TLS，部署仓库的独立中继；配置精确 OωO 与 TT 来源白名单。',
+            'TT：在扩展选择 HTTPS，保存独立中继基址及管理员凭据。OωO：使用同一基址和 TT 生成的配对码；不要将管理员密钥填入 OωO。GitHub Pages 网页不是中继。',
+            '完成配对后，绑定 OωO 角色并核对存档，交接线上范围；在 TT 刷新来源、审核保存，再开启注入并开始本场。结束后回 OωO 收取，审核确认后写入记忆。',
             '结果核对：服务接收、对方接收回执、审核保存、实际注入是不同阶段；展开连接分层查看容量和恢复提示。',
             '失败时：401 重新配对；403 核对精确来源与接口权限；404 更新并重启中继；超时无法单独证明 CORS 或服务故障。不要开放任意来源。',
             '能力边界：两端需联网，iOS 可挂起页面。回到前台续收；实时连接不等于后台常驻。未部署中继请切回文件模式。'
@@ -390,10 +390,10 @@ function storyBridgeDuplicateMatch(journals, content, excludedId = '', archiveId
                 : permission === 'prompt'
                     ? 'loopback-network 尚未授权；若没有弹窗，请确认使用 HTTPS 页面并在页面内点击连接。'
                     : permission === 'granted'
-                        ? 'loopback-network 已授权；请检查酒馆桥接插件是否已启动、server/config.json 是否包含当前 UvU 来源，以及客户端端口是否与桥接地址一致。'
+                        ? 'loopback-network 已授权；请检查酒馆桥接插件是否已启动、server/config.json 是否包含当前 OωO 来源，以及客户端端口是否与桥接地址一致。'
                         : permission === 'unavailable'
                             ? '浏览器未提供 loopback-network 权限状态；请确认已安装并启动酒馆桥接插件、server/config.json 来源白名单与客户端端口配置正确。'
-                            : channelId() === 'tt' ? '请检查独立 HTTPS 中继是否运行、TLS 证书和 TT / UvU 精确来源白名单；UvU 网页地址不能作为中继。也可改用文件交接。' : '请确认酒馆桥接地址和服务状态。';
+                            : channelId() === 'tt' ? '请检查独立 HTTPS 中继是否运行、TLS 证书和 TT / OωO 精确来源白名单；OωO 网页地址不能作为中继。也可改用文件交接。' : '请确认酒馆桥接地址和服务状态。';
             throw new Error(`浏览器未能连接酒馆（loopback-network: ${permission}）：${diagnosis}`, { cause: error });
         }
         let data;try{data=await readBridgeJson(response,signal);}
@@ -542,7 +542,7 @@ function storyBridgeDuplicateMatch(journals, content, excludedId = '', archiveId
         const address=baseUrl(),epoch=++generation;
         let result;
         try {
-            result = await request('/client/pair', { method: 'POST', body: { code: String(codeInput?.value || '').trim(), device:{name:String(document.getElementById('uvu-bridge-device-name')?.value || 'UvU 浏览器').trim().slice(0,80)} }, auth: false });
+            result = await request('/client/pair', { method: 'POST', body: { code: String(codeInput?.value || '').trim(), device:{name:String(document.getElementById('uvu-bridge-device-name')?.value || 'OωO 浏览器').trim().slice(0,80)} }, auth: false });
         } catch (error) {
             await saveData().catch(() => {});
             throw error;
@@ -694,7 +694,7 @@ function storyBridgeDuplicateMatch(journals, content, excludedId = '', archiveId
             for (let i = 0; i < points.length; i += 5000) parts.push(points.slice(i, i + 5000).join(''));
             parts.forEach((text, index) => events.push({ source: 'uvu', eventId: eventId(),
                 kind: mode?.mode === 'phone' ? 'phone_exchange' : 'memory_packet', characterKey: String(chat.id), createdAt: Date.now(),
-                payload: { title: explicitRecords ? '手动交接线上剧情' : 'UvU 线上聊天', archiveId, archiveName, ...(handoff ? { handoff } : {}),
+                payload: { title: explicitRecords ? '手动交接线上剧情' : 'OωO 线上聊天', archiveId, archiveName, ...(handoff ? { handoff } : {}),
                     messages: [{ ...record, sourceMessageId: record.id, id: record.id + (parts.length > 1 ? ':part-' + (index + 1) : ''),
                         ...(parts.length > 1 ? { messagePart: index + 1, messagePartCount: parts.length } : {}), text }], text }
             }));
@@ -793,7 +793,7 @@ function storyBridgeDuplicateMatch(journals, content, excludedId = '', archiveId
                 if (event.kind !== 'scene_transcript') continue;
                 const payload = event.payload || {}, id = String(event.sceneId || ''), part = Number(payload.part), count = Number(payload.partCount);
                 if (!id || !Number.isInteger(part) || !Number.isInteger(count) || count < 1 || count > 2000 || part < 1 || part > count || typeof payload.text !== 'string') throw new Error('酒馆剧情分段格式无效；未导入。');
-                if (payload.sceneFormat && payload.sceneFormat !== 'floors-v1') throw new Error('不支持的剧情楼层格式，请更新 UvU。');
+                if (payload.sceneFormat && payload.sceneFormat !== 'floors-v1') throw new Error('不支持的剧情楼层格式，请更新 OωO。');
                 if (payload.sceneFormat === 'floors-v1') globalThis.UvUBridgeText.validateFloor(payload.floor);
                 await verifyPart(payload.text, payload.partHash); assertCurrent();
                 const key = String(characterKey) + ':' + id;

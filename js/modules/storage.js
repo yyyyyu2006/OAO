@@ -1634,7 +1634,7 @@ async function storageDownloadRecoveryCopy(selection, controls) {
     try {
         const anchor = document.createElement('a');
         anchor.href = url;
-        anchor.download = `UwU_PreImport_Recovery_${new Date().toISOString().replace(/[:.]/g, '-')}.json`;
+        anchor.download = `OωO_PreImport_Recovery_${new Date().toISOString().replace(/[:.]/g, '-')}.json`;
         document.body.appendChild(anchor);
         anchor.click();
         anchor.remove();
@@ -1990,7 +1990,7 @@ async function handleExport() {
             const wrapper = globalThis.OAOBackupEnvelope;
             const stream = storageJsonStream(exportData) || new Blob([JSON.stringify(exportData)]).stream();
             outputBlob = await wrapper.pack(stream, format === 'encrypted', wrapper.password);
-            extension = 'oao';
+            extension = 'owo';
         } else if (format !== 'json') {
             try {
                 const stream = storageJsonStream(exportData) || new Blob([JSON.stringify(exportData)]).stream();
@@ -2010,7 +2010,7 @@ async function handleExport() {
         const url = URL.createObjectURL(outputBlob);
         const downloadAnchorNode = document.createElement('a');
         downloadAnchorNode.href = url;
-        downloadAnchorNode.download = `UwU_Backup_${new Date().toISOString().slice(0,10)}.${extension}`;
+        downloadAnchorNode.download = `OωO_Backup_${new Date().toISOString().slice(0,10)}.${extension}`;
         document.body.appendChild(downloadAnchorNode);
         downloadAnchorNode.click();
         downloadAnchorNode.remove();

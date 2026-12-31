@@ -12,7 +12,7 @@
     const el = (tag, text, cls = '') => { const node = document.createElement(tag); node.className = cls; if (text !== undefined) node.textContent = text; return node; };
     const toast = error => { if (typeof showToast === 'function') showToast(String(error?.message || error).slice(0, 250)); };
     const panelScripts = {
-        UvUMusicFeaturesUI: 'js/modules/music_features_ui.js?v=20261211-rank-entry',
+        UvUMusicFeaturesUI: 'js/modules/music_features_ui.js?v=owo-9',
         UvUMusicToolsUI: 'js/modules/music_tools_ui.js?v=20261224-inline-controls',
         UvUMusicLyricsUI: 'js/modules/music_lyrics_ui.js?v=oao-review-b1',
         UvUMusicExtensionsUI: 'js/modules/music_extensions_ui.js?v=oao-c1'
@@ -886,8 +886,8 @@
         details.append(el('p', '公共源：在上方开启 GD 音乐台后，到搜索页选择“公共源”。个人学习使用，无需部署、登录或填写服务地址；当前接入网易云。搜索结果不保证可播放，遇到限流请稍后再试。'));
         details.append(el('p', '已内置音乐服务时，直接点网易云或 QQ 音乐的“扫码登录”，无需填写地址。未部署时账号登录暂不可用；本地音乐和公共源仍可使用。下面是部署者操作，玩家无需执行。'));
         details.append(el('p', '扫码方式：网易云请用网易云音乐 App；QQ 音乐账号请用 QQ App 的扫一扫授权，同一手机可截图后从相册识别。若平台提示设备环境异常，请停止连续扫码并按官方页面处理。'));
-        details.append(el('p', '免费 Render：部署者在 Render 控制台选 New → Blueprint，连接 UvU 仓库并使用根目录 render.yaml，确认方案为 Free。成功后将分配的 HTTPS 地址填入音乐服务配置。免费实例闲置后会休眠，连接时可能需要等待约一分钟；服务重启后需要重新扫码，“记住此设备”不能跨重启保留平台登录。无需执行下面的自建服务器命令。'));
-        details.append(el('p', '1. 在支持 Node.js 22 的电脑或服务器中，进入 UvU 仓库目录，执行：'));
+        details.append(el('p', '免费 Render：部署者在 Render 控制台选 New → Blueprint，连接 OωO 仓库并使用根目录 render.yaml，确认方案为 Free。成功后将分配的 HTTPS 地址填入音乐服务配置。免费实例闲置后会休眠，连接时可能需要等待约一分钟；服务重启后需要重新扫码，“记住此设备”不能跨重启保留平台登录。无需执行下面的自建服务器命令。'));
+        details.append(el('p', '1. 在支持 Node.js 22 的电脑或服务器中，进入 OωO 仓库目录，执行：'));
         const code = el('pre'); code.append(el('code', 'node services/music-gateway/launch.mjs')); details.append(code);
         details.append(el('p', '2. 命令会安装引擎、首次生成私密配置并启动网关。部署者配置 HTTPS 并验证后，将公开服务地址填入 js/modules/music_config.js 的 endpoint，再更新网页。该文件只放地址，不放密钥。已有 .env 不会被覆盖，修改配置后可用下方命令启动。'));
         const envCode = el('pre'); envCode.append(el('code', 'node --env-file=services/music-gateway/.env services/music-gateway/start.mjs')); details.append(envCode);

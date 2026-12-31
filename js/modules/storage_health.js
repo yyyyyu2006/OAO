@@ -115,5 +115,5 @@
             byId('storage-export-btn').click();
         };
     }
-    root.OAOStorageHealth = { setup, refresh, recordExport, probe };
+    root.OAOStorageHealth = root.UvUStorageHealth = root.OwOStorageHealth = { setup, refresh, recordExport, probe };
 })(globalThis);

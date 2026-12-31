@@ -28,15 +28,16 @@ const testSource = path.resolve(process.env.OAO_PAGES_TEST_SOURCE || root);
         }
         const pathname = new URL(req.url, 'http://localhost').pathname;
         if (pathname === '/storage-probe') return res.end('<!doctype html><title>Storage probe</title>');
-        if (!pathname.startsWith('/OAO/')) return res.writeHead(404).end();
-        const relative = pathname.slice('/OAO/'.length);
+        if (pathname === '/OAO/') return res.writeHead(200, {'Content-Type':'text/html'}).end('<title>Old path</title>');
+        if (!pathname.startsWith('/OwO/')) return res.writeHead(404).end();
+        const relative = pathname.slice('/OwO/'.length);
         const file = path.resolve(site, relative + (pathname.endsWith('/') ? 'index.html' : ''));
         if (!file.startsWith(site + path.sep)) return res.writeHead(403).end();
         fs.readFile(file, (error, body) => { if (error) return res.writeHead(404).end(); res.setHeader('Content-Type', ({ '.html': 'text/html', '.js': 'application/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml' }[path.extname(file)] || 'application/octet-stream') + '; charset=utf-8'); res.end(body); });
     });
     await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
     const origin = 'http://127.0.0.1:' + server.address().port;
-    const mainUrl = origin + '/OAO/', previewUrl = mainUrl + 'test/';
+    const mainUrl = origin + '/OwO/', previewUrl = mainUrl + 'test/';
     let browser;
     try {
         browser = await runtime.playwright().chromium.launch({ headless: true, executablePath: runtime.browserPath() });
@@ -50,18 +51,39 @@ const testSource = path.resolve(process.env.OAO_PAGES_TEST_SOURCE || root);
         const errors = [], stable = await context.newPage(), preview = await context.newPage(), probe = await context.newPage();
         for (const page of [stable, preview]) { page.on('pageerror', error => errors.push(error.message)); page.on('dialog', dialog => dialog.dismiss()); }
         const ready = page => page.waitForFunction(() => document.getElementById('message-area')?.dataset.replyGesturesBound === 'true');
+        await stable.goto(origin + '/OAO/');
+        await stable.evaluate(() => localStorage.setItem('owo-migration-probe','old-path'));
         await stable.goto(mainUrl); await ready(stable);
+        assert.equal(await stable.evaluate(() => localStorage.getItem('owo-migration-probe')), 'old-path');
+        assert.equal(await stable.title(), 'OωO');
+        assert.equal(await stable.locator('meta[name="apple-mobile-web-app-title"]').getAttribute('content'), 'OωO');
+        assert.ok(await stable.evaluate(() => ['Companion','Calendar','LifeBus','BackupEnvelope','CharacterCard'].every(key =>
+            window['OwO'+key] && window['OwO'+key] === window['OAO'+key] && window['OwO'+key] === window['UvU'+key])));
+        await stable.evaluate(async () => {
+            const input=document.querySelector('#phone-screen .community-search-input-container input');
+            const load=window.loadCommunityDetail;
+            let hits=0;
+            try {
+                window.loadCommunityDetail=async()=>{hits++;};
+                for(const query of ['OωO社区','OwO 社区','OAO社区']) {
+                    input.value=query;
+                    input.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter'}));
+                }
+                if(hits!==3) throw Error('Community alias mismatch: '+hits);
+            } finally {window.loadCommunityDetail=load;input.value='';}
+        });
         await stable.evaluate(async () => {
             GuideSystem.cleanup(); db.characters = [{ id: 'stable-only', realName: 'Stable fixture', history: [] }]; await saveData();
             localStorage.setItem('channel-probe', 'stable'); sessionStorage.setItem('channel-probe', 'stable-session');
         });
         await preview.goto(previewUrl); await ready(preview);
-        assert.equal(await preview.title(), 'OAO 测试版');
+        assert.equal(await preview.title(), 'OωO 测试版');
+        assert.equal(await preview.locator('meta[name="apple-mobile-web-app-title"]').getAttribute('content'), 'OωO 测试版');
         if (fs.existsSync(path.join(testSource, 'tools/pages/startup-bundles.enabled'))) {
             const assets = await preview.evaluate(() => Array.from(document.querySelectorAll('script[src], link[rel="stylesheet"]'))
                 .map(tag => new URL(tag.src || tag.href).pathname)
                 .filter(asset => asset.includes('/uvu-startup-')));
-            assert.ok(assets.length > 0 && assets.every(asset => asset.startsWith('/OAO/test/')));
+            assert.ok(assets.length > 0 && assets.every(asset => asset.startsWith('/OwO/test/')));
         }
         const isolated = await preview.evaluate(() => ({ ids: db.characters.map(c => c.id), local: localStorage.getItem('channel-probe'), session: sessionStorage.getItem('channel-probe'), dbName: dexieDB.name }));
         assert.deepEqual(isolated.ids, []); assert.equal(isolated.local, null); assert.equal(isolated.session, null); assert.equal(isolated.dbName, 'uvu-test:章鱼喷墨机DB_ee');

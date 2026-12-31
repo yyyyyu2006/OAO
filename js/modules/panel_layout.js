@@ -950,12 +950,12 @@
             guideIntro.replaceChildren();
             const steps=index?[
                 ['在 TT 中导出剧情','打开绑定角色的聊天，从 TT 插件导出当前剧情 JSON。'],
-                ['回到 UvU 导入','进入 TT 文件互通，导入文件并核对角色与存档。'],
+                ['回到 OωO 导入','进入 TT 文件互通，导入文件并核对角色与存档。'],
                 ['逐楼审核正文','核对角色、存档和正文，勾选需要保留的楼层。'],
                 ['总结并加入记忆','生成第三人称摘要，校对后确认加入该角色记忆。']
             ]:[
                 ['安装插件与服务','在 SillyTavern 安装 UvU Story Bridge，按详细教程配置并重启服务。'],
-                ['配对并绑定角色','在酒馆生成配对码，到 UvU 连接设置中配对，保存角色与存档。'],
+                ['配对并绑定角色','在酒馆生成配对码，到 OωO 连接设置中配对，保存角色与存档。'],
                 ['交接线上消息','核对消息范围并交接，到酒馆刷新、审核后保存。'],
                 ['审核线下剧情','收取酒馆剧情，逐层审核或生成摘要，再确认加入记忆。']
             ];
@@ -1748,7 +1748,7 @@
                 d.dismiss();
             };
             actions.append(reuseParameters);
-            save.href = safeImage(item.image); save.download = 'UvU-generated-' + item.timestamp + '.png'; save.rel = 'noopener';
+            save.href = safeImage(item.image); save.download = 'OωO-generated-' + item.timestamp + '.png'; save.rel = 'noopener';
             remove.onclick = async () => {
                 if (!window.confirm('删除这张工坊记录？已发送的图片会保留。')) return;
                 remove.disabled = true;

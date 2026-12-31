@@ -386,7 +386,7 @@
             return validateBackup({ version: 1, events, receipts, dedupe, states });
         });
     }
-    root.UvULifeBus = {
+    root.UvULifeBus = root.OAOLifeBus = root.OwOLifeBus = {
         owner, validOwner, settings: getSettings, saveSettings, reloadSettings, normalizeEvent, publish, record, read, watch, claim,
         internalEnabled: () => settingsCache.internal,
         chatContextEnabled: () => settingsCache.chatContext,

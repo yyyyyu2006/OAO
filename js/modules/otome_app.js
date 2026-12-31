@@ -25,7 +25,7 @@
 
     const demoProject = {
         schema: 'uvuvn-1',
-        metadata: { id: projectId, version: 1, title: '雨停以后', author: 'UvU', tags: ['日乙', '都市'], coverId: 'uvu-default', description: '一张被雨水打湿的车票，一次发生在傍晚的相遇。你的选择会让故事走向不同的结局。' },
+        metadata: { id: projectId, version: 1, title: '雨停以后', author: 'OωO', tags: ['日乙', '都市'], coverId: 'uvu-default', description: '一张被雨水打湿的车票，一次发生在傍晚的相遇。你的选择会让故事走向不同的结局。' },
         media: [
             { id: 'uvu-default', kind: 'image', src: 'assets/home/default-avatar.jpg' },
             { id: 'station-first-meeting', kind: 'cg', src: 'assets/home/default-avatar.jpg', title: '车站初遇' }

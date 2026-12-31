@@ -196,7 +196,7 @@ fs.mkdirSync(out, {recursive:true});
                 w.close();
                 return text;
             });
-            assert.match(content,/回到 OAO/);
+            assert.match(content,/回到 OωO/);
             await phase('closed');
             await mode('interactive');
             await phase('open');
@@ -219,10 +219,17 @@ fs.mkdirSync(out, {recursive:true});
                     delete navigator.onLine;
                     advance();
                     if (paused === advance()) throw Error('record did not resume');
-                } finally { delete navigator.onLine; Date.now = original; }
+                } finally {
+                    delete navigator.onLine;
+                    // Restoring immediately would rewind the clock and close the live PiP before Stop.
+                    Date.now = () => Math.max(time, original());
+                    window.restoreCompanionClock = () => { Date.now = original; delete window.restoreCompanionClock; };
+                }
             });
-            await click('#companion-stop');
-            await phase('closed');
+            try {
+                await click('#companion-stop');
+                await phase('closed');
+            } finally { await page.evaluate(() => window.restoreCompanionClock()); }
         }
         if (caps.video) {
             await page.evaluate(() => {

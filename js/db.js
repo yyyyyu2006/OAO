@@ -527,7 +527,7 @@ function initDatabase() {
     });
     dexieDB.on('blocked', event => {
         if (event.newVersion && typeof showToast === 'function') {
-            showToast('请关闭其他 OAO 页面，存档升级会自动继续。');
+            showToast('请关闭其他 OωO 页面，存档升级会自动继续。');
         }
     });
     dexieDB.version(8).stores({

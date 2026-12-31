@@ -53,7 +53,7 @@ function watchAppRelease(registration) {
             const timer = setTimeout(retry, 12000);
             navigator.serviceWorker.addEventListener('controllerchange', changed);
             channel.port1.onmessage = event => {
-                if (event.data === 'other-tabs') finish('请先关闭其他 OAO 页面，再点刷新');
+                if (event.data === 'other-tabs') finish('请先关闭其他 OωO 页面，再点刷新');
             };
             try { worker.postMessage({ type: 'oao-apply-release' }, [channel.port2]); }
             catch { retry(); }
@@ -96,20 +96,20 @@ window.loadOfflineApp = function () {
         'js/modules/offline_view.js?v=migration-1',
         'js/modules/offline_prompt.js?v=acceptance-1',
         'js/modules/offline_world.js?v=acceptance-1',
-        'js/modules/offline_preset.js?v=acceptance-1',
+        'js/modules/offline_preset.js?v=owo-9',
         'js/modules/offline_request.js?v=offline-2',
         'js/modules/offline_generation.js?v=acceptance-1',
         'js/modules/offline_openings.js?v=acceptance-1',
-        'js/modules/offline_play.js?v=migration-1',
+        'js/modules/offline_play.js?v=owo-9',
         'js/modules/offline_contact.js?v=opening-1',
         'js/modules/offline_preset_ui.js?v=acceptance-1',
         'js/modules/offline_floors.js?v=acceptance-1',
         'js/modules/offline_regex.js?v=tavern-1',
         'js/modules/offline_group.js?v=acceptance-1',
-        'js/modules/offline_theme.js?v=migration-1',
+        'js/modules/offline_theme.js?v=owo-9',
         'js/modules/offline_review_ui.js?v=offline-1',
         'js/modules/offline_jsonl.js?v=acceptance-1',
-        'js/modules/offline_portable.js?v=acceptance-1',
+        'js/modules/offline_portable.js?v=owo-9',
         'js/modules/offline_app.js?v=migration-1'
     ];
     offlineAppLoadPromise = Promise.all(modules.map(src => loadLocalScript(src)))
@@ -143,7 +143,7 @@ window.loadOtomeApp = function () {
 
     otomeAppLoadPromise = Promise.all([
         loadAppStyles('uvu-otome-screen'),
-        loadLocalScript('js/modules/otome_app.js?v=oao-review-b1')
+        loadLocalScript('js/modules/otome_app.js?v=owo-9')
     ]).then(() => {
         window.UvUOtomeAppLoaded = true;
     }).finally(() => {

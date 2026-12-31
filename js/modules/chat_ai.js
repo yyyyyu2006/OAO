@@ -211,7 +211,7 @@ async function getAiReply(chatId, chatType, isBackground = false, generationGuid
                 { signal: preflight.controller?.signal, timeoutMs: 5000 }), preflight.controller?.signal);
             if (chat.activeArchiveId !== bridgeArchive || chat.history !== bridgeHistory) return;
             if (storyBridgeMode.mode === 'offline') {
-                if (!isBackground) showToast('当前处于酒馆线下剧情模式；拿出手机后才能让 UvU 回复。');
+                if (!isBackground) showToast('当前处于酒馆线下剧情模式；拿出手机后才能让 OωO 回复。');
                 return;
             }
         } catch (error) {

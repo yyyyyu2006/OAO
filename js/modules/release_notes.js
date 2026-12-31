@@ -2,6 +2,15 @@
 // 只改错字或重新构建时保留 version。编号独立于旧备份使用的 appVersion。
 const oaoReleases = [
     {
+        version: 9, date: '2026-12-31',
+        groups: {
+            更新: [
+                ['小手机更名为 OωO', '新网址是 yyyyyu2006.github.io/OwO/。请在原浏览器打开。如果桌面旧图标打不开，请从新网址重新添加到主屏幕。请勿清除网站数据。'],
+                ['备份与主题', '压缩和加密备份改用 .owo，旧版 .oao、.ee 和 .json 仍可导入。新主题码以 OWO-THEME 开头，旧主题码也能用。']
+            ]
+        }
+    },
+    {
         version: 8, date: '2026-12-30',
         groups: {
             修复: [

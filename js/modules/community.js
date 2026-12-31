@@ -1,5 +1,5 @@
 /**
- * OAO 社区模块 (js/modules/community.js)
+ * OωO 社区模块 (js/modules/community.js)
  * 处理社区搜索跳转及动态页面加载
  */
 
@@ -14,10 +14,10 @@ function setupCommunityModule() {
         if (e.key === 'Enter') {
             const query = communitySearchInput.value.trim();
             
-            if (query === 'OAO社区') {
+            if (/^O[ωwA]O\s*社区$/iu.test(query)) {
                 await loadCommunityDetail();
             } else if (query !== '') {
-                showToast('试试搜索 "OAO社区" 吧！');
+                showToast('试试搜索 "OωO社区" 吧！');
             }
         }
     });
@@ -43,7 +43,7 @@ async function loadCommunityDetail() {
 
     try {
         // 1. 获取 HTML 内容
-        const response = await fetch('community_detail.html?v=20261223-oao-ui-system');
+        const response = await fetch('community_detail.html?v=owo-9');
         if (!response.ok) throw new Error('无法加载社区页面');
         const html = await response.text();
         if (version !== communityLoadVersion || document.querySelector('.screen.active') !== sourceScreen) return;

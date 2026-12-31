@@ -21,7 +21,7 @@ function releaseElement(tag, text, className) {
 function renderRelease(log, inTutorial = false) {
     const entry = releaseElement(inTutorial ? 'details' : 'article', '', 'oao-release');
     const heading = releaseElement(inTutorial ? 'summary' : 'h2', '', 'oao-release-heading');
-    const title = log.title || '版本 ' + (log.groups ? String(log.version).padStart(3, '0') + '.OAO' : log.version);
+    const title = log.title || '版本 ' + (log.groups ? String(log.version).padStart(3, '0') + '.OωO' : log.version);
     heading.append(releaseElement('span', title), releaseElement(log.title ? 'small' : 'time', log.date));
     entry.append(heading);
     if (log.notes) {
@@ -893,7 +893,7 @@ const GitHubMgr = {
         const prefix=config.fileName?config.fileName.replace(/\.(ee|json)$/i,''):'AutoBackup';
         // Immutable snapshot names keep the previous successful copy even if this upload fails.
         const path=prefix+'_'+Date.now()+'_'+Math.random().toString(36).slice(2,8)+'.'+output.extension;
-        const body={message:'OAO backup snapshot',content:btoa(binary),...(config.branch?{branch:config.branch}:{})};
+        const body={message:'OωO backup snapshot',content:btoa(binary),...(config.branch?{branch:config.branch}:{})};
         onProgress('正在上传至私有仓库...');
         const response=await GitHubMgr.request(GitHubMgr.contentsUrl({...config,branch:''},path),{method:'PUT',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify(body)},120000);
         if(!response.ok)throw GitHubMgr.httpError(response);

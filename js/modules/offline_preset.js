@@ -136,7 +136,7 @@
         for (const key of Object.keys(data.extensions || {})) if (key !== 'regex_scripts') report.add('跳过扩展 · ' + key);
         const ignored = ['top_a','min_p','seed','repetition_penalty','assistant_prefill','continue_prefill','squash_system_messages','logit_bias','stop'];
         for (const key of ignored) if (data[key] != null && data[key] !== '') report.add('未映射 · ' + key);
-        report.add('连接、密钥和模型沿用 OAO 选择，复杂变量、脚本和交互状态栏跳过');
+        report.add('连接、密钥和模型沿用 OωO 选择，复杂变量、脚本和交互状态栏跳过');
         return {
             id: app.store.id(), name: String(data.name || name).slice(0, 100), entries, scripts: regex, params, templates,
             context: Math.floor(number(data.openai_max_context, 16000, 1024, 2000000)),

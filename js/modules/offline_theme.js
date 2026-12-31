@@ -41,11 +41,11 @@
 
     function code(theme) {
         const data = new TextEncoder().encode(JSON.stringify(normalize(theme)));
-        return 'OAO-THEME:' + btoa(Array.from(data,n => String.fromCharCode(n)).join(''));
+        return 'OWO-THEME:' + btoa(Array.from(data,n => String.fromCharCode(n)).join(''));
     }
 
     function parse(value) {
-        if (!value.startsWith('OAO-THEME:') || value.length > 160000) throw new Error('请检查 OAO 主题码');
+        if (!/^O[WA]O-THEME:/.test(value) || value.length > 160000) throw new Error('请检查 OωO 主题码');
         let data;
         try {
             const bytes = Uint8Array.from(atob(value.slice(10)),c => c.charCodeAt(0));

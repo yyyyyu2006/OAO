@@ -42,7 +42,9 @@
         describe('附加字段 / ', scope.data.layout?.extra);
         if (selected.size) describe('世界书 / ', previous.character_book?.extensions);
         for (const entry of scope.data.entries) if (selected.has(entry.id)) describe(entry.name+' / ',entry.importSource?.extensions);
-        if (Object.hasOwn(previous.extensions || {},'oao')) lines.push('已有 oao 字段，将保留源值');
+        for (const key of ['owo','oao']) {
+            if (Object.hasOwn(previous.extensions || {},key)) lines.push('已有 ' + key + ' 字段，将保留源值');
+        }
         return lines;
     }
     function portable(card, scope, previous, metadata) {
@@ -54,7 +56,6 @@
             if (legacy && typeof legacy === 'object' && !Array.isArray(legacy))
                 data.extensions.uvu = { ...legacy, ...data.extensions.uvu };
         }
-        if (!Object.hasOwn(original,'oao')) data.extensions.oao = { version: 1 };
         if (layout.flat && metadata.upgradeV1) return card;
         for (const key of [...strings,'tags','alternate_greetings','group_only_greetings']) {
             if (layout.fields.includes(key) || key === 'name') continue;
@@ -164,6 +165,7 @@
         data.tags = previous.tags || []; data.alternate_greetings = previous.alternate_greetings || [];
         if (previous.group_only_greetings) data.group_only_greetings = previous.group_only_greetings.slice();
         data.extensions = metadata.preserve === false ? {} : safe(previous.extensions || {}); delete data.extensions.uvu;
+        if (!Object.hasOwn(data.extensions,'owo')) data.extensions.owo = { version: 1 };
         data.extensions.uvu = { version: 1 };
         if (root.UvUCardCover && (metadata.cover || previous.extensions?.uvu?.cover)) data.extensions.uvu.cover = root.UvUCardCover.profile({ ...data, extensions: previous.extensions }, metadata.cover || {});
         const books = scope.data.entries.filter(book => selected.has(book.id)).sort((a, b) => {
@@ -182,5 +184,5 @@
         const result = retain({ spec, spec_version: spec === 'chara_card_v3' ? '3.0' : '2.0', data });
         return metadata.preserve && original ? portable(result,scope,previous,metadata) : result;
     }
-    root.UvUCharacterCard = { capture, isCurrent, build, retain, layoutOf, extensionInfo };
+    root.UvUCharacterCard = root.OAOCharacterCard = root.OwOCharacterCard = { capture, isCurrent, build, retain, layoutOf, extensionInfo };
 })(typeof window !== 'undefined' ? window : globalThis);

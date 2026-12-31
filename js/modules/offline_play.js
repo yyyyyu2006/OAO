@@ -421,7 +421,7 @@
 
         panels.api = () => {
             const settings = state.story.settings;
-            const routes = [['inherit','跟随角色聊天设置'], ['main','OAO 主 API'],
+            const routes = [['inherit','跟随角色聊天设置'], ['main','OωO 主 API'],
                 ...(db.apiPresets || []).map(p => ['preset:' + p.name, p.name])];
             return panel('连接状态', `<p id="connectionStatus" class="note">${esc(connectionLabel())}</p>` +
                 field('连接方式', `<select id="route">${options(routes, settings.route || 'inherit')}</select>`) +
