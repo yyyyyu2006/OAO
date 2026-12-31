@@ -173,6 +173,7 @@
             const e = creating ? {...source, key:app.store.id(), name:source ? source.name + ' · 副本' : '',
                 role:source?.role || 'system',content:source?.content || '',enabled:false,marker:false} : active(state.story).entries[i];
             const roles = ['system','user','assistant'].map(role => [role,role]);
+            if (creating) delete e.systemPrompt;
             const editable = !preset.pinned(e);
             const extra = creating ? note('保存后默认停用，可在条目列表中开启。') :
                 '<div class="btn-row">' + button('copyEntry','复制为新条目','ghost','data-i="' + i + '"') +
@@ -181,6 +182,9 @@
                 (editable ? field('名称','<input type="text" id="pName" maxlength="100" value="' + esc(e.name) + '">') : '') +
                 field('角色', `<select id="pRole">${options(roles,e.role)}</select>`) +
                 field('正文', `<textarea id="pText" rows="7">${esc(e.content)}</textarea>`) +
+                (editable ? '<div class="entry"><div class="erow"><label class="em" for="pLocalMacros">本条扩展宏</label>' +
+                    toggle('本条扩展宏','id="pLocalMacros"',!creating && e.localMacros) + '</div>' +
+                    note('需开启本档酒馆兼容。支持 {{date}}、{{time}}、{{weekday}}、{{isodate}}、{{isotime}}、{{// 注释}}、{{random::晴::雨}}、{{pick::春::秋}}、{{roll::2d6+1}}。多行注释用 {{ // }} 与 {{ /// }} 包围。关闭扩展宏后，块内文字可能作为正文发送。') + '</div>' : '') +
                 field('位置', `<select id="pAbsolute">${options([['0','按条目顺序'],['1','插入历史']], Number(!!e.absolute))}</select>`) +
                 field('深度', input('pDepth',e.depth ?? 4)) + field('同深度顺序', input('pOrder',e.order ?? 100)) +
                 '<fieldset class="trigger-options"><legend>触发动作 · 不选时全部启用</legend>' +
@@ -197,6 +201,8 @@
                         triggers:[...(e.triggers || []).filter(t=>!triggers.some(([key])=>key===t)),
                             ...triggers.filter(([key])=>$('#tr-'+key).checked).map(([key])=>key)],
                         absolute:$('#pAbsolute').value === '1', depth:numeric('pDepth',0,9999), order:numeric('pOrder',0,9999) };
+                    if (editable && $('#pLocalMacros').checked) entry.localMacros = true;
+                    else delete entry.localMacros;
                     if (creating) p.entries.push(entry);
                     else p.entries[i] = entry;
                 }));
@@ -410,15 +416,22 @@
         const sourceLabels = {story:'剧情',character:'角色',player:'玩家'};
         ui.costSummary = counts => Object.entries(counts || {}).map(([k,v]) => k + ' ≈' + v).join(' · ');
         actions.preview = async () => {
-            const s = structuredClone(state.story);
+            const source = state.story;
+            const draftText = $('#composerInput').value.trim();
+            const s = structuredClone(source);
+            // The normal autosave can finish while the read-only preview is open.
+            const comparable = ({draft,rev,stamp,updatedAt,...story}) => JSON.stringify(story);
+            const current = () => state.active && state.story?.id === source.id && $('#composerInput').value.trim() === draftText &&
+                (state.story.stamp === source.stamp || comparable(state.story) === comparable(source));
             if (!s.pending) {
-                app.generation.begin(s,$('#composerInput').value.trim());
+                app.generation.begin(s,draftText);
             }
             if (!s.pending) return sheet('本轮无需请求',note('当前发言范围没有可发言角色。'));
             const previous = $('#sheet').firstChild;
-            const { plan, connection, packet, who } = await app.generation.preview(s);
+            const prepared = await app.generation.preview(s);
+            const { plan, connection, packet, who } = prepared;
             if ($('#sheet').firstChild !== previous) return;
-            if (!state.active || state.story?.id !== s.id || state.story.stamp !== s.stamp) return;
+            if (!current()) return;
             const actor = s.members.find(m=>m.id===who);
             const label = actor ? binding.memberLabel(s,actor) : '旁白';
             const samples = s.floors.flatMap(f=>f.versions).filter(v=>v.model === connection.model &&
@@ -441,12 +454,93 @@
             const changes = plan.changes.map(c=>note(c.name + ' · 楼层 #' + c.floor) +
                 '<pre class="raw-box">' + esc(c.before) + '</pre>' + note('替换后') + '<pre class="raw-box">' + esc(c.after) + '</pre>');
             sheet('拼装预览',note('下次请求 · ' + label + ' · ' + plan.trigger) + note(connection.provider + ' · ' + connection.model + ' · ' + usage) + note(ui.costSummary(plan.breakdown)) + calibration + note(explain) +
+                (plan.macroWarning ? note(plan.macroWarning) : plan.macroSample ? note('扩展宏预览 · 随机取首项，骰子取最低值。发送时重新取时间和随机值。') : '') +
                 (changes.length ? disclosure('请求正则对照 · ' + changes.length,changes.join('')) : '') +
                 note('本轮第 ' + (s.pending.index + 1) + ' / ' + s.pending.speakers.length + ' 次生成') +
                 (macros.length ? disclosure('宏来源与提示 · ' + macros.length,macros.join('')) : '') +
                 disclosure('区块来源与去留 · ' + blocks.length, blocks.join('')) +
                 disclosure('世界书命中 · ' + books.length, books.join('') || note('无')) +
-                disclosure('完整请求', '<div id="requestPreview">' + detail(packet.requestBody) + '</div>'));
+                disclosure('完整请求', '<div id="requestPreview">' + detail(packet.requestBody) + '</div>') +
+                '<details class="preview-section" id="requestExperiment"><summary>接口兼容对照 · 仅预览</summary>' +
+                note('不保存、不发送。不同模型支持情况未实测。合并可能移动世界书或改变发言身份。') +
+                field('模拟方式','<select id="trialMode">' + options([['none','原请求'],['merge','合并连续同角色'],
+                    ['semi','半严格 · 仅保留开头系统段'],['strict','严格 · 玩家先发言'],['single','单条玩家消息'],
+                    ['prefill','普通回复预填'],['continue','续写预填'],['sampling','采样参数']],'none') + '</select>') +
+                '<div id="trialPrefixBox" hidden>' + field('回复开头','<textarea id="trialPrefix" maxlength="2000" rows="2"></textarea>') + '</div>' +
+                '<div id="trialParams" hidden>' + note('留空不模拟。仅展示字段位置，不能确认接口会接受这些参数。') +
+                field('停止词 · 一行一个','<textarea id="trialStop" rows="2" maxlength="803"></textarea>') +
+                field('seed · 0 至 2147483647',input('trialSeed','')) +
+                (connection.provider === 'gemini' ? note('此处不模拟 min_p 和 repetition_penalty。') :
+                    field('min_p · 0 至 1',input('trialMin','')) + field('repetition_penalty · 大于 0 至 2',input('trialPenalty',''))) +
+                '</div>' + button('trialCompare','对照请求','ghost small') + '<p id="trialError" class="hint" role="status"></p><div id="trialResult"></div></details>');
+            const mode = $('#trialMode'), result = $('#trialResult');
+            const experiment = $('#requestExperiment');
+            for (const control of experiment.querySelectorAll('select,textarea,input')) {
+                control.closest('.field').querySelector('label').htmlFor = control.id;
+            }
+            const errorBox = $('#trialError');
+            function invalid(control,message) {
+                errorBox.textContent = message;
+                control.setAttribute('aria-invalid','true');
+                control.setAttribute('aria-describedby','trialError');
+                control.focus();
+            }
+            let comparison = 0;
+            mode.onchange = () => {
+                comparison++;
+                result.textContent = '';
+                $('#trialPrefixBox').hidden = mode.value !== 'prefill';
+                $('#trialParams').hidden = mode.value !== 'sampling';
+            };
+            experiment.oninput = () => {
+                comparison++;
+                result.textContent = '';
+                errorBox.textContent = '';
+                for (const el of experiment.querySelectorAll('[aria-invalid]')) {
+                    el.removeAttribute('aria-invalid');
+                    el.removeAttribute('aria-describedby');
+                }
+            };
+            $('#requestExperiment button').onclick = guard(async()=>{
+                const token = ++comparison;
+                let original = prepared;
+                if (mode.value === 'continue' && !source.pending) {
+                    const copy = structuredClone(source);
+                    const floor = copy.floors.findLast(f=>!f.hidden);
+                    const v = floor && prompt.selected(floor);
+                    if (!v || v.role !== 'assistant') throw new Error('最后一楼需为角色回复');
+                    app.generation.begin(copy,'',{mode:'continue',source:floor.id,speakers:[v.author],audience:v.private ? [...v.audience] : undefined});
+                    original = await app.generation.preview(copy);
+                }
+                if (!result.isConnected || token !== comparison) return;
+                if (!current()) throw new Error('剧情已更新，请重新打开预览');
+                const speaker = s.members.find(m=>m.id===original.who);
+                const name = speaker ? binding.memberLabel(s,speaker) : '旁白';
+                const names = {user:speaker?.player.name || s.members[0].player.name || '我',assistant:name,char:name};
+                let candidate;
+                if (mode.value === 'sampling') {
+                    const values = {};
+                    const stop = $('#trialStop').value.split(/\r?\n/).filter(Boolean);
+                    if (stop.length) values.stop = stop;
+                    for (const [key,id] of [['seed','trialSeed'],['min_p','trialMin'],['repetition_penalty','trialPenalty']]) {
+                        const raw = $('#'+id)?.value.trim();
+                        if (raw && !/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(raw)) return invalid($('#'+id),key + ' 请填写十进制数字');
+                        if (raw) values[key] = Number(raw);
+                    }
+                    try { candidate = app.trials.sampling(original,values); }
+                    catch (error) {
+                        const id = {seed:'trialSeed',min_p:'trialMin',repetition_penalty:'trialPenalty'}[error.message.split(' ')[0]];
+                        return invalid($('#'+(id || 'trialStop')),error.message);
+                    }
+                } else {
+                    if (mode.value === 'prefill' && original.plan.trigger !== 'normal') throw new Error('请在普通回复中预览');
+                    candidate = app.trials.compare(original,mode.value,names,$('#trialPrefix').value);
+                }
+                result.innerHTML = note(name + ' · ' + original.connection.provider + ' · ' + original.connection.model) +
+                    note(JSON.stringify(candidate) === JSON.stringify(original.packet.requestBody) ?
+                    '与原请求相同' : '仅模拟，实际请求不变') + disclosure('转换前',detail(original.packet.requestBody)) +
+                    disclosure('转换后',detail(candidate));
+            });
         };
     };
 })();

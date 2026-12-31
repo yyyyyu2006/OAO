@@ -24,6 +24,7 @@
     const aliases = ['chardescription','charpersonality','charscenario','chardepthprompt','charcreatornotes','creatornotes',
         'charversion','version','char_version','charifnotgroup','notchar','lastchatmessage'];
     const greeting = /^(?:charfirstmessage|greeting)(?:::(\d+))?$/;
+    const hasBlockComment = content => /\{\{\s*\/{2,3}\s*\}\}/.test(content);
     const macro = /\{\{([^{}\n]+)\}\}/g;
 
     function scripts(source = {}) {
@@ -99,15 +100,20 @@
             const role = raw.role || 'system';
             const content = typeof raw.content === 'string' ? raw.content : '';
             const invalid = !roles.includes(role) || raw.marker && !marker;
+            const needsReview = !raw.system_prompt && !pinned({key,marker}) && hasBlockComment(content);
+            if (needsReview) report.add('含多行注释，导入后停用。请检查扩展宏设置 · ' + key);
             if (invalid) report.add('跳过未知角色或占位符 · ' + key);
             for (const [,token] of content.matchAll(macro)) {
                 const key = token.toLowerCase().trim();
-                if (!macroNames.has(key) && !aliases.includes(key) && !greeting.test(key)) report.add('跳过不支持的宏 · ' + token.slice(0, 60));
+                if (/^(?:date|time|weekday|isodate|isotime|(?:pick|random|roll)::.+|\/\/.*)$/.test(key) && !raw.system_prompt && !pinned({key:raw.identifier,marker})) {
+                    report.add('扩展宏需在本档酒馆兼容和自定义条目中开启 · ' + raw.identifier);
+                } else if (!macroNames.has(key) && !aliases.includes(key) && !greeting.test(key)) report.add('跳过不支持的宏 · ' + token.slice(0, 60));
             }
             if (raw.injection_trigger?.length) report.add('按生成类型筛选 · ' + key);
             entries.push({
                 key, name: String(raw.name || (marker && markers[key]) || key), content, marker, role: invalid ? 'system' : role,
-                forbid: raw.forbid_overrides === true, enabled: enabled && !invalid, unsupported: !!invalid, absolute: !marker && Number(raw.injection_position) === 1,
+                ...(raw.system_prompt === true && !pinned({key,marker}) ? {systemPrompt:true} : {}),
+                forbid: raw.forbid_overrides === true, enabled: enabled && !invalid && !needsReview, unsupported: !!invalid, absolute: !marker && Number(raw.injection_position) === 1,
                 depth: Math.floor(number(raw.injection_depth, 4, 0, 9999)), order: number(raw.injection_order, 100, 0, 9999),
                 triggers: Array.isArray(raw.injection_trigger) ? raw.injection_trigger.map(String) : []
             });
@@ -243,7 +249,7 @@
         }).sort((a,b) => b.depth-a.depth || a.order-b.order || roles.indexOf(b.role)-roles.indexOf(a.role));
     }
 
-    function compile(data) {
+    function compile(data, protectedRows, sample) {
         const { story, history, options, recent, chat } = data;
         const preset = active(story);
         if (!preset) throw new Error('找不到此剧情的预设，请重新选择');
@@ -317,7 +323,7 @@
                 if (!blocks.length) trace.push({name:entry.name,reason:'空内容'});
                 continue;
             }
-            const raw = entry.marker ? markerValues[entry.key] : entry.content;
+            const raw = entry.marker ? markerValues[entry.key] : sample ? sample.render(story,entry) : entry.content;
             let content = entry.marker ? names(raw || '', chat) : expand(raw, vars, i);
             if (modern && !entry.marker) {
                 const override = entry.key === 'main' && story.settings.cardMain ? vars.charprompt :
@@ -448,7 +454,17 @@
         rows.push(...tail);
         const breakdown = {开场:0,角色卡:0,世界书:0,示例:0,历史:0,其他:base};
         cost = base;
-        const messages = rows.filter(row => !row.skip).map(row => {
+        let continueIndex;
+        const groupHistory = [];
+        const messages = rows.filter(row => !row.skip).map((row,index) => {
+            if (group && row.category) groupHistory.push(index);
+            if (options.mode === 'continue' && !options.prefix && row === historyRows.at(-1) &&
+                story.pending?.source && story.pending.source === data.floors.at(-1)?.id) continueIndex = index;
+            if (protectedRows) {
+                const hasBook = (row.parts || [row]).some(p=>p.book || ['worldInfoBefore','worldInfoAfter'].includes(p.key));
+                if (hasBook) protectedRows.push([index,row.role,row.content]);
+                else if (row.category || exampleRows.has(row) || row.name === '已确认小结') protectedRows.push([row.role,row.content]);
+            }
             trace.push({ name:row.name, role:row.role, cost:row.cost });
             cost += row.cost;
             let remaining = row.cost;
@@ -468,11 +484,13 @@
             delete book.macros;
         }
         const includedRecent = head.some(b => b.name === '近期私聊' && !b.skip);
-        return { messages, trace, books, params, cost, budget, trigger, breakdown, recent: includedRecent ? recent : null,
+        return { messages, trace, books, params, cost, budget, trigger, breakdown,
+            ...(groupHistory.length ? {groupHistory} : {}),
+            ...(continueIndex != null ? {continueIndex} : {}), recent: includedRecent ? recent : null,
             recentReason: recent.text && !includedRecent ? '上下文预算不足' : recent.reason };
     }
 
-    const pinned = e => !!e.marker || Object.hasOwn(markers,e.key) ||
+    const pinned = e => e.systemPrompt === true || !!e.marker || Object.hasOwn(markers,e.key) ||
         ['main','jailbreak','nsfw','enhanceDefinitions'].includes(e.key);
 
     function scriptFile(s) {
@@ -523,7 +541,7 @@
         const incoming = new Map();
         const conflicts = [];
         for (const e of parsed.entries.filter(e=>keys.has(e.key))) {
-            if (e.unsupported || existing.get(e.key)?.marker) throw new Error('无法合并 · ' + e.key);
+            if (e.unsupported || (existing.has(e.key) && pinned(existing.get(e.key)))) throw new Error('无法合并 · ' + e.key);
             if (existing.has(e.key)) conflicts.push(e.name);
             e.enabled = false;
             incoming.set(e.key,e);
@@ -538,7 +556,7 @@
             if (places.has(ref.identifier)) position = Math.max(position,places.get(ref.identifier));
             const entry = incoming.get(ref.identifier);
             if (!entry) continue;
-            entry.enabled = ref.enabled !== false;
+            entry.enabled = ref.enabled !== false && !hasBlockComment(entry.content);
             slots[position].push(entry);
             incoming.delete(entry.key);
         }
@@ -557,5 +575,5 @@
     }
 
     app.preset = { builtin, catalog, active, refresh, parse, scripts, compile, expand,
-        pinned, exportPreset, mergeBundle, scriptFile, dependencies:app.binding.dependencies };
+        pinned, hasBlockComment, exportPreset, mergeBundle, scriptFile, dependencies:app.binding.dependencies };
 })();

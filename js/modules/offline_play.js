@@ -372,6 +372,7 @@
                 await generation.run(saved, {
                     signal: controller.signal,
                     onSaved,
+                    onNotice(message) { if (busyHere()) toast(message); },
                     onText(text, story) {
                         job.progress = { stamp:story.stamp, text };
                         if (state.story?.id !== story.id) return;

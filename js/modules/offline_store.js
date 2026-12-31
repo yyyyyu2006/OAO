@@ -86,6 +86,7 @@
             !Array.isArray(preset.scripts) || !Array.isArray(preset.report) || !record(preset.params) ||
             !Number.isInteger(preset.params.maxTokens) || preset.params.maxTokens < 1) return false;
         return preset.entries.every(e => record(e) && hasId(e.key) && text(e.content) && text(e.name) &&
+            (e.localMacros == null || typeof e.localMacros === 'boolean') &&
             typeof e.enabled === 'boolean' && ['system','assistant','user'].includes(e.role) &&
             (!e.absolute || Number.isInteger(e.depth) && e.depth >= 0 && Number.isFinite(e.order)) &&
             (!e.triggers || Array.isArray(e.triggers) && e.triggers.every(text))) &&

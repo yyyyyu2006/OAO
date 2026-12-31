@@ -51,7 +51,7 @@
         return view;
     }
 
-    function build(story, savedChat, resolveRules = false) {
+    function build(story, savedChat, resolveRules = false, sample) {
         const job = story.pending;
         const who = job.speakers[job.index];
         const { chat, member } = story.members.length > 1 ? app.group.context(story,who) : app.prompt.context(story,who);
@@ -64,7 +64,7 @@
             mode:job.mode, narrator:who === 'narrator', prefix:job.prefix, private:!!job.audience
         });
         function prepare(changes = []) {
-            const plan = app.preset.compile(input);
+            const plan = app.trials?.active(story) ? app.trials.compile(input,sample || app.trials.scope(true)) : app.preset.compile(input);
             plan.changes = changes;
             if (savedChat && plan.recent && app.continuity.fromPhone(view,member,savedChat).text !== plan.recent.text) {
                 throw new Error('私聊或前情来源已变化，请刷新后重试');
@@ -78,7 +78,7 @@
         return prepare();
     }
 
-    async function prepareCurrent(story, member) {
+    async function prepareCurrent(story, member, sample) {
         // The in-memory chat may still contain a message withdrawn in another
         // tab. Check the saved private archive both before sending and on return.
         const [persisted, saved] = await Promise.all([
@@ -86,7 +86,7 @@
             member ? app.binding.savedChat(member) : null
         ]);
         if (persisted?.stamp !== story.stamp) throw new Error('剧情已更新');
-        const prepared = await build(story, saved, true);
+        const prepared = await build(story, saved, true, sample);
         // A rule can run in a worker while another tab edits the archive.
         if (story.settings.tavern && story.settings.promptRegex) {
             const [latest, current] = await Promise.all([app.store.load(story.id),member && app.binding.savedChat(member)]);
@@ -143,7 +143,7 @@
         if (job.index === job.speakers.length) delete story.pending;
     }
 
-    async function run(source, { signal, onText, onSaved }) {
+    async function run(source, { signal, onText, onSaved, onNotice }) {
         let story = source;
         while (story.pending) {
             let fragment = story.pending.fragment || '';
@@ -155,7 +155,9 @@
                 const member = story.members.find(m => m.id === speaker);
                 const reason = await app.continuity?.checkBridge(member, signal);
                 if (reason) throw new Error(reason);
-                prepared = await prepareCurrent(story,member);
+                const sample = app.trials?.active(story) ? app.trials.scope() : null;
+                prepared = await prepareCurrent(story,member,sample);
+                if (prepared.plan.macroWarning) onNotice?.(prepared.plan.macroWarning);
                 if (signal?.aborted) throw new Error('已停止生成');
                 const result = await app.request.send(prepared.connection, prepared.packet, {
                     signal,
@@ -171,7 +173,7 @@
                 if (signal?.aborted) throw new Error('已停止生成');
                 const occupied = await app.continuity?.checkBridge(member, signal);
                 if (occupied) throw new Error(occupied);
-                const fresh = await prepareCurrent(story,member);
+                const fresh = await prepareCurrent(story,member,sample);
                 if (signal?.aborted) throw new Error('已停止生成');
                 if (JSON.stringify(fresh.packet.requestBody) !== JSON.stringify(prepared.packet.requestBody) ||
                     JSON.stringify(fresh.connection) !== JSON.stringify(prepared.connection)) {

@@ -49,7 +49,7 @@
         return {format,version:1,story:row,integrity};
     }
 
-    async function read(source) {
+    async function read(source, warnings = []) {
         let data;
         try { data = JSON.parse(source.trim()); }
         catch { throw new Error('无法读取剧情 JSON，请重新选择文件'); }
@@ -59,6 +59,19 @@
         await UvUBackupIntegrity.verify({story:data.story},data.integrity);
         app.store.validateTables({ offlineStories:[data.story], offlinePresets:[] });
         const row = detach(data.story);
+        let cleared = 0, paused = 0;
+        for (const entry of row.presetEdit?.entries || []) {
+            if (entry.localMacros) {
+                cleared++;
+                if (entry.enabled && app.preset.hasBlockComment(entry.content)) {
+                    entry.enabled = false;
+                    paused++;
+                }
+            }
+            delete entry.localMacros;
+        }
+        if (cleared) warnings.push('导入后关闭 ' + cleared + ' 个条目的扩展宏。');
+        if (paused) warnings.push('含多行注释的 ' + paused + ' 个条目将停用，原文保留。请在预设中检查后再启用。');
         // Portable story files may be shared. Imported buttons are inert text until configured locally.
         if (row.quickActions) row.quickActions = row.quickActions.map(item=>({
             label:item.label, mode:'draft', content:item.content || item.label
@@ -194,13 +207,15 @@
             const source = await file.text();
             if (!state.active) return;
             if (/\.jsonl$/i.test(file.name)) return importChat(app.jsonl.parse(source),file.name);
-            const row = await read(source);
+            const warnings = [];
+            const row = await read(source,warnings);
             if (!state.active) return;
             const missing = row.members.filter(m => app.binding.reason(m,app.binding.findChat(m),false));
             const controls = [['tavern','酒馆兼容'],['cardMain','角色卡主提示'],['cardPost','历史后指令'],
                 ['promptRegex','请求正则'],['keepTrace','请求摘要']].filter(([key]) => row.settings[key]).map(([,name]) => name);
             const details = `<p class="sub">${esc(row.title)} · ${row.floors.length} 楼 · ${row.members.length} 人</p>
                 <p class="hint">作为独立剧情打开。互通、通话和小结引用需重新开启。</p>` +
+                warnings.map(message => '<p class="note">' + esc(message) + '</p>').join('') +
                 (controls.length ? '<p class="hint">本档将保留已勾选项 · ' + controls.join('、') + '</p>' : '') +
                 (missing.length ? `<p class="note">${missing.length} 人待重绑，可先阅读原文。</p>` : '');
             sheet('导入剧情',details,'确认导入', async () => {
