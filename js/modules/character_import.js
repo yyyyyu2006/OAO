@@ -419,9 +419,11 @@ function importInspection(card, version) {
         ...(card.group_only_greetings || []), ...entries.map(row => row.content)]) {
         if (typeof text === 'string') for (const ch of text) units += ch.codePointAt(0) < 128 ? 1 : 4;
     }
+    const skipped = globalThis.OaoOffline?.binding?.dependencies?.(card) || [];
     return version + ' · 世界书 ' + (entries.length || (card.world_info || card.wi ? 1 : 0)) +
         ' 条 · 卡面文本约 ' + Math.ceil(units / 4) + ' Token（含备选，非实际发送量）' +
-        (prompts.length ? '。含 ' + prompts.join('、') + '，线下按预设使用，不会自动覆盖私聊提示词。' : '');
+        (prompts.length ? '。含 ' + prompts.join('、') + '，线下按预设使用，不会自动覆盖私聊提示词。' : '') +
+        (skipped.length ? ' 线下可能仅部分兼容，未执行 · ' + skipped.join('、') : '');
 }
 
 function showImportConfirmModal(data, avatar, sourceVersion = importSourceVersion(data)) {

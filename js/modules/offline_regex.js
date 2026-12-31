@@ -73,6 +73,21 @@
         return wrapper;
     }
 
+    function displayImport(data) {
+        const items = Array.isArray(data) ? data : data?.extensions?.regex_scripts ?? data?.regex_scripts ?? [data];
+        if (!Array.isArray(items) || items.length > 100) throw new Error('请选择不超过 100 条的正则');
+        const accepted = [];
+        for (const raw of items) {
+            if (!raw || raw.promptOnly || raw.substituteRegex || !Array.isArray(raw.placement) || !raw.placement.length ||
+                raw.placement.some(p=>![1,2].includes(Number(p)))) continue;
+            const [rule] = app.preset.scripts({regex_scripts:[raw]});
+            if (!rule?.find || rule.find.length > 12000 || !rule.name.trim()) continue;
+            accepted.push({...rule,id:app.store.id(),placement:[...new Set(rule.placement)].sort(),
+                disabled:true,markdownOnly:true,promptOnly:false});
+        }
+        return {accepted,skipped:items.length-accepted.length};
+    }
+
     function rules(story) {
         const result = [];
         function collect(list, type, id, name, chat) {
@@ -92,6 +107,11 @@
             const chat = app.binding.findChat(m);
             if (!chat) continue;
             collect(app.preset.scripts(app.prompt.card(chat)),'card',m.id,'角色卡 · ' + chat.realName,chat);
+        }
+        for (const item of story.displayRules || []) {
+            const key = 'local:' + item.id;
+            result.push({...item,key,source:'本档显示',actor:'',supported:true,markdownOnly:true,promptOnly:false,
+                enabled:story.regexEnabled?.[key] ?? !item.disabled});
         }
         return result;
     }
@@ -142,7 +162,7 @@
         }
         return changes;
     }
-    app.regex = { rules, applies, scopedCss, transform };
+    app.regex = { rules, applies, scopedCss, transform, displayImport };
 
     app.setupRegex = ui => {
         const { $, state, root, panel, toggle, guard } = ui;
@@ -151,8 +171,114 @@
         const reports = new Map();
         const errors = new Map();
 
+        const {actions,button,field,options,sheet,save} = ui;
+        const localList = () => state.story.displayRules || [];
+        const changeRules = change => save(s => {
+            const list = s.displayRules ||= [];
+            change(list);
+            if (list.length > 100) throw new Error('本档最多 100 条显示正则');
+        },{refresh:true});
+
+        function localPanel() {
+            const list = localList();
+            const rows = list.map((r,i) => {
+                const key = 'local:' + r.id;
+                const attrs = 'data-i="' + i + '"';
+                const enabled = state.story.regexEnabled?.[key] ?? !r.disabled;
+                const info = r.placement.map(p=>p===1 ? '玩家' : '回复').join('、');
+                return '<div class="entry"><div class="erow"><div class="em"><div class="en">' + esc(r.name) +
+                    '</div><p class="hint">' + esc(errors.get(key) || info) + '</p></div>' +
+                    toggle(r.name,'data-regex="' + esc(key) + '"',enabled) + '</div><div class="btn-row">' +
+                    button('editRule','编辑','ghost small',attrs) +
+                    button('moveRule','上移','ghost small',attrs + ' data-dir="-1"' + (i ? '' : ' disabled')) +
+                    button('moveRule','下移','ghost small',attrs + ' data-dir="1"' + (i+1<list.length ? '' : ' disabled')) +
+                    '</div></div>';
+            });
+            return panel('本档显示正则','<p class="hint">在预设和角色卡之后处理，只改变显示。' +
+                (state.story.theme.showStatus === false ? '当前已关闭状态卡片，规则暂停显示。' : '') +
+                '</p><div class="btn-row">' + button('newRule','新建','ghost small') +
+                button('importRules','导入','ghost small') + (list.length ? button('exportRules','导出','ghost small') : '') +
+                '</div>' + rows.join(''));
+        }
+
+        actions.moveRule = el => changeRules(list=>{
+            const i = Number(el.dataset.i), j = i + Number(el.dataset.dir);
+            if (list[i] && list[j]) [list[i],list[j]] = [list[j],list[i]];
+        });
+        actions.exportRules = () => {
+            const rules = localList().map(r => app.preset.scriptFile({...r,
+                disabled:!(state.story.regexEnabled?.['local:'+r.id] ?? !r.disabled)}));
+            app.portable.downloadJson('本档显示正则',rules.length === 1 ? rules[0] : rules);
+        };
+        actions.importRules = () => {
+            sheet('导入显示正则',field('选择 JSON 文件','<input type="file" id="rxFile" accept=".json,application/json">') +
+                field('或粘贴 JSON','<textarea id="rxJSON" rows="6"></textarea>'), '检查', async () => {
+                const source = $('#rxJSON'), file = $('#rxFile').files[0];
+                if ((file ? file.size : source.value.length) > 1048576) throw new Error('正则文件请控制在 1 MiB 以内');
+                const text = file ? await file.text() : source.value;
+                if (!source.isConnected) return;
+                let data;
+                try { data = JSON.parse(text); } catch { throw new Error('正则 JSON 格式错误'); }
+                const {accepted,skipped} = displayImport(data);
+                if (!accepted.length) throw new Error('未找到可用的玩家或回复显示规则，已跳过请求及不支持的位置');
+                sheet('导入 ' + accepted.length + ' 条显示规则','<p class="hint">全部默认停用。跳过请求、混合位置、查找宏及无效规则 ' +
+                    skipped + ' 条。</p>' + accepted.map(r=>'<p>' + esc(r.name) + '</p>').join(''),
+                    '添加到本档',()=>changeRules(list=>list.push(...accepted)));
+            });
+        };
+
+        actions.newRule = () => editRule();
+        actions.editRule = el => editRule(localList()[Number(el.dataset.i)]);
+        function editRule(rule,copy = false) {
+            const r = rule || {id:app.store.id(),name:'',find:'',replace:'',placement:[2],trim:[],
+                markdownOnly:true,promptOnly:false,disabled:true,runOnEdit:true};
+            const value = (id,text) => '<textarea rows="2" id="' + id + '">' + esc(text) + '</textarea>';
+            function readRule() {
+                const name = $('#rxName').value.trim(), find = $('#rxFind').value;
+                if (!name || !find || find.length>12000) throw new Error('请填写名称和表达式，表达式最多 12000 字');
+                return {...r,name,find,replace:$('#rxReplace').value,placement:$('#rxWhere').value.split(',').map(Number)};
+            }
+            sheet(rule && !copy ? '编辑显示正则' : '新建显示正则',
+                field('名称','<input type="text" id="rxName" maxlength="100" value="' + esc(r.name) + '">') +
+                field('显示范围','<select id="rxWhere">' + options([['2','角色回复'],['1','玩家输入'],['1,2','玩家和角色']],
+                    r.placement.join(',')) + '</select>') +
+                field('查找表达式',value('rxFind',r.find)) + field('替换为',value('rxReplace',r.replace)) +
+                field('试跑文本',value('rxSample','')) + button('tryRule','试跑','ghost small') +
+                '<div class="mes-text" id="rxResult" role="status"></div>' +
+                (rule && !copy ? '<div class="btn-row">' + button('cloneRule','复制','ghost small') + button('deleteRule','删除','ghost small') +
+                    '</div>' : '<p class="hint">保存后请手动开启。</p>'), '保存',async()=>{
+                    const next = readRule(), editor = $('#rxFind');
+                    await isolated(next,[{index:0,parts:[{text:''}]}]);
+                    if (!editor.isConnected) return;
+                    return changeRules(list=>{
+                        const index = list.findIndex(item=>item.id===next.id);
+                        if (index < 0) list.push(next);
+                        else list[index] = next;
+                    });
+                });
+            $('#sheet [data-action="tryRule"]').onclick = guard(async()=>{
+                const result = $('#rxResult'), text = $('#rxSample').value;
+                const rule = readRule();
+                const [match] = await isolated(rule,[{index:0,parts:[{text}]}]);
+                if (!result.isConnected) return;
+                if (!match) result.textContent = '没有匹配';
+                else paint(result,match.parts,new Set(),'rx-sample',false);
+            });
+            if (!rule || copy) return;
+            $('#sheet [data-action="cloneRule"]').onclick = guard(()=>editRuleCopy(readRule()));
+            $('#sheet [data-action="deleteRule"]').onclick = ()=>sheet('删除显示正则？','<p>' + esc(r.name) + '</p>',
+                '删除',()=>save(s=>{
+                    s.displayRules = s.displayRules.filter(item=>item.id!==r.id);
+                    if (s.regexEnabled) delete s.regexEnabled['local:'+r.id];
+                },{refresh:true}));
+        }
+
+        function editRuleCopy(source) {
+            editRule({...source,name:source.name + ' · 副本',id:app.store.id(),disabled:true},true);
+        }
+
         ui.regexList = (actor = '') => {
-            const entries = rules(state.story).filter(r => !actor || r.actor === actor);
+            const entries = rules(state.story).filter(r => !r.key.startsWith('local:') && (!actor || r.actor === actor));
             const html = entries.map(r => {
                 const info = [r.source, r.promptOnly ? (state.story.settings.tavern && state.story.settings.promptRegex ? '请求已开启' : '请求未开启') : '仅显示',
                     r.placement.map(p => ({1:'玩家',2:'回复'})[p] || '跳过位置 ' + p).join('、'),
@@ -160,7 +286,8 @@
                 return `<div class="entry${r.enabled ? '' : ' off'}"><div class="erow"><div class="em"><div class="en">${esc(r.name)}</div>
                     <p class="hint">${esc(info)}</p></div>${toggle(r.name,'data-regex="' + esc(r.key) + '"',r.enabled,!r.supported && !(r.promptOnly && r.placement.some(p=>p===1 || p===2)))}</div></div>`;
             });
-            return html.length ? panel(entries.some(r=>r.promptOnly) ? '显示与请求正则' : '显示正则',html.join('')) : '';
+            return (actor ? '' : localPanel()) +
+                (html.length ? panel(entries.some(r=>r.promptOnly) ? '显示与请求正则' : '显示正则',html.join('')) : '');
         };
 
         root.addEventListener('change',guard(({target}) => {
@@ -206,10 +333,10 @@
             });
         }
 
-        function richText(text, scope, report) {
+        function richText(text, scope, report, allowHtml) {
             const result = document.createDocumentFragment();
             const rich = /<(?:details|div|table|span|summary|pre|blockquote|b|strong|em|ul|ol|h[1-6]|code|br|i)\b/i.test(text);
-            if (rich) result.append(fragment(text,scope,report));
+            if (allowHtml && rich) result.append(fragment(text,scope,report));
             else result.append(document.createTextNode(text));
             const walker = document.createTreeWalker(result,NodeFilter.SHOW_TEXT);
             const nodes = [];
@@ -227,11 +354,11 @@
             }
             return result;
         }
-        function paint(target, parts, report, scope, opening) {
+        function paint(target, parts, report, scope, opening, markdown = false) {
             const body = document.createDocumentFragment();
             for (const [i,part] of parts.entries()) {
                 if (part.html != null) body.append(fragment(part.html,scope + '-' + i,report));
-                else if (opening) body.append(richText(part.text,scope + '-' + i,report));
+                else if (opening || markdown) body.append(richText(part.text,scope + '-' + i,report,opening));
                 else if (part.text) {
                     const template = document.createElement('template');
                     template.innerHTML = ui.format(part.text).slice(3,-4).replace(/<\/p><p>/g,'<br><br>');
@@ -267,9 +394,10 @@
             const generation = epoch;
             const story = state.story;
             reports.clear();
-            if (story.theme.showStatus === false) return;
-            const entries = rules(story).filter(r => r.enabled && r.supported);
-            if (!entries.length && !story.floors.some(f => f.opening)) return;
+            const markdown = story.settings.richFloors;
+            const status = story.theme.showStatus !== false;
+            const entries = status ? rules(story).filter(r => r.enabled && r.supported) : [];
+            if (!markdown && !entries.length && !(status && story.floors.some(f => f.opening))) return;
             const rows = story.floors.map((f,index) => {
                 const v = app.prompt.selected(f);
                 reports.set(v.id,new Set());
@@ -297,12 +425,12 @@
                 const scroll = $('#chatScroll');
                 const nearEnd = scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 80;
                 for (const {index,v,parts,changed} of rows) {
-                    const opening = story.floors[index].opening;
-                    if (!changed && !opening) continue;
+                    const opening = status && story.floors[index].opening;
+                    if (!changed && !opening && !markdown) continue;
                     const target = $('[data-text="' + index + '"]');
                     const report = reports.get(v.id);
                     try {
-                        paint(target,parts,report,'rx-' + index,opening);
+                        paint(target,parts,report,'rx-' + index,opening,markdown);
                     } catch (error) { report.add(error.message || '已恢复原文'); }
                 }
                 if (nearEnd) scroll.scrollTop = scroll.scrollHeight;

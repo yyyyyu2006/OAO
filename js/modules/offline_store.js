@@ -69,7 +69,7 @@
 
     function validSettings(settings) {
         return record(settings) &&
-            ['tavern','cardMain','cardPost','keepTrace','promptRegex'].every(k => settings[k] == null || typeof settings[k] === 'boolean') &&
+            ['tavern','cardMain','cardPost','keepTrace','promptRegex','inlineStream','richFloors'].every(k => settings[k] == null || typeof settings[k] === 'boolean') &&
             (settings.bookPriority == null || ['story','player','character'].includes(settings.bookPriority)) &&
             optionalText(settings.model) && optionalText(settings.route) &&
             (settings.wordTarget == null || Number.isInteger(settings.wordTarget) && settings.wordTarget >= 1 && settings.wordTarget <= 100000) &&
@@ -94,6 +94,23 @@
                 Array.isArray(s.placement) && Array.isArray(s.trim) && s.trim.every(text));
     }
 
+    function validQuickActions(rows) {
+        return Array.isArray(rows) && rows.length <= 24 && rows.every(row=>record(row) &&
+            text(row.label) && row.label.trim() && row.label.length <= 30 && text(row.content) && row.content.length <= 240 &&
+            (['draft','send'].includes(row.mode) ? !!row.content.trim() :
+                ['preview','note','reading','export','continue','regen','impersonate'].includes(row.mode) && !row.content));
+    }
+
+    function validRules(list) {
+        return Array.isArray(list) && list.length <= 100 && list.every(r =>
+            record(r) && hasId(r.id) && hasId(r.name) && hasId(r.find) && r.find.length <= 12000 &&
+            text(r.replace) && strings(r.trim) && Array.isArray(r.placement) && r.placement.length &&
+            r.placement.every(p=>p===1 || p===2) && r.markdownOnly === true && r.promptOnly === false &&
+            typeof r.disabled === 'boolean' && typeof r.runOnEdit === 'boolean' &&
+            [r.minDepth,r.maxDepth].every(d=>d==null || Number.isFinite(d) && d>=0)) &&
+            distinct(list.map(r=>r.id));
+    }
+
     function validReview(r, members) {
         return record(r) && hasId(r.id) && members.has(r.member) && hasId(r.archive) &&
             hasId(r.title) && hasId(r.text) && r.text.length <= 300 && r.title.length <= 48 &&
@@ -111,8 +128,10 @@
             !Array.isArray(story.members) || !story.members.length || !story.members.every(validMember) ||
             !validSettings(story.settings) || !record(story.theme) || !record(story.note) || !text(story.note.text) ||
             !optionalText(story.timeAnchor) || !optionalText(story.beforeImpersonate) ||
+            story.displayRules != null && !validRules(story.displayRules) ||
             !flags(story.bookEnabled) || !flags(story.regexEnabled) ||
             story.used != null && !strings(story.used) ||
+            story.quickActions != null && !validQuickActions(story.quickActions) ||
             story.quickReplies != null && (!strings(story.quickReplies) || story.quickReplies.length > 24 ||
                 story.quickReplies.some(s => !s.trim() || s.length > 240 || /[\r\n]/.test(s))) ||
             !text(story.draft) || !hasId(story.presetId) || !Array.isArray(story.reviews) ||

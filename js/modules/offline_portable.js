@@ -32,7 +32,7 @@
         }
         row.targets = [];
         for (const review of row.reviews) review.allowed = false;
-        const local = ['context','phoneLimit','world','worldBudget','wordTarget','thoughtView',
+        const local = ['context','phoneLimit','world','worldBudget','wordTarget','thoughtView','inlineStream','richFloors',
             'tavern','cardMain','cardPost','promptRegex','keepTrace','bookPriority'];
         row.settings = Object.fromEntries(local.filter(k => Object.hasOwn(row.settings,k)).map(k => [k,row.settings[k]]));
         delete row.importId;
@@ -58,7 +58,12 @@
         }
         await UvUBackupIntegrity.verify({story:data.story},data.integrity);
         app.store.validateTables({ offlineStories:[data.story], offlinePresets:[] });
-        return detach(data.story);
+        const row = detach(data.story);
+        // Portable story files may be shared. Imported buttons are inert text until configured locally.
+        if (row.quickActions) row.quickActions = row.quickActions.map(item=>({
+            label:item.label, mode:'draft', content:item.content || item.label
+        }));
+        return row;
     }
 
     async function restore(row) {
@@ -86,7 +91,8 @@
         setTimeout(() => URL.revokeObjectURL(url),60000);
     }
 
-    app.portable = { transcript, snapshot, read, restore };
+    app.portable = { transcript, snapshot, read, restore,
+        downloadJson: (title,value) => download({title},JSON.stringify(value,null,2),'json') };
 
     app.setupPortable = ui => {
         const { $, actions, sheet, state, field, options, guard, select, toast } = ui;

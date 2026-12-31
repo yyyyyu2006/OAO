@@ -91,5 +91,18 @@
         if (enabled && member.phoneCutoff) member.phoneResume = Date.now();
     }
 
-    app.binding = { archiveId, target, player, version, findChat, savedChat, privacyOutdated, memberLabel, conflict, reason, create, link };
+    function dependencies(card) {
+        const flags = [];
+        const text = JSON.stringify(card || {});
+        if (/UpdateVariable|stat_data|\[initvar\]|get_message_variable/i.test(text)) flags.push('MVU 变量更新');
+        if (/<%[=-]?/.test(text)) flags.push('EJS 模板');
+        if (/tavern[_-]?helper|js-slash-runner|<script\b/i.test(text)) flags.push('酒馆助手或脚本');
+        if (card?.character_book?.entries?.some?.(e => [e,e?.extensions].some(o =>
+            o && (o.sticky || o.cooldown || o.delay || o.group || o.outlet || o.use_regex || o.delayUntilRecursion)))) {
+            flags.push('高阶世界书规则');
+        }
+        return flags;
+    }
+
+    app.binding = { dependencies, archiveId, target, player, version, findChat, savedChat, privacyOutdated, memberLabel, conflict, reason, create, link };
 })();

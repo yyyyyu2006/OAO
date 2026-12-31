@@ -83,12 +83,26 @@
                     }, { refresh:true }));
                 return;
             }
+            if (value?.data?.prompts && !value.prompts) {
+                const base = active(state.story);
+                if (!base) throw new Error('请先选择本档预设');
+                const {next,count,ignored,conflicts,warnings} = preset.mergeBundle(base,value);
+                return sheet('合并酒馆条目包',note('合并 ' + count + ' 条，仅调整本档副本。内置位置和开关不变。启用新内容可能占用上下文预算，请核对拼装预览。') +
+                    (ignored ? note('跳过内置或不支持的条目 ' + ignored + ' 条') : '') +
+                    (conflicts.length ? note('覆盖同标识条目 · ' + conflicts.join('、')) : '') +
+                    note('合并后顺序 · ' + next.entries.map(e=>e.name + (e.enabled ? '' : '（关）')).join(' → ')) +
+                    warnings.map(note).join(''), '确认合并', () => save(row => {
+                        if (row.pending || JSON.stringify(active(row)) !== JSON.stringify(base)) throw new Error('请结束生成或重新检查预设');
+                        row.presetEdit = next;
+                    },{refresh:true}));
+            }
+            const skipped = preset.dependencies(value);
             let prospective = preset.parse(value, name);
             const choices = prospective.orders.map(id => [id, id === '100001' ? '全局 · 100001' :
                 id === '100000' ? '默认 · 100000' : '角色 · ' + id]);
             const picker = choices.length > 1 ?
                 field('顺序来源', `<select id="presetOrder">${options(choices, prospective.orderId)}</select>`) : '';
-            sheet(prospective.name + ' · 兼容报告', picker + '<div id="presetReport" class="preview-scroll">' + report(prospective) + '</div>',
+            sheet(prospective.name + ' · 兼容报告', (skipped.length ? note('检测到可能的依赖，暂不执行 · ' + skipped.join('、')) : '') + picker + '<div id="presetReport" class="preview-scroll">' + report(prospective) + '</div>',
                 '导入并应用', () => choose(prospective, true));
             if (picker) $('#presetOrder').onchange = guard(() => {
                 prospective = preset.parse(value, name, $('#presetOrder').value);
@@ -134,11 +148,38 @@
             const j = i + Number(el.dataset.delta);
             if (p.entries[j]) [p.entries[i], p.entries[j]] = [p.entries[j], p.entries[i]];
         });
-        actions.editEntry = el => {
-            const i = Number(el.dataset.i);
-            const e = active(state.story).entries[i];
+        actions.exportPreset = () => {
+            const p = active(state.story);
+            sheet('导出当前预设',field('格式','<select id="presetExport">' +
+                options([['preset','酒馆预设 · 当前顺序'],['bundle','提示词条目包 · 自定义条目']],'preset') + '</select>') +
+                note('只导出支持的字段。预设包含预设自带正则，不含连接、密钥和聊天记录。请先检查条目正文中的个人信息。'),
+                '下载 JSON', () => {
+                    const bundle = $('#presetExport').value === 'bundle';
+                    app.portable.downloadJson(p.name + (bundle ? '-条目' : '-预设'),preset.exportPreset(p,bundle));
+                });
+        };
+        actions.newEntry = () => entryEditor(-1);
+        actions.editEntry = el => entryEditor(Number(el.dataset.i));
+        actions.copyEntry = el => entryEditor(-1,active(state.story).entries[Number(el.dataset.i)]);
+        actions.deleteEntry = el => {
+            const e = active(state.story).entries[Number(el.dataset.i)];
+            if (!e || preset.pinned(e)) throw new Error('内置条目不可删除');
+            sheet('删除本档条目？',note(e.name),'删除',()=>edit(p=>{
+                p.entries = p.entries.filter(row=>row.key !== e.key);
+            }));
+        };
+        function entryEditor(i,source) {
+            const creating = i < 0;
+            const e = creating ? {...source, key:app.store.id(), name:source ? source.name + ' · 副本' : '',
+                role:source?.role || 'system',content:source?.content || '',enabled:false,marker:false} : active(state.story).entries[i];
             const roles = ['system','user','assistant'].map(role => [role,role]);
-            sheet(e.name, field('角色', `<select id="pRole">${options(roles,e.role)}</select>`) +
+            const editable = !preset.pinned(e);
+            const extra = creating ? note('保存后默认停用，可在条目列表中开启。') :
+                '<div class="btn-row">' + button('copyEntry','复制为新条目','ghost','data-i="' + i + '"') +
+                (editable ? button('deleteEntry','删除条目','ghost','data-i="' + i + '"') : '') + '</div>';
+            sheet(creating ? '新建条目' : e.name,
+                (editable ? field('名称','<input type="text" id="pName" maxlength="100" value="' + esc(e.name) + '">') : '') +
+                field('角色', `<select id="pRole">${options(roles,e.role)}</select>`) +
                 field('正文', `<textarea id="pText" rows="7">${esc(e.content)}</textarea>`) +
                 field('位置', `<select id="pAbsolute">${options([['0','按条目顺序'],['1','插入历史']], Number(!!e.absolute))}</select>`) +
                 field('深度', input('pDepth',e.depth ?? 4)) + field('同深度顺序', input('pOrder',e.order ?? 100)) +
@@ -146,13 +187,20 @@
                 triggers.map(([k,title]) => '<div class="erow"><label for="tr-' + k + '" class="em">' + title + '</label>' +
                     toggle(title,'id="tr-' + k + '"',e.triggers?.includes(k)) + '</div>').join('') + '</fieldset>' +
                 (['main','jailbreak'].includes(e.key) ? '<div class="entry"><div class="erow"><label class="em" for="pForbid">禁止角色卡覆盖</label>' +
-                    toggle('禁止角色卡覆盖','id="pForbid"',e.forbid) + '</div></div>' : ''), '本档保存',
-                () => edit(p => Object.assign(p.entries[i], { role:$('#pRole').value, content:$('#pText').value,
-                    forbid:$('#pForbid')?.checked ?? !!e.forbid,
-                    triggers:[...(e.triggers || []).filter(t=>!triggers.some(([key])=>key===t)),
-                        ...triggers.filter(([key])=>$('#tr-'+key).checked).map(([key])=>key)],
-                    absolute:$('#pAbsolute').value === '1', depth:numeric('pDepth',0,9999), order:numeric('pOrder',0,9999) })));
-        };
+                    toggle('禁止角色卡覆盖','id="pForbid"',e.forbid) + '</div></div>' : '') + extra, '本档保存',
+                () => edit(p => {
+                    const name = editable ? $('#pName').value.trim() : e.name;
+                    if (!name) throw new Error('请填写条目名称');
+                    if (creating && p.entries.length >= 3000) throw new Error('条目已达上限');
+                    const entry = { ...e, name, role:$('#pRole').value, content:$('#pText').value,
+                        forbid:$('#pForbid')?.checked ?? !!e.forbid,
+                        triggers:[...(e.triggers || []).filter(t=>!triggers.some(([key])=>key===t)),
+                            ...triggers.filter(([key])=>$('#tr-'+key).checked).map(([key])=>key)],
+                        absolute:$('#pAbsolute').value === '1', depth:numeric('pDepth',0,9999), order:numeric('pOrder',0,9999) };
+                    if (creating) p.entries.push(entry);
+                    else p.entries[i] = entry;
+                }));
+        }
         const sampling = [
             ['maxTokens','回复预留（token）',1,1000000,true], ['temperature','温度',0,2,false], ['topP','Top P',0,1,false],
             ['topK','Top K · Gemini',1,10000,true], ['frequency_penalty','频率惩罚 · 兼容接口',-2,2,false],
@@ -232,7 +280,8 @@
                 panel('我的预设', `<div class="preset-pick">${choices.join('')}</div>
                 <div class="btn-row">${button('preview','拼装预览')}${p ? button('sampling','采样参数') : ''}
                 ${button('tavern','酒馆兼容 · ' + (story.settings.tavern ? '开' : '关'))}
-                ${button('wordTarget','正文字数 · ' + (story.settings.wordTarget || '跟随预设'))}</div>`) +
+                ${button('wordTarget','正文字数 · ' + (story.settings.wordTarget || '跟随预设'))}
+                ${p ? button('newEntry','新建条目') + button('exportPreset','导出预设') : ''}</div>`) +
                 (p ? (ui.regexList?.() || '') + panel('兼容报告', `<details><summary>${esc(p.name)} · 查看详情</summary><div class="preview-scroll">${report(p)}</div></details>`) +
                 panel('条目顺序 · 当前档',`<details class="preset-list" ${$('#presetEntries')?.parentElement.open ? 'open' : ''}>
                     <summary>已启用 ${p.entries.filter(e => e.enabled).length} / ${p.entries.length} 条</summary>
@@ -290,6 +339,17 @@
             ui.openCreate(i, { archiveId:m.archiveId, target:binding.target(chat), key:el.dataset.key });
         };
 
+        function compatCard(card,chat) {
+            const deps = preset.dependencies(card);
+            const rules = preset.scripts(card);
+            const shown = rules.filter(r => (!r.promptOnly || r.markdownOnly) && r.placement.some(i=>i===1 || i===2));
+            return '<details><summary>角色卡兼容性 · ' + (deps.length ? '部分支持' : '查看') + '</summary>' +
+                note('可用 · 角色设定、开场白 ' + prompt.openings(chat).length + ' 条') +
+                note('显示 · 静态排版，支持的显示正则 ' + shown.length + ' / ' + rules.length + ' 条') +
+                note('本档可选 · 角色提示覆盖和请求正则需在酒馆兼容中开启') +
+                note(deps.length ? '可能依赖未支持的功能 · ' + deps.join('、') : '未检测到常见脚本依赖。静态检查不保证所有交互可用。') + '</details>';
+        }
+
         panels.card = () => state.story.members.map(m => {
             const chat = binding.findChat(m);
             if (!chat) return panel('待重绑', note(binding.reason(m,chat,false)));
@@ -301,7 +361,7 @@
             const copy = fields.filter(([,value]) => value).map(([title,value]) => title + '\n' + value).join('\n\n');
             return panel(ui.label(chat), `<div class="field"><textarea class="card-copy" readonly aria-label="角色卡内容">${esc(copy)}</textarea></div>` +
                 button('expandCard','展开','ghost small','aria-expanded="false"')) +
-                openingPanel(chat,m) + (ui.regexList?.(m.id) || '');
+                openingPanel(chat,m) + compatCard(card,chat) + (ui.regexList?.(m.id) || '');
         }).join('');
 
         panels.world = () => {

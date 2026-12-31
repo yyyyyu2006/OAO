@@ -3,15 +3,16 @@
     const app = globalThis.OaoOffline;
 
     function fork(story, index, change, changeIndex = index, kind = 'branch') {
-        const point = story.floors[index];
+        const restart = kind === 'rewrite' && index === -1;
+        const point = story.floors[restart ? 0 : index];
         if (!point) throw new Error('分支起点已变更');
         const at = app.prompt.selected(point);
-        const cutoff = at.eventAt ?? at.time;
+        const cutoff = restart ? Math.min(story.createdAt ?? at.time, at.eventAt ?? at.time) : at.eventAt ?? at.time;
         const branch = structuredClone(story);
         branch.floors = branch.floors.slice(0, index + 1);
         // Resolve the player's chosen alternate before removing later versions.
         change?.(branch.floors[changeIndex]);
-        branch.timeAnchor = at.anchor || '';
+        branch.timeAnchor = restart ? '' : at.anchor || '';
         for (const f of branch.floors) {
             const current = app.prompt.selected(f);
             f.versions = f.versions.filter(v => v === current || v.time <= cutoff || (f.opening && v.greeting && !v.edited));
@@ -29,9 +30,10 @@
             member.excerpts = Object.fromEntries(Object.entries(member.excerpts || {}).filter(([id]) => keep.has(id)));
         }
         for (const key of ['pending','used','stamp','beforeImpersonate','nextSpeaker','whisper','importId']) delete branch[key];
-        branch.branchFrom = { kind, storyId:story.id, floorId:point.id, versionId:app.prompt.selected(point).id, cutoff };
+        branch.branchFrom = { kind, storyId:story.id, floorId:point.id, versionId:restart ? at.id : app.prompt.selected(point).id, cutoff };
         branch.id = app.store.id();
-        branch.title = story.title + (kind === 'checkpoint' ? ' · 检查点 #' : ' · 分支 #') + index;
+        branch.title = story.title + (kind === 'checkpoint' ? ' · 检查点 #' + index :
+            kind === 'rewrite' ? ' · 重写 #' + (index + 1) : ' · 分支 #' + index);
         branch.rev = 0;
         branch.createdAt = Date.now();
         branch.draft = '';
@@ -177,10 +179,26 @@
         actions.branch = el => {
             check();
             const i = indexOf(el);
-            sheet('从第 #' + i + ' 楼另存', '<p class="sub">保留到这一楼，互通需重新开启。保存检查点后留在当前剧情。</p>' +
+            let start = i;
+            if (isOpening(get(el))) while (start && isOpening(state.story.floors[start - 1])) start--;
+            const count = state.story.floors.length - start;
+            sheet('从第 #' + i + ' 楼另存', '<p class="sub">创建分支会保留到本楼。新档不继承互通、小结和作者注释，原档不变。</p>' +
                 field('新档名称（可选）','<input type="text" id="forkTitle" aria-label="新档名称" maxlength="80" placeholder="默认使用原标题和楼层">') +
-                button('checkpoint','保存检查点','ghost','data-index="' + i + '"'), '创建分支并打开',
+                '<div class="btn-row">' + button('checkpoint','保存检查点','ghost','data-index="' + i + '"') +
+                button('rewrite',isOpening(get(el)) ? '从整组开场重写' : '从本楼重写','ghost','data-index="' + start + '"') +
+                '</div><p class="hint">重写保留前 ' + start + ' 楼，之后的 ' + count + ' 楼仍可在原档查看。保存检查点会留在原档。</p>', '创建分支并打开',
                 () => branch(i,null,undefined,'branch',$('#forkTitle').value.trim()));
+        };
+        actions.rewrite = el => {
+            const start = Number(el.dataset.index);
+            const title = $('#forkTitle').value.trim();
+            const id = state.story.id;
+            sheet('从第 #' + start + ' 楼重新演绎？',
+                '<p class="sub">' + (start ? '新分支保留前 ' + start + ' 楼。' : '新分支将从空白剧情开始。') +
+                '原剧情完整保留，不自动生成。</p>', '打开新分支', () => {
+                    if (state.story?.id !== id) throw new Error('剧情已切换');
+                    return branch(start - 1,null,undefined,'rewrite',title);
+                });
         };
         actions.checkpoint = async el => {
             el.disabled = true;

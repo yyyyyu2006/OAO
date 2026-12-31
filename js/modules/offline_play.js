@@ -33,14 +33,57 @@
         };
         actions.editQuick = () => {
             const current = state.story.quickReplies || defaults;
+            const modes = [['draft','填入草稿'],['send','确认后发送'],...shortcuts.map(([k,v])=>[k,v])];
+            const rows = (state.story.quickActions || []).map(row=>({...row}));
+            const draw = () => {
+                $('#quickCustom').innerHTML = rows.map((row,i)=>
+                    '<div class="entry" data-q="' + i + '">' +
+                    field('按钮名称','<input type="text" maxlength="30" data-label value="' + esc(row.label) + '">') +
+                    field('操作','<select data-mode>' + options(modes,row.mode) + '</select>') +
+                    '<div data-content' + (['draft','send'].includes(row.mode) ? '' : ' hidden') + '>' +
+                    field('内容','<textarea maxlength="240" rows="2">' + esc(row.content) + '</textarea>') + '</div>' +
+                    '<button class="btn ghost small" data-remove-quick>移除</button></div>').join('');
+            };
             sheet('本档快捷回复',field('每行一条，最多 24 条，每条最多 240 字',
                 '<textarea rows="7" id="quickLines" aria-label="本档快捷回复">' + esc(current.join('\n')) + '</textarea>') +
                 '<p class="hint">点选短语只填入草稿。输入 / 查看操作，点击按钮才会执行。</p>' +
-                button('defaultQuick','填入默认短语'), '保存', () => {
+                button('defaultQuick','填入默认短语') + '<div id="quickCustom"></div>' +
+                button('addQuick','添加自定义按钮','ghost small'), '保存', () => {
                     const lines = $('#quickLines').value.split(/\r?\n/).filter(s=>s.trim());
                     if (lines.length > 24 || lines.some(s=>s.length>240)) throw new Error('最多 24 条，每条最多 240 字');
-                    return save(s=>{ s.quickReplies = lines; });
+                    if (rows.some(r=>!r.label.trim() || ['draft','send'].includes(r.mode) && !r.content.trim())) {
+                        throw new Error('请填好按钮名称和所需内容');
+                    }
+                    return save(s=>{
+                        s.quickReplies = lines;
+                        if (rows.length) s.quickActions = rows.map(r=>({...r,label:r.label.trim(),
+                            content:['draft','send'].includes(r.mode) ? r.content : ''}));
+                        else delete s.quickActions;
+                    });
                 });
+            draw();
+            const list = $('#quickCustom');
+            list.oninput = list.onchange = ({target})=>{
+                const box = target.closest('[data-q]');
+                if (!box) return;
+                const row = rows[Number(box.dataset.q)];
+                row.label = box.querySelector('[data-label]').value;
+                row.content = box.querySelector('textarea').value;
+                row.mode = box.querySelector('select').value;
+                box.querySelector('[data-content]').hidden = !['draft','send'].includes(row.mode);
+            };
+            list.onclick = event=>{
+                const del = event.target.closest('[data-remove-quick]');
+                if (!del) return;
+                rows.splice(Number(del.closest('[data-q]').dataset.q),1);
+                draw();
+            };
+            $('#sheet [data-action="addQuick"]').onclick = ()=>{
+                if (rows.length>=24) return toast('最多添加 24 个按钮');
+                rows.push({label:'',mode:'draft',content:''});
+                draw();
+                list.querySelector('[data-q]:last-child input').focus();
+            };
         };
         actions.defaultQuick = () => { $('#quickLines').value = defaults.join('\n'); };
         const streamKey = id => 'oao-offline-stream:' + id;
@@ -165,6 +208,50 @@
                 <div class="mes-foot">${ui.floorButtons?.(floor, i) || ''}</div></div></article>`;
         }
 
+        // Temporary text belongs to this request only. Never write it into a version.
+        function inline(story) {
+            return story?.settings.inlineStream && story.pending && story.pending.mode !== 'impersonate';
+        }
+
+        function renderStream() {
+            if (!busyHere() || !inline(state.story)) return;
+            const story = state.story;
+            const pending = story.pending;
+            const progress = job.progress;
+            const nearEnd = scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 80;
+            let target = $('#liveStoryText');
+            if (!target) {
+                const who = pending.speakers[pending.index];
+                const member = story.members.find(m => m.id === who);
+                const name = member ? binding.memberLabel(story, member) : '旁白';
+                const i = story.floors.findIndex(f => f.id === pending.source);
+                const label = pending.mode === 'continue' ? '续写中' : i >= 0 ? '新版本' : pending.audience ? '私语中' : '生成中';
+                const live = document.createElement(i < 0 ? 'article' : 'div');
+                if (i < 0) live.className = 'mes';
+                const avatar = i < 0 ? ui.avatar(name, member && binding.findChat(member)?.avatar) : '';
+                live.innerHTML = avatar + '<div class="body"><div class="mes-head"><span class="name">' + esc(name) +
+                    '</span><span class="mes-tag">' + label + '</span></div><div id="liveStoryText" class="mes-text" style="white-space:pre-wrap"></div></div>';
+                if (i < 0) $('#chatBody').append(live);
+                else {
+                    const body = $('[data-mes="' + i + '"] .body');
+                    if (pending.mode !== 'continue') {
+                        body.querySelector('.mes-text').hidden = true;
+                        const reasoning = body.querySelector('.reasoning');
+                        if (reasoning) reasoning.hidden = true;
+                    }
+                    body.querySelector('.mes-foot').before(live);
+                }
+                target = $('#liveStoryText');
+            }
+            const text = progress?.stamp === story.stamp ? progress.text : '';
+            // Incomplete control tags can span chunks. Keep ordinary comparisons such as "2 < 3".
+            const partial = text.replace(/<!--[\s\S]*?(?:-->|$)/g, '')
+                .replace(/<completion_check\b[^>]*>[\s\S]*?(?:<\/completion_check\s*>|$)/gi, '')
+                .replace(/<\/?[a-z!][^<>]*$/i, '');
+            target.textContent = (story.settings.thoughtView === 'show' ? text : displayParts(partial,'',true).body) || '正在生成…';
+            if (nearEnd) scroll.scrollTop = scroll.scrollHeight;
+        }
+
         function scrollEnd() {
             cancelAnimationFrame(frame);
             frame = requestAnimationFrame(() => { scroll.scrollTop = scroll.scrollHeight; });
@@ -188,6 +275,7 @@
             const undo = story.beforeImpersonate != null ? button('undoDraft','取消代写') : '';
             $('#chatBody').innerHTML = title + story.floors.map(article).join('') + problem + backup + undo;
             ui.renderRegex?.();
+            renderStream();
             if (bottom || nearEnd) scrollEnd();
         }
         ui.renderFloors = renderFloors;
@@ -216,7 +304,7 @@
             $('#sendBtn').disabled = !active && (!!job || !state.story || !input.value.trim());
             $('#sendBtn').innerHTML = active ? icons.stop : icons.send;
             $('#sendBtn').setAttribute('aria-label', active ? '停止' : '发送');
-            $('#typing').classList.toggle('on', active);
+            $('#typing').classList.toggle('on', active && !inline(state.story));
             input.style.height = 'auto';
             input.style.height = Math.min(150, input.scrollHeight) + 'px';
         }
@@ -249,7 +337,7 @@
             state.list = [row, ...state.list.filter(s => s.id !== row.id)];
             input.value = row.draft;
             $('#typingText').textContent = '正在生成…';
-            ui.render(true);
+            ui.render(!row.settings.inlineStream);
         }
 
         async function generate(params = {}) {
@@ -287,6 +375,16 @@
                     onText(text, story) {
                         job.progress = { stamp:story.stamp, text };
                         if (state.story?.id !== story.id) return;
+                        if (inline(story)) {
+                            if (!job.paint) {
+                                const current = job;
+                                current.paint = requestAnimationFrame(() => {
+                                    current.paint = 0;
+                                    if (current === job) renderStream();
+                                });
+                            }
+                            return;
+                        }
                         const nearEnd = scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 100;
                         $('#typingText').textContent = story.settings.thoughtView === 'show' ? text :
                             displayParts(text, '', true).body.trim() || '正在生成…';
@@ -304,9 +402,10 @@
             } finally {
                 const here = busyHere();
                 state.busy = false;
+                if (job.paint) cancelAnimationFrame(job.paint);
                 job = null;
                 if (here) {
-                    ui.render(true);
+                    ui.render(!state.story.settings.inlineStream);
                     if (state.story.pending?.error) toast(state.story.pending.error);
                 }
                 updateSend();
@@ -396,9 +495,12 @@
             const story = state.story;
             const quick = story ? (story.quickReplies || defaults).map(text =>
                 `<button data-action="quick" data-value="${esc(text)}"${busyHere() ? ' disabled' : ''}>${esc(text)}</button>`).join('') : '';
+            const custom = (story?.quickActions || []).map((item,i)=>
+                '<button data-action="quick" data-custom="' + i + '"' + (busyHere() ? ' disabled' : '') + '>' +
+                esc(item.label) + (item.mode === 'send' ? ' · 发送' : '') + '</button>').join('');
             const info = ui.meta?.() || (story ? '内置预设 · ' + story.floors.length + ' 楼' : '');
             $('#optMenu').innerHTML = `<div class="plus-lab">快捷回复${story ? '<button data-action="editQuick" aria-label="编辑本档快捷回复">编辑</button>' : ''}</div>
-                <div class="plus-quick">${quick}</div><div class="sep"></div>${items.join('')}
+                <div class="plus-quick">${quick}${custom}</div><div class="sep"></div>${items.join('')}
                 <div class="sep"></div><div class="plus-meta">${esc(info)}</div>`;
             $('#optMenu').classList.add('on');
             $('#optBtn').classList.add('on');
@@ -406,8 +508,24 @@
         }
         actions.quick = el => {
             if (!state.story || busyHere()) return;
+            const item = state.story.quickActions?.[Number(el.dataset.custom)];
+            if (item && item.mode !== 'draft') {
+                const id = state.story.id;
+                const label = shortcuts.find(([key])=>key === item.mode)?.[1];
+                if (!label && item.mode !== 'send') return;
+                if (item.mode === 'send' && input.value.trim()) throw new Error('请先处理当前草稿');
+                return sheet(item.label,'<p class="sub">' + esc(label || item.content) + '</p>',label || '确认发送',()=>{
+                    if (job || state.story?.id !== id || state.story.pending) throw new Error('请先结束生成或重新选择按钮');
+                    ui.closeSheet();
+                    if (label) return actions[item.mode]();
+                    input.value = item.content;
+                    input.dispatchEvent(new Event('input'));
+                    return generate();
+                });
+            }
             const start = input.selectionStart;
-            const text = el.dataset.value;
+            const text = item?.content ?? el.dataset.value;
+            if (text == null) return;
             input.setRangeText(text, start, input.selectionEnd, 'end');
             if (['「」','**'].includes(text)) input.setSelectionRange(start + 1, start + 1);
             input.focus();
@@ -431,8 +549,30 @@
                 field('思考过程', `<select id="thoughtView">${options([['fold','默认折叠'],['hide','隐藏'],['show','展开']], settings.thoughtView || 'fold')}</select>`) +
                 field('输出', `<select id="streaming">${options([['auto','跟随聊天设置'],['true','流式输出'],['false','一次返回']], settings.streaming ?? 'auto')}</select>`) +
                 field('上下文预算（估算 token）', `<input type="text" inputmode="numeric" id="contextLimit" value="${esc(settings.context || app.preset.active(state.story)?.context || 16000)}">`) +
-                `<div class="btn-row">${button('saveApi','保存','primary') + button('checkApi','测试连接 · 1 次','ghost', checkingId ? 'disabled' : '')}</div>`);
+                `<div class="btn-row">${button('saveApi','保存','primary') + button('checkApi','测试连接 · 1 次','ghost', checkingId ? 'disabled' : '')}</div>`) +
+                panel('阅读显示 · 本档即时生效', [['inlineStream','在楼层内显示生成进度'],['richFloors','全楼层 Markdown 排版']].map(([id,label]) =>
+                    '<div class="toggle-row"><div class="tm"><b>' + label + '</b></div>' +
+                    ui.toggle(label,'id="' + id + '"',settings[id]) + '</div>').join(''));
         };
+
+        // Display preferences must not pin the current context limit or save pending API edits.
+        root.addEventListener('change',guard(async ({target})=>{
+            const key = target.id;
+            if (!['inlineStream','richFloors'].includes(key)) return;
+            target.disabled = true;
+            try {
+                if (state.busy) throw new Error('请先完成或停止当前生成');
+                const enabled = target.checked;
+                const row = await save(s=>{
+                    if (enabled) s.settings[key] = true;
+                    else delete s.settings[key];
+                },{render:false});
+                if (state.story?.id === row.id && key === 'richFloors') renderFloors(false);
+            } catch (error) {
+                target.checked = !!state.story?.settings[key];
+                throw error;
+            } finally { target.disabled = false; }
+        }));
 
         let modelFetch;
         ui.cancelModels = () => {

@@ -472,6 +472,83 @@
             recentReason: recent.text && !includedRecent ? '上下文预算不足' : recent.reason };
     }
 
+    const pinned = e => !!e.marker || Object.hasOwn(markers,e.key) ||
+        ['main','jailbreak','nsfw','enhanceDefinitions'].includes(e.key);
+
+    function scriptFile(s) {
+        return {scriptName:s.name, findRegex:s.find, replaceString:s.replace, trimStrings:s.trim,
+            placement:s.placement, disabled:!!s.disabled, markdownOnly:!!s.markdownOnly,
+            promptOnly:!!s.promptOnly, runOnEdit:s.runOnEdit !== false, substituteRegex:s.substitute ? 1 : 0,
+            minDepth:s.minDepth ?? null, maxDepth:s.maxDepth ?? null};
+    }
+
+    // Prompt Manager exports user entries with a flat order. Completion presets use an order per character.
+    function exportPreset(p, bundle = false) {
+        const available = p.entries.filter(e => !e.unsupported);
+        const prompts = available.filter(e => !bundle || !pinned(e)).map(e => ({
+            identifier:e.key, name:e.name, role:e.role, content:e.content, marker:!!e.marker,
+            system_prompt:pinned(e), forbid_overrides:!!e.forbid, injection_position:e.absolute ? 1 : 0,
+            injection_depth:e.depth ?? 4, injection_order:e.order ?? 100, injection_trigger:e.triggers || []
+        }));
+        const order = available.map(e => ({identifier:e.key,enabled:e.enabled}));
+        if (bundle) {
+            if (!prompts.length) throw new Error('没有可导出的自定义条目');
+            return {version:1,type:'full',data:{prompts,prompt_order:order}};
+        }
+        const params = p.params;
+        const templates = Object.fromEntries(templateKeys.filter(k => typeof p.templates?.[k] === 'string').map(k=>[k,p.templates[k]]));
+        return {name:p.name, prompts, prompt_order:[{character_id:100001,order}], ...templates,
+            openai_max_context:p.context ?? 16000, openai_max_tokens:params.maxTokens,
+            temperature:params.temperature, top_p:params.topP, top_k:params.topK,
+            frequency_penalty:params.frequency_penalty, presence_penalty:params.presence_penalty,
+            extensions:{regex_scripts:p.scripts.map(scriptFile)}};
+    }
+
+    function mergeBundle(base, file) {
+        const data = file?.data;
+        if (file?.version !== 1 || !['full','character'].includes(file.type) || !Array.isArray(data?.prompts) ||
+            !Array.isArray(data.prompt_order) || data.prompt_order.some(r=>typeof r?.identifier !== 'string')) {
+            throw new Error('请检查酒馆条目包的版本、条目和顺序');
+        }
+        const items = data.prompts.filter(raw => typeof raw?.identifier === 'string' && raw.identifier &&
+            !raw.marker && !raw.system_prompt && !pinned({key:raw.identifier}));
+        if (!items.length) throw new Error('没有可合并的自定义条目');
+        const keys = new Set(items.map(raw=>raw.identifier));
+        if (keys.size !== items.length) throw new Error('条目包内存在重复标识');
+        const refs = data.prompt_order.map(r=>r.identifier);
+        if (new Set(refs).size !== refs.length) throw new Error('条目包内存在重复排序，请先核对开关');
+        const parsed = parse({prompts:items});
+        const next = structuredClone(base);
+        const existing = new Map(next.entries.map(e=>[e.key,e]));
+        const incoming = new Map();
+        const conflicts = [];
+        for (const e of parsed.entries.filter(e=>keys.has(e.key))) {
+            if (e.unsupported || existing.get(e.key)?.marker) throw new Error('无法合并 · ' + e.key);
+            if (existing.has(e.key)) conflicts.push(e.name);
+            e.enabled = false;
+            incoming.set(e.key,e);
+        }
+        // A foreign order may omit or move built-ins. Position the imported entries
+        // relative to existing anchors, without moving world book or history markers.
+        const anchors = next.entries.filter(e=>!keys.has(e.key));
+        const places = new Map(anchors.map((e,i)=>[e.key,i+1]));
+        const slots = Array.from({length:anchors.length+1},()=>[]);
+        let position = 0;
+        for (const ref of data.prompt_order) {
+            if (places.has(ref.identifier)) position = Math.max(position,places.get(ref.identifier));
+            const entry = incoming.get(ref.identifier);
+            if (!entry) continue;
+            entry.enabled = ref.enabled !== false;
+            slots[position].push(entry);
+            incoming.delete(entry.key);
+        }
+        next.entries = slots.flatMap((slot,i)=>i < anchors.length ? [...slot,anchors[i]] : slot);
+        next.entries.push(...incoming.values());
+        if (next.entries.length > 3000) throw new Error('合并后超过 3000 条');
+        return {next,conflicts,count:keys.size,ignored:data.prompts.length-items.length,
+            warnings:parsed.report.filter(s=>s.includes('宏') || s.includes('触发'))};
+    }
+
     async function refresh() {
         const rows = await dexieDB.offlinePresets.toArray();
         catalog.clear();
@@ -479,5 +556,6 @@
         for (const row of rows) catalog.set(row.id, row);
     }
 
-    app.preset = { builtin, catalog, active, refresh, parse, scripts, compile, expand };
+    app.preset = { builtin, catalog, active, refresh, parse, scripts, compile, expand,
+        pinned, exportPreset, mergeBundle, scriptFile, dependencies:app.binding.dependencies };
 })();
