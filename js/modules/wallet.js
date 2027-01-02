@@ -458,9 +458,47 @@
         entryNode.innerHTML='<div class="menu-icon-wrapper"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="15" rx="3"/><path d="M3 9h18"/><circle cx="17" cy="14" r="1"/></svg></div><span class="menu-item-label">钱包</span>';
         const drawing=grid.querySelector('[data-action="drawing-workshop"]');if(drawing)grid.insertBefore(entryNode,drawing);else grid.append(entryNode);
     }
+    function transferEntry(title, sources, target, buildPayment) {
+        // The PIN sheet closes before verification finishes. Lock this confirmation through commit.
+        let confirming = false;
+        entry(title, [{ id: 'source', label: '付款方式', options: sources }], async ({ source }) => {
+            if (confirming || backdrop.hidden) return;
+            const sheet = staged;
+            confirming = true;
+            try {
+                if (!await getPin() || staged !== sheet || backdrop.hidden) return;
+                const { op, messages } = buildPayment(source);
+                const ok = await pay(op, currentState().pin, () => store.stageChat(target, messages));
+                if (!ok) return;
+                if (staged === sheet) setSheet(backdrop, false);
+                finishTransfer(target, messages);
+            } finally {
+                confirming = false;
+            }
+        });
+    }
+
+    function finishTransfer(target, messages) {
+        // Only display committed transfers. A room reopened during payment may already show them.
+        if (isChatTargetVisible(target)) {
+            const [first] = messages;
+            if (messages.length === 1 && target.history[target.history.length - 1] === first) {
+                if (!findRenderedMessageWrapper(messageArea, first.id)) {
+                    addMessageBubble(first, target.chatId, target.type);
+                }
+            } else {
+                // The incremental renderer assumes one new tail message. Preserve batch order and timestamps.
+                renderMessages(false, true, true);
+            }
+        }
+        renderChatList();
+    }
+
+    const settling = new WeakSet();
     async function settleIncomingTransfer(actionName) {
         const target=activeWalletChat();
         const message=target?.chat?.history?.find(item=>item.id===globalThis.currentTransferMessageId);
+        if (settling.has(message)) return;
         if(!target||target.type!=='private'||!message||message.role!=='assistant'||message.transferStatus!=='pending')return showToast('这笔转账已变化，请重新打开');
         if(typeof relationshipCanChat==='function'&&!relationshipCanChat(target.chat))return showToast('请先恢复好友关系，再处理转账');
         const match=message.content.match(/的转账[：:]\s*(\d{1,9}(?:\.\d{1,2})?)元；备注：/);
@@ -473,14 +511,32 @@
         const chat=target.chat, contextText=actionName==='received'?'['+chat.myName+'接收'+chat.realName+'的转账]':'['+chat.myName+'退回'+chat.realName+'的转账]';
         const context={id:'msg_'+ledger.id(),role:'user',content:contextText,parts:[{type:'text',text:contextText}],timestamp:Date.now()};
         const source=message.content,op=actionName==='received'?{kind:'receive',amount,id:'incoming:'+message.id,title:'收到 '+(chat.remarkName||chat.realName)+' 的转账',note:noteMatch?.[1],roleId:chat.id}:null;
-        const ok=await store.commit(op,state.pin,()=>{
-            if(!target.history.includes(message)||message.transferStatus!=='pending'||message.content!==source||message.isWithdrawn)throw new Error('这笔转账已变化，请重试');
-            message.transferStatus=actionName;chat.history.push(context);
-            if(typeof prepareRelationshipMessage==='function')prepareRelationshipMessage(chat,context,'private');
-            return ()=>{if(message.transferStatus===actionName)message.transferStatus='pending';const index=chat.history.indexOf(context);if(index>=0)chat.history.splice(index,1);if(chat.history===target.history)syncChatActiveArchive(chat);};
-        });
-        if(!ok)return;
-        document.getElementById('receive-transfer-actionsheet')?.classList.remove('visible');globalThis.currentTransferMessageId=null;renderChatList();renderAll();
+        settling.add(message);
+        try {
+            await store.commit(op, state.pin, () => store.stageChat(target, [context], {
+                message, content: source, status: actionName
+            }));
+        } catch (error) {
+            showToast(error.message || '处理转账失败，请重试');
+            return;
+        } finally {
+            settling.delete(message);
+        }
+        if (isChatTargetVisible(target)) {
+            const card = findRenderedMessageWrapper(messageArea, message.id)?.querySelector('.transfer-card');
+            if (card) {
+                card.classList.remove('received', 'returned');
+                card.classList.add(actionName);
+                card.style.cursor = 'default';
+                const status = card.querySelector('.transfer-status');
+                if (status) status.textContent = actionName === 'received' ? '已收款' : '已退回';
+            }
+        }
+        if (globalThis.currentTransferMessageId === message.id) {
+            byId('receive-transfer-actionsheet')?.classList.remove('visible');
+            globalThis.currentTransferMessageId = null;
+        }
+        renderChatList();renderAll();
     }
     function setup(){
         installMenu();setupActions();
@@ -499,11 +555,12 @@
                 const remark=byId('transfer-remark-input').value.trim().slice(0,120),state=currentState();
                 const sources=[{value:'balance',label:'零钱 · ¥ '+money(state.balance)},...state.cards.map(card=>({value:card.id,label:card.name+' ···· '+card.tail+' · ¥ '+money(card.balance)}))];
                 byId('send-transfer-modal').classList.remove('visible');
-                entry('确认群转账',[{id:'source',label:'付款方式',options:sources}],async values=>{
-                    const pin=await getPin();if(!pin)return;
+                transferEntry('确认群转账', sources, target, source => {
                     const messages=recipients.map(recipient=>{const paymentId=ledger.id(),content='['+target.chat.me.nickname+' 向 '+recipient.realName+' 转账：'+money(amount)+'元；备注：'+remark+']';return {message:{id:'msg_'+paymentId,role:'user',content,parts:[{type:'text',text:content}],timestamp:Date.now(),senderId:'user_me',walletPaymentId:paymentId},link:{id:paymentId,chatId:target.chatId,recipientId:recipient.id,archiveId:target.archiveId||null,messageId:'msg_'+paymentId,kind:'transfer'}};});
-                    const ok=await pay({kind:'pay-batch',amount,source:values.source,title:'群转账',note:remark,links:messages.map(item=>item.link)},currentState().pin,()=>store.stageChat(target,messages.map(item=>item.message)));
-                    if(ok){setSheet(backdrop,false);renderChatList();}
+                    return {
+                        op: { kind: 'pay-batch', amount, source, title: '群转账', note: remark, links: messages.map(item => item.link) },
+                        messages: messages.map(item => item.message)
+                    };
                 });
                 return;
             }
@@ -513,12 +570,14 @@
             const remark=byId('transfer-remark-input').value.trim().slice(0,120);
             const state=currentState();const sources=[{value:'balance',label:'零钱 · ¥ '+money(state.balance)},...state.cards.map(card=>({value:card.id,label:card.name+' ···· '+card.tail+' · ¥ '+money(card.balance)}))];
             byId('send-transfer-modal').classList.remove('visible');closeScreen();
-            entry('确认转账',[{id:'source',label:'付款方式',options:sources}],async values=>{
-                const source=values.source;const pin=await getPin();if(!pin)return;
+            transferEntry('确认转账', sources, target, source => {
                 const id=ledger.id(), content='['+target.chat.myName+'给你转账：'+money(amount)+'元；备注：'+remark+']';
                 const message={id:'msg_'+id,role:'user',content,parts:[{type:'text',text:content}],timestamp:Date.now(),transferStatus:'pending',walletPaymentId:id};
-                const ok=await pay({kind:'pay',id,amount,source,title:'转账给 '+target.chat.remarkName,note:remark,roleId:target.chatId,links:[{chatId:target.chatId,archiveId:target.archiveId||null,messageId:message.id,kind:'transfer'}]},currentState().pin,()=>store.stageChat(target,[message]));
-                if(ok)setSheet(backdrop,false);
+                const link = { chatId: target.chatId, archiveId: target.archiveId || null, messageId: message.id, kind: 'transfer' };
+                return {
+                    op: { kind: 'pay', id, amount, source, title: '转账给 ' + target.chat.remarkName, note: remark, roleId: target.chatId, links: [link] },
+                    messages: [message]
+                };
             });
         },true);
         if(byId('send-red-packet-form'))byId('send-red-packet-form').addEventListener('submit',async event=>{
