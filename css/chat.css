@@ -1593,8 +1593,6 @@
 }
 
 /* 图标大小自定义 */
-/* Expand vertically inside the input bar without moving the message stream. */
-#sticker-toggle-btn::after { content: ""; position: absolute; inset: -6px -4px; }
 #sticker-toggle-btn img { width: 24px; height: 24px; }
 #get-reply-btn svg { width: 32px; height: 32px; stroke: none; }
 

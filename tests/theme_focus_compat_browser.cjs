@@ -3,6 +3,8 @@ const assert = require('node:assert/strict'), fs = require('node:fs'), path = re
 const { fullApp, root, stableUI } = require('./helpers/full_app_browser.cjs');
 const out = path.join(root, 'outputs/theme-focus'); fs.mkdirSync(out, { recursive: true });
 const themeFixture = `
+#chat-room-screen #sticker-toggle-btn > * {display:none!important}
+#chat-room-screen #sticker-toggle-btn::after {content:"";display:block;width:100%;height:100%;background:center no-repeat}
 #chat-room-screen#chat-room-screen #get-reply-btn {position:absolute!important;right:8px!important;top:50%!important;width:28px!important;height:28px!important;padding:0!important;border:0!important;border-radius:50%!important;background:transparent!important;color:transparent!important;transform:translateY(-50%)!important}
 #chat-room-screen#chat-room-screen #get-reply-btn > * {opacity:0!important}
 #chat-room-screen#chat-room-screen #get-reply-btn::after {content:"";position:absolute;inset:4px;background:#888;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='8'/%3E%3C/svg%3E") center/contain no-repeat}
@@ -52,6 +54,10 @@ async function iconSnapshot(reply) {
             await page.setViewportSize({ width, height: 844 });
             for (const focused of [false, true]) {
                 await page.locator('#message-input').evaluate((n, focus) => focus ? n.focus() : n.blur(), focused);
+                const sticker = await iconSnapshot(page.locator('#sticker-toggle-btn'));
+                assert.equal(sticker.pseudo.inset, 'auto', 'the sticker hit area must not offset a theme icon');
+                assert.equal(sticker.pseudo.width, sticker.size[0] + 'px');
+                assert.equal(sticker.pseudo.height, sticker.size[1] + 'px');
                 const before = await iconSnapshot(reply);
                 await reply.evaluate(n => n.dataset.generating = 'true');
                 assert.deepEqual(await iconSnapshot(reply), before, 'theme pseudo-element remains unchanged during generation');
